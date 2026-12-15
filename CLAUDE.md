@@ -111,6 +111,8 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-15 UTC from the newest worklog entries:
+- 2026-12-15 UTC worker watch-reply follow-up (task `task_57e0d0e4e758`, NOT merged) aligned the final two
+  reaction keys (`😞`, `😢`) with HUD Watch and added reply and reaction capability flags to chat detail.
 - 2026-12-15 UTC worker watch-reply (task `task_a5adf5128bb8`, NOT merged) added quoted chat replies and
   eight message reactions to the HUD Watch bridge. The `chatReply` and `chatReact` flags and write contract
   are in `docs/watch-api.md`. Integration and release are with the coordinator.

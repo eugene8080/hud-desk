@@ -12,6 +12,7 @@ import { join } from 'node:path';
 import { PassThrough } from 'node:stream';
 import test from 'node:test';
 import { validateChoice } from '../bridge/choices.mjs';
+import { WATCH_REACTION_KEYS } from '../bridge/beeper.mjs';
 import { executable } from '../bridge/platform.mjs';
 import { createBridge } from '../bridge/server.mjs';
 import { createWatch, handleWatch } from '../bridge/watch.mjs';
@@ -479,7 +480,9 @@ test('watch chat list, message page, transcription and writes use bounded fixtur
     unread: 5, last: 'A preview ' + '海'.repeat(69) + '…', at: AT / 1000 - 22,
   });
   const id = 'chat-2';
-  const { msgs, name } = (await get('chat?id=' + id)).data;
+  const { msgs, name, chatReply, chatReact } = (await get('chat?id=' + id)).data;
+  assert.equal(chatReply, true);
+  assert.equal(chatReact, true);
   assert.equal(name, '海'.repeat(31) + '…');
   assert.equal(msgs.length, 12);
   assert.deepEqual(msgs.map(row => row.id), Array.from({ length: 12 }, (_, i) => 'msg-' + (i + 3)));
@@ -504,7 +507,8 @@ test('watch quotes the selected message and sends only the offered reactions', a
   const { post, writes, logs } = await serve(t);
   const target = { id: 'chat-2', msg: '$fixture:example.test' };
   const text = 'Private fixture reply 😀';
-  const keys = ['👍', '🙏', '🙂', '😄', '😂', '😉', '😢', '😭'];
+  const keys = ['👍', '🙏', '🙂', '😄', '😂', '😉', '😞', '😢'];
+  assert.deepEqual(WATCH_REACTION_KEYS, keys);
   const reply = { ...target, text: `  ${text}  ` };
   assert.equal((await post('chat/reply', reply, { bearer: '' })).status, 401);
   assert.equal((await post('chat/react', { ...target, key: keys[0] }, { host: 'public.example.test' })).status, 403);
@@ -516,6 +520,7 @@ test('watch quotes the selected message and sends only the offered reactions', a
     ['reply', { ...reply, text: '😀'.repeat(1001) }],
     ['reply', { ...reply, extra: true }],
     ['react', { ...target, msg: '..', key: keys[0] }],
+    ['react', { ...target, key: '😭' }],
     ['react', { ...target, key: '👍🏽' }],
     ['react', { ...target, key: ['👍'] }],
     ['react', { ...target, extra: true }],
@@ -581,6 +586,15 @@ test('watch reply and react capabilities are false without a Beeper module', asy
     assert.deepEqual(response.data, error('chat-unavailable'));
   }
   assert.deepEqual(writes, []);
+});
+
+test('watch chat detail omits each unsupported write capability', async () => {
+  const reply = async () => ({ ok: true });
+  const watch = createWatch({ chat: { watchReply: reply, routes: {
+    'GET /api/chat/messages': async () => ({ messages: [], title: 'Fixture' }),
+  } } });
+  const detail = await watch['GET /api/watch/chat'](new URLSearchParams({ id: 'chat-2' }));
+  assert.deepEqual(detail, { id: 'chat-2', name: 'Fixture', msgs: [], chatReply: true });
 });
 
 test('watch puts pinned chats from all Beeper pages first, after network filtering and before the cap', async t => {

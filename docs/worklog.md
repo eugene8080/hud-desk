@@ -16,6 +16,13 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-15 UTC worker watch-reply follow-up (Codex GPT-6, task `task_57e0d0e4e758`, NOT merged). Aligned
+the reaction keys with HUD Watch in this order: 👍 🙏 🙂 😄 😂 😉 😞 😢. Chat detail now includes each
+supported `chatReply` and `chatReact` flag, using the same capability checks as hello. Updated the API
+contract and mock fixtures. TypeScript and the production app build passed. The full suite passed 2,211
+tests with two skipped. All write tests used mock Beeper. Version bumps, beta and integration are with
+the coordinator.
+
 2026-12-15 UTC worker watch-reply (Codex GPT-6, task `task_a5adf5128bb8`, NOT merged). Added authenticated
 `POST /api/watch/chat/reply` and `POST /api/watch/chat/react`, with `chatReply` and `chatReact` on watch hello.
 Reused the watch ID and text validation and the cached Beeper read-only guard. Checked the request and

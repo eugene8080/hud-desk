@@ -394,6 +394,7 @@ export function createWatch({
     if (!chat) throw new WatchError('chat-unavailable', 503);
     return chat.routes[key](params, body, options);
   };
+  const chatReply = Boolean(chat?.watchReply), chatReact = Boolean(chat?.watchReact);
   const summary = summaryRoute(summaryThreads, () => chat ? chat.watchUnread() : 0, now, summaryWaitMs);
   const failedPhotos = new Map();
   const photoKey = (chatId, messageId) => JSON.stringify([chatId, messageId]);
@@ -401,7 +402,7 @@ export function createWatch({
     'GET /api/watch/hello': async () => {
       const [coding, chatOn, langs] = await Promise.all([codingAvailable(), chat?.watchAvailable() ?? false, availableLanguages()]);
       return { ok: true, v: 1, bridge: BRIDGE_VERSION, coding, chat: chatOn,
-        chatReply: Boolean(chat?.watchReply), chatReact: Boolean(chat?.watchReact), transcribe: langs.length > 0, langs };
+        chatReply, chatReact, transcribe: langs.length > 0, langs };
     },
     'GET /api/watch/summary': summary,
     'GET /api/watch/coding': async () => {
@@ -506,7 +507,7 @@ export function createWatch({
         ...(row.image && !failedPhotos.has(photoKey(chatId, row.id)) && { photo: true }),
         at: epoch(row.date),
       }));
-      const result = { id: chatId, name: display(title, 32), msgs };
+      const result = { id: chatId, name: display(title, 32), msgs, ...(chatReply && { chatReply }), ...(chatReact && { chatReact }) };
       return fit(result, [[result, 'name'], ...msgs.flatMap(row => [[row, 'text'], [row, 'from']])], msgs, true);
     },
     'POST /api/watch/chat/transcribe': async (_params, input) => {
