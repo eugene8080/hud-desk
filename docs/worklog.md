@@ -16,6 +16,13 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-15 UTC worker market-research (Codex GPT-6, task `task_2ae4e2e5b846`, NOT merged). Wrote
+[docs/market-research.md](market-research.md) with public hardware, plugin and paid-app evidence, a G2 market
+funnel, first-year revenue scenarios, provider fees, solo support costs and a priced demand test. Public sources
+did not establish unique Hub installers, paid competitor conversion or current HUD Desk portal usage. The report
+recommends measuring activation and repeat use and testing a no-PC offer before building billing. No sign-ups,
+app changes, offer launch, beta, push or merge. The coordinator handles integration and any experiment launch.
+
 2026-12-15 UTC beta 1.0.359 (app only, bridge 1.0.358): worker free-set follow-up (Codex GPT-6.2 Sol, bfb482a) merged, Eugene: the Finance track needs Vector Ledger and Capital Maven. Offered styles: Vector Ledger (default) and Capital Maven; the Settings picker and glasses style menu show only these two; other saved styles fall back to Vector Ledger. Submission material: store/description.txt, store/features.md (what's new since 1.0.233), store/screenshots/portal-1359/ (8, Capital Maven first). This is the submission build (replaces 1.0.357). Full suite 2,207 passed, 2 skipped (worker). Open: his G2 check; he withdraws 1.0.300, submits 1.0.359 and re-enters the Finance track before 20 Dec 16:00 UTC.
 
 2026-12-15 UTC worker free-set (Codex GPT-6.2 Sol, task `task_7cc7d374b144`, NOT merged). Prepared the 1.0.359
