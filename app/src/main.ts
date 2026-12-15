@@ -82,10 +82,10 @@ import { SETUP_ADDRESS } from './reader-send';
 import { BROWSE_LAST_KEY, BROWSE_SORT_KEY, childPath, entryColumns, folderTitle, nextSort as nextBrowseSort, parentPath, parseLastFolders, parseSort, recentColumns, rootColumns, shortenLeft, sortRowLabel } from './reader-browse';
 import { filterCommands, readCommands, slashAgents, slashFill, slashOffered, slashQuery, slashRow, type SlashAgent, type SlashCommand } from './slash';
 import { Reader, DocReader, readerColumns, readerKindLabel, readerTitle, type OfflineLink, parseReaderInput, pageForPosition, positionOfPage, linkActionLabel, byteRows, uploadProblem, choiceLabel, isCloudEngine, isConvertEngine, pdfEngineLabel, pdfProgressText, pdfSettingLabel, pdfSettingMenuLabel, pdfSettingNote, convertingText, deleteFileNote, processingModelText, type LinkAction } from './reader-module';
-import { feedColumns, headlineColumns, meteredTabAllowance, newsListHead, newsTabOf, redditLabels } from './reader-news';
-import { mirrorRows, mirrorTabs, type MirrorHeadline, type MirrorPaper, type ReaderMirror } from './reader-mirror';
+import { feedColumns, headlineColumns, meteredTabAllowance, newsListHead, newsTabOf, phonePaperLabels, redditLabels } from './reader-news';
+import { mirrorRows, mirrorTabs, type MirrorHeadline, type MirrorPaper, type PaperLabels, type ReaderMirror } from './reader-mirror';
 import { buildReaderTabRow, isNewsTab, markHead, markRow, NO_PHONE_ONLY, parsePhoneOnly, parseReaderTab, PHONE_ONLY_KEY, readerAvailableTabs, READER_TAB_KEY, selectedReaderTab, serializePhoneOnly, type NewsTab, type PhoneOnly, type ReaderTab, type TabRowCounts } from './reader-tabs';
-import { OfflineStore, findInText, infoToItem, isUnreachable, selectBackend, type OfflineDocInfo, type OfflineFeedDetails } from './offline-store';
+import { OfflineStore, findInText, infoToItem, isUnreachable, selectBackend, type OfflineDocInfo, type OfflineFeed, type OfflineFeedDetails } from './offline-store';
 import { syncOffline } from './offline-sync';
 import { currentSection, goToOffset, ReaderNavigation, sourcePage } from './reader-navigate';
 import { detailLines, displaySymbol, marketChoiceLabel, marketSourceChoices, intradayMissingLine, sourceLine, marketColumns, marketReadError, marketsErrorText, marketsHead, twelveDataListNote, type MarketQuote, type MarketSecurity, type MarketWatchlist, type MarketsSettings, type MarketsSource } from './markets';
@@ -2316,7 +2316,7 @@ type ListColumns = SessionColumns & { readerTabs?: readonly ReaderTab[] };
 type ListStride = { size: number; limit: number; first: number };
 // mirror (phone-mirror-reader, 2026-12-07): a Reader list publishes what it shows to the phone's Documents card: its tab,
 // the place in the tab (a paper's name), the tab row's lead (columns the card skips) and the documents behind the rows.
-type ReaderMirrorSpec = { tab: ReaderTab; place: string; lead: number; items?: readonly (ReaderItem | undefined)[]; headlines?: readonly MirrorHeadline[]; papers?: readonly MirrorPaper[] };
+type ReaderMirrorSpec = { tab: ReaderTab; place: string; lead: number; items?: readonly (ReaderItem | undefined)[]; headlines?: readonly MirrorHeadline[]; papers?: readonly MirrorPaper[]; paperLabels?: readonly PaperLabels[] };
 type ModuleListContent = Omit<SessionMenuScreen, 'kind' | 'title' | 'module' | 'selected'> & { stride?: ListStride; mirror?: ReaderMirrorSpec };
 const moduleCache = new Map<GlassModule, { page: number; content: ModuleListContent }>();
 const moduleStrides: Partial<Record<GlassModule, ListStride>> = {};
@@ -2896,7 +2896,7 @@ async function showModuleList(module: GlassModule, page: number, selected: numbe
   if (module === 'reader' && screen.mirror) {
     const spec = screen.mirror;
     publishReaderMirror(spec.tab, spec.place, mirrorRows(screen.columns ?? [], { skip: spec.lead, firstItem: screen.firstItem ?? 0,
-      itemCount: screen.itemCount ?? 0, items: spec.items, headlines: spec.headlines, papers: spec.papers,
+      itemCount: screen.itemCount ?? 0, items: spec.items, headlines: spec.headlines, papers: spec.papers, paperLabels: spec.paperLabels,
       pick: index => pickFromPhone(() => screen.onPick(index)) }), screen.count ?? '', spec.lead > 0);
   }
   const items = [rowZeroButton(module, screen as SessionMenuScreen), ...screen.items];
@@ -3771,11 +3771,11 @@ async function readerOfflineHome(page = positions.reader.page, selected = positi
       const pageCount = Math.max(1, Math.ceil(offlineFeeds.length / size));
       page = Math.max(0, Math.min(page, pageCount - 1));
       const shownFeeds = offlineFeeds.slice(page * size, (page + 1) * size);
-      const body: SessionColumns[] = shownFeeds.map(feed => tab === 'metered' || feed.teaserPaused ? feedColumns(feed)
-        : { marker: '', title: feed.name, right: `[${feed.headlines.length}]`, preserveSuffix: false });
+      const body = shownFeeds.map(offlineFeedColumns);
+      const paperLabels = body.map((row, i) => offlinePaperLabels(shownFeeds[i], row.right));
       const columns = [tabRow!, ...body];
       const shown = await showModuleList('reader', page, selected, { columns, stride: bridgeStride(size, readerFirstRow + lead),
-        mirror: { tab, place: '', lead }, count: rangeLabel(page * size, shownFeeds.length, offlineFeeds.length), unread: savedUnread, omitUnread: true,
+        mirror: { tab, place: '', lead, paperLabels }, count: rangeLabel(page * size, shownFeeds.length, offlineFeeds.length), unread: savedUnread, omitUnread: true,
         pageJump: listPageJump(page, size, offlineFeeds.length, target => readerOfflineHome(target, readerFirstRow + lead)),
         firstItem: lead, itemCount: shownFeeds.length, items: columns.map(compactRow), menuActions: [refresh, ...phoneMenu],
         onPreviousPage: page > 0 ? () => readerOfflineHome(page - 1, -1) : undefined,
@@ -3890,10 +3890,7 @@ async function showOfflineNewsFeeds(state: OfflineNewsView) {
   const first = state.feedPage * size;
   const shown = feeds.slice(first, first + size);
   const head = moduleButton(tr('newsFeedsHead'));
-  // Offline (merge with news-allowance, 2026-12-07): the phone copy has no access type; the right column shows how many
-  // headlines are saved on the phone.
-  const columns: SessionColumns[] = shown.map(feed => state.tab === 'metered' || feed.teaserPaused ? feedColumns(feed)
-    : { marker: '', title: feed.name, right: `[${feed.headlines.length}]`, preserveSuffix: false });
+  const columns = shown.map(offlineFeedColumns);
   const items = [head, ...columns.map(compactRow)];
   const cursor = Math.max(1, Math.min(state.feedCursor, items.length - 1));
   state.feedCursor = cursor;
@@ -3913,6 +3910,7 @@ async function showOfflineNewsFeeds(state: OfflineNewsView) {
       void showOfflineNewsList({ ...state, feed: feed.id, page: 0, cursor: 1, back: () => showOfflineNewsFeeds(state) });
     } }, row => { const at = repage(state.feedPage, row, size, newsPageSize()); state.feedPage = at.page; state.feedCursor = at.row; return showOfflineNewsFeeds(state); });
   publishReaderMirror(state.tab, '', mirrorRows(columns, { skip: 0, firstItem: 0, itemCount: columns.length,
+    paperLabels: columns.map((row, i) => offlinePaperLabels(shown[i], row.right)),
     pick: index => pickFromPhone(() => screen.onPick(index + 1)) }), screen.count ?? '');
   await show(screen);
 }
@@ -6265,9 +6263,10 @@ async function readerHome(page = positions.reader.page, selected = positions.rea
           id, name, first: first + index === 0, last: first + index === feeds.length - 1,
         })) : undefined;
         const body = shownFeeds.map(feedColumns);
+        const paperLabels = body.map((row, i) => phonePaperLabels(shownFeeds[i], row.right));
         const columns = [tabRow, ...body];
         const shown = await showModuleList('reader', page, selected, { columns, stride: bridgeStride(size, readerFirstRow + lead),
-          mirror: { tab, place: '', lead, papers }, count: rangeLabel(first, shownFeeds.length, feeds.length), unread: savedUnread, omitUnread: true,
+          mirror: { tab, place: '', lead, papers, paperLabels }, count: rangeLabel(first, shownFeeds.length, feeds.length), unread: savedUnread, omitUnread: true,
           pageJump: listPageJump(page, size, feeds.length, target => readerHome(target, readerFirstRow + lead)),
           firstItem: lead, itemCount: shownFeeds.length, items: columns.map(compactRow), menuActions: [refresh, ...phoneMenu],
           onPreviousPage: page > 0 ? () => readerHome(page - 1, -1) : undefined,
@@ -7158,12 +7157,27 @@ function selectReaderTab(tab: ReaderTab) {
   positions.reader.page = 0;
   return readerHome(0, 1);
 }
-function offlineNewsCounts(feeds: ReturnType<OfflineStore['feeds']>): Pick<TabRowCounts, 'news' | 'metered'> {
-  const counts = { news: 0, metered: 0 };
-  for (const feed of feeds) counts[newsTabOf(feed)] += feed.headlines.filter(headline => {
+function offlineFeedUnread(feed: OfflineFeed): number {
+  return feed.headlines.filter(headline => {
     const copy = offlineStore?.info(headline.id);
     return copy && !copy.opened;
   }).length;
+}
+
+function offlineFeedColumns(feed: OfflineFeed): SessionColumns {
+  const row = feedColumns({ ...feed, unread: offlineFeedUnread(feed) });
+  // Keep the saved-headline total on the right for non-metered phone copies.
+  if (newsTabOf(feed) === 'news' && !feed.teaserPaused) row.right = `[${feed.headlines.length}]`;
+  return row;
+}
+
+function offlinePaperLabels(feed: OfflineFeed, full: string): PaperLabels {
+  return newsTabOf(feed) === 'metered' ? phonePaperLabels(feed, full) : [full, full];
+}
+
+function offlineNewsCounts(feeds: readonly OfflineFeed[]): Pick<TabRowCounts, 'news' | 'metered'> {
+  const counts = { news: 0, metered: 0 };
+  for (const feed of feeds) counts[newsTabOf(feed)] += offlineFeedUnread(feed);
   return counts;
 }
 
@@ -7485,7 +7499,7 @@ async function openNews(back: () => unknown, tab: NewsTab = 'news') {
   return showNewsFeeds(state);
 }
 
-// Several feeds: one row each, '[ready/items]' on the right, newsPageSize() rows a page (2026-12-07: ten feeds overflowed the
+// Several feeds: one row each, newsPageSize() rows a page (2026-12-07: ten feeds overflowed the
 // screen with a scroll bar; Eugene: "it's okay if you have a second page"). Row 0 is never the cursor.
 async function showNewsFeeds(state: NewsView) {
   const owner = current;
@@ -12425,6 +12439,10 @@ function ensureKeyFocus() {
 function onEvent(e: EvenHubEvent, fromGlasses = true) {
   const systemType = e.sysEvent?.eventType;
   if (systemType === OsEventTypeList.IMU_DATA_REPORT) {
+    if (imuStart) {
+      imuStart.reports++;
+      renderImuDiagnostics();
+    }
     const value = imuVector(e.sysEvent?.imuData);
     if (value) {
       const now = performance.now();
@@ -12728,7 +12746,29 @@ function diag(line: string, retain = false, key?: string) {
 }
 
 const HEAD_MOTION_KEY = 'hud-head-motion';
-const controlImu = createImuControl<ImuReportPace>((on, pace) => bridge.imuControl(on, pace));
+let imuStart: { pace: ImuReportPace; result: string; reports: number } | undefined;
+function renderImuDiagnostics() {
+  const output = document.getElementById('imu-diagnostics');
+  if (!output || !imuStart) return;
+  output.hidden = false;
+  output.textContent = `IMU start (P${imuStart.pace}): ${imuStart.result}\nIMU reports received: ${imuStart.reports}`;
+}
+const controlImu = createImuControl<ImuReportPace>(async (on, pace) => {
+  if (pace === undefined) return bridge.imuControl(on, pace);
+  imuStart = { pace, result: 'pending', reports: 0 };
+  renderImuDiagnostics();
+  try {
+    const accepted = await bridge.imuControl(on, pace);
+    // The SDK maps a missing host acknowledgement to false. Report that separately from a rejected call.
+    imuStart.result = accepted === true ? 'accepted' : 'no positive acknowledgement';
+    return accepted;
+  } catch (error) {
+    imuStart.result = 'error';
+    throw error;
+  } finally {
+    renderImuDiagnostics();
+  }
+});
 let headMotionGui: ReturnType<typeof mountHeadMotionTest>;
 let headMotionSession: { previous: Screen; test: ReturnType<typeof createHeadMotionTest> } | undefined;
 let headMotionRestore: Screen | undefined;

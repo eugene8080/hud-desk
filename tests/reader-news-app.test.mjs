@@ -101,6 +101,24 @@ test('headline gutter: / fetched and unopened, - opened, the dots while fetching
   });
 });
 
+test('phone paper labels are localized and keep the Metered budget in the short form', () => {
+  const labels = feed => [...news.phonePaperLabels(feed, news.feedColumns(feed).right)];
+  inLang('en', () => {
+    assert.deepEqual(labels({ access: 'subscription' }), ['[Subscribed]', '[Sub]']);
+    assert.deepEqual(labels({ access: 'free-stories' }), ['[Free stories]', '[Free]']);
+    assert.deepEqual(labels({ access: 'free' }), ['[Free]', '[Free]']);
+    assert.deepEqual(labels({ access: 'metered', meter: { used: 3, total: 5 } }), ['[Metered 3/5]', '[Mtr 3/5]']);
+    assert.deepEqual(labels({ access: 'metered', meter: { used: 2 } }), ['[Metered 2 used]', '[Mtr 2]']);
+    assert.deepEqual(labels({ access: 'metered', meter: { exhausted: true } }), ['[Used up]', '[Used up]']);
+    assert.deepEqual(labels({ access: 'subscription', teaserPaused: true }), ['[Paused]', '[Paused]']);
+  });
+  for (const lang of LANGS) inLang(lang, () => {
+    assert.equal(labels({ access: 'subscription' })[1], `[${i18n.t('newsAccessSubCompact')}]`);
+    assert.equal(labels({ access: 'free-stories' })[1], `[${i18n.t('newsAccessStoriesCompact')}]`);
+    assert.equal(labels({ access: 'metered', allowance: 5 })[1], `[${i18n.t('newsAccessMeterCompact')} 0/5]`);
+  });
+});
+
 test('every language: the News labels fit the native right column (242 px) and the row titles', () => {
   for (const lang of LANGS) inLang(lang, () => {
     const now = Date.UTC(2026, 11, 7, 12);

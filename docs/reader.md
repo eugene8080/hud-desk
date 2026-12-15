@@ -172,7 +172,10 @@ also shows its own usage. **Clipped** holds what the user sent (Android share pa
 the app), and **PC Library** shows the PC's library folders.
 
 Square brackets mark the selected tab. Curly braces count documents never opened in Clipped and ready, unopened articles
-in Feed or Metered. A zero count has no braces. The two news tabs appear when they have feeds (offline, when they have
+in Feed or Metered. Each paper row shows its share of that count after its name, on the glasses and phone. Only ready,
+unopened headlines currently listed in a feed count toward its total. With the bridge offline or the tab set to
+*Only on phone*, the counts use the saved phone copies and their local open status. A zero count has no braces.
+The two news tabs appear when they have feeds (offline, when they have
 saved articles). PC Library appears when the bridge offers library folders. With only Clipped, there is no row 1 and
 row 0 shows `[Reader {n}]`. With a tab row, row 0 shows `[Reader]` and the module switch keeps the Clipped unread count.
 
@@ -209,7 +212,9 @@ screen." The phone's Reader page Documents card shows the list the glasses' Read
 - **Rows**: the glasses' rows in the glasses' order: the marker (`/` never opened, `-` opened, `o` not fetched) and the
   right column (`[Web|20:04|P]`). A row that has a document behind it (Clipped, the offline copies) keeps the card's own
   look and actions (share, swipe to delete, Keep on phone, conversions). Feeds, a paper's headlines, library folders and
-  files, Recently opened and the sort row are plain rows. The range of the glasses page (`1-7 of 23`) is under the title.
+  files, Recently opened and the sort row are plain rows. On the phone, each paper occupies one line with its name,
+  unread count, access label or budget, and move arrows. The access label uses its short form when space is tight,
+  then the name shortens if needed. The range of the glasses page (`1-7 of 23`) is under the title.
   The card shows the glasses' page only; the glasses' page turns move it.
 - **Tap**: a document row opens on the glasses (as before). Any other row runs the click the glasses run (open a paper, a
   folder, a headline, a library file). The glasses go to the Reader module first when they are elsewhere.
@@ -1894,8 +1899,9 @@ and the private-host gate, like `/api/chat/*` and `/api/mail/*`. Errors answer
     set by each save.
 - News feeds (2026-12-07; `capabilities.readerNews`: the number of feeds set, a number whenever the routes exist;
   `bridge/reader-news.mjs`):
-  - `GET /api/reader/news` -> `{ ok: true, preload, feeds: [{ id, name, url, kind, preset?, onlyReadable, refreshedAt, items,
-    ready, subscriber, failed, fetching, error, chrome?, chromeGranted?, summary, preloadMode, access, allowance?, meter?, teaserPaused?, site? }], presets: [{ id, name, site, kind, paper, paywall, mode, access }], canAddFreePapers, canMoveFeeds }`.
+  - `GET /api/reader/news` -> `{ ok: true, preload, unread, feeds: [{ id, name, url, kind, preset?, onlyReadable, refreshedAt, items,
+    ready, unread, subscriber, failed, fetching, error, chrome?, chromeGranted?, summary, preloadMode, access, allowance?, meter?, teaserPaused?, site? }], presets: [{ id, name, site, kind, paper, paywall, mode, access }], canAddFreePapers, canMoveFeeds }`.
+    Each feed's `unread` counts ready, unopened headlines. The overview's `unread` is the sum across Feed and Metered.
     `access`: `subscription`|`metered`|`free-stories`|`free`. `meter` (metered only): `{ used, total?, source: 'site'|'count', seenAt?, exhausted? }`.
     `summary: true`: no readable article in the feed (the list shows summary rows). `kind` is `rss` or `page`. `chrome: false`:
     the articles' site is not on the Chrome list.

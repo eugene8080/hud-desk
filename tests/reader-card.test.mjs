@@ -2379,6 +2379,26 @@ test('each phone Feed refetch action targets its headline and disables while fet
   assert.equal(refetch('Rates hold steady').disabled, false);
 });
 
+test('the phone Feed places the count and access label inline before both move controls', () => {
+  const c = card();
+  const title = 'Harbour Wire';
+  const pick = () => {};
+  c.phone.setReaderMirror(mirror({ tab: 'news', rows: [
+    { marker: '', title, titleSuffix: ' {3}', right: '[Subscribed]', paperLabels: ['[Subscribed]', '[Sub]'],
+      paper: { id: 'wire', name: title, first: true, last: false }, pick },
+    { marker: '', title: 'Weekly Ledger', right: '[Free]', paperLabels: ['[Free]', '[Free]'], pick },
+  ] }));
+  const [wire, ledger] = c.rows();
+  const line = wire.querySelector('.doc-title-with-suffix');
+  assert.deepEqual([...line.children].map(span => span.textContent), ['Harbour Wire', ' {3}', '[Subscribed]']);
+  assert.equal(line.lastElementChild.dataset.short, '[Sub]');
+  assert.equal(wire.querySelector('.doc-mirror-meta'), null);
+  assert.equal(line.closest('button').parentElement.lastElementChild.className, 'mkt-actions');
+  assert.equal(wire.querySelectorAll('.mkt-actions button').length, 2);
+  assert.equal(ledger.querySelector('.doc-title-suffix'), null);
+  assert.equal(ledger.querySelector('.doc-paper-access').textContent, '[Free]');
+});
+
 test('mirror: the card is titled by the tab and place and lists the glasses rows in order, with their markers and |P', async () => {
   const c = card();
   await settle();
