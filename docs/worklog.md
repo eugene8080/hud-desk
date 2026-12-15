@@ -16,6 +16,25 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-15 UTC worker stock-lookup-2 (Codex GPT-6.2 Sol, task `task_c38e3a70b491`). Jarvis now checks the
+selected Markets source first, repairs verified ticker and market joins such as `googus`, and can accept a spoken
+source override or ask a follow-up question. The watchlist, recent opens and a monthly on-demand phone directory help
+rank company names and ticker spellings. A fallback listing is opened through the preferred source when it verifies
+there. The glasses ask before opening on another source. For close listings, the configured Understanding provider
+can choose from up to 12 verified candidates. An uncertain or rejected choice leaves the numbered picker. The
+paired bridge logs lookup decisions and counts Understanding calls without including credentials.
+
+Live, read-only Bloomberg returned GOOG and GOOGL for the repaired query. The resolver selected `GOOG US Equity`.
+In 22 stock-command clips from two Windows voices decoded by CPU Whisper base.en, the previous lookup put the
+intended listing first on 14 clips, vocabulary alone on 17, and vocabulary plus the new resolver on 21. The clipped
+AVAV cases offered confirmation. One Tencent clip was transcribed as “your consent” and remained unresolved.
+The app integration test verified the “Which company?” prompt and the Bloomberg-to-Twelve Data consent before any
+Twelve Data quote request. Fake Ollama, Jev and OpenRouter verified the bounded stock Choice and score handling.
+TypeScript, the production app build and doctor passed. The full suite on merged main (`9105cc84`) passed 2,295
+tests with two skipped and zero failures. The added glasses integration test passed in a separate targeted run.
+Open: physical G2 speech and live Understanding checks. Bridge code changed. Beta delivery, push and bridge
+restart are with the coordinator.
+
 2026-12-15 UTC beta 1.0.380 (bridge 1.0.380): worker codex-workspace (Claude Opus) merged: Codex (workspace) engine with the same folder, mail and draft tools over the bridge MCP, Run code setting and scratch sweep; the Engine menu switches a workspace chat between Claude and Codex, carrying missed turns (60,000 characters) and a folder listing. Codex has no refusal hook, so the sweep runs on every Codex turn in a synced folder. Bridge restarted. Open: Eugene's live switch check.
 
 2026-12-15 UTC worker codex-workspace (Claude Opus 5.5, task `task_7519592de03c`, NOT merged). Added **Codex (workspace)** (`codex-workspace`): the installed Codex CLI (checked against codex-cli 0.177.4 help and binary strings, no live run) in the chat's working folder, `codex exec --json` then `codex exec resume <thread id>`, prompt on stdin. Sandbox `workspace-write` with only the scratch as an extra writable root, network only with Run code and skills, `approval_policy=never`, `--ignore-user-config` and `--ignore-rules` (the user's `[windows] sandbox` level is passed on), hooks off, `mcp_servers={}` plus the bridge mail server with the per-turn secret in `HUD_MAIL_MCP_TOKEN`, rules as `developer_instructions`, `AGENTS.md` or `CLAUDE.md` for folder rules. Scratch `<TEMP>\codex\workspace\<key>\scratchpad` (engineScratch); no refusal hook for Codex (its hooks need trust and would load the user's global hooks.json), so the after-turn MOVE sweep runs on every Codex turn in a synced folder, also with code off. Shared Settings (working folder, Run code) on both phone cards; new strings in nine languages. Switching: a chat keeps one folder; `claudeWorkspace` and `codexWorkspace` keep their own session ids and `historyCount`; an engine that missed turns gets them (newest first, 60,000-character bound) plus a listing of the folder's documents. Chat files lists both session files. Mail `save_attachment` and draft attachments work for both workspace engines. Docs: docs/ai-chat.md 'Codex (workspace) and switching mid-chat'. Checked: tests/ai-codex-workspace.test.mjs (9 tests, fake CLIs: args, scratch, sweep, MCP wiring, failure mapping, switch Claude -> Codex -> Codex -> Claude), full `npm test` 2,288 pass, 0 fail, 2 skipped; `tsc --noEmit` and the app build pass. Bridge files changed. Not done: no live Codex or Claude run (Eugene's check: switch a workspace chat both ways and confirm Chat files shows both sessions and one folder); not checked whether `codex exec resume` re-emits `thread.started` (the bridge accepts either); no beta, push or bridge restart.
