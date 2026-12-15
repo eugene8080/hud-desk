@@ -16,6 +16,31 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-15 UTC worker ai-chat-list (Antigravity Gemini 4 Neon, task `task_184120365331`, NOT merged). Redesigned phone AI Chat Recent chats rows (`app/index.html`, `app/src/phone.ts`): fixed the `.row > span` specificity collision on `.glist-m` with a fixed 16 px marker column and 8 px gap (plus 24 px left padding on markless rows in a marked list) so every title shares one left edge; kept each row strictly one 44 px line with single-line ellipsized left-aligned titles, compact right-aligned muted engine labels (`max-width: 38%`, no wrapping) and far-right chevrons; moved "Chat files" off the row into the chat's detail/engine sheet and long-press/contextmenu hold action while keeping 44 px tap targets and swipe-left delete with Undo. Removed per-message `[Calendar]` and `[Mail]` prefixes from `aiTranscript` (`app/src/ai-chat.ts`) and moved active context sources (`aiContextSources` / `aiContextLabel`, covering both Calendar and Mail after merging `main` `bbe3b5ed`) once into the glasses status/footer bar (`app/src/main.ts` native `readerHint` and pixel `fineStatus`, updated on `toggleAiCalendar`, `toggleAiMail` and poll; mirrored on phone preview). Checked: real headless Chromium/Edge geometry at 320 px and 390 px in dark and light across nine languages (zero overflow, identical title left edge, 44 px tap targets, single-line rows); official G2 simulator Native capture showing clean `/ ` user questions and `[Tap&Hold] Calendar · Pg1/2` in the footer. Sent before/after 390 px phone previews (dark and light) and the black-composited G2 simulator capture to Telegram. TypeScript, production app build and full suite passed (2,194 passed, 2 skipped prior to merging `main` `bbe3b5ed`; post-merge TypeScript, app build and 133 AI/Mail/Calendar/phone-layout/UI tests passed). Left coordinator integration, physical G2 check, beta upload, push and bridge restart to the coordinator.
+
+2026-12-15 UTC beta 1.0.368 (bridge 1.0.368): worker ai-mail (Claude Opus, 7add855c) merged: read-only Mail and messages in AI Chat through the bridge's own mailboxes and Beeper (not claude.ai connectors), tools over a localhost MCP server for Claude, Claude (workspace) and Codex, function calling for OpenRouter, a bounded pre-step for every engine. Coordinator renamed two test variables. Bridge restarted. Open: live check that Claude Code loads --mcp-config under --safe-mode and Codex runs the tools; Eugene's check.
+
+2026-12-15 UTC worker ai-mail (Claude Opus 5.5, task `task_a89b836fd4e2`, NOT merged). AI Chat can search and read
+the user's mail and Beeper chats, read only, when a chat's new **Mail and messages** switch is on (off by default;
+glasses long-press menu **Mail & chats: On/Off**, nine languages; Settings → AI Chat default for new standalone chats;
+`POST /api/ai/chats/<id>/mail`, `mailNewChats`, `capabilities.aiMail`). It uses the bridge's own Gmail OAuth / IMAP
+accounts and Beeper, not claude.ai connectors (coordinator message from Eugene, same day). New `bridge/ai-mail.mjs`
+(search_mail, read_mail with attachment list and bounded PDF text, search_chats, read_chat; save_attachment for
+Claude (workspace) only, into `<working folder>\Mail attachments\`, only when the question asks to save) and
+`bridge/ai-mail-mcp.mjs` (127.0.0.1 MCP server, per-turn bearer secret revoked at CLI exit, no Origin, loopback
+Host). Claude, Claude (workspace) and Codex get the tools by MCP, OpenRouter by function calling; every engine gets a
+bounded pre-step search when the question names mail or chats (Cursor, Antigravity, Gemini and Ollama rely on it).
+`bridge/mail.mjs` thread reads now list non-image, non-PDF attachments by name and type. Draft privacy paragraph in
+`store/privacy-and-terms.md` (site/ untouched; `tests/site.test.mjs` exempts it like the Reddit and News drafts).
+Details: docs/ai-chat.md "Mail and messages". Checked: `tests/ai-mail.test.mjs` 16 tests with invented mailboxes
+and chats (search, read, account choice, bounds, no write routes looked up, no mark-read, MCP secret and Origin,
+CLI arguments, OpenRouter tool loop, pre-step for both of Eugene's questions, save only when asked, end to end through
+the bridge with a fake Claude CLI that speaks MCP and a fake Ollama); full suite and tsc and app build, see the
+worker report. NOT done: a live check on the bridge (coordinator, after merge: whether the installed Claude Code keeps
+an explicit `--mcp-config` under `--safe-mode`, and whether Codex runs the MCP tools under `approval_policy=never`;
+the pre-step answers either way); phone-only OpenRouter chats have no mail; Messaging PDFs are named, not read; only
+PDF attachments can be saved; Cursor/Antigravity tools. bridge/ changed: the coordinator bumps the bridge version.
+
 2026-12-15 UTC beta 1.0.367 (app only, bridge 1.0.366): worker jarvis-strip (Codex GPT-6.2 Sol, b4551f07) merged, Eugene: the row-0 Jarvis word overlapped the module strip labels. Jarvis clears while the strip is open and returns on close; a wake closes the strip first. Open: his G2 check.
 
 2026-12-15 UTC worker jarvis-strip (Codex GPT-6, task `task_3e9ff09c12b9`). Row 0 clears the native Jarvis

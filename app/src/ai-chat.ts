@@ -118,7 +118,11 @@ const errors = new Map<string, Key>([
   ['calendar not connected', 'aiCalendarNotConnected'], ['calendar sign-in expired', 'aiCalendarSignIn'],
   ['calendar api off', 'aiCalendarApiOff'], ['calendar unavailable', 'aiCalendarUnavailable'], ['calendar busy', 'aiCalendarBusy'],
   ['calendar refused', 'aiCalendarRefused'],
+  // Mail and messages (2026-12-15): switched on where the bridge has no mail or Beeper, or in a phone-only chat.
+  ['mail unavailable', 'aiMailUnavailable'],
 ]);
+// Bracketed mail label helper (retained for compatibility; transcript messages no longer carry it).
+export const mailMark = () => `[${t('aiMailMark')}]`;
 // A code the app knows gets its own sentence. Any other message (a network failure, an HTTP status, an exception
 // from the reader) keeps its reason after 'AI chat failed', so the glasses never show the bare title (2026-12-08:
 // a new Antigravity chat opened with 'AI chat failed' and no reason).
@@ -181,15 +185,18 @@ function aiDocumentProgress(chat: AiDetail) {
   const { done, total } = chat.progress;
   return done === total ? t('aiDocumentCombining') : t('aiDocumentProgress', String(done), String(total));
 }
-// Active context sources for an AI chat (Calendar now, Mail later), shown once in the glasses status bar
+// Active context sources for an AI chat (Calendar, Mail), shown once in the glasses status bar
 // rather than prefixed onto every user message.
-export type AiContextSource = 'calendar';
-export function aiContextSources(chat: Pick<AiDetail, 'calendar' | 'pendingCalendar'>): AiContextSource[] {
-  return chat.calendar === true || chat.pendingCalendar === true ? ['calendar'] : [];
+export type AiContextSource = 'calendar' | 'mail';
+export function aiContextSources(chat: Pick<AiDetail, 'calendar' | 'pendingCalendar' | 'mail' | 'pendingMail'>): AiContextSource[] {
+  const sources: AiContextSource[] = [];
+  if (chat.calendar === true || chat.pendingCalendar === true) sources.push('calendar');
+  if (chat.mail === true || chat.pendingMail === true) sources.push('mail');
+  return sources;
 }
 export function aiContextLabel(sources?: readonly AiContextSource[] | null): string {
   if (!sources?.length) return '';
-  return sources.map(source => source === 'calendar' ? t('aiCalendarMark') : '').filter(Boolean).join('+');
+  return sources.map(source => source === 'calendar' ? t('aiCalendarMark') : t('aiMailMark')).filter(Boolean).join('+');
 }
 
 export function aiTranscript(chat: AiDetail, showEngineChange = false) {
@@ -226,7 +233,7 @@ export function aiTranscript(chat: AiDetail, showEngineChange = false) {
       const mode = t(documentMode === 'relevant' ? 'aiDocumentRelevant' : 'aiDocumentWhole');
       note = (autoModel ? t('aiDocumentAuto', mode, aiEngineName(answerEngine)) : mode) + '\n' + note;
     }
-    // Context sources (Calendar, later Mail) appear once in the status bar, never as a per-message prefix;
+    // Context sources (Calendar, Mail) appear once in the status bar, never as a per-message prefix;
     // an answer that proposed an event still ends with the event and what became of it.
     const tail = role !== 'assistant' ? '' : event ? eventTranscriptLine(event) : eventError ? eventRefusedLine(eventError) : '';
     const byline = role === 'assistant' && engine ? aiEngineModelLabel({ engine, model: model ?? '', effort, modelLabel }) : '';

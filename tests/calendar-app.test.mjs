@@ -104,6 +104,12 @@ test('the transcript omits per-message [Calendar] prefixes, keeps event lines, a
       '> [Event] Dentist · Thu, 3 Dec 2026 15:00–16:00 · Work: cancelled', '/ Anything else?']);
     assert.deepEqual([...ai.aiContextSources(chat)], ['calendar']);
     assert.equal(ai.aiContextLabel(ai.aiContextSources(chat)), 'Calendar');
+    assert.deepEqual([...ai.aiContextSources({ calendar: true, mail: true })], ['calendar', 'mail']);
+    assert.equal(ai.aiContextLabel(ai.aiContextSources({ calendar: true, mail: true })), 'Calendar+Mail');
+    assert.deepEqual([...ai.aiContextSources({ mail: true })], ['mail']);
+    assert.equal(ai.aiContextLabel(ai.aiContextSources({ mail: true })), 'Mail');
+    assert.equal(ai.aiTranscript({ engine: 'claude', mail: true, history: [{ role: 'user', content: 'Check my inbox', mail: true }], pending: 'And chats?', pendingMail: true }).text,
+      '/ Check my inbox\n\n/ And chats?');
     assert.deepEqual([...ai.aiContextSources({ calendar: false })], []);
     assert.equal(ai.aiContextLabel([]), '');
     assert.equal(ai.aiError('calendar not connected'), 'Calendar not connected: run npm run calendar:connect on the PC');
@@ -139,7 +145,7 @@ test('glasses widths in nine languages: menu rows, the review instructions, stat
   const problems = [], expect = (ok, message) => { if (!ok) problems.push(message); };
   for (const lang of LANGS) inLang(lang, () => {
     // Long-press rows: 210 px and 32 bytes; 180 px, as the simulator cut a 209 px German row (2026-12-02).
-    for (const label of ['aiCalendarOn', 'aiCalendarOff', 'aiEventReviewMenu'].map(key => i18n.t(key))) {
+    for (const label of ['aiCalendarOn', 'aiCalendarOff', 'aiEventReviewMenu', 'aiMailOn', 'aiMailOff'].map(key => i18n.t(key))) {
       expect(w(label) <= 180 && utf8(label) <= 32, `${lang}: menu '${label}' ${w(label)} px ${utf8(label)} B`);
     }
     // The review page's instruction row, native and in every pixel font.
@@ -149,7 +155,7 @@ test('glasses widths in nine languages: menu rows, the review instructions, stat
         expect(fine.fineCells(hint, font) <= fine.fineLayout(font).columns - fine.fineCells(' ', font), `${lang} ${font}: '${hint}'`);
       }
     }
-    for (const note of ['aiCalendarOn', 'aiCalendarOff', 'aiEventAddedNote', 'aiEventCancelledNote', 'aiEventAlreadyAdded'].map(key => i18n.t(key))) {
+    for (const note of ['aiCalendarOn', 'aiCalendarOff', 'aiEventAddedNote', 'aiEventCancelledNote', 'aiEventAlreadyAdded', 'aiMailOn', 'aiMailOff'].map(key => i18n.t(key))) {
       expect(w(`  ${note}`) <= noteRoom(), `${lang}: note '${note}' ${w(`  ${note}`)} of ${noteRoom()} px`);
     }
     expect(w(cal.calendarMark()) <= 140, `${lang}: mark '${cal.calendarMark()}'`);

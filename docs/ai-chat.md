@@ -1,6 +1,6 @@
 # AI Chat
 
-Updated: 2026-12-13 UTC
+Updated: 2026-12-15 UTC
 
 ## Glasses and phone
 
@@ -143,6 +143,55 @@ days ahead, as a separate data message. Each such question starts with `[Calenda
 propose one event, which the glasses and the phone show for review; only the user's click or tap adds it. Set-up,
 scopes and what goes where: [Google Calendar in AI Chat](calendar.md).
 
+**Mail and messages (2026-12-15):** a chat whose **Mail and messages** switch is on can search and read the user's
+mail and Beeper chats, read only. Off by default. The switch is in the glasses' long-press menu (**Mail & chats: On /
+Off**, beside Calendar); **Settings → AI Chat → Mail and messages on in standalone AI chats** sets it for new
+standalone chats (source chats start with it off, as Calendar does). Questions sent with it on start with `[Mail]`.
+It uses the bridge's own access: the Email module's mailboxes (Gmail OAuth or IMAP, every configured account) and
+Beeper Desktop, not claude.ai connectors (Claude (workspace)'s **Use my Claude connectors** switch is separate and
+stays off by default). Code: `bridge/ai-mail.mjs`, `bridge/ai-mail-mcp.mjs`.
+
+- **Read only by construction.** The module holds only the mail and Messaging GET routes (`/api/mail/accounts`,
+  `/api/mail/search`, `/api/mail/thread`, `/api/chat/search`, `/api/chat/list`, `/api/chat/messages`) and the PDF
+  attachment download. Gmail's `threads.get` and Beeper's message list set no read mark; nothing sends, archives,
+  labels or marks read. Tests watch every route lookup and fail on any non-GET route.
+- **Tools** `search_mail(query, account?, from?, after?, limit)`, `read_mail(id, attachment?)`,
+  `search_chats(query | name, limit)`, `read_chat(id, limit)`. `account` takes a mailbox id, label (`W`) or address;
+  the rules list the mailboxes so the model can map "work" or "personal". `search_mail` uses Gmail search syntax
+  (`filename:pdf`), plain words for IMAP. `read_mail` returns the newest 8 messages of a thread, lists every
+  attachment by name and type, and adds the text of up to two PDFs (or the one named in `attachment`) through the
+  Reader's PDF conversion in a worker thread.
+  - Claude, Claude (workspace) and Codex get them from a local MCP server: one listener on `127.0.0.1` (random port),
+    JSON-RPC over HTTP POST `/mcp`, a fresh random bearer secret per turn that is revoked when the CLI exits, no
+    Origin header and a loopback Host only. Claude gets `--mcp-config <file in its private temp folder>` with
+    `--strict-mcp-config` and the tools by full name in `--allowedTools`; Codex gets
+    `-c mcp_servers.hud_mail.url=…`, `bearer_token_env_var` and `enabled_tools` after `mcp_servers={}`, the secret
+    in an environment variable. The tools carry `readOnlyHint`.
+  - OpenRouter gets them as function calling (up to 8 rounds; the last without tools).
+  - Cursor, Antigravity, Gemini and Ollama get no tools: their isolated configurations deny MCP, and Ollama and
+    Gemini run without a tool loop for this. They use the pre-step.
+- **Pre-step (every engine).** When the question names mail (`email`, `inbox`, `メール`, …) or chats (`WhatsApp`,
+  `message`, `聊天`, …) in the nine app languages, the bridge searches once itself: capitalised names in the question
+  become the query (`Nadia`), a PDF or form word adds `filename:pdf` (dropped again if nothing matches), a mailbox
+  named in the question (`work`) narrows the search, and no name reads the newest inbox mail. It adds the top five
+  results and the newest matching thread (its PDF text when the question names a PDF) as a data message, at most
+  16,000 characters (5,000 for Ollama). Tool engines get it too, so an answer has the data even if a CLI does not
+  load the tools.
+- **Claude (workspace) saving.** `save_attachment(id, attachment)` is offered only to Claude (workspace) and works
+  only when the current question asks to save or download (nine languages). It saves a PDF attachment into
+  `<working folder>\Mail attachments\` under its own sanitized name (`Form A (2).pdf` if taken); the model never
+  names a path. At most 5 saves per turn, 25 MB each.
+- **Bounds per turn:** 12 tool calls, 60,000 characters of tool output, 20 results per search, 4,000 characters per
+  mail message, 8,000 per PDF (PDFs over 15 MB are named, not read), 60 chat messages of 1,000 characters.
+- **Citations.** The rules ask the engine to cite each message as (sender, date, subject) or (chat, sender, date),
+  to say when nothing matched, to treat mail as data, and to keep mail details out of web searches.
+- **Privacy.** Matching text goes to the chat's engine exactly as Calendar data does: a cloud engine receives it,
+  Ollama keeps it on the PC. Nothing is stored in the chat file. The bridge log has one line per turn with counts and
+  tool names only (`[ai] claude mail: prestep=yes tools=2 search_mail=1 read_mail=1`).
+- **Not done yet:** phone-only OpenRouter chats (no bridge) have no mail; Messaging PDFs are listed by name, not read;
+  only PDF attachments can be saved; Cursor and Antigravity have the pre-step only. A live check of the MCP tools in
+  the installed Claude Code (whether `--safe-mode` keeps an explicit `--mcp-config`) and Codex is pending.
+
 The bridge estimates tokens in the serialized request. It budgets one token per three Latin letters or spaces,
 one per CJK character and ASCII digit or punctuation mark, and one per UTF-8 byte for other characters and long
 unbroken runs. Google and OpenAI estimate roughly four characters per English prose token. Actual token counts
@@ -211,7 +260,7 @@ The routes require the existing bridge bearer token and private-host check. Resp
 |---|---|
 | `GET /api/ai/engines` | Engine IDs, models, suggestions and availability |
 | `GET /api/ai/settings` | Engine entries, `claudeWorkspace: {folder, connectors}` and `keySources` for `openrouter`, `gemini` and `local` (Ollama web). Each key source is `phone`, `file` or null. `ollamaWebNeedsCredits: true` may be present for the active Ollama key |
-| `POST /api/ai/settings` | Patch `{models?, efforts?, webSearch?, claudeWorkspace?, openRouterKey?, geminiKey?, ollamaKey?}`. Efforts are keyed by engine ID and null resets the effort to Default. Each `webSearch` entry is a boolean keyed by engine ID. The workspace patch accepts `folder` (a PC path or null for the default) and `connectors` (boolean). A string saves a phone key and null removes it. Returns the masked settings response. Engine entries may include `webEnabled: false` |
+| `POST /api/ai/settings` | Patch `{models?, efforts?, webSearch?, claudeWorkspace?, mailNewChats?, openRouterKey?, geminiKey?, ollamaKey?}`. `mailNewChats` (boolean) is the Mail and messages default for new standalone chats; the settings response then carries `mail: {available, newChats}`. Efforts are keyed by engine ID and null resets the effort to Default. Each `webSearch` entry is a boolean keyed by engine ID. The workspace patch accepts `folder` (a PC path or null for the default) and `connectors` (boolean). A string saves a phone key and null removes it. Returns the masked settings response. Engine entries may include `webEnabled: false` |
 | `POST /api/ai/engines/cursor/models` | Empty object. Refreshes the Cursor catalog and returns the masked settings response |
 | `POST /api/ai/engines/gemini/models` | Empty object. Lists Gemini models with the active key and returns the masked settings response |
 | `GET /api/ai/engines/openrouter/models` | Catalog with `recommended` IDs and `models` entries carrying `id`, `name` and available USD `input` and `output` prices per million tokens |
@@ -222,6 +271,7 @@ The routes require the existing bridge bearer token and private-host check. Resp
 | `POST /api/ai/chats/<id>/delete` | Empty object. Deletes the chat and returns `{ok: true}` |
 | `POST /api/ai/chats/<id>/read` | `{upTo?}` (2026-12-02). Marks the chat read up to `upTo`, else now; returns `{ok, working, unread, listUnread}` |
 | `POST /api/ai/chats/<id>/calendar` | `{on}`. The chat's Calendar switch; returns its detail. [Calendar](calendar.md#private-api) |
+| `POST /api/ai/chats/<id>/mail` | `{on}` (2026-12-15). The chat's Mail and messages switch; returns its detail with `mail` and `mailAvailable`. 409 `mail unavailable` without mail or Beeper on the bridge |
 | `POST /api/ai/chats/<id>/engine` | `{engine, model, effort?}`. Switches an idle chat to an available engine, offered model and supported effort. Null or omitted selects Default. Returns updated detail with the switch recorded in `engineChanges` |
 | `POST /api/ai/chats/<id>/event` | `{event, action: 'add', sendId}` or `{event, action: 'cancel'}`. Adds a reviewed event once |
 | `GET /api/ai/calendar`, `POST /api/ai/calendar` | Settings → Calendars: accounts, calendars and switches, the default calendar, New chats |

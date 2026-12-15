@@ -29,11 +29,16 @@ export async function workingFolder(folder) {
   } catch { return null; }
 }
 
-export function claudeWorkspaceArgs({ model, effort, web, sessionId, resume, connectors = false }) {
+// mcp (2026-12-15, Mail and messages; bridge/ai-mail.mjs): { configFile, tools } adds the bridge's mail MCP server and
+// allows its tools by full name. Without connectors, the strict MCP configuration loads only that server, so the
+// blanket mcp__* deny is replaced by it (a deny would win over the allow).
+export function claudeWorkspaceArgs({ model, effort, web, sessionId, resume, connectors = false, mcp = null }) {
   const tools = [...fileTools, ...(web ? ['WebSearch', 'WebFetch'] : [])];
-  const denied = [...deniedTools, ...(!connectors ? ['mcp__*'] : [])];
+  const allowed = [...tools, ...(mcp ? mcp.tools : [])];
+  const denied = [...deniedTools, ...(!connectors && !mcp ? ['mcp__*'] : [])];
   return ['-p', '--restricted', '--no-chrome', '--disable-slash-commands',
-    '--tools', tools.join(','), '--allowedTools', tools.join(','), '--disallowedTools', denied.join(','),
+    '--tools', tools.join(','), '--allowedTools', allowed.join(','), '--disallowedTools', denied.join(','),
+    ...(mcp ? ['--mcp-config', mcp.configFile] : []),
     ...(connectors ? ['--permission-mode', 'manual', '--permission-prompt-tool', 'stdio', '--input-format', 'stream-json']
       : ['--permission-mode', 'dontAsk', '--permission-prompts', 'none', '--strict-mcp-config']),
     '--settings', JSON.stringify({ disableAllHooks: true, autoMemoryEnabled: false, disableClaudeAiConnectors: !connectors }),
