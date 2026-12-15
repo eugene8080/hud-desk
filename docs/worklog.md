@@ -24,8 +24,14 @@ Both renderers stay in the package. With the switch off, an unavailable saved st
 Ledger and retains its slot overrides and the phone's other HUD settings. The official G2 simulator
 showed seven choices with the switch off and nine with it on. Turning it off from Sodium Haze restored
 Vector Ledger and hid the head-motion switch and Calibrate. Store copy describes seven styles and
-`store/screenshots/portal-1298/` is the current Finance gallery for 1.0.300. TypeScript and the production
-build passed. Integration and publication are with the coordinator. No version bump, beta upload or push.
+`store/screenshots/portal-1298/` is the current Finance gallery for 1.0.300. On main `27ed119` the full suite
+passed 2,212 with two skipped at four concurrent test files. At default concurrency one Beeper/Gmail fixture
+failed and then passed in isolation and in the full rerun. After merging main `18b10bd` (the HUD Watch version
+and release-note update), TypeScript, the production build, the official simulator, and 59 store, session
+and Watch tests passed. Integration and publication are with the coordinator. No worker version bump,
+beta upload or push.
+
+2026-12-15 UTC beta 1.0.360 (bridge 1.0.360): worker watch-reply (Codex GPT-6.2 Sol, deb815f + 79fd6d6) merged at the HUD Watch session's request: POST /api/watch/chat/reply (quoted reply via Beeper replyToMessageID) and POST /api/watch/chat/react (reactions 👍 🙏 🙂 😄 😂 😉 😞 😢 only), with the watch key, existing write guards and error codes, chatReply / chatReact flags in hello and in GET /api/watch/chat; mock Beeper tests only. Bridge restarted. Same day: Eugene approved publishing 1.0.300 (seven styles) and holding back Smoked Twin and Sodium Haze in a private repository (TODOS.md); billing not planned (docs/market-research.md). Full suite 2,211 passed, 2 skipped (worker). Open: the watch's live check.
 
 2026-12-15 UTC worker watch-reply follow-up (Codex GPT-6, task `task_57e0d0e4e758`, NOT merged). Aligned
 the reaction keys with HUD Watch in this order: 👍 🙏 🙂 😄 😂 😉 😞 😢. Chat detail now includes each

@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-15. Current beta: **1.0.359**. Finance publication uses the approved 1.0.300 build and its `store/screenshots/portal-1298/` set. The copy below describes the seven released styles.
+Updated: 2026-12-15. Current beta: **1.0.360**. Finance publication uses the approved 1.0.300 build and its `store/screenshots/portal-1298/` set. The copy below describes the seven released styles.
 
 Open this file when you update a release in Even Hub:
 
@@ -826,8 +826,6 @@ Novedades desde 1.0.233: la pantalla HUD ofrece siete estilos y muestra la hora,
 
 ## Paste: what's new
 
-Draft for the next build. Replace the version prefix when updating `app/app.json` for release.
-
 <!-- whatsnew:start -->
-1.0.359: New since 1.0.233: HUD home in seven styles, including Vector Ledger, Capital Maven and Archival Index, with customizable time, weather, markets, messages, coding and AI usage. New Markets module: watchlist, intraday charts, forward estimates, earnings beats and misses, segments and analyst ratings. Use free Twelve Data and FMP keys on your phone or Bloomberg through your PC. Claude (workspace) works with documents in a PC folder. Extra dimming throughout the app.
+1.0.360: PC bridge: HUD Watch can reply to a chosen message and add an emoji reaction.
 <!-- whatsnew:end -->
