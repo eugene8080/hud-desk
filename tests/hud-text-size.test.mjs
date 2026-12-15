@@ -254,7 +254,7 @@ test('HUD text size preference defaults to Normal, parses safely, and localizes 
   }
 });
 
-test('store HUD Settings hides the style picker and motion controls even with motion saved on', async () => {
+test('store HUD Settings offers two styles and hides motion controls even with motion saved on', async () => {
   const { document } = parseHTML(await readFile(new URL('../app/index.html', import.meta.url), 'utf8'));
   const home = makeHome({}, load('hud-home/styles/index.ts').OFFERED_HUD_STYLES);
   const card = phoneHudMod.createPhoneHud(document, {
@@ -267,8 +267,10 @@ test('store HUD Settings hides the style picker and motion controls even with mo
     weather: { place: () => null, error: () => null, unit: () => 'c' },
   });
   card.render();
-  assert.deepEqual(Array.from(document.querySelectorAll('#hud-style select'), el => el.getAttribute('aria-label')),
-    ['HUD text size', 'Night mode']);
+  const controls = Array.from(document.querySelectorAll('#hud-style select'));
+  assert.deepEqual(controls.map(el => el.getAttribute('aria-label')), ['HUD style', 'HUD text size', 'Night mode']);
+  assert.deepEqual(Array.from(controls[0].options, o => [o.value, o.textContent, o.selected]),
+    [['vector-ledger', 'Vector Ledger', true], ['capital-maven', 'Capital Maven', false]]);
   assert.equal(document.getElementById('hud-motion-switch').closest('[hidden]').id, 'imu-test');
   assert.equal(document.getElementById('imu-run').closest('[hidden]').id, 'imu-run');
   assert.equal(document.getElementById('imu-test').hidden, true);

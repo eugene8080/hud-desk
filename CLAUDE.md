@@ -111,7 +111,10 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-15 UTC from the newest worklog entries:
-- 2026-12-15 UTC beta 1.0.358 (bridge 1.0.358): AI Chat engine Claude (workspace); bridge restarted. Submission build stays 1.0.357.
+- 2026-12-15 UTC worker free-set (task `task_7cc7d374b144`, NOT merged): prepared 1.0.359 for Finance with
+  Vector Ledger by default and Capital Maven as the second HUD style. Verified both style pickers on the official
+  G2 simulator and prepared the eight Demo images in `store/screenshots/portal-1359/`.
+- 2026-12-15 UTC beta 1.0.358 (bridge 1.0.358): AI Chat engine Claude (workspace); bridge restarted.
 - 2026-12-15 UTC worker ai-cowork (Codex, task `task_83676906c079`, NOT merged): Claude (workspace)
   uses a PC folder and one Claude Code session per chat. The phone shows the record, transcript folder
   and recent file names. Scratch verification and the connector settings are in docs/ai-chat.md and docs/worklog.md.

@@ -1,6 +1,6 @@
 // Check the store HUD on the official G2 simulator with ?code=demo&lang=en.
 // Start a fresh simulator on the worktree's Vite server with the automation and WebView2 debug ports below.
-// Captures go under .local; the raw cold-start PNG preserves the simulator alpha for the portal.
+// Captures go under .local; raw HUD PNGs preserve simulator alpha for the portal.
 import assert from 'node:assert/strict';
 import { mkdir, writeFile } from 'node:fs/promises';
 import sharp from 'sharp';
@@ -68,7 +68,16 @@ try {
   await input('context_menu');
   const menu = await captureGlasses('hud-long-press-menu');
   assert.notDeepEqual(menu, hud, 'the context menu changes the displayed frame');
-  await input('double_click');
+  await input('down'); // Extra dimming is first, HUD style is second.
+  await input('click');
+  const picker = await captureGlasses('glasses-style-picker');
+  assert.notDeepEqual(picker, menu, 'the style menu opens its picker');
+  await input('down');
+  await input('click');
+  const capital = await captureGlasses('capital-maven');
+  assert.notDeepEqual(capital, hud, 'Capital Maven renders a different HUD');
+  assert.equal((await sharp(capital).metadata()).hasAlpha, true);
+  await writeFile(`${out}/capital-maven.png`, capital);
 
   const settings = await evaluate(`(() => {
     document.getElementById('tab-settings').click();
@@ -76,19 +85,30 @@ try {
     if (fold.hidden) document.getElementById('set-hud-toggle').click();
     const style = document.getElementById('hud-style');
     const controls = [...style.querySelectorAll('select')].map(select => select.getAttribute('aria-label'));
+    const picker = style.querySelector('select[aria-label="HUD style"]');
     const motionVisible = ['hud-motion-switch', 'imu-run'].map(id => document.getElementById(id).getClientRects().length > 0);
     const card = document.getElementById('hud-card');
     const r = card.getBoundingClientRect();
-    return { controls, motionVisible, reset: document.getElementById('hud-reset').textContent,
+    return { controls, motionVisible,
+      options: [...picker.options].map(option => [option.value, option.textContent]), selected: picker.value,
       version: document.querySelector('#app-heading .ver').textContent,
       clip: { x: r.left + scrollX, y: r.top + scrollY, width: r.width, height: r.height, scale: 1 } };
   })()`);
-  assert.deepEqual(settings.controls, ['HUD text size', 'Night mode']);
+  assert.deepEqual(settings.controls, ['HUD style', 'HUD text size', 'Night mode']);
+  assert.deepEqual(settings.options, [['vector-ledger', 'Vector Ledger'], ['capital-maven', 'Capital Maven']]);
+  assert.equal(settings.selected, 'capital-maven', 'glasses selection updates phone Settings');
   assert.deepEqual(settings.motionVisible, [false, false]);
-  assert.match(settings.reset, /Reset to v1\.2/);
-  console.log('Settings', settings.version, settings.controls, 'motion controls hidden');
+  console.log('Settings', settings.version, settings.options, 'selected', settings.selected, 'motion controls hidden');
   const screenshot = await cdp('Page.captureScreenshot', { format: 'png', captureBeyondViewport: true, clip: settings.clip });
   await writeFile(`${out}/hud-settings.png`, Buffer.from(screenshot.data, 'base64'));
+  await evaluate(`(() => {
+    const picker = document.querySelector('#hud-style select[aria-label="HUD style"]');
+    picker.value = 'vector-ledger';
+    picker.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await wait(1200);
+  const restored = await captureGlasses('vector-ledger-restored');
+  assert.notDeepEqual(restored, capital, 'the phone picker restores the Vector Ledger HUD');
 } finally {
   socket.close();
 }

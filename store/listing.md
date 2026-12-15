@@ -1,7 +1,38 @@
 # Even Hub listing — HUD Desk
 Updated: 2026-12-15
 
-## Finance resubmission prepared for 1.0.357
+## Finance resubmission prepared for 1.0.359
+
+The contest entry must be reviewed and published by 20 December 2026 at 16:00 UTC. The submission
+uses public version 1.0.233 as the release-note baseline. Use the description and eight localized notes
+in `store/features.md` and the eight transparent 576 × 288 screenshots in `store/screenshots/portal-1359/`.
+
+Build changelog
+
+> 1.0.359: New since 1.0.233: HUD home in two styles, Vector Ledger and Capital Maven, with customizable time, weather, markets, messages, coding and AI usage. New Markets module: watchlist, intraday charts, forward estimates, earnings beats and misses, segments and analyst ratings. Use free Twelve Data and FMP keys on your phone or Bloomberg through your PC. Claude (workspace) works with documents in a PC folder. Extra dimming throughout the app.
+
+Finance entry text
+
+> HUD Desk Markets puts financial analysis on G2. Choose Capital Maven for the market-hours dial and watchlist, or Vector Ledger for exchange countdowns, index moves and ticker prices. Open Markets for intraday charts, enterprise value, forward P/E, EBIT and EPS estimates, analyst ratings, quarterly earnings beats and misses, and revenue by segment. Pages identify the source, data time and delay. Use your free Twelve Data and FMP keys on your phone or Bloomberg through your own PC. Demo mode shows invented companies for reviewers. Markets is read-only.
+
+Upload the screenshots in this order. All show Demo or store fixture data.
+
+| Portal file | Shows |
+| --- | --- |
+| `store/screenshots/portal-1359/01-hud-capital-maven.png` | Capital Maven HUD home |
+| `store/screenshots/portal-1359/02-hud-vector-ledger.png` | Vector Ledger HUD home |
+| `store/screenshots/portal-1359/03-markets-watchlist.png` | Markets watchlist |
+| `store/screenshots/portal-1359/04-markets-company.png` | Company overview |
+| `store/screenshots/portal-1359/05-markets-analysts.png` | Analyst recommendations |
+| `store/screenshots/portal-1359/06-coding-reader.png` | Coding reader |
+| `store/screenshots/portal-1359/07-messaging-translate.png` | Messaging with translation |
+| `store/screenshots/portal-1359/08-ai-chat.png` | AI Chat |
+
+The two HUD screenshots are fresh captures from the official G2 simulator. Slots 03–08 reuse
+module images from `store/screenshots/portal-1357/`. The watchlist, company overview and analyst chart
+cover the main Markets views. The separate quarterly EPS screenshot stays in the 1.0.357 gallery.
+
+## Earlier Finance submission candidate, 1.0.357
 
 The contest entry must be reviewed and published by 20 December 2026 at 16:00 UTC. The submission
 uses public version 1.0.233 as the release-note baseline. Use the description and eight localized notes

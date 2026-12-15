@@ -26,7 +26,7 @@ export const HUD_STYLE_FACTORIES: { id: HudStyleId; factory: HudStyleFactory }[]
   { id: 'smoked-twin', factory: hud => smokedTwin(hud) },
   { id: 'sodium-haze', factory: hud => sodiumHaze(hud) },
 ];
-export const OFFERED_HUD_STYLES: readonly [HudStyleId, ...HudStyleId[]] = ['vector-ledger'];
+export const OFFERED_HUD_STYLES: readonly [HudStyleId, ...HudStyleId[]] = ['vector-ledger', 'capital-maven'];
 export const DEFAULT_HUD_STYLE = OFFERED_HUD_STYLES[0];
 export const HUD_STYLE_KEY = 'hud-style';
 
