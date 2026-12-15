@@ -19,9 +19,31 @@ export default defineConfig(({ mode }) => ({
     name: 'public-hud-build',
     enforce: 'pre',
     transform(code, id) {
+      if (process.env.HUD_PRIVATE_STYLES !== '0') return;
       // Remove the glob before Vite expands its eager imports so the private files are never loaded.
-      if (process.env.HUD_PRIVATE_STYLES !== '0' || !id.endsWith('/hud-home/styles/private-registry.ts')) return;
-      return code.replace(/import\.meta\.glob<PrivateHudStyle>\([^\n]+\)/, '{} as Record<string, PrivateHudStyle>');
+      if (id.endsWith('/hud-home/styles/private-registry.ts')) {
+        return code.replace(/import\.meta\.glob<PrivateHudStyle>\([^\n]+\)/, '{} as Record<string, PrivateHudStyle>');
+      }
+      // Strip premium licence verifier, public keys and pricing config from public-only builds.
+      if (id.endsWith('/src/licence.ts')) {
+        return [
+          'export const LICENCE_PREFIX = "";',
+          'export const LICENCE_VERSION = 1;',
+          'export const LICENCE_PRODUCT = "";',
+          'export const HUD_LICENCE_KEY = "hud-licence";',
+          'export const HUD_LICENCE_PICKS_KEY = "hud-licence-picks";',
+          'export const PREMIUM_BUY_URL = "";',
+          'export const PREMIUM_DEFAULT_PRICE = "";',
+          'export const PREMIUM_PACK_PRICES = {};',
+          'export const PREMIUM_STYLE_PRICES = {};',
+          'export const LICENCE_PUBLIC_KEYS = [];',
+          'export const premiumStylePrice = () => "";',
+          'export const parseLicencePicks = () => [];',
+          'export const serializeLicencePicks = () => "";',
+          'export const togglePackPick = () => ({ ok: false, picks: [] });',
+          'export const verifyLicence = async () => ({ ok: false, error: "unavailable" });',
+        ].join('\n');
+      }
     },
   }, {
     name: 'include-upstream-license',
@@ -83,5 +105,6 @@ export default defineConfig(({ mode }) => ({
     __RELAY_ORIGIN__: JSON.stringify(relayOrigin),
     __APP_VERSION__: JSON.stringify(manifest.version),
     __MARKETS_BRIDGE_ORIGIN__: JSON.stringify(mode === 'markets' ? process.env.HUD_MARKETS_BRIDGE_ORIGIN || '' : ''),
+    __PUBLIC_ONLY_BUILD__: JSON.stringify(process.env.HUD_PRIVATE_STYLES === '0'),
   },
 }));

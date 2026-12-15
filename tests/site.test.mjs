@@ -169,12 +169,14 @@ test('the hero shows glasses captures at whole-number scale and never shrinks th
 const STARTER_NEWS_DISCLOSURE = 'On first install, News includes four free papers from BBC, CBC, The Guardian and CNN. Your PC fetches their public pages. You can remove the papers in Settings > Reader > News feeds. Your PC also fetches links and feeds you add and their articles, so the sites see your PC\'s internet address. If a site refuses, the bridge may read a public archive copy.';
 const PUBLISHED_NEWS_DISCLOSURE = 'Links you add, and the News feeds you add with their articles, are fetched by your PC, so those sites see your PC\'s internet address; if a site refuses, the bridge may read a public archive copy.';
 const REDDIT_DISCLOSURE = '**Reddit in Reader.** Your PC fetches the Reddit pages you add, through your PC’s Chrome where needed. If you add a private Reddit RSS link, the bridge stores the link on your PC, sends it only to Reddit when fetching the feed, and displays a masked address on your phone. HUD Desk does not collect Reddit passwords or session cookies.';
+const PREMIUM_DRAFT_DISCLOSURE = '**Premium HUD styles (DRAFT — for review before publication).** If you purchase an optional premium HUD style or pack, checkout, payment processing, tax and receipts are handled by Gumroad as Merchant of Record under Gumroad\'s own privacy policy and terms; HUD Desk never sees or collects your payment card details. Quiet Signal keeps your purchase email address and Gumroad order reference solely to deliver your signed licence key (`HUD1-…`), assist with refund requests and recover a lost key if you contact quietsignal.apps@gmail.com. Inside the app, your licence key and any pack style selections are verified offline on your phone, stay in the Even app\'s local storage, and are never logged or sent to your PC bridge or any server. You can delete the key from your phone at any time under Settings → HUD home → Licence (Remove key).';
 
 function publishedPolicy(markdown, page) {
   // These store disclosures can ship before their separately approved website updates.
   const news = page.includes(PUBLISHED_NEWS_DISCLOSURE) ? markdown.replace(STARTER_NEWS_DISCLOSURE, PUBLISHED_NEWS_DISCLOSURE) : markdown;
   const gap = news.includes('\r\n') ? '\r\n\r\n' : '\n\n';
-  return page.includes('<strong>Reddit in Reader.</strong>') ? news : news.replace(REDDIT_DISCLOSURE + gap, '');
+  const reddit = page.includes('<strong>Reddit in Reader.</strong>') ? news : news.replace(REDDIT_DISCLOSURE + gap, '');
+  return page.includes('Premium HUD styles') ? reddit : reddit.replace(gap + PREMIUM_DRAFT_DISCLOSURE, '');
 }
 
 test('the privacy page matches the store policy apart from the pending News disclosures', () => {

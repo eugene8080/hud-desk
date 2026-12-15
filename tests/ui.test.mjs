@@ -127,6 +127,7 @@ vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/chat-shar
 // Demo mode's pairing slot (2026-12-01): the real module.
 const demoModeExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/demo-mode.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: demoModeExports, JSON });
+const licenceExports = appLoader({ globals: { crypto: globalThis.crypto, TextDecoder } })('licence.ts');
 // Keyboard keep-awake and the black cover (2026-12-02): the real modules; the stub page has no media element,
 // so the video fallback is absent unless a test passes a navigator with a wake lock (options.navigator).
 const keyAwakeExports = {};
@@ -417,6 +418,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './phone-header': phoneHeaderExports,
     './theme': themeExports,
     './demo-mode': demoModeExports,
+    './licence': options.licence ?? licenceExports,
     './key-awake': keyAwakeExports,
     './black-cover': blackCoverExports,
     './glasses-mirror': mirrorExports,
@@ -2870,7 +2872,7 @@ test('HUD style and Extra dimming are reachable from the HUD menu and redraw the
     const chosen = styles.findIndex(style => style.id === id);
     await h.menu(menuAction('HUD style'));
     assert.deepEqual(menuItems(h).slice(1).map(label => label.slice(4)),
-      Array.from(styles, style => hudModules['./hud-home/styles'].hudStylePickerName(style, 'Unreleased')));
+      Array.from(styles, style => style.name));
     assert.equal(menuItems(h).slice(1).findIndex(label => label.startsWith('[x]')), styles.findIndex(style => style.id === (h.storage.get('hud-style') ?? 'vector-ledger')));
     await h.pickRow(chosen + 1);
     assert.ok(isHudPage(h.pages.at(-1)));

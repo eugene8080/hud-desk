@@ -252,7 +252,7 @@ test('HUD Settings offers the seven released styles when no private styles are i
   const home = makeHome({}, null);
   assert.deepEqual(plain(stylesMod.OFFERED_HUD_STYLES), releasedStyles.map(([id]) => id));
   assert.equal(home.style().id, 'vector-ledger');
-  assert.equal(home.setShowUnreleasedStyles(true), false);
+  assert.equal(home.setUnlockedPremiumStyles(['sodium-haze']), false);
   assert.deepEqual(plain(home.styles().map(({ id }) => id)), releasedStyles.map(([id]) => id));
 });
 
