@@ -224,11 +224,11 @@ test('a turn bounds tool calls and characters, refuses unknown tools and logs co
 test('the pre-step answers Eugene\'s two questions from fixture mail and says when nothing matched', async () => {
   const mail = fixtureMail();
   const ctx = createMailContext({ mail, chat: fixtureChat(), pdfText });
-  const michelle = await ctx.turn({ engine: 'local', question: 'Can you check my emails to see what Priya emailed me?', toolEngine: false });
-  assert.match(michelle.text, /Mail search \(matching Priya; every mailbox\)/);
-  assert.match(michelle.text, /\[M1\] id=personal:tPriya .*From: Priya Shah .*Subject: Dinner on Friday/);
-  assert.match(michelle.text, /Are we still on for dinner on Friday at 7\?/);
-  assert.ok(michelle.text.length <= MAIL_LIMITS.PRESTEP_LOCAL_CHARS + 10);
+  const askPriya = await ctx.turn({ engine: 'local', question: 'Can you check my emails to see what Priya emailed me?', toolEngine: false });
+  assert.match(askPriya.text, /Mail search \(matching Priya; every mailbox\)/);
+  assert.match(askPriya.text, /\[M1\] id=personal:tPriya .*From: Priya Shah .*Subject: Dinner on Friday/);
+  assert.match(askPriya.text, /Are we still on for dinner on Friday at 7\?/);
+  assert.ok(askPriya.text.length <= MAIL_LIMITS.PRESTEP_LOCAL_CHARS + 10);
   mail.calls.length = 0;
   const formsAsk = await ctx.turn({ engine: 'claude-workspace',
     question: 'Can you check my recent emails from Nadia on my work email? She sent me some PDF forms to fill out.', toolEngine: false });
