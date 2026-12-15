@@ -64,7 +64,7 @@ test('a workspace chat resumes one saved session after a bridge restart and expo
   const root = tempDir(t), folder = await realpath(root), project = join(root, 'projects', 'fixture');
   await mkdir(project, { recursive: true });
   const spawned = [];
-  const options = { aiOptions: { dir: join(root, 'data'), workspaceEnv: { CLAUDE_CONFIG_DIR: root },
+  const options = { aiOptions: { dir: join(root, 'data'), workspaceEnv: { CLAUDE_CONFIG_DIR: root, CLAUDE_CODE_TMPDIR: join(root, 'tmp') },
     commands: { claude: { file: 'fixture-claude' } }, readerConfig: { cloudProxy: false },
     proxyOptions: { routeFile: null }, transport: async () => new Response('{}'),
     run: async ({ args }, { cwd, input, onStdout }) => {
@@ -87,7 +87,7 @@ test('a workspace chat resumes one saved session after a bridge restart and expo
       frame(onStdout, { type: 'result', session_id: id, result: 'Fixture answer' });
     } } };
   const bridge = await serve(t, options);
-  assert.deepEqual((await bridge.get(settings)).data.claudeWorkspace, { folder: null, connectors: false });
+  assert.deepEqual((await bridge.get(settings)).data.claudeWorkspace, { folder: null, connectors: false, code: true, libreOffice: null });
   assert.equal((await bridge.post(settings, { claudeWorkspace: { folder: 'relative' } })).status, 400);
   assert.equal((await bridge.post(settings, { claudeWorkspace: { connectors: 'true' } })).status, 400);
   assert.equal((await bridge.post(settings, { claudeWorkspace: { folder } })).status, 200);
