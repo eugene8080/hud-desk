@@ -8,6 +8,13 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
 
 ## Open work
 
+- [ ] **Premium HUD plan (Eugene, 2026-12-15).** Let 1.0.300 (Finance entry, in review since 2026-12-12) be
+  approved and published; the upload after it ships only Vector Ledger as a free HUD; the other styles move to a
+  private repository built only into the store app, unlocked by an emailed key (docs/premium-styles-research.md:
+  Gumroad, signed offline key, ask Even first about checkout links and key storage under section 4.2). Removing
+  them from GitHub history needs git filter-repo and a force push: hold for Eugene's explicit yes at that moment;
+  it does not recall copies already cloned or the styles inside published Even Hub builds (1.0.300). Clean-room
+  rewrite of the remaining upstream Orca Glass code: spec by worker upstream-prd (docs/clean-room/).
 - [ ] **Hey Even read-only pilot (2026-12-14).** After integration, check Custom Agent Save, summaries,
   a follow-up, revocation and switching back to Even Agent on the paired phone and G2. See docs/even-agent.md.
 

@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-15 UTC Eugene's decisions: (1) premium HUDs: let 1.0.300 through, next upload only Vector Ledger free, other styles to a private repo with key unlocks, history scrub held for his explicit yes (TODOS.md); (2) a clean-room rewrite of the 2,080 remaining upstream lines: worker upstream-prd writes the spec; (3) AI chat as a Cowork-style folder used through Coding's New Session: folder 'HUD Desk Chat' in his personal OneDrive with a CLAUDE.md (documents only, no scripts), to be added in Orca as a folder project by him; (4) worker iris-compare reads his 25 IRIS / OcuClaw screenshots (kept outside the repo).
+
 2026-12-15 UTC worker premium-research (Codex, task `task_4e5b0807bb48`, NOT merged). Checked Even Hub's public
 terms and QA rules, existing paid G2 offers, five checkout providers, SDK 0.0.16, and GitHub visibility and
 history rules. Git blame at `d7fa22e` attributed 2,080 of 254,724 text lines in 35 files to the eight upstream
