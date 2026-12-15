@@ -6,7 +6,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { appLoader } from './app-loader.mjs';
+import { appLoader, registeredHudStyleIds } from './app-loader.mjs';
 
 const { parseHTML } = createRequire(import.meta.url)('linkedom');
 const load = appLoader();
@@ -46,7 +46,7 @@ function controller(over = {}) {
     changed: () => {}, setTimer: () => 0, clearTimer: () => {},
     ...over,
   };
-  return home.createHudHome(deps);
+  return home.createHudHome(deps, registeredHudStyleIds(load));
 }
 
 test('effectivePerspective enforces the 5.0 px post-warp cap-height guard', () => {

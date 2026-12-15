@@ -1,5 +1,35 @@
-# Even Hub listing — Orca Glass
-Updated: 2026-12-12
+# Even Hub listing — HUD Desk
+Updated: 2026-12-15
+
+## Finance resubmission prepared for 1.0.357
+
+The contest entry must be reviewed and published by 20 December 2026 at 16:00 UTC. The submission
+uses public version 1.0.233 as the release-note baseline. Use the description and eight localized notes
+in `store/features.md` and the eight transparent 576 × 288 screenshots in `store/screenshots/portal-1357/`.
+
+Build changelog:
+
+> 1.0.357: New since 1.0.233: Vector Ledger HUD home with customizable time, weather, markets, messages, coding and AI usage. New Markets module: watchlist, intraday charts, forward estimates, earnings beats and misses, segments and analyst ratings. Use free Twelve Data and FMP keys on your phone or Bloomberg through your PC. Extra dimming throughout the app.
+
+Finance entry text:
+
+> HUD Desk Markets puts financial analysis on G2. Vector Ledger opens with exchange countdowns, index moves and watchlist prices. Open Markets for intraday charts, enterprise value, forward P/E, EBIT and EPS estimates, analyst ratings, quarterly earnings beats and misses, and revenue by segment. Pages identify the source, data time and delay. Use your free Twelve Data and FMP keys on your phone or Bloomberg through your own PC. Demo mode shows invented companies for reviewers. Markets is read-only.
+
+Upload the screenshots in this order. All show Demo or store fixture data.
+
+| Portal file | Shows |
+| --- | --- |
+| `store/screenshots/portal-1357/01-hud-vector-ledger.png` | Vector Ledger HUD home |
+| `store/screenshots/portal-1357/02-markets-watchlist.png` | Markets watchlist |
+| `store/screenshots/portal-1357/03-markets-company.png` | Company overview |
+| `store/screenshots/portal-1357/04-markets-analysts.png` | Analyst recommendations |
+| `store/screenshots/portal-1357/05-markets-beats.png` | Quarterly EPS beats and misses |
+| `store/screenshots/portal-1357/06-coding-reader.png` | Coding reader |
+| `store/screenshots/portal-1357/07-messaging-translate.png` | Messaging with translation |
+| `store/screenshots/portal-1357/08-ai-chat.png` | AI Chat |
+
+The HUD is a fresh capture from the official G2 simulator. The seven module screenshots are the
+corresponding originals from `store/screenshots/portal-1298/`. See the 1.0.357 section in `store/gallery.html`.
 
 ## Resubmission with the HUD home: 1.0.300 SUBMITTED by Eugene 2026-12-12 05:54 UTC (Finance, entry ID 22, In review)
 
@@ -42,33 +72,12 @@ keys work without it), in-app purchases No.
 The store description in store/features.md ('Paste: store description') and store/description.txt names Markets
 (six apps).
 
-## Portal set for 1.0.298
+## HUD style captures from 1.0.298
 
-Agent: Antigravity (Gemini 4 Neon), Orca worker for the coordinator (task task_5e7ce9222823). Finance submission resubmit
-with all seven HUD home styles. Repo only: nothing uploaded to Even Hub. Demo data only (invented securities from
-`app/src/markets-demo.ts`, invented messages, coding workspaces and meetings; clock and countdowns show the simulator's
-time; nothing clipped). Captured from the official G2 simulator (`evenhub-simulator.exe`, `/api/screenshot/glasses`,
-native `576x288` RGBA transparent framebuffer, exact same size, alpha levels and framing as `portal-1280/01-hud-home*.png`).
-
-- **Even Hub portal limit**: **8 screenshots at most** (verified across `portal/`, `portal-1232/`, `portal-1273/` and
-  `portal-1280/`). Upload the transparent originals (the portal overlays them onto its Environment photo; an opaque black
-  copy shows as a black box).
-- **Portal set, upload in this order** (8 transparent originals; each byte-identical to its source):
-
-| Portal file | Same pixels as | Shows |
-| --- | --- | --- |
-| `screenshots/portal-1298/01-hud-vector-ledger.png` | `native/57-hud-vector-ledger.png` | HUD home (Vector Ledger, v1.2): clock, module rail, NYSE/HKEX countdowns, index dials (`DEMO500`, `DEMOTECH`, `DEMOASIA`), two tickers (`FBKM US`, `CTSO HK`), messages, coding alerts, Claude 5-hour arc. Demo data. |
-| `screenshots/portal-1298/02-hud-capital-maven.png` | `native/58-hud-capital-maven.png` | HUD home (Capital Maven): 24-hour market-hours concentric dial, six LLM usage bars, six `Price and change (%)` ticker boxes (`FBKM US` through `WKMN LN`), messages, coding alerts, Claude 5-hour arc. Demo data. |
-| `screenshots/portal-1298/03-hud-archival-index.png` | `native/59-hud-archival-index.png` | HUD home (Archival Index; style id `rain-archive`): zero-glow clear-glass layout, hairline margin ticks, dot-matrix usage bars, meeting + markets glance, messages, coding alerts, `— 01 —` archival index rail. Demo data. |
-| `screenshots/portal-1298/04-hud-smoked-optics.png` | `native/60-hud-smoked-optics.png` | HUD home (Smoked Optics): frosted mineral-glass chamfered wings with 1-level optical grain, meeting badge, markets glance, usage pills, messages, and joined bottom rail + coding console. Demo data. |
-| `screenshots/portal-1298/05-hud-phosphor-strata.png` | `native/61-hud-phosphor-strata.png` | HUD home (Phosphor Strata): horizontal strata bars for usage meters and five market rows, date/weather ribbon, meeting badge, messages, coding console, inverted active rail tab. Demo data. |
-| `screenshots/portal-1298/06-hud-veil-meridian.png` | `native/62-hud-veil-meridian.png` | HUD home (Veil Meridian): curved optical arcs framing the top clock, tilted usage and markets wings, messages, coding alerts, bottom meridian rail. Demo data. |
-| `screenshots/portal-1298/07-hud-prism-chassis.png` | `native/63-hud-prism-chassis.png` | HUD home (Prism Chassis): perspective-projected milled-glass blades with five usage bars, five stock rows (`FBKM US` through `TLSP US`), messages, coding alerts, flush centre dock. Demo data. |
-| `screenshots/portal-1298/08-markets-watchlist.png` | `portal-1273/01-markets-watchlist.png` | Markets watchlist, Demo data: seven invented tickers with prices and moves (unchanged from the 1.0.273 set). |
-
-- **Dropped by the 8-image portal limit**: slots `01`–`07` hold all seven HUD styles and slot `08` holds `portal-1273/01-markets-watchlist.png`, so the remaining seven `1.0.273` shots (`02-markets-company.png`, `03-markets-analysts.png`, `04-markets-beats.png`, `05-coding-reader.png`, `06-email.png`, `07-messaging-translate.png`, `08-ai-chat.png`) do not fit within the 8-image cap and are omitted from `portal-1298/`. All seven remain in `store/screenshots/portal-1273/` if Eugene chooses to swap any HUD styles for additional Markets or module shots on upload.
-
-Gallery: `store/gallery.html`, section 'New in 1.0.298'. Eugene uploads the eight files. No portal action by this worker.
+The simulator captured seven HUD styles with invented securities, messages, coding workspaces and meetings.
+See the 1.0.298 style captures in `store/gallery.html`. The submitted eight-image set in
+`store/screenshots/portal-1298/` starts with Capital Maven and uses the Markets and module screenshots
+from the earlier submission.
 
 ## Portal set for 1.0.280
 

@@ -4,7 +4,7 @@ import test from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createCanvas, GlobalFonts } from '@napi-rs/canvas';
 import sharp from 'sharp';
-import { appLoader } from './app-loader.mjs';
+import { appLoader, registeredHudStyleIds } from './app-loader.mjs';
 import { goldenHudTiles } from './hud-golden-fixture.mjs';
 
 const load = appLoader({
@@ -33,7 +33,7 @@ const home = createHudHome({
   canvas: () => ({ ctx: createCanvas(width, height).getContext('2d') }),
   readers: {},
   changed() {},
-});
+}, registeredHudStyleIds(load));
 for (const { id, family } of Object.values(home.hud.VFONTS)) {
   const font = new URL(`../app/src/hud-home/fonts/${id}.ttf`, import.meta.url);
   assert.ok(GlobalFonts.registerFromPath(fileURLToPath(font), family), `Failed to register HUD font ${id}`);

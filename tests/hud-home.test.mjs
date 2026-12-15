@@ -11,7 +11,7 @@ import { once } from 'node:events';
 import { fileURLToPath } from 'node:url';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { loadI18n } from './load-i18n.mjs';
-import { appLoader } from './app-loader.mjs';
+import { appLoader, registeredHudStyleIds } from './app-loader.mjs';
 import * as pure from '../app/src/hud-home/hud-pure.mjs';
 import { createHud as createBridgeHud, latestCodingMessage } from '../bridge/hud.mjs';
 import { createBridge } from '../bridge/server.mjs';
@@ -72,7 +72,7 @@ function controller(over = {}) {
     changed: () => calls.push('changed'), setTimer: () => 0, clearTimer: () => {},
     ...over,
   };
-  return { hud: home.createHudHome(deps), calls };
+  return { hud: home.createHudHome(deps, registeredHudStyleIds(sharedLoader)), calls };
 }
 
 // Feed deps with every reader stubbed; a test overrides the ones it watches.

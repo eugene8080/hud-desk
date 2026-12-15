@@ -111,6 +111,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-15 UTC from the newest worklog entries:
+- 2026-12-15 UTC worker free-set (task `task_cc34c52f1bc3`, NOT merged): prepared 1.0.357 with Vector Ledger as
+  the only offered HUD style. The Finance listing and eight Demo screenshots are in `store/`. Simulator checks
+  confirmed the cold-start HUD, glasses menu and phone Settings. The coordinator handles submission.
 - 2026-12-15 UTC worker iris-compare (Antigravity Gemini 4 Neon, task `task_ad84429a388e`, NOT merged):
   [docs/iris-ocuclaw-comparison.md](docs/iris-ocuclaw-comparison.md) compares IRIS (v2.1.616) and OcuClaw (v2.2.1)
   against HUD Desk from all 25 exported screenshots and public docs, with a grouped gap table, architectural plans

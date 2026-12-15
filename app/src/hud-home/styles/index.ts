@@ -1,6 +1,4 @@
-// The HUD style registry (2026-12-11). One entry per style, in the order the phone lists them. A style module exports a
-// factory (renderer) => HudStyle (styles/types.ts); register it here and nowhere else: Settings > HUD home's picker,
-// the per-style overrides and 'Reset to ...' all read this list.
+// The registry retains every style's renderer. The offered IDs govern the styles available in the app.
 import type { HudRenderer } from '../hud-pure.mjs';
 import type { HudStyle, HudStyleId } from './types';
 import { vectorLedger } from './vector-ledger';
@@ -28,24 +26,31 @@ export const HUD_STYLE_FACTORIES: { id: HudStyleId; factory: HudStyleFactory }[]
   { id: 'smoked-twin', factory: hud => smokedTwin(hud) },
   { id: 'sodium-haze', factory: hud => sodiumHaze(hud) },
 ];
-export const DEFAULT_HUD_STYLE: HudStyleId = 'vector-ledger';
+export const OFFERED_HUD_STYLES: readonly [HudStyleId, ...HudStyleId[]] = ['vector-ledger'];
+export const DEFAULT_HUD_STYLE = OFFERED_HUD_STYLES[0];
 export const HUD_STYLE_KEY = 'hud-style';
 
 // Every registered style, built once with the app's renderer (its fonts and field catalogue).
-export function hudStyles(hud: HudRenderer): HudStyle[] {
-  return HUD_STYLE_FACTORIES.map(({ id, factory }) => {
+export function hudStyles(
+  hud: HudRenderer,
+  ids: readonly HudStyleId[] = HUD_STYLE_FACTORIES.map(({ id }) => id),
+): HudStyle[] {
+  return ids.map(id => {
+    const entry = HUD_STYLE_FACTORIES.find(style => style.id === id);
+    if (!entry) throw new Error(`Unregistered HUD style ${id}`);
+    const { factory } = entry;
     const style = factory(hud);
     if (style.id !== id) throw new Error(`HUD style ${id} reports id ${style.id}`);
     return style;
   });
 }
-// A saved choice that is no longer registered falls back to the default.
+// A saved choice that is unavailable in this build falls back to the default.
 export const parseHudStyle = (saved: string | null | undefined, styles: { id: string }[]): HudStyleId =>
   (saved && styles.some(s => s.id === saved) ? saved : DEFAULT_HUD_STYLE);
 // Each style keeps its own phone overrides: Vector Ledger under the original key, the others under their id.
 export const overridesKey = (id: HudStyleId) => (id === 'vector-ledger' ? 'hud-overrides' : `hud-overrides-${id}`);
-// Restore every registered style's overrides and the saved style choice. If the saved style was retired
-// (e.g. Smoked Strata), fall back to Vector Ledger without error and drop the retired style's saved choice and overrides.
+// Restore the available styles' overrides and the saved choice. Keep overrides for styles
+// that are still registered so a later build can offer them again.
 export async function restoreHudStylePrefs(
   prefs: { get: (key: string) => Promise<string | null | undefined>; set: (key: string, value: string) => Promise<unknown> },
   styles: HudStyle[],
@@ -61,7 +66,9 @@ export async function restoreHudStylePrefs(
   apply.setStyle(chosen);
   if (saved && saved !== chosen) {
     await prefs.set(HUD_STYLE_KEY, chosen).catch(e => onError?.(e));
-    await prefs.set(overridesKey(saved), '').catch(e => onError?.(e));
+    if (!HUD_STYLE_FACTORIES.some(({ id }) => id === saved)) {
+      await prefs.set(overridesKey(saved), '').catch(e => onError?.(e));
+    }
   }
   return chosen;
 }

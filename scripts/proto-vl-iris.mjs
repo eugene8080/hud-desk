@@ -41,7 +41,7 @@ export async function analyzeAndGuardCapture(name, flatPngBuf, iris = CAPTURE_ST
       if (g === 0) darkPixels++;
       else {
         litPixels++;
-        if (x >= iris.x && x < iris.x + iris.w && y >= iris.y && y < iris.y + iris.h) irisLitPixels++;
+        if (iris && x >= iris.x && x < iris.x + iris.w && y >= iris.y && y < iris.y + iris.h) irisLitPixels++;
       }
     }
   }
@@ -56,7 +56,7 @@ export async function analyzeAndGuardCapture(name, flatPngBuf, iris = CAPTURE_ST
     `GUARD FAILED (${name}): flat/unflattened capture (only ${darkPixels}/${total} dark background px)`);
   assert.ok(litPixels >= 500,
     `GUARD FAILED (${name}): blank capture (only ${litPixels} lit px across HUD)`);
-  assert.ok(irisLitPixels >= 30,
+  if (iris) assert.ok(irisLitPixels >= 30,
     `GUARD FAILED (${name}): Frosted Iris missing in bottom-left box (${irisLitPixels} lit px)`);
 
   return {

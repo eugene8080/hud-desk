@@ -16,6 +16,19 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-15 UTC worker free-set (Codex GPT-6.2 Sol, task `task_cc34c52f1bc3`, NOT merged). Prepared the 1.0.357
+Finance submission with Vector Ledger as the only offered HUD style. The glasses menu and phone Settings hide
+the style picker, and Settings hides the Sodium Haze switch and calibration. A saved unavailable style falls back
+to Vector Ledger and preserves its overrides, global HUD settings and overrides of the other registered styles.
+The official G2 simulator 0.9.5 opened on the Demo HUD and showed four long-press actions with the style entry
+absent. The flattened HUD and menu frames passed the blank guard. Settings showed text size, Night mode and
+Start on the HUD, with motion controls hidden even when enabled in saved preferences in the automated tests.
+The eight transparent 576 × 288 images in `store/screenshots/portal-1357/` use Demo or invented fixture data.
+The new HUD capture comes first, followed by seven module images from `store/screenshots/portal-1298/`. Sent the
+contact sheet to Telegram. Updated the Even Hub description, Finance entry text, gallery and release notes based
+on public 1.0.233. TypeScript and the production app build passed. The full suite passed 2,203 tests with two
+skipped and zero failures. The coordinator handles integration and submission before the contest deadline.
+
 2026-12-15 UTC worker iris-compare (Antigravity Gemini 4 Neon, task `task_ad84429a388e`, NOT merged). Inspected all 25
 of Eugene's exported phone screenshots of IRIS (`com.irispublic.assistant` v2.1.616, including Navigaze cross-promo,
 Even Hub listing, first-run onboarding, Pro trial/pricing/checkout disclosures, and the full Free vs Pro comparison

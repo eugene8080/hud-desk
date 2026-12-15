@@ -23,8 +23,8 @@ async function measure() {
   const advanced = get('#hud-slots').closest('details');
   const advancedWasOpen = advanced?.open;
   const savedScroll = scrollY;
-  const style = '#hud-style select';
-  const originalStyle = get(style).value;
+  const style = '#hud-style select:has(option[value="vector-ledger"])';
+  const originalStyle = get(style)?.value;
   const settle = () => new Promise(resolve => setTimeout(resolve, 300));
   const measurements = [];
   const geometry = select => {
@@ -61,20 +61,27 @@ async function measure() {
   if (advanced) advanced.open = true;
   try {
     await document.fonts.ready;
-    await change(style, 'vector-ledger');
-    await check('HUD style with added perspective picker', style, value => value === 'prism-chassis');
+    if (originalStyle) {
+      await change(style, 'vector-ledger');
+      if (get(`${style} option[value="prism-chassis"]`)) {
+        await check('HUD style with added perspective picker', style, value => value === 'prism-chassis');
+      }
+    }
     const index = '#hud-slots [data-slot="spx"] select + select';
     const otherIndex = get(index).value === 'TSX' ? 'SPX' : 'TSX';
     await check('Index with a different-length summary', index, value => value === otherIndex);
-    await change(style, 'prism-chassis');
-    await check('Text perspective', '#hud-style label + label select', () => true);
+    const prism = get(`${style} option[value="prism-chassis"]`);
+    if (prism) {
+      await change(style, 'prism-chassis');
+      await check('Text perspective', '#hud-style select:has(option[value="subtle"])', () => true);
+    }
     await check('Slot field with added or removed exchange picker', '#hud-slots [data-slot="time"] select',
       value => ['market.open', 'time.clock'].includes(value));
-    await check('Exchange', '#hud-slots [data-slot="mkt"] select + select', () => true);
-    await check('Ticker entering custom symbol mode', '#hud-slots [data-slot="tk1"] select + select', value => value === '*type*');
+    await check('Exchange', `#hud-slots [data-slot="${prism ? 'mkt' : 'nyse'}"] select + select`, () => true);
+    await check('Ticker entering custom symbol mode', `#hud-slots [data-slot="${prism ? 'tk1' : 'nvda'}"] select + select`, value => value === '*type*');
     await check('Weather unit', '#hud-slots .hud-weather select', () => true);
   } finally {
-    await change(style, originalStyle);
+    if (originalStyle) await change(style, originalStyle);
     if (advanced) advanced.open = advancedWasOpen;
     if (!wasOpen) fold.click();
     scrollTo(0, savedScroll);

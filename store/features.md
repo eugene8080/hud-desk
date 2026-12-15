@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-11. Current beta: **1.0.356**. Public: **1.0.233** (Even Hub `ls` 2026-12-11: Published, channel public; GitHub release v1.0.233). Contest entry: Daily Utility, Routines, version 1.0.233.
+Updated: 2026-12-15. Current beta: **1.0.357** (submission build prepared). Public: **1.0.233** (Even Hub `ls` 2026-12-11: Published, channel public; GitHub release v1.0.233). Contest entry: Daily Utility, Routines, version 1.0.233.
 
 Open this file when you update a release in Even Hub:
 
@@ -26,7 +26,7 @@ Rule for every agent: each beta release updates this file in the release commit:
 "Paste: what's new", and the description block when a listed feature changed. See `CLAUDE.md`,
 "Release policy".
 
-## Feature list (beta 1.0.89)
+## Feature list
 
 ### All modules
 
@@ -546,7 +546,7 @@ Rule for every agent: each beta release updates this file in the release commit:
   chosen model is refused with a message, never cut silently. Chats are stored on the PC with their
   item and continue later.
 
-### HUD home (2026-12-11)
+### HUD home
 
 - HUD Desk opens on a HUD home page, one drawn picture with the centre of the view kept clear (design v1,
   docs/hud-home/designs/v1.2-investor.json since 2026-12-11: v1 with the lists 9 px up, no glow, the lists brighter): the clock, countdowns to the NYSE open and the HKEX close, dials for the
@@ -556,10 +556,8 @@ Rule for every agent: each beta release updates this file in the release commit:
 - The module rail along the top: swipe moves the ball, click opens that module. A double-click at a module's top
   level returns to the HUD; a double-click on the HUD closes the app. Keyboard: Ctrl+0 or Esc shows the HUD.
 - Settings > HUD home: off opens HUD Desk on the module list, as before.
-- Settings > HUD home > HUD style: seven looks for the HUD home, each with its own complications: Vector
-  Ledger (terminal / aviation), Capital Maven (24-hour global market-hours clock), Archival Index (formerly Rain
-  Archive; clear glass, broken margins, numbered index rail), Smoked Optics, Phosphor Strata, Veil Meridian and
-  Prism Chassis.
+- Vector Ledger is the HUD home style. It includes a fixed bottom-left Frosted Iris for Jarvis, a configurable
+  weather cluster, three HUD text sizes and Night mode. The HUD's Extra dimming menu keeps text crisp at low brightness.
 - Settings > HUD home lists every complication by position and lets you change it, the same choices for every
   design: clock, date, next meeting; weather (Open-Meteo; your phone's location rounded to about 1 km, asked only
   when you pick weather, or a place you type; C/F); glasses and phone battery; price and move of any watchlist
@@ -567,16 +565,6 @@ Rule for every agent: each beta release updates this file in the release commit:
   exchanges in their own time zones, with lunch breaks; every usage meter; unread Messaging and Email; Coding
   sessions waiting. Changes show on the glasses at once and stay on the phone; Reset to v1.2 undoes them; the HUD's
   long-press menu has Edit on phone.
-- Complications (worker hud-complications, not yet released): Settings > HUD home lists every place on the HUD
-  (mirror partners side by side) and lets you choose what it shows from the standard complications that suit it:
-  time and date, next meeting, weather (temperature, feels like, humidity, conditions, wind, chance of rain,
-  sunrise / sunset; Open-Meteo with your location rounded to about 1 km, or a place you type; C or F), glasses and
-  phone battery, every LLM usage meter of the Coding Usage page, unread Messaging and Email, Coding sessions waiting
-  for you, any security of your Markets watchlist (price, change) or a symbol you type (checked with your source),
-  index moves (16 indices from the S&P 500 to KOSPI) and the open / close countdown of 15 exchanges. Changes reach
-  the glasses at once; 'Reset to v1.2' restores the design. The HUD's hold menu has 'Edit on phone'. Chinese, Japanese
-  and Korean text draws in the app's pixel fonts; emoji are left out.
-
 ### Markets (2026-12-10)
 
 - A watchlist on the glasses: one row per ticker with its name, last price and the day's signed % change. The
@@ -746,7 +734,7 @@ Your whole desk on your glasses
 
 HUD Desk (formerly Orca Glass) is a super app that puts six apps on G2: Coding, Email, Messaging, Reader, AI Chat and Markets, powered by your own Windows PC or Mac
 
-HUD home: time, weather, markets, messages and AI usage at a glance, in seven styles
+HUD home: time, weather, markets, messages and AI usage in Vector Ledger, with customizable fields
 
 Markets: a watchlist, the intraday chart and company pages (valuation, estimates, earnings, segments). Bloomberg blpapi through your PC, or free Twelve Data and FMP keys without a PC
 
@@ -778,67 +766,62 @@ Fork of: https://github.com/2ero20ne/orca-glass under MIT License
 
 Portal tags (Eugene, 2026-12-11, 5 of 5): claude, email, chat, news, stocks. The description above is his portal edit of 2026-12-11, evening (Markets after the intro, 'Bloomberg blpapi'); the two video lines are kept from his 'Tour + lifestyle' choice (his paste had none).
 
-## Paste: review release notes (next public submission; rewritten at 1.0.165)
+## Paste: review release notes (1.0.357, new since 1.0.233)
 
-Even Hub asks for release notes for each language in app/app.json supported_languages when a build
-is submitted for review (docs/ship/app-submission, 'Release notes': 1-3 lines per locale, what changed
-for the user). Written while the public build was 1.0.145, so these describe what is new since then; they went
-public with 1.0.171 on 2026-12-04. Rewrite them for the next submission.
-Agent translations (Claude Opus 5.5, 2026-12-03), not reviewed by native speakers. 'zh' is one field for
-both scripts: Simplified first line, Traditional second. Pasting the English note into every language field
-is also fine if the portal accepts it (Eugene's choice at submission).
+Even Hub asks for release notes for each language in app/app.json supported_languages. The zh field
+includes Simplified Chinese first and Traditional Chinese second.
 
 en:
 
 ```
-New since 1.0.145: AI Chat reads your Google Calendar and adds events you approve; Gemini through your Google sign-in (Antigravity). Ctrl+F finds and searches mail, chats, documents and sessions. Redesigned phone page: bottom bar, Light/Dark, a live glasses preview you can swipe. The Bluetooth keyboard types into what G2 shows and keeps the phone awake; '/' agent commands; Del deletes. Send articles with their text to a chat; unread counts on every module; swipe to delete with Undo.
+New since 1.0.233: Vector Ledger HUD home with customizable time, weather, markets, messages and AI usage. Markets adds a watchlist, intraday charts, company estimates, earnings beats and misses, segments and analyst ratings. Extra dimming throughout the app.
 ```
 
 zh:
 
 ```
-1.0.145 以来新增：AI 对话可读取你的 Google 日历，并添加经你确认的日程。Ctrl+F 可查找并搜索邮件、聊天、文档和会话。手机页面全新设计，底部导航栏，支持浅色/深色。蓝牙键盘：输入到 G2 当前显示的内容，保持手机常亮，'/' 智能体命令，Del 删除。可将文章连同正文发送到聊天；各模块显示未读数；左滑删除并可撤销。
-自 1.0.145 起新增：AI 對話可讀取你的 Google 日曆，並新增經你確認的行程。Ctrl+F 可尋找並搜尋郵件、聊天、文件和工作階段。手機頁面全新設計，底部導覽列，支援淺色/深色。藍牙鍵盤：輸入到 G2 目前顯示的內容，保持手機螢幕常亮，'/' 代理指令，Del 刪除。可將文章連同內文傳送到聊天；各模組顯示未讀數；左滑刪除並可復原。
+自 1.0.233 起新增 Vector Ledger HUD 首页，可自定义时间、天气、行情、消息和 AI 用量。行情模块提供自选列表、日内图表、公司业绩预估、财报高于或低于预期、分部业务和分析师评级。全应用支持额外调暗。
+自 1.0.233 起新增 Vector Ledger HUD 首頁，可自訂時間、天氣、行情、訊息和 AI 用量。行情模組提供自選清單、日內圖表、公司業績預估、財報高於或低於預期、分部業務和分析師評級。全應用程式支援額外調暗。
 ```
 
 fr:
 
 ```
-Nouveau depuis 1.0.145 : le Chat IA lit votre agenda Google et ajoute les événements que vous validez. Ctrl+F trouve et recherche dans les e-mails, discussions, documents et sessions. Page téléphone repensée avec une barre en bas et thème clair/sombre. Clavier Bluetooth : tape dans ce que G2 affiche, garde le téléphone allumé, commandes « / » des agents, Suppr pour supprimer. Envoi d'articles avec leur texte dans une discussion ; non-lus sur chaque module ; balayer pour supprimer, avec Annuler.
+Depuis la version 1.0.233, l’accueil HUD Vector Ledger affiche l’heure, la météo, les marchés, les messages et l’utilisation de l’IA selon vos choix. Le module Marchés propose une liste de suivi, des graphiques intrajournaliers, des estimations, des résultats comparés aux attentes, les activités par segment et les recommandations des analystes. Luminosité réduite dans toute l’application.
 ```
 
 de:
 
 ```
-Neu seit 1.0.145: KI-Chat liest deinen Google Kalender und trägt Termine ein, die du bestätigst. Strg+F findet und durchsucht Mails, Chats, Dokumente und Sitzungen. Neu gestaltete Handyseite mit Leiste unten und Hell/Dunkel. Bluetooth-Tastatur: tippt in das, was G2 zeigt, hält das Handy wach, „/“-Befehle der Agenten, Entf zum Löschen. Artikel mit Text in einen Chat senden; Ungelesene in jedem Modul; zum Löschen wischen, mit Rückgängig.
+Neu seit 1.0.233: Der Vector-Ledger-HUD zeigt Uhrzeit, Wetter, Kurse, Nachrichten und KI-Nutzung nach Wunsch. Das Marktmodul bietet eine Watchlist, Intraday-Charts, Schätzungen, Ergebnisse im Vergleich zu den Erwartungen, Geschäftssegmente und Analystenempfehlungen. Die Helligkeit lässt sich in der ganzen App weiter reduzieren.
 ```
 
 it:
 
 ```
-Novità dalla 1.0.145: la Chat IA legge il tuo Google Calendar e aggiunge gli eventi che approvi. Ctrl+F trova e cerca in email, chat, documenti e sessioni. Pagina del telefono ridisegnata con barra in basso e tema chiaro/scuro. Tastiera Bluetooth: scrive in ciò che mostra G2, tiene acceso il telefono, comandi «/» degli agenti, Canc per eliminare. Invio di articoli con il testo in una chat; non letti in ogni modulo; scorri per eliminare, con Annulla.
+Novità dalla versione 1.0.233: la schermata HUD Vector Ledger mostra ora, meteo, mercati, messaggi e utilizzo dell’IA con campi personalizzabili. Il modulo Mercati offre una lista titoli, grafici intraday, stime, risultati rispetto alle attese, segmenti di attività e raccomandazioni degli analisti. Luminosità riducibile in tutta l’app.
 ```
 
 ja:
 
 ```
-1.0.145 からの新機能: AIチャットが Google カレンダーを読み、承認した予定を追加。Ctrl+F でメール、チャット、ドキュメント、セッションを検索。スマホ画面を一新（下部バー、ライト/ダーク）。Bluetooth キーボード: G2 に表示中の画面へ入力、スマホをスリープさせない、エージェントの「/」コマンド、Del で削除。記事を本文ごとチャットへ送信、各モジュールに未読数、スワイプで削除（元に戻す可）。
+1.0.233 からの新機能：Vector Ledger HUD ホームで時刻、天気、市況、メッセージ、AI 使用量の表示をカスタマイズできます。マーケットではウォッチリスト、日中チャート、業績予想、決算の予想比、事業セグメント、アナリスト評価を確認できます。アプリ全体でさらに暗く表示できます。
 ```
 
 ko:
 
 ```
-1.0.145 이후 새 기능: AI 채팅이 Google 캘린더를 읽고 승인한 일정을 추가합니다. Ctrl+F로 메일, 채팅, 문서, 세션을 찾고 검색합니다. 하단 바와 라이트/다크 모드로 휴대폰 화면을 새로 디자인했습니다. 블루투스 키보드: G2에 표시된 화면에 입력, 휴대폰 화면 켜짐 유지, 에이전트 '/' 명령, Del로 삭제. 기사를 본문과 함께 채팅으로 보내기, 모든 모듈에 읽지 않음 수, 스와이프 삭제와 실행 취소.
+1.0.233 이후 새 기능: Vector Ledger HUD 홈에서 시간, 날씨, 시세, 메시지, AI 사용량을 원하는 대로 표시합니다. 시장 모듈에서 관심 종목, 장중 차트, 실적 추정치, 예상 대비 실적, 사업 부문, 애널리스트 투자의견을 확인할 수 있습니다. 앱 전체에서 밝기를 더 낮출 수 있습니다.
 ```
 
 es:
 
 ```
-Novedades desde 1.0.145: el Chat IA lee tu Google Calendar y añade los eventos que apruebes. Ctrl+F busca en correos, chats, documentos y sesiones. Página del teléfono rediseñada con barra inferior y modo claro/oscuro. Teclado Bluetooth: escribe en lo que muestra G2, mantiene el teléfono encendido, comandos «/» de los agentes, Supr para borrar. Envía artículos con su texto a un chat; no leídos en cada módulo; desliza para borrar, con Deshacer.
+Novedades desde 1.0.233: la pantalla HUD Vector Ledger muestra la hora, el tiempo, los mercados, los mensajes y el uso de IA con campos personalizables. Mercados incluye una lista de seguimiento, gráficos intradía, estimaciones, resultados frente a las previsiones, segmentos y recomendaciones de analistas. Brillo reducido en toda la aplicación.
 ```
 
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.356: Sodium Haze head motion: only the centre wings move and they roll all the way round; Calibrate sits next to the switch with a guided 9-step check.
+1.0.357: New since 1.0.233: Vector Ledger HUD home with customizable time, weather, markets, messages, coding and AI usage. New Markets module: watchlist, intraday charts, forward estimates, earnings beats and misses, segments and analyst ratings. Use free Twelve Data and FMP keys on your phone or Bloomberg through your PC. Extra dimming throughout the app.
 <!-- whatsnew:end -->

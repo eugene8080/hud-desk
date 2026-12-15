@@ -342,6 +342,12 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
   const imports = {
     ...wakeImports,
     ...hudModules,
+    ...(!options.storeHud && { './hud-home/hud-home': {
+      ...hudModules['./hud-home/hud-home'],
+      createHudHome: deps => hudModules['./hud-home/hud-home'].createHudHome(
+        deps, hudModules['./hud-home/styles'].HUD_STYLE_FACTORIES.map(({ id }) => id),
+      ),
+    } }),
     ...(options.hudJarvisAnimator && { './hud-home/hud-jarvis-anim': options.hudJarvisAnimator,
       './hud-home/styles/jarvis-panel': appLoader()('hud-home/styles/jarvis-panel') }),
     ...(options.hudPhone && { './hud-home/phone-hud': { createPhoneHud: options.hudPhone } }),
@@ -2850,6 +2856,33 @@ test('Sodium Haze uses P100 on a fresh launch and the saved probe pace after res
     assert.equal(motionSettings.headMotionStatus(), 'style');
     assert.deepEqual(calls, [[true, pace], [false, undefined]]);
   }
+});
+
+test('the store HUD quietly restores Vector Ledger and its settings without offering another style', async () => {
+  const overrides = JSON.stringify({ nyse: { field: 'market.open', params: { exchange: 'TSE' } } });
+  const parkedOverrides = JSON.stringify({ clock: { field: 'date', params: {} } });
+  let phone;
+  const h = await moduleHarness({
+    storeHud: true,
+    storage: {
+      'hud-start': 'on', 'hud-style': 'sodium-haze', 'hud-head-motion': 'on', 'hud-text-size': 'larger',
+      'hud-overrides': overrides, 'hud-overrides-sodium-haze': parkedOverrides,
+    },
+    hudPhone: (_doc, deps) => { phone = deps; return { render() {}, async refreshWatchlist() {} }; },
+    imuControl: async () => assert.fail('Sodium Haze motion must not start'),
+  });
+  assert.ok(isHudPage(h.pages.at(-1)));
+  assert.deepEqual(Array.from(phone.styles(), ({ id }) => id), ['vector-ledger']);
+  assert.equal(phone.style(), 'vector-ledger');
+  assert.equal(phone.textSize(), 'larger');
+  assert.equal(phone.overrides().nyse.params.exchange, 'TSE');
+  assert.equal(h.storage.get('hud-style'), 'vector-ledger');
+  assert.equal(h.storage.get('hud-overrides-sodium-haze'), parkedOverrides);
+  await phone.setStyle('capital-maven');
+  assert.equal(phone.style(), 'vector-ledger');
+  assert.equal(h.storage.get('hud-style'), 'vector-ledger');
+  assert.deepEqual(Array.from(h.pages.at(-1).menuObject.menuItems, ({ itemName }) => itemName.split(':')[0]),
+    ['Extra dimming', 'Text size', 'Night mode', 'Edit on phone']);
 });
 
 test('HUD style and Extra dimming are reachable from the HUD menu and redraw the HUD at the chosen level', async () => {
