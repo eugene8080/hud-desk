@@ -110,7 +110,8 @@ function killTree(child) {
 // EngineError: 'timed out', 'did not start' or 'exited with an error'.
 // Tests may pass spawn / killTree / setTimeout / clearTimeout / killWaitMs (default 10 s) so a
 // timeout path does not wait on a real child or the wall clock (2026-12-07, flaky-convert).
-export function runProcess({ file, args }, { cwd, input = '', timeoutMs, keepStdout = false, env = process.env, name, failureCode, onStderr,
+export function runProcess({ file, args }, { cwd, input = '', timeoutMs, keepStdout = false, env = process.env, name, failureCode, onStderr, onStdout,
+  streamInput = false,
   spawn: spawnFn = spawn, killTree: killFn = killTree, setTimeout: schedule = setTimeout, clearTimeout: cancel = clearTimeout,
   killWaitMs = 10_000 } = {}) {
   return new Promise((resolve, reject) => {
@@ -154,12 +155,18 @@ export function runProcess({ file, args }, { cwd, input = '', timeoutMs, keepStd
       killTimer = schedule(() => finish(new EngineError(`${name} timed out`)), killWaitMs);
       killTimer?.unref?.();
     }, timeoutMs);
+    const send = streamInput ? data => {
+      if (!child.stdin.writable || child.stdin.writableEnded) return;
+      if (data === undefined) child.stdin.end();
+      else child.stdin.write(data, 'utf8');
+    } : undefined;
     child.stdout.on('data', chunk => {
       retain('stdout', chunk);
-      if (!keepStdout) return;
+      if (!keepStdout && !onStdout) return;
       size += chunk.length;
       if (size > MAX_OUTPUT) { killFn(child); finish(new EngineError(`${name} answer too long`)); return; }
-      chunks.push(chunk);
+      onStdout?.(chunk, send);
+      if (keepStdout) chunks.push(chunk);
     });
     // AI Chat classifies failures in memory. Provider output, which can quote the source, never leaves the runner as an error.
     child.stderr.on('data', chunk => {
@@ -171,7 +178,8 @@ export function runProcess({ file, args }, { cwd, input = '', timeoutMs, keepStd
     child.once('close', code => timedOut ? finish(new EngineError(`${name} timed out`))
       : code === 0 ? finish(null, Buffer.concat(chunks).toString('utf8'))
         : finish(new EngineError(failureCode?.(diagnostics) || `${name} exited with an error`)));
-    child.stdin.end(input, 'utf8');
+    if (send) send(input);
+    else child.stdin.end(input, 'utf8');
   });
 }
 

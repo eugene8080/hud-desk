@@ -7,12 +7,14 @@ import { calendarMark, eventRefusedLine, eventTranscriptLine } from './ai-calend
 // Key order is the order of the engine rows in the glasses picker and the phone's chat engine sheet
 // (aiEngineRows). Same order as bridge/ai-engines.mjs ENGINE_NAMES: Google's two engines last, together
 // (Eugene, 2026-12-06). tests/ai-engine-order.test.mjs keeps the two in step.
-const names = { local: 'Ollama', claude: 'Claude', codex: 'Codex', cursor: 'Cursor', openrouter: 'OpenRouter',
+const names = { local: 'Ollama', claude: 'Claude', 'claude-workspace': 'Claude (workspace)', codex: 'Codex', cursor: 'Cursor', openrouter: 'OpenRouter',
   'openrouter-phone': 'OpenRouter', antigravity: 'Antigravity', gemini: 'Gemini' };
 const ENGINE_ORDER = Object.keys(names) as AiEngineId[];
 export const AI_DEFAULT_ENGINE_KEY = 'ai-default-engine';
-export const aiEngineName = (id: AiEngineId) => id === 'openrouter-phone' ? t('aiPhoneEngine') : names[id];
-export const aiShortEngineName = (id: AiEngineId) => id === 'openrouter-phone' ? t('aiPhoneTag') : names[id];
+export const aiEngineName = (id: AiEngineId) => id === 'openrouter-phone' ? t('aiPhoneEngine')
+  : id === 'claude-workspace' ? t('aiWorkspaceEngine') : names[id];
+export const aiShortEngineName = (id: AiEngineId) => id === 'openrouter-phone' ? t('aiPhoneTag')
+  : id === 'claude-workspace' ? t('aiWorkspaceShort') : names[id];
 export const isAiEngineId = (value: string): value is AiEngineId => own(names, value);
 export const parseAiDefaultEngine = (value: string | null | undefined): AiEngineId | null =>
   value && isAiEngineId(value) ? value : null;
@@ -92,7 +94,7 @@ export function aiEngineRows(engines: AiEngine[]) {
     label: engine.id === 'local' ? t('aiLocal')
       : engine.id === 'openrouter-phone' ? t('aiPhoneKey', names[engine.id])
       : engine.id === 'openrouter' || engine.id === 'gemini' ? t('aiCloudKey', names[engine.id])
-      : t('aiCloudPlan', names[engine.id]),
+      : t('aiCloudPlan', aiEngineName(engine.id)),
   }));
 }
 const errors = new Map<string, Key>([
@@ -108,6 +110,7 @@ const errors = new Map<string, Key>([
   ['effort unavailable', 'aiEffortUnavailable'],
   ['rate limited', 'aiRateLimited'], ['quota used up', 'aiQuotaUsedUp'], ['out of credits', 'aiOutOfCredits'], ['authentication failed', 'aiAuthenticationFailed'],
   ['invalid engine config', 'aiConfigFailed'], ['request rejected', 'aiRequestRejected'],
+  ['workspace folder unavailable', 'aiWorkspaceMissing'], ['workspace transcript unavailable', 'aiWorkspaceTranscriptMissing'],
   ['location unsupported', 'aiLocationUnsupported'],
   ['engine timed out', 'aiTimedOut'], ['engine did not start', 'aiStartFailed'],
   ['answer too long', 'aiAnswerTooLong'], ['engine gave no answer', 'aiNoAnswer'], ['web limit reached', 'aiWebLimit'],
@@ -169,6 +172,11 @@ export function aiTurnFailure(chat: AiDetail) {
   return details.length ? `${reason}: ${details.join(', ')}` : reason;
 }
 function aiDocumentProgress(chat: AiDetail) {
+  const tool = chat.toolStatus;
+  if (tool?.kind === 'web') return t('aiWorkspaceWeb');
+  if (tool?.kind === 'read') return t('aiWorkspaceRead');
+  if (tool?.kind === 'connector') return t('aiWorkspaceUsingConnector');
+  if (tool?.kind === 'write') return t('aiWorkspaceWrite', tool.file);
   if (!chat.progress) return '';
   const { done, total } = chat.progress;
   return done === total ? t('aiDocumentCombining') : t('aiDocumentProgress', String(done), String(total));
