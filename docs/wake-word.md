@@ -26,7 +26,7 @@ Numbers follow the visible rows, including the individual Reader tabs, the in-ap
 
 Every glasses screen gives Jarvis one fixed home so listening, live transcripts, confirmations and errors update in place without floating boxes or shifting page content:
 
-- **Module lists, Reader paper headline lists, Action Menu and pickers (Native and pixel fonts):** the Row 0 middle slot, temporarily replacing the centred app title while Jarvis is on while keeping the left action and right count or Demo status intact.
+- **Module lists, Reader paper headline lists, Action Menu and pickers (Native and pixel fonts):** the Row 0 middle slot, temporarily replacing the centred app title while Jarvis is on while keeping the left action and right count or Demo status intact. The module strip takes the full row, so Jarvis stays hidden while the strip is open and the selected module loads. Listening continues. A wake closes the strip before showing the caption and numbered targets.
 - **Text pages (Reader documents, Coding replies, Email and Messaging threads, AI Chat answers in Native and pixel fonts) and Markets detail:** the bottom status bar to the left of `Pg X/Y`, leaving body text and charts untouched.
 - **HUD Home:** a style-matched instrument panel for each of the seven HUD styles (`Vector Ledger`, `Capital Maven`, `Archival Index`, `Smoked Optics`, `Phosphor Strata`, `Veil Meridian`, `Prism Chassis`) confined to the top panel tiles (`fine-0` and `fine-1`), outside the `keepClear` band, outline-only in Night mode, and keeping fixed outer bounds across Text size `Normal`, `Large` and `Larger`.
 

@@ -16,6 +16,36 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-15 UTC beta 1.0.367 (app only, bridge 1.0.366): worker jarvis-strip (Codex GPT-6.2 Sol, b4551f07) merged, Eugene: the row-0 Jarvis word overlapped the module strip labels. Jarvis clears while the strip is open and returns on close; a wake closes the strip first. Open: his G2 check.
+
+2026-12-15 UTC worker jarvis-strip (Codex GPT-6, task `task_3e9ff09c12b9`). Row 0 clears the native Jarvis
+overlay before writing the module strip. Native rebuilds and pixel lists use the same visibility condition.
+Jarvis returns when the strip closes or the chosen module finishes opening. Listening continues, and
+a wake closes the strip before adding the caption and numbered targets. The renderer test checked all
+nine languages in Native, Terminus and Scientifica. The official G2 simulator showed the six German
+module labels in all three fonts, mirrored the native strip on the phone preview, restored Jarvis after
+switching to Email and closed the strip on a fixture wake. The two black-composited Native frames went
+to Telegram. TypeScript, the app build and the full suite passed (2,192 passed, 2 skipped). The worker
+left physical G2 verification, beta integration, push and bridge restart to the coordinator.
+
+2026-12-15 UTC beta 1.0.366 (bridge 1.0.366): worker watch-photo-cache (Codex GPT-6.2 Sol, 10ede117) merged for the HUD Watch coordinator: per-source cache of prepared watch photo variants; reopening a photo went from 609-777 ms to under 0.1 ms in the worker benchmark, output byte-identical. Bridge restarted.
+
+2026-12-15 UTC worker watch-photo-cache (Codex GPT-6, task `task_859755845a20`). The bridge keeps four
+prepared PNG or JPEG variants per downloaded source in memory, with least recently used eviction.
+The cache uses format, requested side, byte limit and the clamped crop. Concurrent cold opens share the
+download and recheck the cache in the serialized conversion queue. Failed conversions are retryable.
+Legacy requests issue fresh links. The route log records cache hit or miss and source, queue and
+conversion timings without identifiers or image data.
+In-memory FFmpeg benchmark on a generated 3000 × 2000 JPEG, alternating the baseline
+(`e8ebfe77`) and updated code. Median of five first and repeated opens per mode, measuring bridge
+preparation with the downloaded source already in memory. PNG 454 first 889.478 → 808.289 ms and
+repeated 776.806 → 0.023 ms. PNG 320 first 705.533 → 680.036 ms and repeated 608.033 → 0.013 ms.
+Legacy JPEG first 457.543 → 470.104 ms and repeated 285.055 → 0.013 ms.
+SHA-256 matched before and after for all three modes. First opens still ran the same encoder.
+The full suite (`node --test --test-concurrency=4 --test-timeout=120000 tests/*.test.mjs`) passed
+2,190 tests with two skipped after installing the app lockfile dependencies in this worktree.
+The worker left integration, beta, push and bridge restart to the coordinator.
+
 2026-12-15 UTC CLAUDE.md's "Current state" section (about 1,500 lines of release and worker summaries) moved verbatim to the archive section at the end of this file (Eugene: CLAUDE.md is for rules; status belongs in the worklog). CLAUDE.md now points here. Release steps no longer edit CLAUDE.md.
 
 2026-12-15 UTC beta 1.0.365 (app only, bridge 1.0.364): worker boot-fix (Codex GPT-6.2 Sol, b60bba0f) merged, Eugene: no opening animation on his G2. Cause reproduced with 120 ms injected per image write: the first real screen replaced the animation before any frame was acknowledged (0 acknowledgements); a bounded startup handoff now lets the animation land (9 acknowledged in the same test) without delaying the first screen beyond the bound, with diagnostics lines and localized Settings help. Coordinator: the Coding Board entry is called Orca board in nine languages (it appears only when the bridge has Orca). Full suite 2,186 passed, 2 skipped (worker). Open: his G2 check.

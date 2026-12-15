@@ -4086,6 +4086,97 @@ test('Module strip in a pixel font: drawn on row 0 of the top tiles, swipes move
   assert.equal(h.storage.get('module'), 'coding');
 });
 
+test('Jarvis leaves the entire module strip clear in Native, Terminus and Scientifica in all nine languages', async () => {
+  const modules = ['coding', 'email', 'chat', 'reader', 'ai', 'markets'];
+  try {
+    for (const lang of i18nExports.LANGS) {
+      for (const font of ['native', 'terminus', 'scientifica']) {
+        const label = `${lang} / ${font}`;
+        const h = await moduleHarness({
+          capabilities: { ...aiCaps, modules, wakeWord: true },
+          storage: { lang, module: 'coding', 'list-text': font, 'wake-word-enabled': 'on' },
+          wakeWord: async () => ({ detected: false }),
+        });
+        await settle(h);
+        assert.deepEqual([...h.phone().modules().offered], modules, label);
+        const listening = () => h.elements.get('wake-status').textContent;
+        assert.equal(listening(), i18nExports.dictionaryFor(lang).wakeListening, label);
+        const preview = previewGestures(h);
+        if (font === 'native') {
+          assert.equal(container(h, 'jarvis-caption').content.trim(), 'Jarvis', label);
+          const from = h.upgrades.length;
+          await preview.tap([100, 10]);
+          const expected = listExports.moduleStrip(modules, 'coding');
+          assert.equal(container(h, 'head').content, expected, label);
+          assert.ok(listExports.stripFitsNative(expected), label);
+          assert.equal(container(h, 'menu-count').content.trim(), '', label);
+          assert.equal(container(h, 'jarvis-caption').content.trim(), '', label);
+          const writes = h.upgrades.slice(from);
+          const clear = writes.findIndex(write => write.containerName === 'jarvis-caption' && !write.content.trim());
+          assert.ok(clear >= 0 && clear < writes.findIndex(write => write.containerName === 'head'), label);
+          await h.system(4); await settle(h);
+          assert.equal(container(h, 'head').content, expected, `${label} after repaint`);
+          assert.equal(container(h, 'jarvis-caption').content.trim(), '', label);
+          await h.key('Escape');
+          assert.equal(container(h, 'jarvis-caption').content.trim(), 'Jarvis', label);
+        } else {
+          const L = fineExports.fineListLayout(font);
+          const measure = fineExports.fineMeasure(font);
+          const labels = listExports.stripLabels(modules, text => measure(text) <= L.right - L.titleX, measure);
+          const text = listExports.stripText(labels, 0);
+          const expected = fineExports.fineListBase({ head: { button: text, title: '', count: '' }, rows: [] }, font, 15);
+          const row = ([left, right] = shownTiles(h)) => {
+            return Buffer.from(Array.from({ length: L.line }, (_, y) => {
+              const start = (L.top + y) * 288;
+              return [...left.slice(start + L.titleX, start + 288), ...right.slice(start, start + 288)];
+            }).flat());
+          };
+          const before = row();
+          const empty = fineExports.fineListTiles({ rows: [] }, font, 15, -1);
+          const marker = row(wakeTargets.paintPixelListWakeHome(empty, font, 'Jarvis', 255, true));
+          const { x, width } = wakeTargets.WAKE_HOME_LIST_PIXEL;
+          const slot = pixels => Array.from({ length: L.line }, (_, y) => {
+            const start = y * (576 - L.titleX) + x - L.titleX;
+            return [...pixels.subarray(start, start + width)].map(Boolean);
+          });
+          assert.ok(marker.some(Boolean), label);
+          assert.deepEqual(slot(before), slot(marker), `${label} starts with the steady Jarvis glyphs`);
+          await preview.tap([100, L.top + 2]);
+          await settle(h);
+          const strip = Buffer.from(Array.from({ length: L.line }, (_, y) => {
+            const start = (L.top + y) * 576;
+            return Array.from(expected.slice(start + L.titleX, start + 576));
+          }).flat());
+          assert.ok(strip.some(Boolean), label);
+          assert.deepEqual(row(), strip, `${label} contains exactly the strip label pixels`);
+          assert.ok(h.pages.at(-1).textObject.every(box => !box.containerName.startsWith('jarvis-')), label);
+          await h.key('Escape'); await settle(h);
+          assert.deepEqual(row(), before, `${label} restores the original row`);
+        }
+        assert.equal(listening(), i18nExports.dictionaryFor(lang).wakeListening, label);
+      }
+    }
+  } finally { i18nExports.setLang('en'); }
+});
+
+test('Jarvis stays hidden while switching modules and a wake closes the strip before painting its caption', async () => {
+  const h = await moduleHarness({ ...wakePaging, capabilities: { modules: ['coding', 'email'], voice: true, wakeWord: true },
+    mail: mailFixture().fixture });
+  const caption = () => container(h, 'jarvis-caption').content.trim();
+  await h.tap();
+  await h.key('Tab');
+  assert.match(container(h, 'head').content, /^\[Email/);
+  assert.equal(caption(), '');
+  await h.debounce(); await settle(h);
+  assert.equal(caption(), 'Jarvis');
+  await h.tap();
+  assert.match(container(h, 'head').content, /Coding\s+\[Email\]/);
+  await sayWake(h, 'unmatched fixture utterance');
+  assert.match(caption(), /^Jarvis:/);
+  assert.match(container(h, 'head').content, /^\[Email(?: |\])/);
+  assert.doesNotMatch(container(h, 'head').content, /Coding/);
+});
+
 test('Module strip in the compact menu: row 0 of the body text, the range left out; a click switches', async () => {
   const { chat } = chatFixture();
   const h = await harness(15, false, 'tap', '', 0, true, '', '', '', { capabilities: { modules: ['coding', 'chat'] }, chat });

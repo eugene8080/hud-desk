@@ -963,7 +963,8 @@ test('watch chat photos: flag, keyed link request, and a header-free link limite
     assert.deepEqual(refused.data, error('unauthorized'));
   }
   assert.deepEqual(assets, []);
-  const first = await post('chat/photo', { id: 'chat-2', msg: 'msg-14' });
+  const input = { id: 'chat-2', msg: 'msg-14' };
+  const [first, reopen] = await Promise.all([post('chat/photo', input), post('chat/photo', input, { bearer: PAIR })]);
   assert.equal(first.status, 200);
   // Without crop: today's url, w and h, plus the source size (2026-12-10).
   assert.deepEqual(Object.keys(first.data), ['url', 'w', 'h', 'src']);
@@ -971,11 +972,15 @@ test('watch chat photos: flag, keyed link request, and a header-free link limite
   assert.deepEqual([first.data.w, first.data.h], [300, 200]);
   assert.deepEqual(first.data.src, { w: 3000, h: 2000 });
   assert.equal(first.body.toString(), `{"url":"${first.data.url}","w":300,"h":200,"src":{"w":3000,"h":2000}}`);
+  assert.equal(reopen.status, 200);
+  assert.match(reopen.data.url, LINK);
+  assert.notEqual(reopen.data.url, first.data.url);
+  assert.deepEqual(assets, ['msg-14']);
   assert.deepEqual(converted, [['fixture-ffmpeg', 'photo fourteen']]);
-  assert.equal((await post('chat/photo', { id: 'chat-2', msg: 'msg-14' }, { bearer: PAIR })).status, 200);
 
   // No Authorization on the link; the private-host gate still applies and does not spend a fetch.
   const fetchLink = (url, opts) => request(url, { bearer: '', ...opts });
+  assert.deepEqual((await fetchLink(reopen.data.url)).body, FAKE_JPEG);
   // HEAD peeks without spending; three GETs still work afterward.
   const head = await fetchLink(first.data.url, { method: 'HEAD' });
   assert.equal(head.status, 200);
@@ -1003,6 +1008,7 @@ test('watch chat photos: flag, keyed link request, and a header-free link limite
   const fourth = await fetchLink(first.data.url);
   assert.equal(fourth.status, 404);
   assert.deepEqual(fourth.data, error('not-found'));
+  assert.deepEqual((await fetchLink(reopen.data.url)).body, FAKE_JPEG);
 
   // Valid for 60 s on the watch's clock.
   const second = (await post('chat/photo', { id: 'chat-2', msg: 'msg-10' })).data;
@@ -1029,16 +1035,17 @@ test('watch chat photos: flag, keyed link request, and a header-free link limite
   assert.equal((await post('chat/photo', { id: 'chat-2' })).status, 400);
 
   const log = logs.join('\n');
-  for (const url of [first.data.url, second.url]) assert(!log.includes(url.slice(PHOTO_PATH.length)));
+  for (const url of [first.data.url, reopen.data.url, second.url]) assert(!log.includes(url.slice(PHOTO_PATH.length)));
   const linkLines = logs.filter(line => line.includes('/api/watch/img/'));
   assert(linkLines.length >= 10);
   assert(linkLines.every(line => LINK_LOG.test(line)), linkLines.join('\n'));
   assert(linkLines.some(line => line.includes(' 200 bytes=' + FAKE_JPEG.length + ' ')));
-  assert(logs.some(line => /^\[watch\] \/api\/watch\/chat\/photo 200 count=1 \d+ms$/.test(line)));
+  assert(logs.some(line => /^\[watch\] \/api\/watch\/chat\/photo 200 count=1 \d+ms cache=miss source=\d+ms queue=\d+ms convert=\d+ms$/.test(line)));
+  assert(logs.some(line => /^\[watch\] \/api\/watch\/chat\/photo 200 count=1 \d+ms cache=hit source=\d+ms( queue=\d+ms)?$/.test(line)));
   assert(!log.includes('photo fourteen'));
 });
 
-test('inline watch photos use the kept source, never mint links, and log only size and status', async t => {
+test('inline watch photos reuse the prepared crop, mint no links and omit sensitive data from logs', async t => {
   const png = Buffer.alloc(24_576, 0xff);
   const src = { w: 4000, h: 3000 };
   const input = { id: 'chat-2', msg: 'msg-10' };
@@ -1085,7 +1092,8 @@ test('inline watch photos use the kept source, never mint links, and log only si
   const failed = await post('chat/photo', { ...input, png: 320 });
   assert.equal(failed.status, 502);
   assert.deepEqual(failed.data, error('image-failed'));
-  assert(logs.some(line => /\/chat\/photo 200 count=1 \d+ms png=320 bytes=24576 colours=32$/.test(line)));
+  assert.equal(logs.filter(line => /\/chat\/photo 200 count=1 \d+ms png=320 bytes=24576 colours=32 cache=miss source=\d+ms queue=\d+ms convert=\d+ms$/.test(line)).length, 1);
+  assert.equal(logs.filter(line => /\/chat\/photo 200 count=1 \d+ms png=320 bytes=24576 colours=32 cache=hit source=\d+ms$/.test(line)).length, PHOTO_LINKS - 1);
   for (const secret of [input.id, input.msg, base64.slice(0, 32), legacy.data.url.slice(PHOTO_PATH.length)]) {
     assert(!logs.join('\n').includes(secret));
   }
