@@ -89,6 +89,11 @@ Watchlist edits keep available prices and apply to the next read. Each bridge so
 same watchlist as the card. A tap on a ticker opens it on the glasses and its company view (or quote) under the row
 (section 'Company view').
 
+Jarvis uses the selected source for [spoken stock lookups](voice-commands.md#open-a-stock-by-voice). A spoken
+source name can override it for a single lookup. If the source has no match, Jarvis asks before opening a listing
+from another source. The phone caches the last 30 opened securities per source and a public company directory for
+local name matching. The directory refreshes on demand after 30 days. [Twelve Data reference directory](https://support.twelvedata.com/en/articles/5620513-how-to-find-all-available-symbols-at-twelve-data)
+
 ## Intraday price
 
 Opening any ticker, an index or a stock, starts on the intraday chart (2026-12-11). Page 1 is that line, with

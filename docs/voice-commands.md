@@ -80,21 +80,32 @@ server. Live Jev measurements await a TypeSafe key.
 
 ## Open a stock by voice
 
-From any screen, say “bring me the stock chart for AeroVironment”, “stock page for AVAV US Equity”,
-“AVAV chart”, or spell the ticker (“A V A V”). The active Markets source searches its directory. FMP charges
-one call per search, with a possible second call for name fallback. Twelve Data debits one search credit.
-Bloomberg uses the Desktop API's instruments service. It converts lookup IDs such as `AVAV US<equity>` to
-price-feed IDs such as `AVAV US Equity`, and prefers the US composite for an exact unqualified US match.
-Demo uses invented securities. After an empty or failed search, Jarvis tries other configured sources.
-Combined phone sources try FMP first and then Twelve Data. When the phrase specifies a ticker, Jarvis can finally
-verify its provider-specific symbol directly with a quote. The screen uses the source that found the security,
-and the selected Markets source stays as set. Exchange words such as US, HK and LN restrict the results.
-If several results are plausible the glasses show two or three numbered choices.
+From any screen, say “bring me the stock chart for AeroVironment”, “stock page for GOOG US”, or “AVAV chart”.
+You can spell a ticker as “A V A V” or “alpha victor alpha victor”. Market words such as US, HK, London and Hong
+Kong narrow the search. “Find a stock” asks “Which company?” and listens for a reply. After an empty lookup you can
+say a market or another company. When listings are close, the glasses show a numbered list with their tickers and
+markets. Say the number or a market, or use the ring.
+
+Jarvis checks the selected Markets source first. Add “on Bloomberg”, “from Twelve Data” or “from F M P” to
+override it for that lookup. Jarvis tells you if the named source needs setup. If another configured source finds
+a ticker, Jarvis checks the preferred source for the same listing and opens it there if available. Otherwise
+Jarvis names both sources and asks before opening the alternative. For a single proposed alternative, you can
+also say “yes”. The saved source stays as set.
+
+Jarvis tries a decoded ticker and market when Whisper glues them together, such as “googus” → “GOOG US”.
+The split needs a listing in the inferred market. “Google” searches for Alphabet. An unqualified ticker favors its
+US composite or primary listing. The watchlist and recently opened securities help rank close matches. Phonetic
+candidates such as “arrow environment” for AeroVironment and “A V A” for AVAV are checked on the preferred source
+and shown for confirmation. The directory is cached on the phone, with a 30-day refresh on demand. The keyless
+Twelve Data reference feed receives exchange names for the download. The phonetic comparison runs on the phone.
+Demo uses invented securities. The combined phone source checks FMP before Twelve Data. FMP can debit a second
+search for a name fallback, and Twelve Data debits one credit per symbol search.
 
 “Chart” opens the price chart on page one. “Page” starts at the company overview where the source supports it.
 The lookup and opening leave the watchlist alone. The security's **Add to watchlist** menu action saves it
 explicitly when the listing belongs to the selected watchlist. The sources searched see the lookup text and
-symbol. The bridge diagnostics record the search stage, provider, query, result count and error code.
+symbol. On a paired connection the bridge logs the original stock transcript, repaired query, source order, decision
+and listing, plus each provider's result count and error code. The logs contain no provider credentials.
 Normal detail and chart calls still apply.
 
 On 2026-12-15, the running bridge returned zero results for AVAV and ORCL despite receiving valid Bloomberg
@@ -105,8 +116,9 @@ described by the providers. [Bloomberg API guide](https://data.bloomberglp.com/p
 
 ## Spoken number corrections
 
-Command capture supplies the transcriber with the visible number words and valid command phrases. The hints contain
-app vocabulary rather than the labels of documents, mail and other user items. On a miss, a whole-utterance alias
+Command capture supplies the transcriber with the visible number words and valid command phrases. Hints can also
+include stock names and tickers from the watchlist, opening history and current stock choices. Document and mail
+labels stay out of the prompt. On a miss, a whole-utterance alias
 like “end” or “number end” can suggest 10 only when target 10 is visible. The prompt requires an explicit ring
 or voice selection. “Stop listening” still ends the session. The same alias can annotate a visible choice in the
 intent provider's candidate list. The transcriber hint reaches Whisper, the bridge's cloud audio chat models and

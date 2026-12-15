@@ -6,7 +6,8 @@ import { createFmpReader, FMP, FMP_DEFAULT_WATCHLIST, FMP_DELAY, FMP_NAME, FMP_S
 import { COMBINED, COMBINED_MAX, combinedSymbol, createCombinedReader } from './markets-combined';
 import { maskApiKey } from './phone-key-field';
 import type { sampleMarkets } from './markets-demo';
-import { rankedMarketMatches, resolveMarketLookup, type MarketLookup, type MarketLookupTrace } from './markets-lookup';
+import { rankedMarketMatches, resolveMarketLookup, type MarketLookup, type MarketLookupTrace, type MarketMatch } from './markets-lookup';
+import { createVoiceMarketDirectory, phoneticMarketLookups } from './markets-voice-directory';
 
 type Storage = { get(key: string): Promise<string>; set(key: string, value: string): Promise<void> };
 const SOURCE = 'markets-source';
@@ -54,6 +55,7 @@ export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridg
   let bridgeProviders: (() => MarketsProviderInfo[]) | undefined;
   let twelveKey = '';
   let fmpKey = '';
+  let voiceDirectory: ReturnType<typeof createVoiceMarketDirectory> | undefined;
   // Keep the saved choice while its source is usable. The fallback follows the keys on this phone.
   const selectedProvider = () => {
     if (!sample) return provider;
@@ -88,6 +90,7 @@ export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridg
       twelveReader.attachCache(nextCache);
       fmpReader.attachCache(nextCache);
     }
+    if (cache) voiceDirectory = createVoiceMarketDirectory(cache, request, now);
     const [saved, savedTwelveKey, savedFmpKey, savedPhoneList, savedTwelveList, savedFmpList, savedCombinedList] = await Promise.all([
       storage.get(SOURCE).catch(() => ''),
       storage.get(TWELVE_KEY).catch(() => ''),
@@ -269,28 +272,72 @@ export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridg
     },
   };
 
+  function stockProviders(selected: string) {
+    if (selected === 'demo') return ['demo'];
+    return [...new Set([selected, ...(fmpKey ? [FMP] : []), ...(twelveKey ? [TWELVE_DATA] : []),
+      ...(bridgeOffersMarkets() && bridgeProviders?.().some(item => item.id === 'bloomberg') ? ['bloomberg'] : [])])]
+      .filter(id => selected !== COMBINED || id !== FMP && id !== TWELVE_DATA);
+  }
+
+  const recentKey = (id: string) => 'voice-recent:' + id;
+  const recent = (id: string) => cache?.getJson<MarketMatch[]>(recentKey(id)) ?? [];
+  const watchlist = (id: string) => {
+    if (id === 'demo') return [];
+    const quotes = cache?.getWatchlist(id)?.items ?? [];
+    const rows = isPhoneMarketsProvider(id) ? phoneList.map(symbol => quotes.find(row => row.symbol === symbol) ?? { symbol }) : quotes;
+    return rows.map(({ symbol, name }) => ({ symbol, name: name ?? symbol }));
+  };
+
   return {
     init,
     source,
-    lookupSpoken(lookup: MarketLookup, selected: string, active: () => boolean, trace: (event: MarketLookupTrace) => void) {
-      const bridgeIds = bridgeOffersMarkets() ? (bridgeProviders?.() ?? []).map(item => item.id) : [];
-      const ids = [...new Set([
-        ...(selected === COMBINED ? [] : [selected]),
-        ...(fmpKey ? [FMP] : []),
-        ...(twelveKey ? [TWELVE_DATA] : []),
-        ...bridgeIds.filter(id => id === 'bloomberg'),
-      ])];
+    spokenPreferredProvider: () => chosen ? provider : selectedProvider(),
+    stockProviders,
+    stockSourceConfigured(id: string) {
+      if (id === FMP) return !!fmpKey;
+      if (id === TWELVE_DATA) return !!twelveKey;
+      return bridgeOffersMarkets() && !!bridgeProviders?.().some(item => item.id === id);
+    },
+    stockVocabulary(id: string) {
+      return [...watchlist(id), ...recent(id)];
+    },
+    recordStockOpen(id: string, match: MarketMatch) {
+      if (id === 'demo') return;
+      cache?.setJson(recentKey(id), [match, ...recent(id).filter(item => item.symbol !== match.symbol)].slice(0, 30));
+    },
+    async lookupSpoken(lookup: MarketLookup, selected: string, active: () => boolean, trace: (event: MarketLookupTrace) => void,
+      visible: readonly MarketMatch[] = []) {
+      const ids = stockProviders(selected);
+      const remote = ids.includes('bloomberg') ? await bridge.settings?.().catch(() => undefined) : undefined;
+      const lists = (id: string) => remote?.watchlists?.[id]?.map(symbol => ({ symbol,
+        name: [...visible, ...watchlist(id)].find(row => row.symbol === symbol)?.name ?? symbol })) ?? watchlist(id);
+      let downloaded: Promise<unknown> | undefined;
       return resolveMarketLookup(lookup, ids.map(id => ({
         id,
         search: request => source.lookup!(request, id),
         verify: async symbol => {
           const row = id === FMP ? (await fmpReader.quotes([symbol], fmpKey))[0]
             : id === TWELVE_DATA ? (await twelveReader.quotes([symbol], twelveKey))[0]
+            : id === COMBINED ? (await combinedReader.quotes([symbol], twelveKey, fmpKey)).items[0]
             : id === 'bloomberg' ? await needBridge().lookupQuote?.(symbol, id) : undefined;
           if (row?.error) throw new Error(row.error);
           if (row?.symbol === symbol && (row.name || Number.isFinite(row.last))) return { symbol, name: row.name ?? symbol };
         },
-      })), trace, active);
+      })), trace, active, {
+        preferences: id => ({ watchlist: [...lists(id), ...(id === selected ? visible : [])].map(item => item.symbol),
+          recent: recent(id).map(item => item.symbol) }),
+        phonetic: async (request, hasLiteral) => {
+          if (!active() || selected === 'demo') return [];
+          const context = [...visible, ...lists(selected), ...recent(selected)];
+          const local = phoneticMarketLookups(request, hasLiteral ? [] : voiceDirectory?.rows() ?? [], context);
+          if (hasLiteral) return local;
+          downloaded ??= voiceDirectory?.warm(request.exchange);
+          // Cached results are usable while the monthly refresh runs.
+          if (local.length || !downloaded) return local;
+          await downloaded;
+          return active() ? phoneticMarketLookups(request, voiceDirectory?.rows() ?? [], context) : [];
+        },
+      });
     },
     selectedProvider,
     automaticSource: () => !chosen || selectedProvider() !== provider,

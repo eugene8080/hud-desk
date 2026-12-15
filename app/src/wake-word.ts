@@ -557,7 +557,11 @@ export function powerLevelJitterSamples(count = 8, rand: () => number = Math.ran
 // The numbered forms, as the phone card and the voice commands page write them.
 // '<N>' marks the spoken number, as the Hey Even rows write '<name>' (Eugene, 2026-12-15).
 export const WAKE_NUMBER_PHRASES = { select: 'number <N> · <N>', page: 'page <N>', percent: '<N> percent' } as const;
-export const WAKE_STOCK_PHRASES = ['stock chart for <stock>', '<ticker> chart', 'stock page for <stock>'] as const;
+export const WAKE_STOCK_PHRASES = [
+  'stock chart for <company>', '<ticker> chart', 'stock page for <ticker> US',
+  'find a stock', 'stock chart for Google on Bloomberg',
+  'stock chart for Tencent from Twelve Data', 'stock page for Oracle from F M P',
+] as const;
 export const WAKE_COMMAND_PHRASES = Object.values(COMMANDS).map(([phrase]) => phrase);
 const NUMBER_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten',
   'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'];
@@ -586,7 +590,7 @@ export function wakeNumberCorrection(text: string, visibleTargets: number): numb
   if (value !== undefined && value <= visibleTargets) return value;
 }
 
-export function wakeVocabulary(commands: ReadonlySet<string>, targetCount: number) {
+export function wakeVocabulary(commands: ReadonlySet<string>, targetCount: number, securities: readonly string[] = []) {
   const names = Object.entries(WAKE_COMMANDS).filter(([id]) => commands.has(id)).map(([, aliases]) => aliases[0]);
   const numbers = Array.from({ length: Math.max(0, Math.min(99, targetCount)) }, (_, i) => {
     const n = i + 1;
@@ -594,7 +598,15 @@ export function wakeVocabulary(commands: ReadonlySet<string>, targetCount: numbe
     const tens = NUMBER_TENS[Math.floor(n / 10) - 2];
     return n % 10 ? tens + ' ' + NUMBER_WORDS[n % 10] : tens;
   });
-  return `Glasses commands: ${[...names, ...(commands.has('page') ? ['page number'] : []),
+  const stocks = [...new Set(securities.map(value => value.trim()).filter(Boolean))];
+  let vocabulary = '';
+  for (const stock of stocks) {
+    if (vocabulary.length + stock.length > 260) continue;
+    vocabulary += (vocabulary ? ', ' : '') + stock;
+  }
+  // Put the securities before the commands so a long numbered page cannot push
+  // the ticker vocabulary past the transcription endpoint's prompt limit.
+  return (vocabulary ? `Stocks: ${vocabulary}. ` : '') + `Glasses commands: ${[...names, ...(commands.has('page') ? ['page number'] : []),
     ...(commands.has('percent') ? ['percent'] : []), ...(commands.has('markets') ? ['stock chart', 'stock page'] : [])].join(', ')}.`
     + (numbers.length ? ` Numbered choices: ${numbers.join(', ')}.` : '');
 }
