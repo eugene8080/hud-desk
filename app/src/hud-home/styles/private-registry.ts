@@ -3,7 +3,7 @@ import type { Lang } from '../../i18n';
 import type { HudContext, HudDesign, HudField, HudRenderer } from '../hud-pure.mjs';
 import type { HudOverrides } from '../hud-catalog';
 import type { HudCanvas } from '../hud-render';
-import type { HudJarvisOptions, HudJarvisState } from './jarvis-panel';
+import type { HudJarvisOptions, HudJarvisPower, HudJarvisState } from './jarvis-panel';
 import type { TextWarpSpec } from './text-warp';
 import type { HudBandOrder, HudJarvisLook, HudStyle, HudTextSize, TextPerspective } from './types';
 
@@ -24,6 +24,8 @@ export type BandJarvisFrame = {
   phase?: number;
   irisFrame?: number;
   idleAnimated?: boolean;
+  standbyLabel?: string;
+  power?: HudJarvisPower;
 };
 
 export type HudBandRenderer = {
@@ -71,8 +73,11 @@ export type PrivateHudStyle = {
     palette?(night: boolean, design?: HudDesign): JarvisPalette;
     draw?(ctx: HudContext, state: HudJarvisState, opts: HudJarvisOptions, ink: (level: number) => string): void;
     rect?: Rect;
+    replaceAt?: (x: number, y: number) => boolean;
     hideWhenIdle?: boolean;
     frameMs?: number;
+    idleFrameMs?: number;
+    closeSteps?: readonly number[];
   };
 };
 

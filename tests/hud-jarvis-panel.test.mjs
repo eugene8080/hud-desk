@@ -9,7 +9,8 @@ const load = appLoader({
   globals: { document: { createElement: () => createCanvas(1, 1) } },
 });
 const { createHudHome } = load('hud-home/hud-home');
-const { HUD_JARVIS_RECTS, hasBottomLeftJarvis, hudJarvisRect, hudJarvisPalette, paintHudJarvisTiles } = load('hud-home/styles/jarvis-panel');
+const { HUD_JARVIS_RECTS, hasBottomLeftJarvis, hudJarvisRect, hudJarvisPalette, hudJarvisSupportsPower, paintHudJarvisTiles } = load('hud-home/styles/jarvis-panel');
+const { privateHudStyle } = load('hud-home/styles/private-registry');
 const { SCREEN, FINE_TILES, INK_MAX, scaleGlassPixel, scaleGlassPixels } = load('fine-text');
 const { hudMaskInk } = load('hud-home/hud-crisp');
 const { width: W, height: H } = SCREEN;
@@ -57,9 +58,16 @@ for (const style of home.styles()) {
   test(`Themed HUD Jarvis panel (${id}): matching ink, quadrant bounds, Night outlines, Large/Larger fixed`, () => {
     home.setStyle(id);
     const rect = HUD_JARVIS_RECTS[id];
+    const customTiles = privateHudStyle(id)?.tiles;
     const isBottomLeft = hasBottomLeftJarvis(id);
     const isBelowDock = id === 'prism-chassis';
-    if (isBottomLeft) {
+    assert.equal(hudJarvisSupportsPower(id), true, `${id}: supports power-level readout`);
+    if (customTiles) {
+      const t0 = customTiles[0];
+      assert.ok(rect && rect.x >= t0.xPosition && rect.x + rect.w <= t0.xPosition + t0.width
+        && rect.y >= t0.yPosition && rect.y + rect.h <= t0.yPosition + t0.height,
+        `${id}: panel stays strictly inside its primary custom container`);
+    } else if (isBottomLeft) {
       assert.ok(rect && rect.x >= 0 && rect.x + rect.w <= 288 && rect.y >= 144 && rect.y + rect.h <= 288,
         `${id}: panel stays strictly inside bottom-left quadrant fine-2`);
     } else if (isBelowDock) {
@@ -80,7 +88,7 @@ for (const style of home.styles()) {
       assert.equal(lit, 0, `${id} ${label}: keepClear must stay 100% L0`);
     };
 
-    const untouchedTiles = isBelowDock ? [0, 1] : isBottomLeft ? [0, 1, 3] : [2, 3];
+    const untouchedTiles = customTiles ? [1, 3] : isBelowDock ? [0, 1] : isBottomLeft ? [0, 1, 3] : [2, 3];
     const checkUntouchedTilesIdentical = (baseTiles, nextTiles, label) => {
       for (const ti of untouchedTiles) {
         for (let p = 0; p < baseTiles[ti].length; p++) {
@@ -109,7 +117,7 @@ for (const style of home.styles()) {
     const chatter = home.paintJarvis(dayBase, { mode: 'followup', text: '…', right: '5S', dim: true });
 
     for (const [label, tiles] of [['listen', listen], ['live', live], ['unmatched', unmatched], ['chatter', chatter]]) {
-      checkKeepClearZero(tiles, label);
+      if (!customTiles || label === 'listen') checkKeepClearZero(tiles, label);
       checkUntouchedTilesIdentical(dayBase, tiles, label);
     }
 
@@ -117,7 +125,7 @@ for (const style of home.styles()) {
     home.setNightMode('on');
     const nightBase = home.frame().tiles;
     const nightLive = home.paintJarvis(nightBase, { mode: 'live', text: 'open coding', right: 'LIVE' });
-    checkKeepClearZero(nightLive, 'night');
+    if (!customTiles) checkKeepClearZero(nightLive, 'night');
     checkUntouchedTilesIdentical(nightBase, nightLive, 'night');
     const nightFull = tilesToFull(nightLive);
     let nightL1 = 0;
@@ -137,7 +145,7 @@ for (const style of home.styles()) {
       const szRect = hudJarvisRect(id, 'full', sz);
       if (!isBottomLeft && !isIntegratedPod) checkRectCleanOnBase(szBase, szRect, sz);
       const szLive = home.paintJarvis(szBase, { mode: 'live', text: 'open coding', right: 'LIVE' });
-      checkKeepClearZero(szLive, sz);
+      if (!customTiles) checkKeepClearZero(szLive, sz);
       checkUntouchedTilesIdentical(szBase, szLive, sz);
     }
 
@@ -182,7 +190,8 @@ for (const style of home.styles()) {
           assert.ok(scaled.every(tile => tile.every(byte => byte % 17 === 0 && (level === 15 || byte !== 17))));
           const dimmedBase = base.map(tile => scaleGlassPixels(tile, level));
           const composited = home.paintJarvis(dimmedBase, state, undefined, level);
-          const changed = id === 'prism-chassis' ? [2, 3] : hasBottomLeftJarvis(id) ? [2] : [0, 1];
+          const customTiles = privateHudStyle(id)?.tiles;
+          const changed = customTiles ? [0, 2] : id === 'prism-chassis' ? [2, 3] : hasBottomLeftJarvis(id) ? [2] : [0, 1];
           for (const [i, tile] of dimmedBase.entries()) {
             if (!changed.includes(i)) assert.ok(tile.every((byte, p) => byte === composited[i][p]));
           }

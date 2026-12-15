@@ -3004,12 +3004,21 @@ test('HUD style and Extra dimming are reachable from the HUD menu and redraw the
   assert.deepEqual(Array.from(styles, style => style.id), Array.from(hudModules['./hud-home/styles'].HUD_STYLE_FACTORIES, style => style.id));
   const menuAction = label => h.pages.at(-1).menuObject.menuItems.find(action => action.itemName.startsWith(label)).itemID;
   const peaks = new Map();
+  const hudStyleEntries = h => {
+    const page = h.pages.at(-1);
+    const right = page.textObject?.find(c => c.containerName === 'body-right');
+    if (right) {
+      const clean = c => c.content.split('\n').map(row => row.trim().replace(/^> ?/, '')).filter(Boolean);
+      return [...clean(page.textObject.find(c => c.containerName === 'body')), ...clean(right)];
+    }
+    return menuItems(h).slice(1);
+  };
   for (const id of ['vector-ledger', 'rain-archive']) {
     const chosen = styles.findIndex(style => style.id === id);
     await h.menu(menuAction('HUD style'));
-    assert.deepEqual(menuItems(h).slice(1).map(label => label.slice(4)),
-      Array.from(styles, style => style.name).slice(0, 9));
-    assert.equal(menuItems(h).slice(1).findIndex(label => label.startsWith('[x]')), styles.findIndex(style => style.id === (h.storage.get('hud-style') ?? 'vector-ledger')));
+    const shownStyles = hudStyleEntries(h);
+    assert.deepEqual(shownStyles.map(label => label.slice(4)), Array.from(styles, style => style.name));
+    assert.equal(shownStyles.findIndex(label => label.startsWith('[x]')), styles.findIndex(style => style.id === (h.storage.get('hud-style') ?? 'vector-ledger')));
     await h.pickRow(chosen + 1);
     assert.ok(isHudPage(h.pages.at(-1)));
     if (id === 'rain-archive') {
@@ -4300,11 +4309,12 @@ test('Jarvis leaves the entire module strip clear in Native, Terminus and Scient
         });
         await settle(h);
         assert.deepEqual([...h.phone().modules().offered], modules, label);
+        const standby = i18nExports.dictionaryFor(lang).wakeStandby;
         const listening = () => h.elements.get('wake-status').textContent;
-        assert.equal(listening(), i18nExports.dictionaryFor(lang).wakeListening, label);
+        assert.equal(listening(), standby, label);
         const preview = previewGestures(h);
         if (font === 'native') {
-          assert.equal(container(h, 'jarvis-caption').content.trim(), 'Jarvis', label);
+          assert.equal(container(h, 'jarvis-caption').content.trim(), standby, label);
           const from = h.upgrades.length;
           await preview.tap([100, 10]);
           const expected = listExports.moduleStrip(modules, 'coding');
@@ -4319,7 +4329,7 @@ test('Jarvis leaves the entire module strip clear in Native, Terminus and Scient
           assert.equal(container(h, 'head').content, expected, `${label} after repaint`);
           assert.equal(container(h, 'jarvis-caption').content.trim(), '', label);
           await h.key('Escape');
-          assert.equal(container(h, 'jarvis-caption').content.trim(), 'Jarvis', label);
+          assert.equal(container(h, 'jarvis-caption').content.trim(), standby, label);
         } else {
           const L = fineExports.fineListLayout(font);
           const measure = fineExports.fineMeasure(font);
@@ -4334,7 +4344,7 @@ test('Jarvis leaves the entire module strip clear in Native, Terminus and Scient
           };
           const before = row();
           const empty = fineExports.fineListTiles({ rows: [] }, font, 15, -1);
-          const marker = row(wakeTargets.paintPixelListWakeHome(empty, font, 'Jarvis', 255, true));
+          const marker = row(wakeTargets.paintPixelListWakeHome(empty, font, standby, 255, true));
           const { x, width } = wakeTargets.WAKE_HOME_LIST_PIXEL;
           const slot = pixels => Array.from({ length: L.line }, (_, y) => {
             const start = y * (576 - L.titleX) + x - L.titleX;
@@ -4354,7 +4364,7 @@ test('Jarvis leaves the entire module strip clear in Native, Terminus and Scient
           await h.key('Escape'); await settle(h);
           assert.deepEqual(row(), before, `${label} restores the original row`);
         }
-        assert.equal(listening(), i18nExports.dictionaryFor(lang).wakeListening, label);
+        assert.equal(listening(), i18nExports.dictionaryFor(lang).wakeStandby, label);
       }
     }
   } finally { i18nExports.setLang('en'); }
@@ -4369,7 +4379,7 @@ test('Jarvis stays hidden while switching modules and a wake closes the strip be
   assert.match(container(h, 'head').content, /^\[Email/);
   assert.equal(caption(), '');
   await h.debounce(); await settle(h);
-  assert.equal(caption(), 'Jarvis');
+  assert.equal(caption(), '[Hey Jarvis] to wake...');
   await h.tap();
   assert.match(container(h, 'head').content, /Coding\s+\[Email\]/);
   await sayWake(h, 'unmatched fixture utterance');
@@ -6296,11 +6306,11 @@ test('Hey Jarvis defaults off, pauses for wear and foreground changes, and yield
   toggle.dispatchEvent({ type: 'change' });
   await h.flush();
   assert.deepEqual(h.mic, [true], 'an unverified negative wear reading must not strand an enabled microphone');
-  assert.equal(status.textContent, 'Listening');
+  assert.equal(status.textContent, '[Hey Jarvis] to wake...');
   assert.equal(status.classList.contains('wake-alert'), false);
   await h.deviceStatus({ connectType: 'connected', isWearing: true });
   assert.deepEqual(h.mic, [true]);
-  assert.equal(h.elements.get('wake-indicator').textContent, 'Listening');
+  assert.equal(h.elements.get('wake-indicator').textContent, '[Hey Jarvis] to wake...');
   h.audio();
   await h.flush();
   assert.ok(packets.filter(p => p.action === 'score').every(p => p.bytes % 2560 === 0));
@@ -6329,7 +6339,7 @@ test('Hey Jarvis defaults off, pauses for wear and foreground changes, and yield
   assert.equal(status.textContent, 'Listening paused: glasses not connected');
   assert.equal(h.mic.at(-1), false);
   await h.deviceStatus({ connectType: 'connected' });
-  assert.equal(status.textContent, 'Listening', 'a connection report without wear data clears the stale negative');
+  assert.equal(status.textContent, '[Hey Jarvis] to wake...', 'a connection report without wear data clears the stale negative');
   assert.equal(status.classList.contains('wake-alert'), false);
   assert.equal(h.mic.at(-1), true);
   await h.system(5);
@@ -6345,21 +6355,21 @@ test('Hey Jarvis defaults off, pauses for wear and foreground changes, and yield
   await h.flush();
   assert.equal(h.mic.at(-1), false, 'glasses audio cannot override phone visibility');
   await h.visibility('visible');
-  assert.equal(status.textContent, 'Listening');
+  assert.equal(status.textContent, '[Hey Jarvis] to wake...');
   h.pagehide();
   await h.flush();
   assert.equal(status.textContent, 'Listening paused: the HUD Desk page is hidden');
   assert.equal(h.mic.at(-1), false);
   h.pageshow();
   await h.flush();
-  assert.equal(status.textContent, 'Listening');
+  assert.equal(status.textContent, '[Hey Jarvis] to wake...');
   h.pagehide();
   await h.visibility('visible');
-  assert.equal(status.textContent, 'Listening', 'a visible signal can follow pagehide without a hidden signal');
+  assert.equal(status.textContent, '[Hey Jarvis] to wake...', 'a visible signal can follow pagehide without a hidden signal');
   await h.visibility('hidden');
   h.pagehide();
   await h.visibility('visible');
-  assert.equal(status.textContent, 'Listening', 'unlock can deliver visibilitychange without pageshow');
+  assert.equal(status.textContent, '[Hey Jarvis] to wake...', 'unlock can deliver visibilitychange without pageshow');
 });
 
 test('Hey Jarvis stays armed until the glasses actually exit the HUD', async () => {
@@ -6370,12 +6380,12 @@ test('Hey Jarvis stays armed until the glasses actually exit the HUD', async () 
   const status = h.elements.get('wake-status');
   await h.back();
   assert.equal(h.exited(), 1, 'double-click opens the host confirmation');
-  assert.equal(status.textContent, 'Listening', 'confirmation alone does not mean the glasses left the HUD');
+  assert.equal(status.textContent, '[Hey Jarvis] to wake...', 'confirmation alone does not mean the glasses left the HUD');
   await h.system(5);
   assert.equal(status.classList.contains('wake-alert'), true);
   assert.equal(h.mic.at(-1), false);
   await h.tap();
-  assert.equal(status.textContent, 'Listening', 'a HUD click proves the exit confirmation did not close the app');
+  assert.equal(status.textContent, '[Hey Jarvis] to wake...', 'a HUD click proves the exit confirmation did not close the app');
   await h.system(7);
   await h.tap();
   h.audio();
@@ -6404,7 +6414,7 @@ test('Hey Jarvis recovers from missing FOREGROUND_ENTER using glasses input only
     assert.notEqual(lines().at(-2), lines().at(-1), 'duplicate exit produces no duplicate diagnostic');
     await input();
     await h.flush();
-    assert.equal(status.textContent, 'Listening');
+    assert.equal(status.textContent, '[Hey Jarvis] to wake...');
     assert.match(lines().at(-1), /^Hey Jarvis foreground: glasses foreground \((?:glasses input|menu input|glasses audio)\)$/);
   }
   await h.system(6);
@@ -6438,7 +6448,7 @@ test('Hey Jarvis uses an accepted page rebuild only if it was sent after the lat
   h.bridge.rebuildPageContainer = rebuild;
   await h.phone().setModule('coding');
   await h.flush();
-  assert.equal(status.textContent, 'Listening');
+  assert.equal(status.textContent, '[Hey Jarvis] to wake...');
   assert.match(h.elements.get('diag').textContent, /Hey Jarvis foreground: glasses foreground \(page rebuild\)/);
 });
 
@@ -6626,7 +6636,7 @@ test('Jarvis home fits a native line on native lists/text, omits native overlays
   });
   const checkNativeListHome = () => {
     const box = container(h, 'jarvis-caption');
-    assert.equal(box.content.trim(), 'Jarvis', 'steady Jarvis marker in Row 0 middle');
+    assert.equal(box.content.trim(), '[Hey Jarvis] to wake...', 'steady Jarvis marker in Row 0 middle');
     assert.equal(box.xPosition, 185);
     assert.equal(box.yPosition, 0);
     assert.equal(box.isEventCapture, 0);
@@ -6866,7 +6876,7 @@ test('Hey Jarvis resumes after 30 mixed commands, including a wake during a load
     entry[1].fn();
     await h.flush();
   };
-  const listening = () => assert.equal(h.elements.get('wake-indicator').textContent, 'Listening');
+  const listening = () => assert.equal(h.elements.get('wake-indicator').textContent, '[Hey Jarvis] to wake...');
   async function cue() { h.audio(5120); await h.flush(); }
   async function dispatch() {
     const before = h.pages.length;
@@ -7186,7 +7196,7 @@ test('Jarvis home anchors in Row 0 middle on lists/Action Menu and bottom status
   const listHome = container(h, 'jarvis-caption');
   assert.equal(listHome.xPosition, 185);
   assert.equal(listHome.yPosition, 0);
-  assert.equal(listHome.content.trim(), 'Jarvis');
+  assert.equal(listHome.content.trim(), '[Hey Jarvis] to wake...');
   assert.doesNotMatch(container(h, 'head').content, /HUD Desk/);
   const countBefore = container(h, 'menu-count').content;
   const upgradesBefore = h.upgrades.length;
@@ -7297,19 +7307,19 @@ test('Jarvis text-page home keeps a constant x position across status texts of d
   const hNative = await makeHarness('native');
   const jarvisX = h => {
     const box = container(h, 'jarvis-caption');
-    assert.equal(box.content.trim(), 'Jarvis');
-    const lead = box.content.slice(0, box.content.indexOf('Jarvis'));
+    assert.equal(box.content.trim(), '[Hey Jarvis]');
+    const lead = box.content.slice(0, box.content.indexOf('[Hey Jarvis]'));
     return box.xPosition + Math.round(nativeWidth(lead));
   };
   const assertNoOverlapNative = (h, label) => {
     const voice = container(h, 'voice');
     const hint = container(h, 'hint');
     const jx = jarvisX(h);
-    assert.ok(voice.xPosition + nativeWidth(voice.content) <= 254, `${label}: left status must clip before fixed Jarvis slot (x254), got ${voice.xPosition + nativeWidth(voice.content)}`);
+    assert.ok(voice.xPosition + nativeWidth(voice.content) <= 230, `${label}: left status must clip before fixed Jarvis slot (x230), got ${voice.xPosition + nativeWidth(voice.content)}`);
     const hintTrim = hint.content.trim();
     const hintLead = hint.content.slice(0, hint.content.indexOf(hintTrim));
     const hintStart = hint.xPosition + nativeWidth(hintLead);
-    assert.ok(hintStart >= 322, `${label}: right hint must stay after fixed Jarvis slot (x322), got ${hintStart}`);
+    assert.ok(hintStart >= 346, `${label}: right hint must stay after fixed Jarvis slot (x346), got ${hintStart}`);
     return jx;
   };
 
@@ -16264,8 +16274,41 @@ test('Start on the HUD waits for visible boot frames with a fast bridge', async 
 // Optional integration cases can reuse this controller harness from the local style checkout.
 if (process.env.HUD_PRIVATE_STYLES === '1') {
   const { register } = await import('./private-hud/ui-cases.mjs');
-  register({ test, assert, harness, moduleHarness, isHudPage, menuItems });
+  register({ test, assert, harness, moduleHarness, isHudPage, menuItems, container, previewGestures });
 }
+
+test('HUD long-press menu puts Detect power level first (G2 Row 2 after Display off) in 9 languages and runs on non-globe HUD styles with tap-to-dismiss', async () => {
+  for (const lang of i18nExports.LANGS) {
+    const dict = i18nExports.dictionaryFor(lang);
+    assert.ok(dict.hudDetectPowerLevel?.trim(), `${lang}.hudDetectPowerLevel present`);
+    assert.ok(new TextEncoder().encode(dict.hudDetectPowerLevel).length <= 30, `${lang}.hudDetectPowerLevel fits G2 menu bytes`);
+    assert.ok(dict.wakeStandby?.startsWith('[Hey Jarvis]'), `${lang}.wakeStandby keeps untranslated [Hey Jarvis]`);
+  }
+  for (const styleId of ['vector-ledger', 'prism-chassis']) {
+    const h = await moduleHarness({
+      storage: { 'hud-start': 'on', 'hud-style': styleId },
+      capabilities: { modules: ['coding', 'email'] },
+    });
+    const items = h.pages.at(-1).menuObject.menuItems;
+    assert.equal(items[0].itemName, 'Detect power level', `${styleId}: menuItems[0] is Row 2 right after OS Display off`);
+    const beforeImgs = h.images.length;
+    await h.menu(items[0].itemID);
+    let ticks = 0;
+    for (let i = 0; i < 80; i++) {
+      const tick = [...h.timeouts.entries()].find(([, t]) => t.delay <= 160);
+      if (!tick) break;
+      ticks++;
+      h.timeouts.delete(tick[0]);
+      tick[1].fn();
+      await h.flush();
+    }
+    assert.ok(ticks >= 10 && h.images.length > beforeImgs + 5, `${styleId}: ran multi-second power-level readout (ticks=${ticks})`);
+    const pagesBefore = h.pages.length;
+    await h.tap();
+    await h.flush();
+    assert.equal(h.pages.length, pagesBefore, `${styleId}: tap dismisses power-level without opening a module`);
+  }
+});
 
 // Keys and voice commands in every long-press menu (Eugene, 2026-12-15: "can you make the ? menu appear in the
 // context menu too?"): the row ends the HUD's, a module list's and a reader's menu; it opens the '?' page, a swipe

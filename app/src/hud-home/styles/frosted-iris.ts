@@ -105,12 +105,12 @@ export function frostedIrisPose(
   };
 }
 
-// Animated listening dot count: 1..5 ('.' to '.....'), advancing every 2 iris frames (~290 ms)
-// when spinning, or steady 5 dots when idle animation is off.
+// Animated standby dot count: 1..3 ('.' to '...'), advancing every 2 iris frames (~290 ms)
+// when spinning, or steady 3 dots ('...') when idle animation is off.
 export function frostedIrisListeningDots(frame = 0, animated = true): number {
-  if (!animated) return 5;
+  if (!animated) return 3;
   const f = Math.max(0, Math.floor(Number.isFinite(frame) ? frame : 0));
-  return (Math.floor(f / 2) % 5) + 1;
+  return (Math.floor(f / 2) % 3) + 1;
 }
 
 type Vec3 = [number, number, number];
