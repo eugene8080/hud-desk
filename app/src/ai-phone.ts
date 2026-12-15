@@ -996,6 +996,12 @@ export function deskAi(bridge: typeof api.ai, phone: PhoneAi, connection: () => 
       const updated = await phone.setCalendar(id, on);
       return { ...updated, calendarAvailable: cal.available };
     },
+    // Mail and messages (2026-12-15): bridge chats only. A phone OpenRouter chat has no mail search (the glasses
+    // menu does not offer the switch: its detail carries no mailAvailable).
+    chatMail: async (id: string, on: boolean) => {
+      if (local() && isPhoneAi(id)) throw new PhoneAiError('mail unavailable');
+      return bridge.chatMail(id, on);
+    },
     delete: (id: string) => local() && isPhoneAi(id) ? phone.delete(id) : bridge.delete(id),
     read: async (id: string, upTo?: number) => {
       const result = local() && isPhoneAi(id) ? await phone.read(id, upTo) : await bridge.read(id, upTo);

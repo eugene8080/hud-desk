@@ -170,11 +170,15 @@ const STARTER_NEWS_DISCLOSURE = 'On first install, News includes four free paper
 const PUBLISHED_NEWS_DISCLOSURE = 'Links you add, and the News feeds you add with their articles, are fetched by your PC, so those sites see your PC\'s internet address; if a site refuses, the bridge may read a public archive copy.';
 const REDDIT_DISCLOSURE = '**Reddit in Reader.** Your PC fetches the Reddit pages you add, through your PC’s Chrome where needed. If you add a private Reddit RSS link, the bridge stores the link on your PC, sends it only to Reddit when fetching the feed, and displays a masked address on your phone. HUD Desk does not collect Reddit passwords or session cookies.';
 
+// Mail and messages in AI Chat (2026-12-15): a DRAFT store paragraph; the website page waits for approval.
+const MAIL_DISCLOSURE = "**Mail and messages in AI Chat (draft, 2026-12-15).** Off by default. When you turn on Mail and messages for an AI chat (per chat on the glasses, or for new chats in Settings → AI Chat), the bridge on your PC searches and reads your mail (the accounts the Email module uses) and your Beeper chats for that chat's questions, read only: it does not send, archive, label, delete or mark anything read. The matching messages, their senders, dates and subjects, attachment names and the text of PDF attachments it reads are sent to the AI engine you picked for that chat, as Calendar data is: a cloud engine (Anthropic, OpenAI, Cursor, Google or OpenRouter) receives them; Ollama keeps them on your PC. Each search is bounded in the number of messages and characters. Claude (workspace) can save a PDF attachment into its working folder only when you ask it to. The bridge does not store the results or log message content.";
+
 function publishedPolicy(markdown, page) {
   // These store disclosures can ship before their separately approved website updates.
   const news = page.includes(PUBLISHED_NEWS_DISCLOSURE) ? markdown.replace(STARTER_NEWS_DISCLOSURE, PUBLISHED_NEWS_DISCLOSURE) : markdown;
   const gap = news.includes('\r\n') ? '\r\n\r\n' : '\n\n';
-  return page.includes('<strong>Reddit in Reader.</strong>') ? news : news.replace(REDDIT_DISCLOSURE + gap, '');
+  const mail = page.includes('<strong>Mail and messages in AI Chat') ? news : news.replace(MAIL_DISCLOSURE + gap, '');
+  return page.includes('<strong>Reddit in Reader.</strong>') ? mail : mail.replace(REDDIT_DISCLOSURE + gap, '');
 }
 
 test('the privacy page matches the store policy apart from the pending News disclosures', () => {
