@@ -399,6 +399,8 @@ export const zhHans: Record<Key, string> = {
   tabSettings: '设置',
   appearanceTitle: '外观',
   settingsAdvanced: "高级",
+  showUnreleasedHudStyles: "显示未发布的 HUD 样式",
+  hudStyleUnreleased: "未发布",
   themeLight: '浅色',
   themeDark: '深色',
   themeSystem: '跟随系统',

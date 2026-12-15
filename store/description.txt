@@ -2,7 +2,7 @@ Your whole desk on your glasses
 
 HUD Desk (formerly Orca Glass) is a super app that puts six apps on G2: Coding, Email, Messaging, Reader, AI Chat and Markets, powered by your own Windows PC or Mac
 
-HUD home in two styles, Vector Ledger and Capital Maven. Time, weather, markets, messages and AI usage at a glance.
+HUD home in seven styles, including Vector Ledger, Capital Maven and Archival Index. Time, weather, markets, messages and AI usage at a glance.
 
 Markets: a watchlist, the intraday chart and company pages (valuation, estimates, earnings, segments). Bloomberg blpapi through your PC, or free Twelve Data and FMP keys without a PC
 

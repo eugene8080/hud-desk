@@ -400,6 +400,8 @@ export const zhHant: Record<Key, string> = {
   tabSettings: '設定',
   appearanceTitle: '外觀',
   settingsAdvanced: "進階",
+  showUnreleasedHudStyles: "顯示未發布的 HUD 樣式",
+  hudStyleUnreleased: "未發布",
   themeLight: '淺色',
   themeDark: '深色',
   themeSystem: '跟隨系統',

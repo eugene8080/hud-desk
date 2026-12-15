@@ -11,13 +11,14 @@ import type { HudDesign, HudRenderer, HudSlot } from './hud-pure.mjs';
 import { bandOrderOf, checkOverride, DEFAULT_HUD_NIGHT_MODE, DEFAULT_HUD_TEXT_SIZE, fieldsForSlot, HUD_NIGHT_MODES, HUD_TEXT_SIZES, indexSymbol, INDICES, isTickerField, jarvisLookOf, parseHudNightMode, parseHudTextSize, slotGroupOf, slotNumbers, slotOverrideOf, slotPosition, slotRows, textPerspectiveOf, tickerName, withBandOrder, withJarvisLook, withTextPerspective, type HudBandOrder, type HudJarvisLook, type HudNightMode, type HudOverrides, type HudTextSize, type SlotOverride, type SlotPosition, type TextPerspective } from './hud-catalog';
 import { EXCHANGES, EXCHANGE_IDS, type ExchangeId } from './exchanges';
 import type { HudWeatherSource, WeatherUnit } from './hud-weather';
+import { hudStylePickerName } from './styles';
 
 export type PhoneHudDeps = {
   design(): HudDesign;            // the active style's base design (positions, kinds)
   hud(): HudRenderer;             // its renderer (field types, kinds)
   overrides(): HudOverrides;
   save(next: HudOverrides): Promise<void>;
-  // The registered HUD styles (proper names, never translated) and the one on the glasses.
+  // The available HUD styles and the one on the glasses.
   styles(): { id: string; name: string; resetLabel: string; perspective?: boolean; twoBand?: boolean }[];
   style(): string;
   setStyle(id: string): Promise<void>; // the same shared save-and-redraw path as the glasses picker
@@ -316,7 +317,8 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
         }),
       ];
       if (styles.length > 1) {
-        rows.unshift(select(tr('hudStyleLabel'), styles.map(s => ({ value: s.id, text: s.name })), deps.style(), id => {
+        const unreleased = tr('hudStyleUnreleased');
+        rows.unshift(select(tr('hudStyleLabel'), styles.map(s => ({ value: s.id, text: hudStylePickerName(s, unreleased) })), deps.style(), id => {
           typing = ''; status = '';
           void deps.setStyle(id);
         }));

@@ -10,6 +10,12 @@ import { analyzeAndGuardCapture } from './proto-vl-iris.mjs';
 const sim = `http://127.0.0.1:${process.env.ORCA_GLASS_SIMULATOR_PORT || 9907}`;
 const cdpPort = process.env.ORCA_GLASS_CDP_PORT || 9337;
 const out = process.env.ORCA_GLASS_HUD_OUT || '.local/hud-store-simulator';
+const released = [
+  ['vector-ledger', 'Vector Ledger'], ['capital-maven', 'Capital Maven'], ['rain-archive', 'Archival Index'],
+  ['smoked-optics', 'Smoked Optics'], ['phosphor-strata', 'Phosphor Strata'], ['veil-meridian', 'Veil Meridian'],
+  ['prism-chassis', 'Prism Chassis'],
+];
+const unreleased = [['smoked-twin', 'Smoked Twin (Unreleased)'], ['sodium-haze', 'Sodium Haze (Unreleased)']];
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 const targets = await (await fetch(`http://127.0.0.1:${cdpPort}/json/list`)).json();
 const page = targets.find(t => t.type === 'page' && new URL(t.url).searchParams.get('code') === 'demo');
@@ -95,7 +101,7 @@ try {
       clip: { x: r.left + scrollX, y: r.top + scrollY, width: r.width, height: r.height, scale: 1 } };
   })()`);
   assert.deepEqual(settings.controls, ['HUD style', 'HUD text size', 'Night mode']);
-  assert.deepEqual(settings.options, [['vector-ledger', 'Vector Ledger'], ['capital-maven', 'Capital Maven']]);
+  assert.deepEqual(settings.options, released);
   assert.equal(settings.selected, 'capital-maven', 'glasses selection updates phone Settings');
   assert.deepEqual(settings.motionVisible, [false, false]);
   console.log('Settings', settings.version, settings.options, 'selected', settings.selected, 'motion controls hidden');
@@ -109,6 +115,39 @@ try {
   await wait(1200);
   const restored = await captureGlasses('vector-ledger-restored');
   assert.notDeepEqual(restored, capital, 'the phone picker restores the Vector Ledger HUD');
+
+  const readHudSettings = () => evaluate(`(() => {
+    const picker = document.querySelector('#hud-style select[aria-label="HUD style"]');
+    return { options: [...picker.options].map(option => [option.value, option.textContent]), selected: picker.value,
+      motionVisible: ['hud-motion-switch', 'imu-run'].map(id => document.getElementById(id).getClientRects().length > 0) };
+  })()`);
+  const setUnreleased = on => evaluate(`(async () => {
+    const help = document.getElementById('set-help-fold');
+    if (help.hidden) document.getElementById('set-help-toggle').click();
+    help.querySelector('details.settings-advanced').open = true;
+    const toggle = document.getElementById('show-unreleased-hud-styles');
+    toggle.checked = ${on};
+    toggle.dispatchEvent(new Event('change', { bubbles: true }));
+    for (let i = 0; toggle.disabled && i < 60; i++) await new Promise(resolve => setTimeout(resolve, 100));
+    return !toggle.disabled;
+  })()`);
+  assert.equal(await setUnreleased(true), true, 'developer switch finished saving');
+  assert.deepEqual((await readHudSettings()).options, [...released, ...unreleased]);
+  await input('context_menu');
+  await input('down');
+  await input('click');
+  await captureGlasses('glasses-style-picker-unreleased');
+  await input('double_click');
+  await evaluate(`(() => {
+    const picker = document.querySelector('#hud-style select[aria-label="HUD style"]');
+    picker.value = 'sodium-haze';
+    picker.dispatchEvent(new Event('change', { bubbles: true }));
+  })()`);
+  await wait(1200);
+  assert.deepEqual(await readHudSettings(), { options: [...released, ...unreleased], selected: 'sodium-haze', motionVisible: [true, true] });
+  assert.equal(await setUnreleased(false), true, 'developer switch finished saving');
+  assert.deepEqual(await readHudSettings(), { options: released, selected: 'vector-ledger', motionVisible: [false, false] });
+  console.log('Developer switch adds two labelled styles, then restores the seven-style picker and hides motion controls.');
 } finally {
   socket.close();
 }

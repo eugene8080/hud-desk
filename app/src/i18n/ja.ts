@@ -393,6 +393,8 @@ export const ja: Record<Key, string> = {
   tabSettings: '設定',
   appearanceTitle: '外観',
   settingsAdvanced: "詳細設定",
+  showUnreleasedHudStyles: "未公開のHUDスタイルを表示",
+  hudStyleUnreleased: "未公開",
   themeLight: 'ライト',
   themeDark: 'ダーク',
   themeSystem: 'システム',

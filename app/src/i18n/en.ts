@@ -407,6 +407,8 @@ export const en = {
   // Appearance card (Settings, 2026-12-01): Light, Dark or System; System follows the phone.
   appearanceTitle: 'Appearance',
   settingsAdvanced: "Advanced",
+  showUnreleasedHudStyles: "Show unreleased HUD styles",
+  hudStyleUnreleased: "Unreleased",
   themeLight: 'Light',
   themeDark: 'Dark',
   themeSystem: 'System',

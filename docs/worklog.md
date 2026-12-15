@@ -16,6 +16,17 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-15 UTC worker offer-seven (Codex GPT-6, task `task_e312cb07deeb`, NOT merged). Restored Vector Ledger
+(default), Capital Maven, Archival Index, Smoked Optics, Phosphor Strata, Veil Meridian and Prism Chassis.
+The off-by-default Show unreleased HUD styles switch in Settings > Help > Advanced adds Smoked Twin and
+Sodium Haze to both pickers. It is localized in nine languages and shared between Demo and paired mode.
+Both renderers stay in the package. With the switch off, an unavailable saved style falls back to Vector
+Ledger and retains its slot overrides and the phone's other HUD settings. The official G2 simulator
+showed seven choices with the switch off and nine with it on. Turning it off from Sodium Haze restored
+Vector Ledger and hid the head-motion switch and Calibrate. Store copy describes seven styles and
+`store/screenshots/portal-1298/` is the current Finance gallery for 1.0.300. TypeScript and the production
+build passed. Integration and publication are with the coordinator. No version bump, beta upload or push.
+
 2026-12-15 UTC worker watch-reply follow-up (Codex GPT-6, task `task_57e0d0e4e758`, NOT merged). Aligned
 the reaction keys with HUD Watch in this order: 👍 🙏 🙂 😄 😂 😉 😞 😢. Chat detail now includes each
 supported `chatReply` and `chatReact` flag, using the same capability checks as hello. Updated the API

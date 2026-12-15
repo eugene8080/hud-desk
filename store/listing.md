@@ -1,72 +1,17 @@
 # Even Hub listing — HUD Desk
 Updated: 2026-12-15
 
-## Finance resubmission prepared for 1.0.359
+## Current Finance publication
 
-The contest entry must be reviewed and published by 20 December 2026 at 16:00 UTC. The submission
-uses public version 1.0.233 as the release-note baseline. Use the description and eight localized notes
-in `store/features.md` and the eight transparent 576 × 288 screenshots in `store/screenshots/portal-1359/`.
+Publish the approved 1.0.300 for the Finance entry by 20 December 2026 at 16:00 UTC.
+It includes the seven released HUD styles and uses public 1.0.233 as its release-note baseline.
+The current gallery is the eight transparent 576 × 288 images in `store/screenshots/portal-1298/`,
+with Capital Maven first. The 1.0.359 `store/screenshots/portal-1359/` set is superseded,
+as is the 1.0.357 `store/screenshots/portal-1357/` set.
 
-Build changelog
-
-> 1.0.359: New since 1.0.233: HUD home in two styles, Vector Ledger and Capital Maven, with customizable time, weather, markets, messages, coding and AI usage. New Markets module: watchlist, intraday charts, forward estimates, earnings beats and misses, segments and analyst ratings. Use free Twelve Data and FMP keys on your phone or Bloomberg through your PC. Claude (workspace) works with documents in a PC folder. Extra dimming throughout the app.
-
-Finance entry text
-
-> HUD Desk Markets puts financial analysis on G2. Choose Capital Maven for the market-hours dial and watchlist, or Vector Ledger for exchange countdowns, index moves and ticker prices. Open Markets for intraday charts, enterprise value, forward P/E, EBIT and EPS estimates, analyst ratings, quarterly earnings beats and misses, and revenue by segment. Pages identify the source, data time and delay. Use your free Twelve Data and FMP keys on your phone or Bloomberg through your own PC. Demo mode shows invented companies for reviewers. Markets is read-only.
-
-Upload the screenshots in this order. All show Demo or store fixture data.
-
-| Portal file | Shows |
-| --- | --- |
-| `store/screenshots/portal-1359/01-hud-capital-maven.png` | Capital Maven HUD home |
-| `store/screenshots/portal-1359/02-hud-vector-ledger.png` | Vector Ledger HUD home |
-| `store/screenshots/portal-1359/03-markets-watchlist.png` | Markets watchlist |
-| `store/screenshots/portal-1359/04-markets-company.png` | Company overview |
-| `store/screenshots/portal-1359/05-markets-analysts.png` | Analyst recommendations |
-| `store/screenshots/portal-1359/06-coding-reader.png` | Coding reader |
-| `store/screenshots/portal-1359/07-messaging-translate.png` | Messaging with translation |
-| `store/screenshots/portal-1359/08-ai-chat.png` | AI Chat |
-
-The two HUD screenshots are fresh captures from the official G2 simulator. Slots 03–08 reuse
-module images from `store/screenshots/portal-1357/`. The watchlist, company overview and analyst chart
-cover the main Markets views. The separate quarterly EPS screenshot stays in the 1.0.357 gallery.
-
-## Earlier Finance submission candidate, 1.0.357
-
-The contest entry must be reviewed and published by 20 December 2026 at 16:00 UTC. The submission
-uses public version 1.0.233 as the release-note baseline. Use the description and eight localized notes
-in `store/features.md` and the eight transparent 576 × 288 screenshots in `store/screenshots/portal-1357/`.
-
-Build changelog:
-
-> 1.0.357: New since 1.0.233: Vector Ledger HUD home with customizable time, weather, markets, messages, coding and AI usage. New Markets module: watchlist, intraday charts, forward estimates, earnings beats and misses, segments and analyst ratings. Use free Twelve Data and FMP keys on your phone or Bloomberg through your PC. Extra dimming throughout the app.
-
-Finance entry text:
-
-> HUD Desk Markets puts financial analysis on G2. Vector Ledger opens with exchange countdowns, index moves and watchlist prices. Open Markets for intraday charts, enterprise value, forward P/E, EBIT and EPS estimates, analyst ratings, quarterly earnings beats and misses, and revenue by segment. Pages identify the source, data time and delay. Use your free Twelve Data and FMP keys on your phone or Bloomberg through your own PC. Demo mode shows invented companies for reviewers. Markets is read-only.
-
-Upload the screenshots in this order. All show Demo or store fixture data.
-
-| Portal file | Shows |
-| --- | --- |
-| `store/screenshots/portal-1357/01-hud-vector-ledger.png` | Vector Ledger HUD home |
-| `store/screenshots/portal-1357/02-markets-watchlist.png` | Markets watchlist |
-| `store/screenshots/portal-1357/03-markets-company.png` | Company overview |
-| `store/screenshots/portal-1357/04-markets-analysts.png` | Analyst recommendations |
-| `store/screenshots/portal-1357/05-markets-beats.png` | Quarterly EPS beats and misses |
-| `store/screenshots/portal-1357/06-coding-reader.png` | Coding reader |
-| `store/screenshots/portal-1357/07-messaging-translate.png` | Messaging with translation |
-| `store/screenshots/portal-1357/08-ai-chat.png` | AI Chat |
-
-The HUD is a fresh capture from the official G2 simulator. The seven module screenshots are the
-corresponding originals from `store/screenshots/portal-1298/`. See the 1.0.357 section in `store/gallery.html`.
-
-## Resubmission with the HUD home: 1.0.300 SUBMITTED by Eugene 2026-12-12 05:54 UTC (Finance, entry ID 22, In review)
+## 1.0.300 HUD home submission (Finance, entry ID 22)
 
 Checked in the portal after submit (coordinator, 2026-12-12): description = store/description.txt (HUD home line); screenshots = portal-1298 with Capital Maven first (transparent); privacy PDF updated by Eugene; build note = the public 'new since 1.0.233' note. 1.0.273's entry had shown 'Changes requested' (reason not seen) before this. NOT as intended: the entry text kept the 1.0.273 wording (no HUD home sentence; the portal offers only Withdraw, left as is); the listing's Permissions list shows Network and G2-microphone only (likely the live 1.0.233; 1.0.300 adds location for weather; recheck after approval). Publish before 20 Dec 16:00 UTC.
-
-Plan (Eugene, 2026-12-11/12): keep 1.0.273 in review as the safety net; submit the HUD home build around 14-15 Dec with 'Add to submission', Finance. If 1.0.273 is published first, write the note as 'new since 1.0.273'.
 
 Build changelog (423 characters):
 

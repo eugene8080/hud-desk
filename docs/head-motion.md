@@ -2,7 +2,7 @@
 
 ## Calibrate
 
-Open **Settings → HUD home → Sodium Haze** and tap **Calibrate** beside **Head-motion HUD (test)**. Keep the Even app open and wear the connected glasses. The optional **Report pace** control starts at P100 or your last saved pace. The display shows the measured rate in Hz.
+Turn on **Settings → Help → Advanced → Show unreleased HUD styles**. Open **Settings → HUD home**, select **Sodium Haze (Unreleased)**, and tap **Calibrate** beside **Head-motion HUD (test)**. Keep the Even app open and wear the connected glasses. The optional **Report pace** control starts at P100 or your last saved pace. The display shows the measured rate in Hz.
 
 Face straight ahead, tilt up, come back to neutral, tilt down, come back to neutral, tilt left, come back to neutral, tilt right, then come back to neutral once more. Aim for about 30° on each tilt. The glasses and phone show the current angle relative to neutral, a progress bar, and the step number. A step normally takes about 2.5 seconds. Hold a tilt between 20° and 40° for one second to qualify. After five seconds the app uses the angle reached and continues. For each neutral, aim to return within 5° of straight ahead.
 

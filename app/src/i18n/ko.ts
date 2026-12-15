@@ -398,6 +398,8 @@ export const ko: Record<Key, string> = {
   tabSettings: '설정',
   appearanceTitle: '화면 모드',
   settingsAdvanced: "고급",
+  showUnreleasedHudStyles: "미공개 HUD 스타일 표시",
+  hudStyleUnreleased: "미공개",
   themeLight: '라이트',
   themeDark: '다크',
   themeSystem: '시스템',
