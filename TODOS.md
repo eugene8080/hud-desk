@@ -10,7 +10,7 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
 
 ### High priority
 
-- [ ] **Opening animation not visible on the G2 (Eugene, 2026-12-15).** Beta 1.0.346's Jarvis animation beside
+- [x] **Opening animation not visible on the G2 (Eugene, 2026-12-15). CONFIRMED working on his G2 with beta 1.0.365 (2026-12-15).** Beta 1.0.346's Jarvis animation beside
   Starting HUD Desk shows in the simulator but not on his glasses. Worker boot-fix is finding the cause
   with startup timing evidence and making it visible (a short guaranteed display time).
 
@@ -25,8 +25,8 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   then FMP_SIGNUP_URL (app/src/markets-fmp.ts) and the video descriptions use it, with an "affiliate link"
   disclosure.
 
-- [ ] **G2 checks of recent betas (2026-12-15).** Head-motion wings and Calibrate (Sodium Haze, unreleased
-  switch), the iris Jarvis on all styles, Claude (workspace) in AI Chat, the Coding Board (1.0.364), and a
+- [ ] **G2 checks of recent betas (2026-12-15).** Head-motion wings and Calibrate: CONFIRMED by Eugene 2026-12-15.
+  Still open: the iris Jarvis on all styles, Claude (workspace) in AI Chat, the Coding Board (1.0.364), and a
   Battery log day with the idle iris spin on, then a day with it off.
 
 - [ ] **Finance entry status (2026-12-15).** 1.0.300 is public and entry 22 stays on v1.0.300,
