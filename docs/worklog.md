@@ -25,8 +25,9 @@ other configured providers, then verifies a direct ticker by quote. FMP and Twel
 Lookup diagnostics record provider, query, result count and fixed error codes with no credentials. A read-only test
 through a temporary bridge against live Bloomberg returned `AVAV US Equity` and `ORCL US Equity` first for both
 tickers and both company names. The focused suites passed 90 tests before merging current main and 53 afterward,
-including Bloomberg, FMP, and Twelve Data fixtures. The app build passed. The G2 simulator opened both stock views
-and left the watchlist unchanged. Open: physical G2 verification and release. The running bridge was kept in service.
+including Bloomberg, FMP, and Twelve Data fixtures. The full suite passed 2,278 tests with two skipped and zero
+failures. The app build passed on beta 1.0.378 main. The G2 simulator opened both stock views and left the watchlist
+unchanged. Open: physical G2 verification and release. The running bridge was kept in service.
 
 2026-12-15 UTC beta 1.0.378 (app only, bridge 1.0.377): worker sodium-band (Antigravity Gemini 4 Neon, 13e06c32; private 577d99e) merged: 10 s power-level build-up (69 frames, left container only, ~6.8 fps est. on G2), lit readout, 3 flashing inward triangles on high readings; display names Sodium Visor (id sodium-band) and Sodium Port (id sodium-band-left). Open: his G2 check.
 
