@@ -134,6 +134,31 @@ MIT permits selling, modifying and distributing copies, with its copyright and p
 
 **Recommendation and smallest first step.** Choose model 1. Send Even a short description or mock showing the free app, one new paid cosmetic pack, off-store one-time checkout, and an emailed app-only entitlement pasted in phone Settings. Ask separately whether the phone can link to checkout, whether the store listing can link to the pack page, and whether local verification and storage of the licence are accepted under §4.2. Include the phone-only, no-account design and disclose the processor. If Even confirms it, implement one pack with manual signed fulfilment before investing in any backend or repository split. Use a private repo with explicit proprietary rights for new material, a pinned public source commit, record build provenance for both trees, and keep signing and store credentials outside the bundle. The pack approach leaves the public app as a meaningful audit target, though users should be told that the store build contains additional code. No repository or checkout changes are necessary to ask Even.
 
+## G. Even Hub Terms of Service (user terms) and billing, reviewed 2026-12-15
+
+Source: [Even Hub Terms of Service](https://support.evenrealities.com/hc/en-us/articles/15606749676175-Even-Hub-Terms-of-Service), "Last Updated: March 24th, 2026" (article updated
+2026-12-14; the web page answers automated fetches with 403, the text was read through the help centre's public
+article API). These are the user-facing terms; the developer terms reviewed in section A are a separate document.
+
+- **3.4 Fees.** Even Hub is free to users and developers today. Developer fees are expressly outside Even: any fees
+  a developer charges for its plug-in are "solely between you and the Developer". Even may introduce fees for Even
+  Hub later with reasonable prior notice (section 10: at least 30 days for a material change, including new fees).
+- **2.6 Third party links.** The Hub may link to developers' websites, which carry their own terms and privacy
+  practices; links are not an endorsement. A link to our own sales page fits this.
+- **2.1 Accounts.** Developers may run account systems independent of the Even account; users must review those
+  terms before registering. A purchase account or key with us is therefore expected, not exceptional.
+- **3.1 Required documents.** Developers must provide their own terms of service, privacy policy and support policy
+  for each plug-in. HUD Desk has a privacy policy (store/privacy-and-terms.md); a paid pack needs sales terms
+  (price, what is unlocked, refunds, key recovery) and a support contact.
+- **3.2 / 4 Personal data.** Data that reaches a developer is governed by the developer's terms; Even transfers
+  personal data to a developer only with the user's explicit consent. A buyer's email for the key belongs in our
+  privacy policy.
+- **2.4 / 7.1.** Even may suspend or remove plug-ins at any time without notice.
+- **Silent:** in-app purchase rules, external checkout links inside the plug-in, pricing, refunds, revenue share,
+  advertising and affiliate links. Observed practice (2026-12-15): IRIS opens a PayPal checkout from inside the
+  Even app and activated itself after payment; OcuClaw shows an affiliate link (Cloudways). Neither is prohibited
+  by these terms; the developer terms' section 4.2 (credentials and keys) is still the one open question for a
+  stored licence key.
 ## F. Removing already-published styles from Git history
 
 Use `git filter-repo` in a fresh isolated clone if there is ever a reason to remove styles from normal GitHub browse and clone paths. Inventory paths and content across all published branches and tags: old names, copies, variants, imports, fixtures, tests, assets, screenshots, demo pages, docs and generated outputs. Apply path filtering for wholly dedicated files and content filtering for mixed files. Verify all rewritten refs and that the new checkout works. GitHub release assets, Actions artifacts, Packages, Pages and Even Hub packages are separate from the Git object history and require separate inventory and disposition. GitHub's current latest release includes `hud-desk-1.0.233.ehpk`; inventory its contents before deciding whether any historic package is relevant. [Latest GitHub release](https://github.com/eugene8080/hud-desk/releases/latest) · [GitHub history-removal guide](https://docs.github.com/en/authentication/keeping-your-account-and-data-secure/removing-sensitive-data-from-a-repository)
