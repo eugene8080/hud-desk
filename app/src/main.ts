@@ -172,7 +172,7 @@ type Screen = (
       // strip's cursor, and swipes move along it (openStrip). Kept on the screen object, so a repaint of the same page
       // keeps it and any other page closes it (show clears it on a list that was not on screen).
       strip?: GlassModule; readerTabChoice?: ReaderTab; pageJump?: ListPageJump; stepBoardLane?: (step: -1 | 1) => Promise<boolean>; holdBoardRow?: (row: number) => void }
-  | { kind: 'text'; title: string; text: string; shownText?: string; openAtPosition?: number; usagePage?: UsagePage; conversationText?: string; choiceMenu?: ChoiceMenu | null; tail?: boolean; offset?: number; pageText?: string; pages?: ReaderPage[]; pageTarget?: number; pageWriting?: boolean; reading?: boolean; refreshing?: boolean; responsePage?: number; openAtResponse?: boolean; openingOffset?: number; voiceLines?: { id: string; line: number }[]; messageLines?: ChatMessageSpan[]; chatChoice?: number; aiAnswerIndex?: number; aiModelLabel?: string; aiSources?: AiContextSource[]; model?: string; voice?: boolean; voiceHint?: string; voiceTail?: boolean; activityLabel?: string; activityState?: string; reportedSeconds?: number | null; statusFrame?: number; statusStartedAt?: number; savedHistory?: boolean; reader?: ReaderSource & { coding?: Thread }; fine?: FineFont; pagesFine?: FineFont; tiles?: number[][]; fineLabel?: string; fineQueued?: boolean; comparison?: Comparison; compareSelected?: number; listFonts?: boolean; imageView?: ImageView; keysPage?: boolean; keysVoice?: boolean; sharePage?: SharePage; tickerView?: TickerScreen; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; menuFallback?: 'short' | 'none'; onClick?: () => void; onBack?: () => void;
+  | { kind: 'text'; title: string; text: string; shownText?: string; openAtPosition?: number; usagePage?: UsagePage; conversationText?: string; choiceMenu?: ChoiceMenu | null; tail?: boolean; offset?: number; pageText?: string; pages?: ReaderPage[]; pageTarget?: number; pageWriting?: boolean; reading?: boolean; refreshing?: boolean; responsePage?: number; openAtResponse?: boolean; openingOffset?: number; voiceLines?: { id: string; line: number }[]; messageLines?: ChatMessageSpan[]; chatChoice?: number; aiAnswerIndex?: number; aiModelLabel?: string; aiSources?: AiContextSource[]; aiDraftSaved?: boolean; model?: string; voice?: boolean; voiceHint?: string; voiceTail?: boolean; activityLabel?: string; activityState?: string; reportedSeconds?: number | null; statusFrame?: number; statusStartedAt?: number; savedHistory?: boolean; reader?: ReaderSource & { coding?: Thread }; fine?: FineFont; pagesFine?: FineFont; tiles?: number[][]; fineLabel?: string; fineQueued?: boolean; comparison?: Comparison; compareSelected?: number; listFonts?: boolean; imageView?: ImageView; keysPage?: boolean; keysVoice?: boolean; sharePage?: SharePage; tickerView?: TickerScreen; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; menuFallback?: 'short' | 'none'; onClick?: () => void; onBack?: () => void;
       codingReplyPending?: boolean;
       // Find marks (2026-12-02): the query's words while Find is on in this reader; pagesMarks: the words the pages were cut with.
       findMarks?: string[]; pagesMarks?: string;
@@ -647,7 +647,7 @@ let priorAiReplyFailure = '';
 function showAiReplyFailure(chat: AiDetail) {
   if (replyTarget?.key !== 'ai:' + chat.id) return;
   const status = document.getElementById('reply-status')!;
-  const failure = aiTurnFailure(chat);
+  const failure = chat.draftSaved ? tr('aiDraftSaved') : aiTurnFailure(chat);
   if (failure || status.textContent === priorAiReplyFailure) status.textContent = failure;
   priorAiReplyFailure = failure;
 }
@@ -1111,13 +1111,14 @@ function readerHint(s: TextScreen, seconds: number | null | undefined, compactFo
   }
   if (!s.reader?.coding) return nativeRight(s.reader?.hold
     ? statusRight(null, false, page, text => glassWidth(text) <= wakeRightRoom) : page, HINT.width);
-  const sources = !s.refreshing ? aiContextLabel(s.aiSources) : '';
+  const sources = s.aiDraftSaved ? tr('aiDraftSaved') : !s.refreshing ? aiContextLabel(s.aiSources) : '';
   const rightStatus = (room: number) => {
     const fits = (text: string) => glassWidth(text) <= room;
     const readOnly = !!s.reader!.coding!.readOnly;
     if (sources) {
       const withSources = statusRight(seconds, !!s.choiceMenu, `${sources} · ${page}`, fits, readOnly);
       if (fits(withSources)) return withSources;
+      if (s.aiDraftSaved && fits(sources)) return sources;
     }
     return statusRight(seconds, !!s.choiceMenu, page, fits, readOnly);
   };
@@ -1721,13 +1722,14 @@ function fineStatus(s: TextScreen, page: number): FineStatus {
   const where = s.refreshing ? tr('refreshing') : tr('pageCounter', page + 1, pages);
   const minutes = s.activityState === 'working' && s.reportedSeconds != null ? `${Math.floor(s.reportedSeconds / 60)}m` : '';
   const room = wakeSlot ? wakeSlot.rightMaxCells : fineLayout(font).columns - leftCells - fineCells(' ', font);
-  const sources = !s.refreshing ? aiContextLabel(s.aiSources) : '';
+  const sources = s.aiDraftSaved ? tr('aiDraftSaved') : !s.refreshing ? aiContextLabel(s.aiSources) : '';
   const fits = (text: string) => fineCells([minutes, text].filter(Boolean).join(' '), font) <= room;
   const readOnly = !!s.reader.coding.readOnly;
   const rightPart = (() => {
     if (sources) {
       const withSources = statusRight(null, !!s.choiceMenu, `${sources} · ${where}`, fits, readOnly);
       if (fits(withSources)) return withSources;
+      if (s.aiDraftSaved && fits(sources)) return sources;
     }
     return statusRight(null, !!s.choiceMenu, where, fits, readOnly);
   })();
@@ -5954,7 +5956,8 @@ async function openAi(id: string, back: () => void, known?: AiDetail, notice?: s
       if (snapshot !== chat) t.model = aiPanelModel(aiStatusModel(snapshot));
       const activityState = snapshot.working ? 'working' : 'waiting';
       const transcript = aiTranscript(snapshot, showEngineChange);
-      return { ...transcript, model: t.model, aiModelLabel: aiStatusModel(snapshot), aiSources: aiContextSources(snapshot), activityState, reportedSeconds: snapshot.elapsedSeconds,
+      return { ...transcript, model: t.model, aiModelLabel: aiStatusModel(snapshot), aiSources: aiContextSources(snapshot),
+        aiDraftSaved: snapshot.draftSaved === true, activityState, reportedSeconds: snapshot.elapsedSeconds,
         activityLabel: readerStatus(activityState, 0, 0, true) };
     };
     const source = { title: t.title, coding: t, load,
@@ -10390,6 +10393,10 @@ function startReaderUpdates(screen: Screen | null): (() => Promise<void>) | unde
           const sources = aiContextSources(chat);
           if (sources.join(',') !== (screen.aiSources ?? []).join(',')) {
             screen.aiSources = sources;
+            statusChanged = true;
+          }
+          if (screen.aiDraftSaved !== (chat.draftSaved === true)) {
+            screen.aiDraftSaved = chat.draftSaved === true;
             statusChanged = true;
           }
           if (statusChanged) {

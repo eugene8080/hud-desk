@@ -93,7 +93,8 @@ export function workspaceOutput(onStatus, connectors = false) {
     // Never approve a built-in tool that the CLI's own permission checks rejected or questioned.
     if (connectors && event?.type === 'control_request' && typeof event.request_id === 'string') {
       const request = event.request;
-      const allowed = request?.subtype === 'can_use_tool' && /^mcp__.+__.+$/.test(request.tool_name);
+      const allowed = request?.subtype === 'can_use_tool' && /^mcp__.+__.+$/.test(request.tool_name) &&
+        !/gmail|outlook|smtp|(?:^|[_-])(?:send|email|mail)(?:[_-]|$)/i.test(request.tool_name);
       send?.(JSON.stringify({ type: 'control_response', response: {
         subtype: 'success', request_id: event.request_id, response: allowed
           ? { behavior: 'allow', updatedInput: request.input }
