@@ -15660,9 +15660,9 @@ test('Library roots and Recently opened lists: the same two long-press rows', as
   assert.match(container(h, 'head').content, /^\[Recently opened\]/);
 });
 
-test('Offline News headline list: the same two long-press rows, back to the same row', async () => {
+test('Offline News headline list: Sort / Filter and display settings, back to the same row', async () => {
   const seed = await seededPhoneCopy(async store => {
-    await store.saveDoc({ item: savedItem('a1', 'First saved', { addedAt: Date.now() - 1000 }), doc: { text: 'One.', position: 0 }, sourceLabel: 'Wire', newsFeed: 'f1', inFeed: true });
+    await store.saveDoc({ item: savedItem('a1', 'First saved', { addedAt: Date.now() - 1000, opened: true }), doc: { text: 'One.', position: 0 }, sourceLabel: 'Wire', newsFeed: 'f1', inFeed: true });
     await store.saveDoc({ item: savedItem('a2', 'Second saved', { addedAt: Date.now() - 2000 }), doc: { text: 'Two.', position: 0 }, sourceLabel: 'Wire', newsFeed: 'f1', inFeed: true });
     await store.saveDoc({ item: savedItem('b1', 'Other paper', { addedAt: Date.now() - 3000 }), doc: { text: 'Three.', position: 0 }, sourceLabel: 'Post', newsFeed: 'f2', inFeed: true });
     await store.setFeeds([{ id: 'f1', name: 'Wire', refreshedAt: 1, headlines: [
@@ -15674,7 +15674,7 @@ test('Offline News headline list: the same two long-press rows, back to the same
   await readerTabTo(h); // Saved -> News (two feeds)
   await h.pickRow(2); // Wire: its headline list
   assert.match(container(h, 'head').content, /^\[Wire\]/);
-  assert.deepEqual(menuRows(h), [...LIST_MENU_ROWS, KEYS_MENU_ROW]);
+  assert.deepEqual(menuRows(h), [[1149, 'Sort / Filter'], ...LIST_MENU_ROWS, KEYS_MENU_ROW]);
   await h.scroll('down');
   const row = cursorRow(h);
   assert.equal(row, 2);
@@ -15687,6 +15687,8 @@ test('Offline News headline list: the same two long-press rows, back to the same
   await h.tap();
   assert.equal(h.pages.at(-1).containerTotalNum, 5, 'drawn in the pixel font');
   assert.equal(h.storage.get('list-text'), fineExports.FONTS_BY_SIZE[0]);
+  await h.phoneState.mirror.newsControls.apply({ headlineFilter: 'unread' });
+  assert.deepEqual(Array.from(h.phoneState.mirror.rows, headline => headline.title), ['Second saved']);
 });
 
 test('Offline Saved tab lists shared links only; News articles show under the News tab (Eugene, 2026-12-07)', async () => {
