@@ -111,6 +111,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-15 UTC from the newest worklog entries:
+- 2026-12-15 UTC worker hosted-feasibility (task `task_562d6a63bad6`, NOT merged) documented a private Linux
+  VPS trial, the headless Orca compatibility checks, OcuClaw's hosting model and source-access limits in
+  `docs/hosted-feasibility.md`. The trial has not run.
 - 2026-12-15 UTC worker market-research (task `task_2ae4e2e5b846`, NOT merged) documented the G2 market,
   payment precedents, revenue scenarios and a priced demand test in `docs/market-research.md`.
 - 2026-12-15 UTC beta 1.0.359 (app only, bridge 1.0.358): Vector Ledger and Capital Maven only; the Finance submission build (replaces 1.0.357).
