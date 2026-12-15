@@ -25,7 +25,12 @@ export function isEvenAgentPath(target) {
 // Bound names before interpolating them into a quoted Gmail from: filter.
 const NAME = /^[\p{L}\p{N}][\p{L}\p{M}\p{N} .’'@_+-]{0,79}$/u;
 const WRITE = /\b(?:reply|send|forward|write|draft|compose|delete|archive|trash|mark|star|mute|respond|message|text|email)\b/iu;
-const HELP = 'Ask for unread messages, recent chat with a name, or new email. Replying and other changes are unavailable in this test.';
+// Example questions for an unrecognised utterance (and the hello reply). Each one is a phrasing evenIntent below
+// recognises; tests/voice-commands.test.mjs checks that, and that the glasses' '?' voice page (app/src/voice-commands.ts
+// EVEN_PHRASES) lists only recognised phrasings.
+export const EVEN_EXAMPLES = ['catch me up on messages', 'any new email', 'anything from Sam', 'what did Sam and I last say'];
+const HELP = 'Try: ' + EVEN_EXAMPLES.map(example => '"' + example + '"').join(', ') +
+  '. Replying and other changes are unavailable in this test.';
 
 export function evenIntent(utterance, source) {
   const text = utterance.normalize('NFC').trim().replace(/[?.!]+$/u, '').replace(/\s+/gu, ' ');
@@ -175,7 +180,7 @@ export function createEvenAgent({
   const key = watchKey(keyFile);
   // One saved connection. The hash identifies its context, and rotation or revocation takes effect per request.
   let session, busy, windowStart = 0, requests = 0;
-  return async function handleEvenAgent(req, res) {
+  async function handleEvenAgent(req, res) {
     const start = performance.now();
     const remaining = () => Math.max(0, deadlineMs - (performance.now() - start));
     const timed = promise => within(promise, remaining());
@@ -252,5 +257,9 @@ export function createEvenAgent({
     } finally {
       log('[even-agent] intent=' + intent + ' count=' + count + ' ms=' + Math.round(performance.now() - start));
     }
-  };
+  }
+  // capabilities.evenAgent (2026-12-15): true while a key is configured, so the glasses' '?' voice page lists the
+  // Hey Even questions only where the pilot can answer them. Never throws: an unreadable key file reads as off.
+  handleEvenAgent.configured = () => key.status().catch(() => false);
+  return handleEvenAgent;
 }

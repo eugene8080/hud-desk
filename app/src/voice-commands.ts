@@ -1,0 +1,54 @@
+// The '?' page, page 2: the voice commands (Eugene, 2026-12-15: "add to the '?' menu on a second page the hey
+// JARVIS and even AI commands"). Same row format as keysAll ('# Heading', 'label<TAB>phrase'), drawn by
+// fine-text.ts renderKeysPage in two columns.
+//
+// Drift guard: the Hey Jarvis phrases come from wake-word.ts's WAKE_COMMANDS table (the first alias of each command,
+// the one the parser matches exactly) and WAKE_NUMBER_PHRASES; only the left-hand labels are translated
+// (voiceJarvisRows, one line per id of VOICE_JARVIS_ORDER). tests/voice-commands.test.mjs fails when a parser
+// command has no row here, and runs every Hey Even phrase below through bridge/even-agent.mjs evenIntent.
+//
+// Both recognisers are English only (the wake word matcher reads English words; the Even agent's patterns are
+// English), so the spoken phrases stay English in every language.
+import { WAKE_COMMANDS, WAKE_NUMBER_PHRASES, type WakeCommandName } from './wake-word';
+import { t } from './i18n';
+
+export type VoiceJarvisId = WakeCommandName | keyof typeof WAKE_NUMBER_PHRASES;
+
+// Row order on the page: the numbered forms first (they work on every screen), then movement, the modules, the
+// page actions, the open-mail actions and the window's end. Every WAKE_COMMANDS key appears exactly once.
+export const VOICE_JARVIS_ORDER: readonly VoiceJarvisId[] = [
+  'select', 'page', 'percent', 'next', 'previous', 'back', 'hud',
+  'coding', 'email', 'chat', 'reader', 'ai', 'markets', 'nextModule', 'previousModule',
+  'newChat', 'refresh', 'menu', 'recent', 'archive', 'star', 'commands', 'stop',
+];
+
+// Hey Even (the private Even AI custom-agent pilot, bridge/even-agent.mjs, docs/even-agent.md). Each phrase is one
+// that evenIntent recognises; '<name>' stands for a chat title or a Gmail sender.
+export const EVEN_PHRASES: readonly string[] = [
+  'are you connected',
+  'catch me up on messages',
+  'anything from <name>',
+  'what did <name> and I last say',
+  'any new email',
+  'emails from <name>',
+  'and from <name>',
+];
+
+// The spoken phrase for one Jarvis row: the parser's own first alias, or the numbered form.
+export function jarvisPhrase(id: VoiceJarvisId): string {
+  if (id in WAKE_NUMBER_PHRASES) return WAKE_NUMBER_PHRASES[id as keyof typeof WAKE_NUMBER_PHRASES];
+  return WAKE_COMMANDS[id as WakeCommandName][0];
+}
+
+// The rows of page 2. `even` is true only when the bridge advertises the pilot (capabilities.evenAgent: a key is
+// configured); otherwise the Hey Even section is left out, as it would answer nothing.
+export function voiceCommandRows(even: boolean): string[] {
+  const labels = t('voiceJarvisRows').split('\n');
+  // A dictionary with a missing or extra line would put labels beside the wrong phrases: refuse to guess.
+  if (labels.length !== VOICE_JARVIS_ORDER.length) {
+    throw new Error(`voiceJarvisRows has ${labels.length} lines; the page needs ${VOICE_JARVIS_ORDER.length}.`);
+  }
+  const rows = ['# Hey Jarvis', ...VOICE_JARVIS_ORDER.map((id, i) => `${labels[i]}\t${jarvisPhrase(id)}`)];
+  if (even) rows.push('# Hey Even', ...EVEN_PHRASES);
+  return rows;
+}
