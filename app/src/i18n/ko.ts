@@ -5,7 +5,7 @@
 import type { Key } from './en';
 
 export const ko: Record<Key, string> = {
-  boardTab: '보드',
+  boardTab: 'Orca 보드',
   boardPinned: '고정됨',
   boardTodo: '할 일',
   boardInProgress: '진행 중',

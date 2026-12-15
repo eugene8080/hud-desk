@@ -7,7 +7,7 @@
 import type { Key } from './en';
 
 export const zhHant: Record<Key, string> = {
-  boardTab: '看板',
+  boardTab: 'Orca 看板',
   boardPinned: '已釘選',
   boardTodo: '待辦',
   boardInProgress: '進行中',

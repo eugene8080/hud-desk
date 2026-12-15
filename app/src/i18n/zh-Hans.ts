@@ -6,7 +6,7 @@
 import type { Key } from './en';
 
 export const zhHans: Record<Key, string> = {
-  boardTab: '看板',
+  boardTab: 'Orca 看板',
   boardPinned: '置顶',
   boardTodo: '待办',
   boardInProgress: '进行中',

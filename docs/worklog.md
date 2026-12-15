@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-15 UTC beta 1.0.365 (app only, bridge 1.0.364): worker boot-fix (Codex GPT-6.2 Sol, b60bba0f) merged, Eugene: no opening animation on his G2. Cause reproduced with 120 ms injected per image write: the first real screen replaced the animation before any frame was acknowledged (0 acknowledgements); a bounded startup handoff now lets the animation land (9 acknowledged in the same test) without delaying the first screen beyond the bound, with diagnostics lines and localized Settings help. Coordinator: the Coding Board entry is called Orca board in nine languages (it appears only when the bridge has Orca). Full suite 2,186 passed, 2 skipped (worker). Open: his G2 check.
+
 2026-12-15 UTC worker boot-fix (Codex GPT-6, task `task_0534875612e1`, NOT merged). Started from the
 rewritten main `32e2e470`. Start on the HUD could reach the original handoff before the first image
 acknowledgement. The new handoff aims for 1,200 ms of display after the first acknowledgement, with a

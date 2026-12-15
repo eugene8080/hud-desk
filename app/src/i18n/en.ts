@@ -1,7 +1,7 @@
 // English: the source dictionary. Every other language file has exactly these keys (Record<Key, string>).
 // Use symbols the G2 font supports. Glasses rows have width limits (tests/ui-languages.test.mjs).
 export const en = {
-  boardTab: 'Board',
+  boardTab: 'Orca board',
   boardPinned: 'Pinned',
   boardTodo: 'Todo',
   boardInProgress: 'In progress',

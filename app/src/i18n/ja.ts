@@ -4,7 +4,7 @@ import type { Key } from './en';
 
 // Record<Key, string> makes TypeScript reject a missing or an extra key.
 export const ja: Record<Key, string> = {
-  boardTab: 'ボード',
+  boardTab: 'Orcaボード',
   boardPinned: 'ピン留め',
   boardTodo: '未着手',
   boardInProgress: '進行中',

@@ -5,7 +5,7 @@
 import type { Key } from './en';
 
 export const es: Record<Key, string> = {
-  boardTab: 'Tablero',
+  boardTab: 'Tablero de Orca',
   boardPinned: 'Fijados',
   boardTodo: 'Pendiente',
   boardInProgress: 'En curso',
