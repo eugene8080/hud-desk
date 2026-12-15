@@ -1,0 +1,29 @@
+{
+  "note": "Round 2 (2026-12-15): replacement candidates where both forms of round 1 failed (star, hud), and the two numbered forms.",
+  "pairs": [
+    {
+      "short": "star",
+      "long": "add star"
+    },
+    {
+      "short": "star",
+      "long": "mark starred"
+    },
+    {
+      "short": "star",
+      "long": "star this mail"
+    },
+    {
+      "short": "hud",
+      "long": "go home"
+    },
+    {
+      "short": "hud",
+      "long": "home screen"
+    },
+    {
+      "short": "select four",
+      "long": "number four"
+    }
+  ]
+}

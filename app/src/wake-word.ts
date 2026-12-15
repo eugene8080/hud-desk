@@ -373,22 +373,29 @@ export function createWakeWord(deps: WakeDeps) {
 // Voice additions of 2026-12-15 (docs/voice-commands.md, keyboard-to-voice review): back, next / previous module,
 // menu, recent, commands, archive and star. Each is a short fixed phrase with no free text; 'star' and 'menu' are
 // four letters, so the one-edit tolerance below never turns 'start' or 'many' into them.
+// Shown phrases (2026-12-15, docs/voice-commands.md "Short or longer phrases"): local Whisper (base.en) on 816 Windows
+// voice clips recognised a multi-word form better than the one-word form for stop, refresh, menu, commands, reader,
+// archive, the HUD and numbers, so that form comes first; the one-word form stays an accepted alias. 'hud' and
+// 'back to hud' were heard as 'heart' / 'hard' (7 of 24 at best): 'go home' (22 of 24) is shown. 'star' is heard as
+// 'stop' or 'start' in every form tried: 'star this mail' is shown, and 'start this mail' / 'star this male' (its
+// usual mishearings, safe because 'this mail' fixes the meaning) are accepted, as the number words accept 'to' / 'for'.
 export const WAKE_COMMANDS = {
   coding: ['coding', 'code', 'open coding', 'open code'], email: ['email', 'e mail', 'open email', 'open e mail'],
-  chat: ['messaging', 'messages', 'open messaging', 'open messages'], reader: ['reader', 'open reader'],
+  chat: ['messaging', 'messages', 'open messaging', 'open messages'], reader: ['open reader', 'reader'],
   ai: ['ai chat', 'a i chat', 'open ai chat', 'open a i chat'], markets: ['markets', 'open markets'],
-  hud: ['back to hud', 'hud', 'h u d', 'back to h u d'], next: ['next', 'next page'],
+  hud: ['go home', 'home screen', 'back to hud', 'hud', 'h u d', 'back to h u d'], next: ['next', 'next page'],
   previous: ['previous', 'previous page', 'last page'], newChat: ['new chat'],
-  refresh: ['refresh'], stop: ['stop', 'done', 'thanks'],
+  refresh: ['refresh page', 'refresh'], stop: ['stop listening', 'stop', 'done', 'thanks'],
   back: ['back', 'go back'], nextModule: ['next module'], previousModule: ['previous module'],
-  menu: ['menu', 'open menu'], recent: ['recent', 'recent places'], commands: ['commands', 'voice commands', 'help'],
-  archive: ['archive'], star: ['star'],
+  menu: ['open menu', 'menu'], recent: ['recent', 'recent places'], commands: ['voice commands', 'commands', 'help'],
+  archive: ['archive mail', 'archive'], star: ['star this mail', 'star', 'start this mail', 'star this male'],
 } as const;
 const COMMANDS = WAKE_COMMANDS;
 export type WakeCommandName = keyof typeof WAKE_COMMANDS;
 export type WakeCommand = WakeCommandName | { select: number } | { page: number } | { percent: number };
 // The numbered forms, as the phone card and the voice commands page write them.
-export const WAKE_NUMBER_PHRASES = { select: 'N · select N', page: 'page N', percent: 'N percent' } as const;
+// '<N>' marks the spoken number, as the Hey Even rows write '<name>' (Eugene, 2026-12-15).
+export const WAKE_NUMBER_PHRASES = { select: 'number <N> · <N>', page: 'page <N>', percent: '<N> percent' } as const;
 export const WAKE_COMMAND_PHRASES = Object.values(COMMANDS).map(([phrase]) => phrase);
 const NUMBER_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten',
   'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'];

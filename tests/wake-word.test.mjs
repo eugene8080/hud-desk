@@ -31,9 +31,10 @@ test('wake matching accepts all commands, handles punctuation and small errors, 
 });
 
 test('Jarvis lists short aliases and distinguishes page, percentage and row numbers', () => {
-  assert.deepEqual(Array.from(WAKE_COMMAND_PHRASES), ['coding', 'email', 'messaging', 'reader', 'ai chat', 'markets',
-    'back to hud', 'next', 'previous', 'new chat', 'refresh', 'stop',
-    'back', 'next module', 'previous module', 'menu', 'recent', 'commands', 'archive', 'star']);
+  // The shown (first) forms; multi-word where the 2026-12-15 Whisper measurement favoured them (docs/voice-commands.md).
+  assert.deepEqual(Array.from(WAKE_COMMAND_PHRASES), ['coding', 'email', 'messaging', 'open reader', 'ai chat', 'markets',
+    'go home', 'next', 'previous', 'new chat', 'refresh page', 'stop listening',
+    'back', 'next module', 'previous module', 'open menu', 'recent', 'voice commands', 'archive mail', 'star this mail']);
   assert.deepEqual(Array.from(WAKE_COMMAND_PHRASES, matchWakeCommand),
     ['coding', 'email', 'chat', 'reader', 'ai', 'markets', 'hud', 'next', 'previous', 'newChat', 'refresh', 'stop',
       'back', 'nextModule', 'previousModule', 'menu', 'recent', 'commands', 'archive', 'star']);
@@ -61,8 +62,11 @@ test('Jarvis voice additions match their aliases and reject near misses and sent
     'Back.': 'back', 'go back': 'back', 'Hey Jarvis, next module': 'nextModule', 'previous module please': 'previousModule',
     'Menu': 'menu', 'open menu': 'menu', 'recent': 'recent', 'Recent places.': 'recent', 'commands': 'commands',
     'Voice commands': 'commands', 'help': 'commands', 'Archive!': 'archive', 'archives': 'archive', 'Star.': 'star',
+    // Multi-word aliases of 2026-12-15 (docs/voice-commands.md, short or longer phrases).
+    'archive mail': 'archive', 'Star this mail.': 'star', 'Start this mail.': 'star', 'star this male': 'star',
+    'refresh page': 'refresh', 'stop listening': 'stop', 'Go home.': 'hud', 'home screen': 'hud', 'Number four': { select: 4 },
   };
-  for (const [phrase, command] of Object.entries(expected)) assert.equal(matchWakeCommand(phrase), command, phrase);
+  for (const [phrase, command] of Object.entries(expected)) assert.deepEqual(JSON.parse(JSON.stringify(matchWakeCommand(phrase) ?? null)), command, phrase);
   // Older commands keep their meaning: 'last page' is still the previous page, 'back to hud' the HUD.
   assert.equal(matchWakeCommand('last page'), 'previous');
   assert.equal(matchWakeCommand('back to hud'), 'hud');

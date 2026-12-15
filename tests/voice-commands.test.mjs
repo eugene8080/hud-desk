@@ -33,8 +33,8 @@ test('every Hey Jarvis command has exactly one row, and its phrase matches back 
   // The numbered forms, with N filled in.
   assert.equal(matchWakeCommand('four')?.select, 4);
   assert.equal(matchWakeCommand('select 4')?.select, 4);
-  assert.equal(matchWakeCommand(WAKE_NUMBER_PHRASES.page.replace('N', '12'))?.page, 12);
-  assert.equal(matchWakeCommand(WAKE_NUMBER_PHRASES.percent.replace('N', '40'))?.percent, 40);
+  assert.equal(matchWakeCommand(WAKE_NUMBER_PHRASES.page.replace('<N>', '12'))?.page, 12);
+  assert.equal(matchWakeCommand(WAKE_NUMBER_PHRASES.percent.replace('<N>', '40'))?.percent, 40);
 });
 
 test('every Hey Even phrase on the page and in the help reply is one the bridge recognises', () => {

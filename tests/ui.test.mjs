@@ -15852,7 +15852,7 @@ if (process.env.HUD_PRIVATE_STYLES === '1') {
 // context menu too?"): the row ends the HUD's, a module list's and a reader's menu; it opens the '?' page, a swipe
 // turns to page 2 (voice commands; Hey Even only with capabilities.evenAgent), and back returns to the screen.
 test('long-press Keys and voice commands opens the ? page from the HUD, a list and a reader; page 2 lists voice commands', async () => {
-  const voice = appLoader({ stubs: { i18n: i18nExports } })('voice-commands');
+  const voice = voiceCommandsExports; // the instance the app under test uses
   const keys = i18nExports.dictionaryFor('en').keysAll.split('\n');
   const KEYS = [1099, 'Keys and voice commands'];
   const h = await harness(2, false, 'tap', '', 0, false, '', '', '', { capabilities: { evenAgent: true } });
