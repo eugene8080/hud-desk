@@ -174,6 +174,8 @@ The answer adds `crop` to either response shape. For a link request:
 
 The bridge keeps each downloaded picture in memory, keyed by chat and message, until 5 minutes after its last use (a request with or without `crop` is a use). At most 4 pictures and 64 MB in total are kept; the least recently used goes first. Another request for a kept picture does not read Beeper. A failed download is not kept, and a picture whose conversion fails with `image-failed` is dropped. The pictures are never written to disk and are gone after a bridge restart.
 
+Each kept source holds up to four successfully encoded variants in memory, evicting the least recently used first. Format, requested side, byte limit and the clamped crop identify each variant. Concurrent opens of the same variant reuse the first successful conversion while the source is kept. Every legacy JPEG response still issues a fresh link. The route log records `cache=hit` or `cache=miss` and milliseconds spent retrieving the source, waiting in the conversion queue and converting, when those stages run.
+
 Why absolute: Connect IQ's `Communications.makeImageRequest` is not fetched by the phone. Garmin's image servers on the internet fetch the URL, convert it and forward it through Garmin Connect. A tailnet-only bridge (`tailscale serve` to the main port) is unreachable to them, so every opened photo needs a public entry point for this route only.
 
 - 400 `bad-request`: a missing or invalid `id` or `msg`, a `png` value other than the numbers `454` and `320`, any `jpeg` field, a malformed `crop`, or a `crop` with nothing left after clamping (see Crop above).
