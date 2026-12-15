@@ -37,6 +37,10 @@ test('maskApiKey uses ASCII stars, shows only known prefix + last 4, and never i
   assert.equal(maskApiKey('sk-or-v1-1234abcd'), 'sk-or-v1-****abcd');
   assert.equal(maskApiKey('sk-or-000099998888wxyz'), 'sk-or-****wxyz');
   assert.equal(maskApiKey('sk-0000999988887777efgh'), 'sk-****efgh');
+  const ckKey = 'ck_live_0000111122223333444455556666777788889999abcd';
+  const ckMasked = maskApiKey(ckKey);
+  assert.equal(ckMasked, 'ck_live_****abcd');
+  assert.ok(!ckMasked.includes('1111') && !ckMasked.includes('5555'));
 
   // Unprefixed keys (Twelve Data, FMP) and random dashed UUIDs never expose middle segments.
   const fmpKey = '0000111122223333444455556666wxyz';

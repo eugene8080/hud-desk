@@ -53,6 +53,9 @@ export type HudBatteries = { glasses?: number | null; phone?: number | null };
 export type HudFeedDeps = {
   now(): number;
   bridge(): boolean;
+  // Optional phone-side Messaging / Email availability (e.g. Chesly without a PC bridge). Defaults to bridge().
+  messagesAvailable?(): boolean;
+  mailAvailable?(): boolean;
   // Demo mode: no reads at all (the caller's values are invented).
   demo?(): boolean;
   provider(): string;
@@ -132,21 +135,26 @@ export function createHudFeed(deps: HudFeedDeps) {
       const keep = <K extends keyof HudFeedState>(key: K) => (got: HudFeedState[K]) => { const change = !same(got, state[key]); state[key] = got; return change; };
       if (needs.weather && every('weather', WEATHER_EVERY_MS)) reads.push(deps.readWeather().then(got => (got ? keep('weather')(got) : false), () => false));
       if (needs.battery && every('battery', BATTERY_EVERY_MS)) reads.push(deps.readBatteries().then(keep('batteries'), () => false));
-      if (deps.bridge()) {
-        if (needs.messages && every('messages', MESSAGES_EVERY_MS)) {
-          reads.push(deps.readMessages().then(got => {
-            const change = !same(got.items, state.messages) || got.unread !== state.unread;
-            state.messages = got.items; state.unread = got.unread;
-            return change;
-          }, () => false));
-        }
+      const bridgeUp = deps.bridge();
+      const canReadMessages = deps.messagesAvailable ? deps.messagesAvailable() : bridgeUp;
+      const canReadMail = deps.mailAvailable ? deps.mailAvailable() : bridgeUp;
+      if (canReadMessages && needs.messages && every('messages', MESSAGES_EVERY_MS)) {
+        reads.push(deps.readMessages().then(got => {
+          const change = !same(got.items, state.messages) || got.unread !== state.unread;
+          state.messages = got.items; state.unread = got.unread;
+          return change;
+        }, () => false));
+      }
+      if (canReadMail && needs.mail && every('mail', COUNTS_EVERY_MS)) {
+        reads.push(deps.readMailUnread().then(keep('mailUnread'), () => false));
+      }
+      if (bridgeUp) {
         if (needs.codingMessages && every('codingMessages', MESSAGES_EVERY_MS)) reads.push(deps.readCodingMessages().then(keep('codingMessages'), () => false));
         if (needs.agenda && every('agenda', AGENDA_EVERY_MS)) {
           const update = (agenda?: HudEvent[]) => connection === revision && keep('agenda')(agenda);
           reads.push(deps.readAgenda().then(update, () => update()));
         }
         if (needs.usage && every('usage', USAGE_EVERY_MS)) reads.push(deps.readUsage().then(keep('usage'), () => false));
-        if (needs.mail && every('mail', COUNTS_EVERY_MS)) reads.push(deps.readMailUnread().then(keep('mailUnread'), () => false));
         if (needs.coding && every('coding', COUNTS_EVERY_MS)) reads.push(deps.readCoding().then(keep('coding'), () => false));
       }
       const changes = await Promise.all(reads);

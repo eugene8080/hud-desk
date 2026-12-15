@@ -106,6 +106,8 @@ export type HudHomeDeps = {
   modules(): string[];
   active(): string;
   bridge(): boolean;
+  messagesAvailable?(): boolean;
+  mailAvailable?(): boolean;
   demo(): boolean;
   inkLevel(): number;
   canvas(): HudCanvas | null;
@@ -149,6 +151,8 @@ export function createHudHome(deps: HudHomeDeps, styleIds?: readonly HudStyleId[
     now: deps.now,
     // Demo mode reads nothing (its values are invented, hudDemoInputs); the feed still runs the minute clock.
     bridge: () => !deps.demo() && deps.bridge(),
+    messagesAvailable: deps.messagesAvailable ? () => !deps.demo() && deps.messagesAvailable!() : undefined,
+    mailAvailable: deps.mailAvailable ? () => !deps.demo() && deps.mailAvailable!() : undefined,
     demo: deps.demo,
     provider: () => deps.readers.provider(),
     quotas: () => deps.readers.quotas(),
@@ -208,9 +212,13 @@ export function createHudHome(deps: HudHomeDeps, styleIds?: readonly HudStyleId[
       return { ...baseInputs, ...demo };
     }
     const s = feed.state;
+    const msgUp = deps.messagesAvailable ? deps.messagesAvailable() : deps.bridge();
+    const mailUp = deps.mailAvailable ? deps.mailAvailable() : deps.bridge();
     return { ...baseInputs, quotes: s.quotes, weather: s.weather, batteries: s.batteries,
-      ...(deps.bridge() && { messages: s.messages, codingMessages: s.codingMessages, unread: s.unread, agenda: s.agenda, usage: s.usage,
-        mailUnread: s.mailUnread ?? undefined, coding: s.coding ?? undefined }) };
+      ...(msgUp && { messages: s.messages, unread: s.unread }),
+      ...(mailUp && { mailUnread: s.mailUnread ?? undefined }),
+      ...(deps.bridge() && { codingMessages: s.codingMessages, agenda: s.agenda, usage: s.usage,
+        coding: s.coding ?? undefined }) };
   }
 
   // The caller saves the choice and redraws after the style's overrides take effect.

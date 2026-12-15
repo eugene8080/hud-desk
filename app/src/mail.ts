@@ -236,7 +236,7 @@ export function mailColumns(thread: MailThread): SessionColumns {
   const date = mailDate(thread.date);
   // Gutter marks (Eugene, 2026-11-26): '/' unread, '-' read (2026-11-27, was '--'); Coding uses
   // the same two marks (app/src/coding-read.ts). '*' stays for action rows such as Filter.
-  return { marker: thread.unread ? '/' : '-', title: `${singleLine(thread.from)} - ${singleLine(thread.subject)}`,
+  return { marker: thread.unread ? '/' : '-', title: [singleLine(thread.from), singleLine(thread.subject)].filter(Boolean).join(' - '),
     // ' *PDF*' when the thread has a PDF attachment (2026-11-30), kept whole when the title is shortened.
     titleSuffix: withPdfMark('', thread.hasPdf), right: date, preserveSuffix: false };
 }
@@ -275,6 +275,10 @@ export function mailFilterColumn(
 export const MAIL_LABELS_KEY = 'mail-labels';
 export const MAIL_ACCOUNTS_KEY = 'mail-accounts';
 
+export type MailApi = Pick<typeof api.mail, 'accounts' | 'labels' | 'threads' | 'thread' | 'read' | 'image' | 'pdf'> & {
+  imageWithoutReadout?: boolean;
+};
+
 export class Mail {
   private selected: Set<string> | null;
   private prefs: AccountPrefs;
@@ -287,15 +291,24 @@ export class Mail {
   private accountIds: string[] = [];
   private marking = new Map<string, Promise<void>>();
   private filterReset: 'mailResetLabel' | 'mailResetMailbox' | undefined;
+  private readonly getSource: () => MailApi;
 
   // save persists a preference the class changes by itself (a new account's Inbox).
-  constructor(stored: string, storedAccounts = '', private save: (key: string, value: string) => void = () => {}) {
+  constructor(stored: string, storedAccounts = '', private save: (key: string, value: string) => void = () => {}, getSource?: () => MailApi) {
     this.selected = null;
     try {
       const labels: unknown = JSON.parse(stored);
       if (Array.isArray(labels) && labels.every((label): label is string => typeof label === 'string')) this.selected = new Set(labels);
     } catch { /* A missing or invalid preference uses Inbox. */ }
     this.prefs = parseAccountPrefs(storedAccounts);
+    this.getSource = getSource ?? (() => api.mail);
+  }
+
+  resetCatalog() {
+    this.catalog = undefined;
+    this.accountCatalog = undefined;
+    this.catalogPending = false;
+    this.catalogAt = 0;
   }
 
   private accountsJson() { return JSON.stringify({ off: [...this.prefs.off], known: [...(this.prefs.known ?? [])] }); }
@@ -304,13 +317,14 @@ export class Mail {
     if (!this.catalog || !this.catalogPending && (refresh || Date.now() - this.catalogAt >= 60_000)) {
       this.catalogAt = Date.now();
       this.catalogPending = true;
-      const accounts = this.accountCatalog = api.mail.accounts().then(accounts => {
+      const source = this.getSource();
+      const accounts = this.accountCatalog = source.accounts().then(accounts => {
         this.reconcileFilter(accounts);
         return accounts;
       });
       const request = accounts.then(accounts => Promise.all(accounts.map(async account => {
         if (!account.ok) return { account, labels: [] };
-        try { return { account, labels: await api.mail.labels(account.id) }; }
+        try { return { account, labels: await source.labels(account.id) }; }
         catch { return { account: { ...account, ok: false }, labels: [] }; }
       }))).then(catalog => {
         this.reconcileFilter(catalog.map(({ account }) => account), catalog);
@@ -424,8 +438,9 @@ export class Mail {
     // filter rows leave seven sessions. One mailbox: Filter by Label and eight threads.
     const mailbox = this.mailboxName();
     const requested = Math.max(1, Math.min(MAIL_PAGE_MAX, rows - (mailbox ? 2 : 1)));
+    const source = this.getSource();
     let picks = effectiveLabels(this.selected!, this.prefs.off);
-    let result: MailPage = picks.length ? await api.mail.threads(picks, page, requested) : { items: [], hasMore: false, unread: 0, loading: false, total: 0, totalExact: true, size: requested };
+    let result: MailPage = picks.length ? await source.threads(picks, page, requested) : { items: [], hasMore: false, unread: 0, loading: false, total: 0, totalExact: true, size: requested };
     if (result.ignored?.length) {
       // Keep the usable page returned by the bridge if its catalog is temporarily unreachable.
       await this.labelGroups(true).catch(() => undefined);
@@ -434,7 +449,7 @@ export class Mail {
       const currentPicks = effectiveLabels(this.selected!, this.prefs.off);
       if (currentPicks.join(',') !== picks.join(',')) {
         picks = currentPicks;
-        if (picks.length) result = await api.mail.threads(picks, page, requested);
+        if (picks.length) result = await source.threads(picks, page, requested);
       }
     }
     const sizeLimit = result.size === undefined ? LEGACY_MAIL_PAGE_MAX : MAIL_PAGE_MAX;
@@ -456,6 +471,7 @@ export class Mail {
   }
 
   reader(thread: MailThread, markRead = true): ReaderSource {
+    const source = this.getSource();
     let failed = false;
     let displayed = false;
     let images: ImageRef[] = [];
@@ -463,17 +479,18 @@ export class Mail {
     return {
       title: singleLine(thread.subject),
       mail: thread,
+      imageWithoutReadout: source.imageWithoutReadout,
       load: async () => {
-        const content = mailReaderText(await api.mail.thread(thread.account, thread.id));
+        const content = mailReaderText(await source.thread(thread.account, thread.id));
         images = content.images;
         pdfs = content.pdfs;
         return content;
       },
-      pdfs: () => pdfs.map(ref => ({ name: ref.name, line: ref.line, open: () => api.mail.pdf(thread.account, ref.message, ref.part) })),
+      pdfs: () => pdfs.map(ref => ({ name: ref.name, line: ref.line, open: () => source.pdf(thread.account, ref.message, ref.part) })),
       image: async (n, request) => {
         const ref = images[n - 1];
         if (!ref) throw new Error('not found');
-        return api.mail.image(thread.account, ref.message, ref, request);
+        return source.image(thread.account, ref.message, ref, request);
       },
       statusText: () => failed ? t('mailNotMarkedRead') : ' ',
       afterDisplay: async () => {
@@ -482,7 +499,7 @@ export class Mail {
         const key = `${thread.account}:${thread.id}`;
         let request = this.marking.get(key);
         if (!request) {
-          request = api.mail.read(thread.account, thread.id).then(result => {
+          request = source.read(thread.account, thread.id).then(result => {
             if (!result.ok) throw new Error('Mark read failed');
           }).finally(() => this.marking.delete(key));
           this.marking.set(key, request);

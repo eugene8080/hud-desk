@@ -522,6 +522,15 @@
       #offline-limit-row { margin-top: 6px; border-top: 1px solid var(--line); }
       #wake-follow-up-row { margin-top: 6px; border-top: 1px solid var(--line); }
       #chat-translation, #chat-settings-translation { border-top: 1px solid var(--line); margin-top: 4px; }
+      .chesly-source-box { border-bottom: 1px solid var(--line); padding-bottom: 4px; margin-bottom: 6px; }
+      .chesly-source-box > .check:first-child { border-top: 0; }
+      .chesly-panel { margin: 4px 0 8px; padding-left: 10px; border-left: 2px solid var(--line); }
+      .chesly-panel[hidden] { display: none; }
+      .chesly-panel .key-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; margin-bottom: 4px; }
+      .chesly-panel .key-head label { margin: 0; }
+      .chesly-status.bad { color: var(--bad-text); }
+      .chesly-replies-row { border-top: 1px solid var(--line); margin-top: 6px; }
+      .chesly-terms { margin-top: 2px; }
       /* Markets company view (2026-12-10; app/src/phone-company.ts, docs/markets.md 'Company view'). The ticker is a
          button in the link colour (underlined while open): it opens the security on the glasses and its sections under
          the row. Chart
@@ -1421,6 +1430,7 @@
       <section class="card" id="mail-accounts-card" aria-labelledby="mail-accounts-title" hidden>
         <h4 class="card-t"><button type="button" class="card-toggle" id="set-mailaccounts-toggle" aria-expanded="false" aria-controls="set-mailaccounts-fold"><span class="card-tt" id="mail-accounts-title" data-i18n="mailAccountsTitle">Email accounts</span><span class="chev" aria-hidden="true"></span></button></h4>
         <div id="set-mailaccounts-fold" hidden>
+        <div id="mail-chesly-host" hidden></div>
         <div id="mail-accounts-list"></div>
         <!-- Optional signature (Eugene, 2026-12-01): off by default; put into the draft at review, so it shows
              on the glasses' review screen before sending (main.ts composeReview). -->
@@ -1455,6 +1465,7 @@
       <section class="card" id="chat-settings-card" aria-labelledby="chat-settings-title" hidden>
         <h4 class="card-t"><button type="button" class="card-toggle" id="set-chatnets-toggle" aria-expanded="false" aria-controls="set-chatnets-fold"><span class="card-tt" id="chat-settings-title" data-i18n="messagingNetworksTitle">Messaging networks</span><span class="chev" aria-hidden="true"></span></button></h4>
         <div id="set-chatnets-fold" hidden>
+        <div id="chat-chesly-host" hidden></div>
         <div id="chat-settings-list"></div>
         <div id="chat-settings-translation"></div>
       </div>
