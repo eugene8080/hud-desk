@@ -11,6 +11,7 @@
 //   a feed       'Wire {3}                [Subscribed]'  unread after the name, access type or metered budget on the right
 import type { NewsAccess, NewsFeed, NewsHeadline, NewsMeter, RedditLabels } from './api';
 import type { NewsTab } from './reader-tabs';
+import type { PaperLabels } from './reader-mirror';
 import { newsErrorText, t } from './i18n';
 import { formatCount, glassWidth, moduleButton, unreadBraces, type SessionColumns } from './session-list';
 
@@ -96,6 +97,19 @@ export function feedColumns(feed: Pick<NewsFeed, 'name' | 'access' | 'meter' | '
   const unread = feed.unread ?? 0;
   return { marker: '', title: feed.name, right: `[${feed.teaserPaused ? t('newsPausedShort') : feedAccessRight(feed)}]`,
     preserveSuffix: false, ...(unread > 0 && { titleSuffix: ` ${unreadBraces(formatCount(unread))}` }) };
+}
+
+export function phonePaperLabels(feed: Pick<NewsFeed, 'access' | 'meter' | 'allowance' | 'teaserPaused'>, full: string): PaperLabels {
+  if (feed.teaserPaused) return [full, full];
+  if (feed.access === 'subscription') return [full, `[${t('newsAccessSubCompact')}]`];
+  if (feed.access === 'free-stories') return [full, `[${t('newsAccessStoriesCompact')}]`];
+  if (feed.access === 'metered' && !feed.meter?.exhausted) {
+    const total = feed.meter?.total ?? feed.allowance;
+    const used = feed.meter?.used ?? 0;
+    const budget = total && total > 0 ? `${used}/${total}` : String(used);
+    return [`[${t('readerTabMetered')} ${feedAccessRight(feed)}]`, `[${t('newsAccessMeterCompact')} ${budget}]`];
+  }
+  return [full, full];
 }
 
 // Row 0 of a metered feed's headline list: '[Paper · 2 of 5 used]'. Cut the paper name first to fit.

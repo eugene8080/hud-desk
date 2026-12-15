@@ -14171,6 +14171,7 @@ test('Reader defaults to Feed, mirrors four tabs and moves a paper when its phon
   assert.match(readerRows(h)[0], /^\[Feed.*Metered 3\/10.*Clipped.*PC Library/);
   assert.deepEqual(Array.from(mirror().rows, row => row.title), ['Wire', 'Weekly Gazette']);
   assert.equal(mirror().rows[0].right, '[Paused]');
+  assert.deepEqual(Array.from(mirror().rows, row => Array.from(row.paperLabels)), [['[Paused]', '[Paused]'], ['[Subscribed]', '[Sub]']]);
   papers[0].access = 'metered';
   papers[0].allowance = 2;
   h.phone().newsChanged(await docs.reader.news());
@@ -14792,6 +14793,7 @@ test('Location row: a paper opened from the filtered Feed tab has the row and sw
   assert.match(readerRows(h)[0], /\[Feed \{1\}\|P\]/);
   assert.deepEqual(readerRows(h).slice(1), ['Wire {1}', 'Harbour Post']);
   assert.deepEqual(Array.from(h.phoneState.mirror.rows, row => row.titleSuffix), [' {1}', undefined]);
+  assert.deepEqual(Array.from(h.phoneState.mirror.rows, row => Array.from(row.paperLabels)), [['[1]', '[1]'], ['[1]', '[1]']]);
   await h.pickRow(3);
   await h.back();
   assert.match(readerRows(h)[0], /\[Feed/);
