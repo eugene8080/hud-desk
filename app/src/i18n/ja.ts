@@ -373,6 +373,7 @@ export const ja: Record<Key, string> = {
   readerBackgroundLabel: '背景',
   readerHaloLabel: '文字の縁取り',
   bootAnimLabel: '起動アニメーション',
+  bootAnimNote: '起動アニメーションにより、最初の画面の表示が最大1.5秒遅れる場合があります。',
   startingHudDesk: 'HUD Desk を起動中',
   extraDimmingOff: 'オフ',
   extraDimmingNote: "Even アプリの明るさ設定より HUD Desk の文字を暗くします。",

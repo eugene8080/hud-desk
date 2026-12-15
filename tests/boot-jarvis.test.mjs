@@ -6,8 +6,7 @@
 //   progressively changing frames that resolve into the 6-blade Frosted Iris;
 // - Extra dimming 10-14 and Night mode produce crisp solid masks via hud-crisp.ts (exact L2 = 34
 //   at dimming 14 with 0 L1 pixels; exact L12 = 204 in Night mode);
-// - createBootJarvisRunner guarantees max 1 in-flight write, skips boot rebuild when cancelled
-//   during bootstrap (fast start), and stops immediately with 0 leaked timers on first real screen;
+// - createBootJarvisRunner serializes writes, holds the first screen within a fixed budget, and cancels cleanly;
 // - Settings > Glasses display #boot-anim switch is checked by default and localized in 9 languages.
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
@@ -125,8 +124,8 @@ test('Extra dimming 10-14 and Night mode render crisp solid pixel masks with 0 L
   }
 });
 
-test('createBootJarvisRunner enforces 1 write in flight, skips boot rebuild on fast start, and stops immediately on first screen', async () => {
-  // 1. Fast start: cancelled while bootstrap is still in flight -> never mounts boot page or sends any frame.
+test('createBootJarvisRunner serializes writes and cancels during bootstrap or a frame', async () => {
+  // A lifecycle cancellation while bootstrap is in flight must skip the rebuild and all frames.
   let resolveBoot;
   let mountCalls = 0;
   let sendCalls = 0;
@@ -135,10 +134,10 @@ test('createBootJarvisRunner enforces 1 write in flight, skips boot rebuild on f
     mountBootPage: async () => { mountCalls++; return true; },
     isBootPageMounted: () => true,
     renderFrame: f => boot.renderBootJarvisFrame(f),
-    sendFrame: async () => { sendCalls++; return true; },
+    sendFrame: async () => { sendCalls++; return 'success'; },
   });
   fastRunner.start();
-  fastRunner.stop(); // first real screen arrived immediately!
+  fastRunner.stop('FOREGROUND_EXIT');
   resolveBoot();
   await fastRunner.done();
   assert.equal(mountCalls, 0, 'fast start must skip boot rebuild');
@@ -162,7 +161,7 @@ test('createBootJarvisRunner enforces 1 write in flight, skips boot rebuild on f
     sendFrame: () => new Promise(resolve => {
       inFlight++;
       maxConcurrent = Math.max(maxConcurrent, inFlight);
-      releaseWrite = () => { inFlight--; resolve(true); };
+      releaseWrite = () => { inFlight--; resolve('success'); };
     }),
     frameMs: 125,
     now: () => 1000,
@@ -177,7 +176,7 @@ test('createBootJarvisRunner enforces 1 write in flight, skips boot rebuild on f
   assert.equal(sentFrames.length, 1);
   releaseWrite();
   await new Promise(r => setImmediate(r));
-  assert.equal(runner.framesSent(), 1);
+  assert.equal(runner.framesAcknowledged(), 1);
   assert.equal(timers.size, 1, 'sleeping for next 125 ms frame');
 
   // Fire timer -> frame 1 starts
@@ -188,8 +187,7 @@ test('createBootJarvisRunner enforces 1 write in flight, skips boot rebuild on f
   assert.equal(inFlight, 1);
   assert.equal(sentFrames.length, 2);
 
-  // First real screen arrives while frame 1 is in flight!
-  runner.stop();
+  runner.stop('setting-off');
   mounted = false;
   releaseWrite();
   await runner.done();
@@ -200,6 +198,72 @@ test('createBootJarvisRunner enforces 1 write in flight, skips boot rebuild on f
   assert.equal(runner.isActive(), false);
 });
 
+test('fast first screen gives acknowledged frames time to display within the handoff budget', async () => {
+  let now = 0;
+  const timers = new Map();
+  const reports = [];
+  let writeMs = 120;
+  const wait = ms => new Promise(resolve => timers.set(resolve, now + ms));
+  const tick = async until => {
+    await new Promise(resolve => setImmediate(resolve));
+    while (true) {
+      const next = [...timers].sort((a, b) => a[1] - b[1])[0];
+      if (!next || next[1] > until) break;
+      const [fn, at] = next;
+      timers.delete(fn);
+      now = at;
+      fn();
+      await new Promise(resolve => setImmediate(resolve));
+    }
+    now = until;
+  };
+  const makeRunner = (result = 'success') => boot.createBootJarvisRunner({
+    ensureBootstrap: () => wait(50),
+    mountBootPage: async () => { await wait(50); return true; },
+    isBootPageMounted: () => true,
+    renderFrame: f => [f],
+    sendFrame: async () => { await wait(writeMs); return result; },
+    now: () => now,
+    setTimer: (fn, ms) => { timers.set(fn, now + ms); return fn; },
+    clearTimer: fn => timers.delete(fn),
+    onStop: summary => reports.push(summary),
+  });
+  const runner = makeRunner();
+  runner.start();
+  await tick(40); // The bridge answers before the SDK bootstrap.
+  let handedOff = false;
+  const handoff = runner.handoff().then(() => { handedOff = true; });
+  await tick(219);
+  assert.equal(runner.framesAcknowledged(), 0);
+  assert.equal(handedOff, false);
+  await tick(1389);
+  assert.equal(handedOff, false);
+  assert.equal(runner.framesAcknowledged(), 10);
+  await tick(1390);
+  await handoff;
+  await runner.done();
+  assert.match(reports[0], /bootstrap=50ms rebuild=100ms sent=10 ack=10 firstAck=220ms.*ready=40ms stop=first-screen at=1390ms/);
+  assert.equal(timers.size, 0);
+
+  const refused = makeRunner('sendFailed');
+  refused.start();
+  const nextHandoff = refused.handoff();
+  await tick(1610);
+  await nextHandoff;
+  assert.match(reports[1], /sent=1 ack=0 firstAck=- lastImage=sendFailed.*stop=image-rejected at=220ms/);
+
+  writeMs = 2000;
+  const stalled = makeRunner();
+  stalled.start();
+  const stalledHandoff = stalled.handoff();
+  await tick(2960);
+  await stalledHandoff;
+  assert.match(reports[2], /sent=1 ack=0.*lastImage=pending.*stop=first-screen-no-ack at=1350ms/);
+  await tick(3710);
+  await stalled.done();
+  assert.equal(timers.size, 0);
+});
+
 test('Settings > Glasses display includes Opening animation switch (on by default) and preference parser defaults on', () => {
   assert.equal(boot.bootAnimEnabled(undefined), true);
   assert.equal(boot.bootAnimEnabled(''), true);
@@ -207,7 +271,8 @@ test('Settings > Glasses display includes Opening animation switch (on by defaul
   assert.equal(boot.bootAnimEnabled('off'), false);
 
   const displaySection = INDEX_HTML.slice(INDEX_HTML.indexOf('id="reader-card"'), INDEX_HTML.indexOf('id="keyboard-card"'));
-  assert.match(displaySection, /<label class="check"><input type="checkbox" role="switch" id="boot-anim" checked><span data-i18n="bootAnimLabel">Opening animation<\/span><\/label>/);
+  assert.match(displaySection, /id="boot-anim" aria-describedby="boot-anim-note" checked/);
+  assert.match(displaySection, /id="boot-anim-note" data-i18n="bootAnimNote"[^]*?up to 1\.5 seconds/);
 });
 
 test('simulator capture guard rejects flat-green, blank, and missing-mark captures and accepts valid boot frames', async () => {

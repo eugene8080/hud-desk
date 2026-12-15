@@ -376,6 +376,7 @@ export const de: Record<Key, string> = {
   readerBackgroundLabel: 'Stil',
   readerHaloLabel: 'Halo um die Buchstaben',
   bootAnimLabel: 'Startanimation',
+  bootAnimNote: 'Die Startanimation kann den ersten Bildschirm um bis zu 1,5 Sekunden verzögern.',
   startingHudDesk: 'HUD Desk wird gestartet',
   extraDimmingOff: 'Aus',
   extraDimmingNote: "Dimmt Text in HUD Desk über die Helligkeitseinstellung der Even-App hinaus.",

@@ -12,7 +12,7 @@ import {
   RebuildPageContainer, TextContainerProperty, waitForEvenAppBridge,
 } from '../app/node_modules/@evenrealities/even_hub_sdk/dist/index.js';
 import {
-  BOOT_BODY, BOOT_FRAME_MS, BOOT_HEAD, BOOT_IMAGE, BOOT_OPENING_FRAMES,
+  BOOT_BODY, BOOT_FRAME_MS, BOOT_HANDOFF_MS, BOOT_HEAD, BOOT_IMAGE, BOOT_OPENING_FRAMES, BOOT_VISIBLE_MS,
   bootAnimationPageSpec, createBootJarvisRunner, renderBootJarvisFrame,
 } from '../app/src/boot-jarvis.ts';
 import { FINE_TILES, INK_MAX, inkByte, nativeTextColor, SCREEN } from '../app/src/fine-text.ts';
@@ -46,12 +46,20 @@ const rawBridge = await waitForEvenAppBridge();
 const mirror = emptyMirror();
 let inFlight = 0;
 let maxConcurrent = 0;
+let imageDelayMs = 0;
 const instrumented = {
   ...rawBridge,
   createStartUpPageContainer: async p => { inFlight++; maxConcurrent = Math.max(maxConcurrent, inFlight); try { return await rawBridge.createStartUpPageContainer(p); } finally { inFlight--; } },
   rebuildPageContainer: async p => { inFlight++; maxConcurrent = Math.max(maxConcurrent, inFlight); try { return await rawBridge.rebuildPageContainer(p); } finally { inFlight--; } },
   shutDownPageContainer: async m => rawBridge.shutDownPageContainer(m),
-  updateImageRawData: async d => { inFlight++; maxConcurrent = Math.max(maxConcurrent, inFlight); try { return await rawBridge.updateImageRawData(d); } finally { inFlight--; } },
+  updateImageRawData: async d => {
+    inFlight++;
+    maxConcurrent = Math.max(maxConcurrent, inFlight);
+    try {
+      if (imageDelayMs) await wait(imageDelayMs);
+      return await rawBridge.updateImageRawData(d);
+    } finally { inFlight--; }
+  },
   getDeviceInfo: async () => rawBridge.getDeviceInfo?.(),
 };
 const bridge = mirrorBridge(instrumented, mirror, () => {});
@@ -164,10 +172,7 @@ for (let i = 0; i < 4; i++) {
 }
 await capture('first-screen');
 
-// 7. Start-to-first-screen timing comparison in official simulator: Switch OFF vs Switch ON
-// Simulates real paired startup: network wait (50 / 400 / 800 ms) + bootstrap rebuild + HUD rebuild + 4 tiles.
-// With Switch OFF, bootstrap runs AFTER network wait (today's path).
-// With Switch ON, bootstrap + boot animation run IN PARALLEL with network wait and cut immediately when ready.
+// 7. Start-to-first-screen comparison with a fast bridge and injected BLE-scale image latency.
 async function paintFirstScreen() {
   assert(await transport.rebuildPageContainer(new RebuildPageContainer(hudPage)), 'Bench HUD rebuild failed');
   const page = mirror.items;
@@ -177,66 +182,68 @@ async function paintFirstScreen() {
   }
 }
 
-const timings = [];
-for (const delayMs of [50, 400, 800]) {
-  const offSamples = [];
-  const onSamples = [];
-  let lastOnFrames = 0;
-
-  for (let r = 0; r < 3; r++) {
-    // Switch OFF (sequential: network -> bootstrap -> first screen)
-    const tOff0 = performance.now();
-    await wait(delayMs);
-    assert(await transport.rebuildPageContainer(new RebuildPageContainer(bootstrapPage)), 'Bench OFF bootstrap failed');
-    await paintFirstScreen();
-    offSamples.push(performance.now() - tOff0);
-
-    // Switch ON (concurrent: bootstrap + boot animation during network -> stop() -> first screen)
-    const tOn0 = performance.now();
-    let bootMounted = null;
-    let bootDone = null;
-    const ensureBoot = () => {
-      if (!bootDone) {
-        bootDone = transport.rebuildPageContainer(new RebuildPageContainer(bootstrapPage)).then(ok => { assert(ok, 'Bench ON bootstrap failed'); });
+const bridgeMs = 50;
+imageDelayMs = 120;
+async function timeStartup(mode) {
+  const began = performance.now();
+  let bootMounted = null;
+  let bootDone;
+  let summary;
+  let ready = Infinity;
+  let firstAck = Infinity;
+  const captures = [];
+  const writes = [];
+  const ensureBoot = () => bootDone ??= transport.rebuildPageContainer(new RebuildPageContainer(bootstrapPage))
+    .then(ok => assert(ok, 'Bench bootstrap failed'));
+  const runner = createBootJarvisRunner({
+    ensureBootstrap: ensureBoot,
+    async mountBootPage() {
+      if (runner.isCancelled()) return false;
+      const ok = await transport.rebuildPageContainer(makeBootRebuild(INK_MAX));
+      if (ok) bootMounted = mirror.items;
+      return ok;
+    },
+    isBootPageMounted: () => bootMounted !== null && mirror.items === bootMounted,
+    renderFrame: f => renderBootJarvisFrame(f),
+    async sendFrame(px) {
+      const sent = performance.now();
+      const result = await transport.updateImageRawData(new ImageRawDataUpdate({
+        containerID: BOOT_IMAGE.containerID, containerName: BOOT_IMAGE.containerName, imageData: px,
+      }), bootMounted);
+      if (mode === 'bounded' && result === ImageRawDataUpdateResult.success && !runner.isCancelled()) {
+        const ack = performance.now();
+        firstAck = Math.min(firstAck, ack);
+        // A late screenshot would see the next page's rebuild. Only capture while the boot scene has time to settle.
+        const frame = writes.length;
+        const captureFrame = ack + 100 < Math.min(ready + BOOT_HANDOFF_MS, firstAck + BOOT_VISIBLE_MS);
+        writes.push({ ackMs: Math.round(ack - began), writeMs: ack - sent, captureFrame });
+        if (captureFrame) captures.push(wait(32).then(() => post(`/capture?name=slow-f${frame}`)));
       }
-      return bootDone;
-    };
-    const runner = createBootJarvisRunner({
-      ensureBootstrap: ensureBoot,
-      async mountBootPage() {
-        if (runner.isCancelled()) return false;
-        const ok = await transport.rebuildPageContainer(makeBootRebuild(INK_MAX));
-        if (!ok || runner.isCancelled()) return false;
-        bootMounted = mirror.items;
-        return true;
-      },
-      isBootPageMounted: () => bootMounted !== null && mirror.items === bootMounted,
-      renderFrame: f => renderBootJarvisFrame(f, { inkLevel: INK_MAX, night: false }),
-      async sendFrame(px) {
-        const page = bootMounted;
-        if (!page || mirror.items !== page || runner.isCancelled()) return false;
-        const res = await transport.updateImageRawData(new ImageRawDataUpdate({ containerID: BOOT_IMAGE.containerID, containerName: BOOT_IMAGE.containerName, imageData: px }), page);
-        return res === ImageRawDataUpdateResult.success;
-      },
-      frameMs: BOOT_FRAME_MS,
-    });
-    runner.start();
-    await wait(delayMs);
-    runner.stop();
-    await ensureBoot();
-    await paintFirstScreen();
-    onSamples.push(performance.now() - tOn0);
-    await runner.done();
-    lastOnFrames = runner.framesSent();
-  }
-
-  timings.push({
-    delayMs,
-    offMedianMs: median(offSamples),
-    onMedianMs: median(onSamples),
-    onFrames: lastOnFrames,
+      return result;
+    },
+    now: () => performance.now(),
+    onStop: line => { summary = line; },
   });
+  if (mode !== 'off') runner.start();
+  await wait(bridgeMs);
+  ready = performance.now();
+  if (mode === 'early-cut') runner.stop('first-screen');
+  if (mode === 'bounded') await runner.handoff();
+  const handoffMs = Math.round(performance.now() - ready);
+  await ensureBoot();
+  await paintFirstScreen();
+  const startupMs = Math.round(performance.now() - began);
+  await runner.done();
+  await Promise.all(captures);
+  if (mode === 'bounded') await capture('slow-hud');
+  return { mode, startupMs, handoffMs, frames: runner.framesAcknowledged(), writes, summary };
 }
+const timings = [];
+for (const mode of ['off', 'early-cut', 'bounded']) timings.push(await timeStartup(mode));
+assert(timings[1].frames === 0, 'Early cut should replace the boot page before any frame can be acknowledged');
+assert(timings[2].frames >= 6, 'Bounded handoff must show multiple slow frames');
+assert(timings[2].handoffMs <= 1400 && timings[2].startupMs - timings[0].startupMs <= 1500, 'Bounded startup over budget');
+assert(maxConcurrent === 1, 'SDK writes overlapped');
 
 document.getElementById('status').textContent = 'Done';
 await post('/results', JSON.stringify({
@@ -245,6 +252,8 @@ await post('/results', JSON.stringify({
     dim14L1,
     dim14L2,
     maxConcurrent,
+    bridgeMs,
+    imageDelayMs,
     timings,
   },
 }));

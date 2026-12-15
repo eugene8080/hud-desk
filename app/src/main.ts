@@ -183,7 +183,7 @@ let started = false;
 let bootAnimOn = true;
 let bootstrapPromise: Promise<void> | null = null;
 let bootRunner: BootJarvisRunner | null = null;
-let bootPageItems: MirrorState['items'] | null = null;
+let bootPhoneEvents: Set<string> | undefined;
 let compactMenuOnly = false;
 // Aligned-menu rejections in a row (Eugene, 2026-11-27: right columns stopped being right-aligned and
 // titles were cut off, i.e. the compact fallback, after fast keyboard use). One rejection no longer
@@ -240,7 +240,7 @@ function rebuildPage(page: object, kind = pageKind(current), shouldRun?: () => b
     const isPixelPage = (first.imageObject?.length ?? 0) >= 4;
     const isNativeReader = current?.kind === 'text' && !!current.reader && !current.fine && !current.voice;
     const available = Math.min(8 - (first.textObject?.length ?? 0), 12 - (first.containerTotalNum ?? 0));
-    if (wakeReady && wakeEnabled && !isPixelPage && available > 0) {
+    if (kind !== 'boot' && wakeReady && wakeEnabled && !isPixelPage && available > 0) {
       const reserved = first.toJson() as PageLike;
       const layers = [...reserved.imageObject ?? [], ...reserved.textObject ?? [], ...reserved.listObject ?? []];
       const highest = layers.reduce((max, item) => Math.max(max, Number(item.zOrderIndex ?? 0)), -1);
@@ -1308,14 +1308,16 @@ async function ensureBootstrap(): Promise<void> {
   }
 }
 
-function stopBootAnimation() {
-  bootRunner?.stop();
+function stopBootAnimation(reason: string) {
+  bootRunner?.stop(reason);
   bootRunner = null;
-  bootPageItems = null;
+  bootPhoneEvents = undefined;
 }
 
-function startBootAnimation() {
-  if (!bootAnimOn || started || bootRunner) return;
+function startBootAnimation(report: (summary: string) => void) {
+  let bootPageItems: MirrorState['items'] | null = null;
+  const phoneEvents = new Set<string>([document.visibilityState]);
+  bootPhoneEvents = phoneEvents;
   const runner = createBootJarvisRunner({
     ensureBootstrap,
     async mountBootPage() {
@@ -1339,22 +1341,28 @@ function startBootAnimation() {
     renderFrame: frame => renderBootJarvisFrame(frame, { inkLevel, night: hudHome.isNight() }),
     async sendFrame(pixels) {
       const mounted = bootPageItems;
-      if (!mounted || glassesState.items !== mounted || runner.isCancelled() || current !== null) return false;
-      const res = await glassesTransport.updateImageRawData(
+      if (!mounted || glassesState.items !== mounted || runner.isCancelled() || current !== null) return;
+      return glassesTransport.updateImageRawData(
         new ImageRawDataUpdate({ containerID: BOOT_IMAGE.containerID, containerName: BOOT_IMAGE.containerName, imageData: pixels }),
         mounted,
       );
-      return res === ImageRawDataUpdateResult.success;
     },
     setTimer: (fn, ms) => setTimeout(fn, ms),
     clearTimer: id => clearTimeout(id as ReturnType<typeof setTimeout>),
+    onStop: summary => report(`${summary} phone=${[...phoneEvents].join(',')}`),
   });
   bootRunner = runner;
   runner.start();
 }
 
 async function show(s: Screen, reloadText = false, repaint = false) {
-  stopBootAnimation();
+  const opening = bootRunner;
+  if (opening) {
+    const revision = connectionRevision;
+    await opening.handoff();
+    if (revision !== connectionRevision || wakeGlassesForeground === 'exited') return;
+    if (bootRunner === opening) stopBootAnimation('first-screen');
+  }
   stopG2SpeedTest();
   stopHeadMotionTest();
   if (wakePrompt && !wakePrompt.dispatching && current === wakePrompt.owner) {
@@ -12072,7 +12080,7 @@ function onEvent(e: EvenHubEvent, fromGlasses = true) {
     if (current?.kind === 'text' && current.reader instanceof DocReader) void current.reader.flush();
     cancelModuleSwitch();
     cancelHudJarvisAnimations();
-    stopBootAnimation();
+    stopBootAnimation(systemType === OsEventTypeList.SYSTEM_EXIT_EVENT ? 'SYSTEM_EXIT' : 'ABNORMAL_EXIT');
     stopPoll();
     clearInterval(statusAnimation);
     clearInterval(menuAnimation);
@@ -12088,7 +12096,7 @@ function onEvent(e: EvenHubEvent, fromGlasses = true) {
     wakeForegroundRevision++;
     if (wakeGlassesForeground !== 'exited') setWakeGlassesForeground('background', 'FOREGROUND_EXIT');
     wakeHoldPending = false;
-    stopBootAnimation();
+    stopBootAnimation('FOREGROUND_EXIT');
     reconcileWakeWord();
     resetGlassHold();
     return;
@@ -12772,7 +12780,7 @@ async function openAwayModule(screen: ConnectionScreen) {
 }
 
 async function connect(reason: 'open' | 'reconnect' = 'reconnect') {
-  stopBootAnimation();
+  stopBootAnimation('reconnect');
   // A mode switch can clear the current screen before the new connection is ready.
   let reconnectScreen: ConnectionScreen = 'list';
   if (current?.kind === 'text') reconnectScreen = current.hud ? 'hud' : 'resume';
@@ -12902,11 +12910,25 @@ async function connect(reason: 'open' | 'reconnect' = 'reconnect') {
     return openAwayModule(screen);
   }
   phone?.connection({ state: 'connecting' });
+  let bootReport: string | undefined;
+  let bridgePointed = false;
+  const reportBoot = (summary: string) => {
+    bootReport = `[diag] Opening animation target=${screen} ${summary}`;
+    diag(bootReport, true, 'opening-animation');
+    if (bridgePointed) void api.diagPage(bootReport).catch(() => {});
+  };
   try {
     // Airplane mode (2026-12-07): no network at all, so no waiting for the bridge to answer.
-    if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new Error('offline');
-    if (reason === 'open' && !started && bootAnimOn) startBootAnimation();
+    const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+    if (reason === 'open') {
+      if (!bootAnimOn || started || offline) {
+        reportBoot(`stop=${!bootAnimOn ? 'setting-off' : started ? 'already-started' : 'offline'}`);
+      } else startBootAnimation(reportBoot);
+    }
+    if (offline) throw new Error('offline');
     if (!await pointBridge(pairing, typedOrigin, revision)) return;
+    bridgePointed = true;
+    if (bootReport) void api.diagPage(bootReport).catch(() => {});
     // Capabilities starts with health (2026-12-04): no wait for threads first. Threads stay on the
     // critical path only when the saved start module is Coding (or unset → Coding); other modules draw
     // without the Orca list, and openSavedOrHome fetches later if it falls back to Coding.
@@ -13222,7 +13244,7 @@ async function main() {
     const enabled = $('boot-anim').checked;
     if (bootAnimOn === enabled) return;
     bootAnimOn = enabled;
-    if (!enabled) stopBootAnimation();
+    if (!enabled) stopBootAnimation('setting-off');
     void prefs.set(BOOT_ANIM_KEY, enabled ? 'on' : 'off').catch(error => diag((error as Error).message));
   });
   $('wake-word-enabled')?.addEventListener('change', () => {
@@ -13925,7 +13947,8 @@ async function main() {
       ensureKeyFocus();
       if (keysLost) { showReconnect(true); diag('Keyboard: tap to reconnect (shown again after keys were in use)'); }
     } else {
-      stopBootAnimation();
+      // The phone can hide while the glasses are still foregrounded.
+      bootPhoneEvents?.add(`visibility-${document.visibilityState}`);
       resetGlassHold();
       loseKeys(); // the phone locked or the Even app in the background: no keys reach the page
       cover?.close(); // whoever comes back to the phone sees the page, not a black screen
@@ -13933,7 +13956,7 @@ async function main() {
     awake.visibilityChanged(visible);
   });
   window.addEventListener('pagehide', () => {
-    stopBootAnimation();
+    bootPhoneEvents?.add('pagehide');
     setWakePageActive(false, 'pagehide');
     wakeHoldPending = false;
     reconcileWakeWord();

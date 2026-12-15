@@ -111,6 +111,10 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-15 UTC from the newest worklog entries:
+- 2026-12-15 UTC worker boot-fix (Codex GPT-6, task `task_0534875612e1`, NOT merged) gives the G2
+  opening animation a bounded handoff to the first screen and records the SDK results in Diagnostics
+  and the bridge log. The delayed simulator reproduced zero acknowledgements before the old handoff
+  and recorded nine with the fix. The guarded GIF went to Telegram. Physical G2 verification is open.
 - 2026-12-15 UTC beta 1.0.364 (bridge 1.0.364): Coding Board (Orca workspaces); history scrubbed; bridge restarted.
 - 2026-12-15 UTC worker orca-board (Codex GPT-6, task `task_9e525bdbabfe`, NOT merged) added Orca's
   workspace board to Coding on glasses and phone. The local pipe supplies lane names and order and the

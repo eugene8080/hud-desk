@@ -385,6 +385,7 @@ export const en = {
   readerBackgroundLabel: 'Background',
   readerHaloLabel: 'Halo around letters',
   bootAnimLabel: 'Opening animation',
+  bootAnimNote: 'The opening animation can add up to 1.5 seconds before your first screen appears.',
   startingHudDesk: 'Starting HUD Desk',
   extraDimmingOff: 'Off',
   extraDimmingNote: "Darkens HUD Desk text beyond the Even app’s brightness setting.",

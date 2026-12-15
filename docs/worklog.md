@@ -16,6 +16,18 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-15 UTC worker boot-fix (Codex GPT-6, task `task_0534875612e1`, NOT merged). Started from the
+rewritten main `32e2e470`. Start on the HUD could reach the original handoff before the first image
+acknowledgement. The new handoff aims for 1,200 ms of display after the first acknowledgement, with a
+1,350 ms animation wait cap when the first screen is ready. The native bootstrap and default-on switch
+remain in place. Diagnostics and the paired bridge log record frame, rebuild, timing and lifecycle
+results. The official simulator used a 50 ms bridge and 120 ms injected per image write. It recorded
+zero boot acknowledgements at the old handoff and nine with the fix. The fully painted HUD took
+630 ms with the switch off and 1,923 ms with the fix. The flattened, guarded GIF went to Telegram
+labelled as simulated timing. TypeScript and the app build passed. The full suite passed 2,186 tests
+with two skipped. The worker rebased onto main `1d2e2b23`, which changed only `TODOS.md`. Physical G2
+verification is open. Integration and beta are with the coordinator.
+
 2026-12-15 UTC beta 1.0.364 (bridge 1.0.364): (1) history scrub done, approved by Eugene: worker private-styles (044e461) moved the two unreleased HUD styles to a new private repository (created by the coordinator) and the app loads them only from an ignored private folder (HUD_PRIVATE_STYLES=0 forces a public build); the coordinator rewrote the public history with git filter-repo for the 12 dedicated paths, limited to the 109 commits since 2026-12-14 (an earlier GitHub-signed merge would otherwise have changed every later commit), and force-pushed main (eaabdbd5, same tree as before); tags and releases unchanged; mixed files keep small mentions; GitHub still serves the orphaned commits by direct SHA until it purges them. (2) worker orca-board (Codex GPT-6.2 Sol, 3200c70, cherry-picked onto the new history): Coding Board on glasses and phone from Orca's workspace statuses, status-only moves through Orca (bridge/orca-board.mjs). Betas exclude the private styles. Bridge restarted. Full suite run by the coordinator.
 
 2026-12-15 UTC worker orca-board (Codex GPT-6, task `task_9e525bdbabfe`, NOT merged). Added the Coding

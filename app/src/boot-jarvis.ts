@@ -4,8 +4,7 @@
 // text containers). Once accepted, optionally rebuilds once into a 3-container boot screen
 // (one 144x96 image box <= 192x96 for ~8 fps / ~120-125 ms per write on physical G2, placed
 // left of the native heading + connecting line) and runs a ~14-frame (~1.75 s) original
-// Jarvis emergence animation while the app connects — cut immediately as soon as the first
-// real screen is ready, with strictly one SDK image write in flight and zero added wait.
+// Jarvis emergence animation while the app connects, with one SDK image write in flight.
 //
 // Three original AI / futurism animations (zero OcuClaw octahedron/orbit reuse), all
 // resolving seamlessly into HUD Desk's 6-blade hexagonal Frosted Iris language:
@@ -33,6 +32,8 @@ export const BOOT_IMAGE_W = 144;
 export const BOOT_IMAGE_H = 96;
 export const BOOT_IMAGE_BYTES = BOOT_IMAGE_W * BOOT_IMAGE_H;
 export const BOOT_FRAME_MS = 125;
+export const BOOT_VISIBLE_MS = 1200;
+export const BOOT_HANDOFF_MS = 1350;
 export const BOOT_OPENING_FRAMES = 14;
 export const BOOT_MAX_FRAMES = 64;
 
@@ -676,21 +677,23 @@ export type BootJarvisRunnerDeps = {
   ensureBootstrap(): Promise<void>;
   mountBootPage(): Promise<boolean>;
   isBootPageMounted(): boolean;
-  sendFrame(pixels: number[]): Promise<boolean>;
+  sendFrame(pixels: number[]): Promise<string | undefined>;
   renderFrame(frame: number): number[];
   frameMs?: number;
   maxFrames?: number;
   now?: () => number;
   setTimer?: (fn: () => void, ms: number) => unknown;
   clearTimer?: (id: unknown) => void;
+  onStop?: (summary: string) => void;
 };
 
 export type BootJarvisRunner = {
   start(): void;
-  stop(): void;
+  stop(reason: string): void;
+  handoff(): Promise<void>;
   isActive(): boolean;
   isCancelled(): boolean;
-  framesSent(): number;
+  framesAcknowledged(): number;
   done(): Promise<void>;
 };
 
@@ -703,7 +706,18 @@ export function createBootJarvisRunner(deps: BootJarvisRunnerDeps): BootJarvisRu
 
   let active = false;
   let cancelled = false;
+  let began = 0;
+  let phase = 'bootstrap';
+  let bootstrapAt: number | undefined;
+  let rebuildAt: number | undefined;
+  let firstAck: number | undefined;
+  let frameResult = 'none';
   let sent = 0;
+  let acknowledged = 0;
+  let readyAt: number | undefined;
+  let handoffTimer: unknown = null;
+  let releaseHandoff: (() => void) | undefined;
+  let handoffPromise: Promise<void> | undefined;
   let sleepId: unknown = null;
   let wakeSleep: (() => void) | null = null;
   let loopPromise: Promise<void> = Promise.resolve();
@@ -730,37 +744,83 @@ export function createBootJarvisRunner(deps: BootJarvisRunnerDeps): BootJarvisRu
     });
   }
 
-  function stop() {
+  const elapsed = (at: number | undefined) => at === undefined ? '-' : Math.round(at - began) + 'ms';
+
+  function stop(reason: string) {
+    if (cancelled) return;
     cancelled = true;
     cancelSleep();
+    if (handoffTimer !== null) clearTimer(handoffTimer);
+    handoffTimer = null;
+    releaseHandoff?.();
+    releaseHandoff = undefined;
+    deps.onStop?.(`bootstrap=${elapsed(bootstrapAt)} rebuild=${rebuildAt === undefined ? phase : elapsed(rebuildAt)} `
+      + `sent=${sent} ack=${acknowledged} firstAck=${elapsed(firstAck)} lastImage=${frameResult} `
+      + `ready=${elapsed(readyAt)} stop=${reason} at=${elapsed(now())}`);
+  }
+
+  function handoffDeadline() {
+    if (readyAt === undefined) return Infinity;
+    return Math.min(readyAt + BOOT_HANDOFF_MS, firstAck === undefined ? Infinity : firstAck + BOOT_VISIBLE_MS);
+  }
+
+  function scheduleHandoff() {
+    if (readyAt === undefined) return;
+    if (handoffTimer !== null) clearTimer(handoffTimer);
+    const remaining = handoffDeadline() - now();
+    if (remaining <= 0) stop('first-screen');
+    else handoffTimer = setTimer(() => stop(firstAck === undefined ? 'first-screen-no-ack' : 'first-screen'), remaining);
+  }
+
+  function handoff() {
+    if (cancelled) return Promise.resolve();
+    if (handoffPromise) return handoffPromise;
+    readyAt = now();
+    handoffPromise = new Promise<void>(resolve => { releaseHandoff = resolve; });
+    scheduleHandoff();
+    return handoffPromise;
   }
 
   function start() {
-    if (active) stop();
-    cancelled = false;
+    if (active || cancelled) return;
     active = true;
-    sent = 0;
-
+    began = now();
     loopPromise = (async () => {
       try {
         await deps.ensureBootstrap();
         if (cancelled) return;
+        bootstrapAt = now();
+        phase = 'mounting';
         const mounted = await deps.mountBootPage();
-        if (!mounted || cancelled || !deps.isBootPageMounted()) return;
+        if (cancelled) return;
+        if (!mounted) { stop('rebuild-rejected'); return; }
+        rebuildAt = now();
+        phase = 'image';
         for (let frame = 0; frame < maxFrames; frame++) {
-          if (cancelled || !deps.isBootPageMounted()) break;
+          if (cancelled) break;
+          if (!deps.isBootPageMounted()) { stop('page-replaced'); break; }
           const t0 = now();
+          // Leave one frame interval for the final serialized write to settle before handoff.
+          if (t0 + frameMs > handoffDeadline()) break;
           const pixels = deps.renderFrame(frame);
-          const ok = await deps.sendFrame(pixels);
-          if (!ok || cancelled || !deps.isBootPageMounted()) break;
+          frameResult = 'pending';
           sent++;
+          const result = await deps.sendFrame(pixels);
+          if (cancelled) break;
+          frameResult = result ?? 'skipped';
+          if (result !== 'success') { stop('image-rejected'); break; }
+          acknowledged++;
+          if (firstAck === undefined) {
+            firstAck = now();
+            scheduleHandoff();
+          }
           const wait = frameMs - (now() - t0);
           if (wait > 0 && frame + 1 < maxFrames) {
             await sleepCancellable(wait);
           }
         }
       } catch {
-        // Bootstrap or transport failures are surfaced by the real screen's show() path.
+        stop(`${phase}-error`);
       } finally {
         cancelSleep();
         active = false;
@@ -771,9 +831,10 @@ export function createBootJarvisRunner(deps: BootJarvisRunnerDeps): BootJarvisRu
   return {
     start,
     stop,
+    handoff,
     isActive: () => active,
     isCancelled: () => cancelled,
-    framesSent: () => sent,
+    framesAcknowledged: () => acknowledged,
     done: () => loopPromise,
   };
 }

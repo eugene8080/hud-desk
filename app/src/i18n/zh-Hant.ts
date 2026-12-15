@@ -379,6 +379,7 @@ export const zhHant: Record<Key, string> = {
   readerBackgroundLabel: '背景',
   readerHaloLabel: '文字光暈',
   bootAnimLabel: '啟動動畫',
+  bootAnimNote: '啟動動畫可能使首個畫面最多晚 1.5 秒顯示。',
   startingHudDesk: '正在啟動 HUD Desk',
   extraDimmingOff: '關閉',
   extraDimmingNote: "可將 HUD Desk 文字調得比 Even 應用程式的亮度設定更暗。",
