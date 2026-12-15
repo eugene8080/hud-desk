@@ -608,6 +608,36 @@ test('News through the routes: the preset, the headline list, an open, and no Ne
   assert.equal((await h.get('/api/reader/news/list?feed=bad')).status, 404);
 });
 
+test('headline views sort or filter the entire feed before slicing pages', async t => {
+  const route = '/api/reader/news';
+  const paths = ['news/articles/a', 'news/articles/b', 'news/articles/c'];
+  const dates = ['Tue, 08 Dec 2026 00:00:00 GMT', 'Fri, 11 Dec 2026 00:00:00 GMT', 'Thu, 10 Dec 2026 00:00:00 GMT'];
+  let i = 0;
+  const xml = feedXml(paths).replace(/<\/item>/g, () => `<pubDate>${dates[i++]}</pubDate></item>`);
+  const h = await fixture(t, { fetch: async url => ({ url, status: 200, bytes: Buffer.from(url === FEED_URL ? xml : ARTICLE_HTML),
+    contentType: url === FEED_URL ? 'application/rss+xml' : 'text/html' }) });
+  await h.post(`${route}/settings`, { preload: 0 });
+  const { data: { feeds: [feed] } } = await h.post(`${route}/settings`, { add: { preset: 'bloomberg' } });
+  const list = async (query = '') => (await h.get(`${route}/list?feed=${feed.id}${query}`)).data;
+  const source = await list();
+  for (const item of source.items.slice(0, 2)) assert.equal((await h.post(`${route}/open`, { feed: feed.id, item: item.key })).status, 200);
+  const { items } = await until(async () => {
+    const result = await list();
+    return result.items.filter(item => item.state === 'ready').length === 2 && result;
+  });
+  const doc = (await h.get(`/api/reader/doc?id=${items[0].id}`)).data;
+  assert.equal(items[0].state, 'ready');
+  await h.post('/api/reader/position', { id: items[0].id, position: 0, length: doc.text.length });
+  const first = await list('&sort=unread&size=1');
+  assert.equal(first.items[0].key, items[1].key);
+  assert.equal(first.viewApplied, true);
+  assert.equal(first.hasMore, true);
+  assert.equal((await list('&filter=unread')).total, 1);
+  assert.equal((await list('&filter=ready')).total, 2);
+  assert.equal((await list('&sort=newest&page=1&size=1')).items[0].key, items[2].key);
+  assert.equal((await h.get(`${route}/list?feed=${feed.id}&sort=invalid`)).status, 400);
+});
+
 test('News refetch uses Chrome for the selected headline, then updates the same record from fetching to ready', async t => {
   const h = await fixture(t, { paths: ['news/articles/a', 'news/articles/b'] });
   await h.post('/api/reader/news/settings', { preload: 0 });

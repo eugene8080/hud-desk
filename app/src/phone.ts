@@ -15,6 +15,7 @@ import { chatTime, parseChatTranslate, type ChatTranslateChoice } from './chat';
 import { docActionLabel as actionLabel, docAsksFirst as asksFirst, readerKindLabel, readerTitle, choiceLabel, isConvertEngine, pdfEngineLabel, pdfProgressText, pdfSettingLabel, pdfSettingNote, cloudProxyLine, type DocAction, type LinkAction } from './reader-module';
 import { createSendPages, type SendCodes } from './reader-send';
 import type { MirrorRow, ReaderMirror } from './reader-mirror';
+import { DEFAULT_NEWS_VIEW, NEWS_VIEW_FIELDS, NEWS_VIEW_OPTIONS } from './news-view';
 import type { ReaderTab } from './reader-tabs';
 import { createReaderFolder, FOLDER_ISSUES } from './reader-folder';
 import { createPhoneLibrary } from './phone-library';
@@ -596,6 +597,7 @@ export function createPhone(deps: PhoneDeps) {
   byId('reader-ink-up').addEventListener('click', () => dimmingStep(1));
   byId('mail-label-search').addEventListener('input', renderMail);
   byId('docs-refresh').addEventListener('click', () => { void loadDocs(); });
+  byId('docs-news-view').addEventListener('click', openNewsViewSheet);
   // ---- Sharing (2026-12-01) ----
   const footerOn = () => deps.phonePref(SHARE_FOOTER_KEY) !== 'off';
   const support = () => shareSupport(navigator, document);
@@ -2680,6 +2682,10 @@ export function createPhone(deps: PhoneDeps) {
     const tabs = byId('docs-tabs');
     const range = byId('docs-range');
     const TAB_KEY: Record<ReaderTab, Key> = { saved: 'readerTabSaved', news: 'readerTabNews', metered: 'readerTabMetered', pc: 'readerTabPc' };
+    const view = mirror?.newsControls;
+    const viewButton = byId('docs-news-view');
+    viewButton.hidden = !view;
+    viewButton.classList.toggle('on', view?.fields.some(field => view.preferences[field] !== DEFAULT_NEWS_VIEW[field]) ?? false);
     byId('docs-title').textContent = mirror
       ? `${tr(TAB_KEY[mirror.tab])}${mirror.place ? ` · ${mirror.place}` : ''}`
       : tr('readerListTitle');
@@ -2699,6 +2705,49 @@ export function createPhone(deps: PhoneDeps) {
       button.addEventListener('click', () => { void selectTab(entry.tab); });
       return button;
     }));
+  }
+
+  function openNewsViewSheet() {
+    const opened = mirror;
+    const view = opened?.newsControls;
+    if (!view || document.querySelector('.news-view-sheet')) return;
+    const sheet = el('dialog', 'folder-sheet news-view-sheet');
+    sheet.setAttribute('aria-label', tr('newsSortFilter'));
+    sheet.append(el('h4', '', tr('newsSortFilter')));
+    const choices = view.fields.map(field => {
+      const label = el('label');
+      const select = el('select');
+      select.name = field;
+      for (const [value, key] of Object.entries(NEWS_VIEW_OPTIONS[field])) {
+        const option = el('option', '', tr(key));
+        option.value = value;
+        select.append(option);
+      }
+      select.value = view.preferences[field];
+      label.append(el('span', '', tr(NEWS_VIEW_FIELDS[field])), select);
+      sheet.append(label);
+      return [field, select] as const;
+    });
+    const buttons = el('div', 'btns');
+    const done = el('button', '', tr('done'));
+    const cancel = el('button', 'sec', tr('cancel'));
+    cancel.addEventListener('click', () => sheet.close());
+    done.addEventListener('click', async () => {
+      sheet.close();
+      if (!mirror || mirror.tab !== opened.tab || mirror.place !== opened.place || !mirror.newsControls) return;
+      const changes = Object.fromEntries(choices.filter(([field, select]) => select.value !== view.preferences[field])
+        .map(([field, select]) => [field, select.value]));
+      if (!Object.keys(changes).length) return;
+      const feedback = byId('docs-status');
+      feedback.textContent = '';
+      try { await mirror.newsControls.apply(changes); }
+      catch (e) { feedback.textContent = (e as Error).message || tr('readerNotDone'); }
+    });
+    buttons.append(done, cancel);
+    sheet.append(buttons);
+    sheet.addEventListener('close', () => sheet.remove());
+    document.body.append(sheet);
+    sheet.showModal();
   }
 
   // A tab chosen on the phone moves the glasses' Reader to it; the glasses then publish the new list.
