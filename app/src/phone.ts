@@ -2229,19 +2229,64 @@ export function createPhone(deps: PhoneDeps) {
       }
     }
   }
+  function bindRowHold(row: HTMLElement, onHold: () => void) {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    let start: { id: number; x: number; y: number } | undefined;
+    let suppressClick = false;
+    const clear = () => {
+      if (timer !== undefined) { clearTimeout(timer); timer = undefined; }
+      start = undefined;
+    };
+    row.addEventListener('pointerdown', ev => {
+      if (!ev.isPrimary || ev.button !== 0 || ev.pointerType === 'mouse') return;
+      clear();
+      suppressClick = false;
+      start = { id: ev.pointerId, x: ev.clientX, y: ev.clientY };
+      timer = setTimeout(() => {
+        timer = undefined;
+        start = undefined;
+        suppressClick = true;
+        onHold();
+      }, 500);
+    });
+    row.addEventListener('pointermove', ev => {
+      if (!start || ev.pointerId !== start.id) return;
+      if (Math.max(Math.abs(ev.clientX - start.x), Math.abs(ev.clientY - start.y)) >= 8) clear();
+    });
+    row.addEventListener('pointerup', clear);
+    row.addEventListener('pointercancel', clear);
+    row.addEventListener('lostpointercapture', clear);
+    row.addEventListener('click', ev => {
+      if (!suppressClick) return;
+      suppressClick = false;
+      if (ev.detail === 0) return;
+      ev.preventDefault();
+      ev.stopImmediatePropagation();
+    }, true);
+    row.addEventListener('contextmenu', ev => {
+      ev.preventDefault();
+      clear();
+      onHold();
+    });
+  }
+
   function renderAiChats() {
     const list = byId('ai-recent-list');
-    if (aiChats === null) { list.replaceChildren(el('p', 'muted', tr('refreshing'))); return; }
+    if (aiChats === null) { list.classList.remove('has-marks'); list.replaceChildren(el('p', 'muted', tr('refreshing'))); return; }
     const visible = aiChats.filter(chat => !deletions.hides('ai', chat.id));
-    if (!visible.length) { list.replaceChildren(el('p', 'muted', aiChatsError || tr('aiNoChats'))); return; }
-    list.replaceChildren(...visible.slice(0, 8).map(chat => {
+    if (!visible.length) { list.classList.remove('has-marks'); list.replaceChildren(el('p', 'muted', aiChatsError || tr('aiNoChats'))); return; }
+    const shown = visible.slice(0, 8);
+    const hasMarks = shown.some(chat => Boolean(aiMarker(chat)) || chat.working === true);
+    list.classList.toggle('has-marks', hasMarks);
+    list.replaceChildren(...shown.map(chat => {
       const title = chat.title || tr('aiChatUntitled');
       const item = el('div', 'ai-chat');
       // The glasses' marks (2026-12-02, ai-chat.ts aiMarker): '/' a reply not yet opened, '-' read, a dot while a
       // reply is being made; none from an older bridge. A screen reader hears the state as a word.
       const marker = aiMarker(chat);
       const working = chat.working === true;
-      const row = el('button', `row pick-row${marker === '/' ? ' unread' : ''}`);
+      const hasMark = Boolean(marker) || working;
+      const row = el('button', `row pick-row${marker === '/' ? ' unread' : ''}${hasMarks && !hasMark ? ' no-mark' : ''}`);
       row.type = 'button';
       const mark = el('span', 'glist-m', working ? '' : marker);
       if (working) mark.append(el('span', 'dot ok'));
@@ -2253,30 +2298,26 @@ export function createPhone(deps: PhoneDeps) {
         : engine;
       row.setAttribute('aria-label', [title, engine, working ? tr('aiThinking') : marker === '/' ? tr('listUnread') : '']
         .filter(Boolean).join(' · '));
-      row.append(...(marker || working ? [mark] : []), el('span', 'row-l', title));
-      if (!switchable) row.append(el('span', 'row-v', shownEngine));
-      row.append(chevron());
+      row.append(...(hasMark ? [mark] : []), el('span', 'row-l', title));
       row.addEventListener('click', () => { void deps.openAiChat(chat.id); });
       item.append(row);
-      const actions = el('div', 'ai-chat-actions');
-      if (switchable) {
-        const change = el('button', 'sec ai-chat-engine', shownEngine);
-        change.type = 'button';
-        change.setAttribute('aria-label', tr('aiEngineMenu', engine));
-        change.disabled = working;
-        change.addEventListener('click', () => { void pickChatEngine(chat); });
-        actions.append(change);
-      }
-      if (chat.hasFiles) {
-        const details = el('button', 'sec', tr('aiWorkspaceDetails'));
-        details.type = 'button';
-        details.setAttribute('aria-label', tr('aiWorkspaceDetailsFor', title));
-        details.addEventListener('click', () => { void showAiChatFiles(chat.id); });
-        actions.append(details);
-      }
-      if (actions.childElementCount) {
+      const hasSheet = switchable || Boolean(chat.hasFiles);
+      if (hasSheet) {
         item.classList.add('ai-chat-switchable');
-        item.append(actions);
+        const change = el('button', 'ai-chat-engine');
+        change.type = 'button';
+        change.append(el('span', 'ai-chat-engine-text', shownEngine), chevron());
+        change.setAttribute('aria-label', switchable ? tr('aiEngineMenu', engine) : tr('aiWorkspaceDetailsFor', title));
+        change.disabled = working && !chat.hasFiles;
+        const openSheet = () => {
+          if (switchable) void pickChatEngine(chat);
+          else if (chat.hasFiles) void showAiChatFiles(chat.id);
+        };
+        change.addEventListener('click', openSheet);
+        item.append(change);
+        bindRowHold(row, openSheet);
+      } else {
+        row.append(el('span', 'row-v', shownEngine), chevron());
       }
       return swipeRow(item, 'ai', chat.id, title, () => deps.deleteAiChat(chat.id));
     }));
@@ -2332,7 +2373,22 @@ export function createPhone(deps: PhoneDeps) {
     save.hidden = true;
     cancel.addEventListener('click', () => sheet.close());
     buttons.append(save, cancel);
+    const chatTitle = chat.title || tr('aiChatUntitled');
+    let filesRow: HTMLButtonElement | undefined;
+    const ensureFilesRow = () => {
+      if (filesRow) return;
+      filesRow = el('button', 'row pick-row ai-chat-files-row');
+      filesRow.type = 'button';
+      filesRow.setAttribute('aria-label', tr('aiWorkspaceDetailsFor', chatTitle));
+      filesRow.append(el('span', 'row-l', tr('aiWorkspaceDetails')), chevron());
+      filesRow.addEventListener('click', () => {
+        sheet.close();
+        void showAiChatFiles(chat.id);
+      });
+      sheet.insertBefore(filesRow, buttons);
+    };
     sheet.append(title, status, buttons);
+    if (chat.hasFiles) ensureFilesRow();
     sheet.addEventListener('close', () => sheet.remove());
     document.body.append(sheet);
     sheet.showModal();
@@ -2342,7 +2398,11 @@ export function createPhone(deps: PhoneDeps) {
       if (connection !== aiConnection) { sheet.close(); return; }
       title.textContent = tr('aiEngineMenu', aiEngineModelLabel(current));
       sheet.setAttribute('aria-label', title.textContent);
-      if (current.working) throw new Error('already thinking');
+      if (current.files) ensureFilesRow();
+      if (current.working) {
+        if (filesRow) { status.textContent = aiError('already thinking'); return; }
+        throw new Error('already thinking');
+      }
       const rows = aiEngineRows(engines).filter(engine => aiModels(engine).length);
       if (!rows.length) { status.textContent = tr('aiNoEngines'); return; }
       const select = (label: Key) => {

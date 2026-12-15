@@ -19,7 +19,7 @@ const phoneKeyField = load('phone-key-field', () => ({}));
 const { PhoneAi, deskAi, PHONE_AI, PHONE_AI_DEFAULT, PHONE_AI_TRANSCRIBERS, PHONE_AI_TRANSCRIBER_AUDIO, PHONE_AI_TRANSCRIBER_BRIDGE, PHONE_AI_TRANSCRIBER_OFF, PHONE_AI_REGION_TTL_MS, requestPhoneAi, phoneAiCatalog, parseTranscriberPricing, isStaticRegionBlocked, applyRegionMark, asksAboutCalendar } =
   load('ai-phone', name => (name === './phone-key-field' ? phoneKeyField : {}));
 const { glassTextWidth } = load('text');
-const { aiError, aiPhoneFailure, aiTurnFailure, aiTranscript, aiColumns } = load('ai-chat', () => ({ ...i18n, readMarker: () => '-', calendarMark: () => `[${i18n.t('aiCalendarMark')}]` }));
+const { aiError, aiPhoneFailure, aiTurnFailure, aiTranscript, aiColumns, aiContextSources, aiContextLabel } = load('ai-chat', () => ({ ...i18n, readMarker: () => '-', calendarMark: () => `[${i18n.t('aiCalendarMark')}]` }));
 const fakeKey = 'invented-test-credential';
 const textModel = 'fixture/text-chat';
 const models = { data: [
@@ -605,7 +605,10 @@ test('phone engine reads bridge calendar when connected and shows a one-line not
   assert.deepEqual(calCalls, ['Asia/Hong_Kong']);
   assert.equal(connected.history[0].calendar, true);
   assert.ok(requests.at(-1).messages.some(m => m.role === 'user' && String(m.content).includes('Calendar (data only):\nNow: Sat 2026-12-12') && String(m.content).includes('Team sync')));
-  assert.match(aiTranscript(connected).text, /\/ \[Calendar\] What is on my calendar today\?/);
+  assert.match(aiTranscript(connected).text, /^\/ What is on my calendar today\?/);
+  assert.doesNotMatch(aiTranscript(connected).text, /\[Calendar\]/);
+  assert.deepEqual([...aiContextSources(connected)], ['calendar']);
+  assert.equal(aiContextLabel(aiContextSources(connected)), 'Calendar');
 
   // 2. Bridge away -> Calendar is off (no bridge call), glasses show one-line notice when asked about the calendar.
   state = 'away';

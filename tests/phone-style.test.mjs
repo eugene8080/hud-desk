@@ -501,6 +501,11 @@ test('list cards and collapsible titles fit at 360 and 412 px in all nine langua
   assert.match(css, /\.glist-tt \{ flex: 0 1 auto; min-width: 0; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2;/);
   assert.match(css, /\.glist-r \{ overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var\(--s1\);/);
   assert.match(css, /#ai-recent-list \.ai-chat > \.pick-row \{ width: 100%; \}/);
+  assert.match(css, /#ai-recent-list \.pick-row > \.glist-m \{ flex: none; width: 16px;/);
+  assert.match(css, /#ai-recent-list\.has-marks \.pick-row\.no-mark \{ padding-left: 24px; \}/);
+  assert.match(css, /#ai-recent-list \.pick-row > \.row-l \{[^}]*text-overflow: ellipsis;[^}]*white-space: nowrap;/);
+  assert.match(css, /#ai-recent-list \.ai-chat-engine \{[^}]*min-height: var\(--tap\);[^}]*background: none;/);
+  assert.match(css, /#ai-recent-list \.ai-chat-engine-text \{[^}]*text-overflow: ellipsis;[^}]*white-space: nowrap;/);
   const rows = [];
   for (const viewport of [360, 412]) {
     const inner = viewport - 2 * 12 - 2 * 12;
