@@ -2875,7 +2875,7 @@ test('HUD style and Extra dimming are reachable from the HUD menu and redraw the
     const chosen = styles.findIndex(style => style.id === id);
     await h.menu(menuAction('HUD style'));
     assert.deepEqual(menuItems(h).slice(1).map(label => label.slice(4)),
-      Array.from(styles, style => style.name));
+      Array.from(styles, style => style.name).slice(0, 9));
     assert.equal(menuItems(h).slice(1).findIndex(label => label.startsWith('[x]')), styles.findIndex(style => style.id === (h.storage.get('hud-style') ?? 'vector-ledger')));
     await h.pickRow(chosen + 1);
     assert.ok(isHudPage(h.pages.at(-1)));

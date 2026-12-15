@@ -70,6 +70,9 @@ export type PrivateHudStyle = {
     layout?(size: HudTextSize, idle: boolean, perspective: TextPerspective): MsgJarvisLayout;
     palette?(night: boolean, design?: HudDesign): JarvisPalette;
     draw?(ctx: HudContext, state: HudJarvisState, opts: HudJarvisOptions, ink: (level: number) => string): void;
+    rect?: Rect;
+    hideWhenIdle?: boolean;
+    frameMs?: number;
   };
 };
 

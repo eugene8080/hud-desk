@@ -9,7 +9,10 @@ import { createWakeWord } from '../bridge/wake-word.mjs';
 import { appLoader } from './app-loader.mjs';
 
 const load = appLoader();
-const { matchWakeCommand, parseWakeFollowUp, wakeCommandLabel, WAKE_COMMAND_PHRASES } = load('wake-word');
+const {
+  matchWakeCommand, parseWakeFollowUp, wakeCommandLabel, WAKE_COMMAND_PHRASES,
+  WAKE_SECRET_COMMANDS, POWER_LEVEL_MAX, POWER_LEVEL_OVERLOAD, randomPowerLevel, powerLevelJitterSamples,
+} = load('wake-word');
 const { batteryRate } = load('wake-word-battery');
 
 test('wake matching accepts all commands, handles punctuation and small errors, and rejects sentences', () => {
@@ -290,4 +293,33 @@ test('automatic model discovery rejects incorrect hashes and respects an explici
   } finally {
     await rm(root, { recursive: true, force: true });
   }
+});
+
+test('secret power-level easter egg matches phrases, stays hidden from shown commands, and generates valid readings', () => {
+  for (const phrase of ['Hey Jarvis, detect power level', 'Detect power level.', 'check power level', 'scan power level', 'power level', 'detect powr level']) {
+    assert.equal(matchWakeCommand(phrase), 'powerLevel', phrase);
+  }
+  assert.equal(wakeCommandLabel('powerLevel'), 'detect power level');
+  assert.ok(!WAKE_COMMAND_PHRASES.includes('detect power level'), 'secret phrase stays out of shown command list');
+  assert.equal(WAKE_SECRET_COMMANDS.powerLevel[0], 'detect power level');
+  for (const reject of ['what is his power level today', 'detect power', 'power level up now']) {
+    assert.equal(matchWakeCommand(reject), undefined, reject);
+  }
+  // Multi-tier generator covers 0 .. 200,000,000 including both below and above OVERLOAD threshold.
+  let seenLow = false, seenMid = false, seenOverload = false;
+  let seq = 0;
+  const deterministic = () => ((seq++ * 0.037) % 1);
+  for (let i = 0; i < 120; i++) {
+    const v = randomPowerLevel(deterministic);
+    assert.ok(Number.isInteger(v) && v >= 0 && v <= POWER_LEVEL_MAX, `in-range integer: ${v}`);
+    if (v <= 5_000) seenLow = true;
+    else if (v < POWER_LEVEL_OVERLOAD) seenMid = true;
+    else seenOverload = true;
+  }
+  assert.ok(seenLow && seenMid && seenOverload, 'covers low, mid, and overload tiers');
+  assert.equal(randomPowerLevel(() => 0), 0, 'reaches exact lower bound 0');
+  assert.equal(randomPowerLevel(() => 1 - 1e-12), POWER_LEVEL_MAX, 'reaches exact upper bound 200,000,000');
+  const jitter = powerLevelJitterSamples(8, deterministic);
+  assert.equal(jitter.length, 8);
+  assert.ok(jitter.every(v => Number.isInteger(v) && v >= 10 && v <= POWER_LEVEL_MAX));
 });
