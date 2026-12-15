@@ -8,10 +8,11 @@ import type { TextWarpSpec } from './text-warp';
 import type { HudBandOrder, HudJarvisLook, HudStyle, HudTextSize, TextPerspective } from './types';
 
 type Rect = { x: number; y: number; w: number; h: number };
-type ImageBand = {
+export type HudImageTile = {
   containerID: number; containerName: string;
   xPosition: number; yPosition: number; width: number; height: number;
 };
+type ImageBand = HudImageTile;
 
 export type BandJarvisFrame = {
   look: HudJarvisLook;
@@ -62,6 +63,7 @@ export type PrivateHudStyle = {
     write(overrides: HudOverrides, value: string): HudOverrides;
   }[];
   bands?: HudBandRenderer;
+  tiles?: readonly HudImageTile[];
   motion?: { createStream: ImuHudStreamFactory; controlsHtml: string };
   strings?: Partial<Record<Lang, Readonly<Record<string, string>>>>;
   jarvis?: {

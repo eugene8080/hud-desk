@@ -62,6 +62,46 @@ export function panelTiles(pixels: Uint8ClampedArray): number[][] {
   });
 }
 
+export type HudTileRect = { xPosition: number; yPosition: number; width: number; height: number };
+
+// Slice arbitrary mounted image tile rects (e.g. two 288x144 middle-band containers) from the 4 FINE_TILES.
+export function sliceHudTiles(fineTiles: readonly (readonly number[])[], rects: readonly HudTileRect[]): number[][] {
+  const full = new Uint8Array(SCREEN.width * SCREEN.height);
+  for (const [i, tile] of FINE_TILES.entries()) {
+    const src = fineTiles[i];
+    if (!src) continue;
+    for (let y = 0; y < tile.height; y++) {
+      const off = (tile.yPosition + y) * SCREEN.width + tile.xPosition;
+      const row = y * tile.width;
+      for (let x = 0; x < tile.width; x++) full[off + x] = src[row + x];
+    }
+  }
+  return rects.map(rect => {
+    const out = new Array<number>(rect.width * rect.height);
+    for (let y = 0; y < rect.height; y++) {
+      const off = (rect.yPosition + y) * SCREEN.width + rect.xPosition;
+      const row = y * rect.width;
+      for (let x = 0; x < rect.width; x++) out[row + x] = full[off + x];
+    }
+    return out;
+  });
+}
+
+// Reassemble a full 4-quadrant FINE_TILES array from mounted custom tile rects (black outside them).
+export function composeHudTiles(mounted: readonly (readonly number[])[], rects: readonly HudTileRect[]): number[][] {
+  const full = new Uint8ClampedArray(SCREEN.width * SCREEN.height);
+  for (const [i, rect] of rects.entries()) {
+    const src = mounted[i];
+    if (!src) continue;
+    for (let y = 0; y < rect.height; y++) {
+      const off = (rect.yPosition + y) * SCREEN.width + rect.xPosition;
+      const row = y * rect.width;
+      for (let x = 0; x < rect.width; x++) full[off + x] = src[row + x];
+    }
+  }
+  return panelTiles(full);
+}
+
 export type HudFrame = { tiles: number[][]; report: HudReport; ms: number };
 
 // Draw one frame. canvas: a 576x288 2D context the caller owns (kept between frames). bridge: whether the PC answers

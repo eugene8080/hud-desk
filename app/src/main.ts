@@ -95,12 +95,12 @@ import { createDeskMarkets, isPhoneMarketsProvider, phoneMarketsModules } from '
 import { DEMO_MARKETS_PROVIDER, sampleMarkets } from './markets-demo';
 // The HUD home page (2026-12-11; docs/hud-home/README.md 'Glasses build v1').
 import { createHudHome, HUD_START_KEY, hudStartOn, type HudCanvas, type HudEvent, type HudMessage } from './hud-home/hud-home';
-import { checkOverride, HUD_NIGHT_MODE_KEY, HUD_NIGHT_MODES, HUD_TEXT_SIZE_KEY, HUD_TEXT_SIZES, parseHudNightMode, parseHudTextSize, parseOverrides, serializeOverrides, type HudBandOrder, type HudNightMode, type HudOverrides, type HudTextSize } from './hud-home/hud-catalog';
+import { checkOverride, HUD_NIGHT_MODE_KEY, HUD_NIGHT_MODES, HUD_TEXT_SIZE_KEY, HUD_TEXT_SIZES, parseHudNightMode, parseHudTextSize, parseOverrides, serializeOverrides, textPerspectiveOf, type HudBandOrder, type HudNightMode, type HudOverrides, type HudTextSize } from './hud-home/hud-catalog';
 import { HUD_STYLE_KEY, PREMIUM_HUD_STYLES, isPremiumHudStyle, overridesKey, restoreHudStylePrefs } from './hud-home/styles';
 import { usageMeters } from './hud-home/hud-data';
 import { createHudWeather } from './hud-home/hud-weather';
 import { createPhoneHud, type PhoneHud } from './hud-home/phone-hud';
-import { changedTiles } from './hud-home/hud-render';
+import { changedTiles, composeHudTiles, sliceHudTiles } from './hud-home/hud-render';
 import { HUD_CRISP_START, hudMaskInk } from './hud-home/hud-crisp';
 import {
   BOOT_ANIM_KEY, BOOT_BODY, BOOT_HEAD, BOOT_IMAGE, bootAnimEnabled,
@@ -109,9 +109,9 @@ import {
 import { loadHudFonts } from './hud-home/hud-fonts-load';
 import { createHudJarvisAnimator, type HudJarvisAnimator } from './hud-home/hud-jarvis-anim';
 import {
-  VECTOR_LEDGER_JARVIS_CLOSE_STEPS, VECTOR_LEDGER_JARVIS_FRAME_MS, VECTOR_LEDGER_JARVIS_OPEN_STEPS, hasBottomLeftJarvis, type HudJarvisState,
+  VECTOR_LEDGER_JARVIS_CLOSE_STEPS, VECTOR_LEDGER_JARVIS_FRAME_MS, VECTOR_LEDGER_JARVIS_OPEN_STEPS, hasBottomLeftJarvis, hudJarvisRect, type HudJarvisState,
 } from './hud-home/styles/jarvis-panel';
-import { mountPrivateHudMotionControls, privateHudStyle, privateHudStyles, type BandJarvisFrame } from './hud-home/styles/private-registry';
+import { mountPrivateHudMotionControls, privateHudStyle, privateHudStyles, type BandJarvisFrame, type HudImageTile } from './hud-home/styles/private-registry';
 import { ANR_PERIODS, chartLead, companyCandidate, companyPageSource, companyPages, companySource, companyTitle, mayOfferCompany, readMarketSecurity, tickerLeadPages, withChartFirst, type CompanyPage } from './markets-company';
 import { anrPeriodLabel, quotePicturePages, renderCompanyPage, tickerCompanyFooter } from './markets-company-glasses';
 import type { AnalystPeriod } from './markets-contract';
@@ -242,7 +242,7 @@ function rebuildPage(page: object, kind = pageKind(current), shouldRun?: () => b
     const json = first.toJson() as PageLike;
     // Reserve one fixed Jarvis home container on native pages (lists: Row 0 middle; text pages: bottom status bar).
     // Pixel pages (lists, readers, Markets detail, HUD) paint Jarvis directly into their own pixel home with no native overlay.
-    const isPixelPage = (first.imageObject?.length ?? 0) >= 4;
+    const isPixelPage = (first.imageObject?.length ?? 0) >= 4 || (current?.kind === 'text' && !!current.hud);
     const isNativeReader = current?.kind === 'text' && !!current.reader && !current.fine && !current.voice;
     const available = Math.min(8 - (first.textObject?.length ?? 0), 12 - (first.containerTotalNum ?? 0));
     if (kind !== 'boot' && wakeReady && wakeEnabled && !isPixelPage && available > 0) {
@@ -1530,6 +1530,14 @@ async function show(s: Screen, reloadText = false, repaint = false) {
         new ImageContainerProperty({ ...twinLayout.slow, zOrderIndex: 1 }),
         new ImageContainerProperty({ ...twinLayout.fast, zOrderIndex: 2 }),
       ],
+    } as unknown as typeof page;
+  } else if (s.kind === 'text' && s.hud && isCustomTileHud()) {
+    const tileDefs = hudTileDefs();
+    page = {
+      containerTotalNum: 1 + tileDefs.length,
+      ...menu,
+      textObject: [new TextContainerProperty({ ...FINE_CAPTURE, content: ' ', isEventCapture: 1, paddingLength: 0, zOrderIndex: 0 })],
+      imageObject: tileDefs.map((tile, i) => new ImageContainerProperty({ ...tile, zOrderIndex: i + 1 })),
     } as unknown as typeof page;
   } else if (fine || fineList) page = { containerTotalNum: s.kind === 'text' && (s.comparison === 'fonts' || s.tickerView) ? 6 : 5, ...menu,
     textObject: [new TextContainerProperty({ ...FINE_CAPTURE, content: ' ', isEventCapture: 1, paddingLength: 0, zOrderIndex: 0 }),
@@ -4492,6 +4500,20 @@ const isSingleTileJarvis = (s: Screen | null | undefined): s is TextScreen =>
   s?.kind === 'text' && !!s.hud && (hasBottomLeftJarvis(hudHome.style().id) || hudHome.style().id === 'prism-chassis');
 const isTwoBandHud = (s: Screen | null | undefined): boolean =>
   s?.kind === 'text' && !!s.hud && !!privateHudStyle(hudHome.style().id)?.bands;
+const isCustomTileHud = (styleId = hudHome.style().id): boolean =>
+  !!privateHudStyle(styleId)?.tiles?.length;
+function hudTileDefs(styleId = hudHome.style().id): readonly HudImageTile[] {
+  return privateHudStyle(styleId)?.tiles ?? FINE_TILE_IDS;
+}
+function singleTileJarvisIndex(styleId = hudHome.style().id): number {
+  const defs = hudTileDefs(styleId);
+  if (defs === FINE_TILE_IDS) return 2;
+  const rect = hudJarvisRect(styleId, textPerspectiveOf(hudHome.overrides()), hudHome.textSize(), hudHome.bandOrder());
+  const idx = defs.findIndex(t =>
+    rect.x >= t.xPosition && rect.y >= t.yPosition
+    && rect.x + rect.w <= t.xPosition + t.width && rect.y + rect.h <= t.yPosition + t.height);
+  return idx >= 0 ? idx : 0;
+}
 function hudBands() {
   const bands = privateHudStyle(hudHome.style().id)?.bands;
   if (!bands) throw new Error('Active HUD style has no image bands');
@@ -4529,6 +4551,16 @@ function canAnimateSingleTileJarvis(s: Screen | null | undefined): s is TextScre
 
 function singleTileJarvisBases(s: TextScreen): number[][] {
   const page = s.hudPage ?? [];
+  const defs = hudTileDefs();
+  const jIdx = singleTileJarvisIndex();
+  if (isCustomTileHud()) {
+    const mounted = defs.map((tile, i) => {
+      if (i === jIdx && s.jarvisBaseTile2) return s.jarvisBaseTile2;
+      const found = page.find(it => it.kind === 'image' && it.name === tile.containerName);
+      return found?.kind === 'image' && found.data ? Array.from(found.data) : new Array(tile.width * tile.height).fill(0);
+    });
+    return composeHudTiles(mounted, defs);
+  }
   return FINE_TILES.map((_, i) => {
     if (i === 2 && s.jarvisBaseTile2) return s.jarvisBaseTile2;
     if (i === 3 && s.prismJarvisBase3) return s.prismJarvisBase3;
@@ -4545,11 +4577,13 @@ function ensureSingleTileJarvisAnimator(s: TextScreen): HudJarvisAnimator {
         if (!owner || current !== owner || !isSingleTileJarvis(owner)) return false;
         const page = owner.hudPage;
         if (page !== glassesState.items) return false;
-        const tile = FINE_TILE_IDS[2];
+        const defs = hudTileDefs();
+        const jIdx = singleTileJarvisIndex();
+        const tile = defs[jIdx];
         const result = await glassesTransport.updateImageRawData(new ImageRawDataUpdate({ ...tile, imageData: tile2 }), page);
         if (result === undefined) return false;
         if (result !== ImageRawDataUpdateResult.success) {
-          throw new Error(`Glasses rejected HUD Jarvis tile 3 (${result}).`);
+          throw new Error(`Glasses rejected HUD Jarvis tile ${jIdx + 1} (${result}).`);
         }
         return owner.hudPage === page && singleTileJarvisOwner === owner && current === owner;
       },
@@ -4570,7 +4604,7 @@ function queueHudQuadrant(animator: HudJarvisAnimator, s: TextScreen, page: NonN
   quadrant: number, pixels: number[]) {
   animator.queueInterleaved(`tile-${quadrant}`, async () => {
     if (current !== s || s.hudPage !== page || glassesState.items !== page) return;
-    const tile = FINE_TILE_IDS[quadrant];
+    const tile = hudTileDefs()[quadrant];
     const currentTile = page.find(item => item.kind === 'image' && item.name === tile.containerName);
     if (currentTile?.kind === 'image' && currentTile.data && sameWakePixels(currentTile.data, pixels)) return;
     const result = await glassesTransport.updateImageRawData(new ImageRawDataUpdate({ ...tile, imageData: pixels }), page);
@@ -4601,7 +4635,8 @@ function nextHudIrisTile(s: TextScreen, state: HudJarvisState, progress: number)
   if (hudHome.style().id === 'prism-chassis' && s.prismJarvisCaption2) {
     return hudHome.spinPrismIris(s.prismJarvisCaption2, state, inkLevel, jarvisIrisFrame);
   }
-  return hudHome.paintJarvis(singleTileJarvisBases(s), state, progress, inkLevel, false, jarvisIrisFrame, true)[2];
+  const painted = hudHome.paintJarvis(singleTileJarvisBases(s), state, progress, inkLevel, false, jarvisIrisFrame, true);
+  return isCustomTileHud() ? sliceHudTiles(painted, hudTileDefs())[singleTileJarvisIndex()] : painted[2];
 }
 
 function syncSingleTileJarvisLoop(initialDelayMs = VECTOR_LEDGER_JARVIS_FRAME_MS) {
@@ -4909,7 +4944,11 @@ async function paintHud(s: TextScreen): Promise<boolean> {
   if (wakePrompt?.owner === s && !wakePrompt.dispatching) return true;
   const frame = hudHome.frame(inkLevel);
   const base = frame.tiles;
-  if (isSingleTileJarvis(s)) s.jarvisBaseTile2 = base[2].slice();
+  const defs = hudTileDefs();
+  const custom = isCustomTileHud();
+  const jIdx = singleTileJarvisIndex();
+  const mountedBase = custom ? sliceHudTiles(base, defs) : base;
+  if (isSingleTileJarvis(s)) s.jarvisBaseTile2 = mountedBase[jIdx].slice();
   const prism = hudHome.style().id === 'prism-chassis';
   if (prism) s.prismJarvisBase3 = base[3];
   const jarvisIdleFrame = wakeIdleAnimOn ? jarvisIrisFrame : 0;
@@ -4920,19 +4959,20 @@ async function paintHud(s: TextScreen): Promise<boolean> {
           isSingleTileJarvis(s) ? jarvisIdleFrame : undefined, isSingleTileJarvis(s) ? wakeIdleAnimOn : undefined)
       : base;
   if (prism) s.prismJarvisCaption2 = tiles[2];
+  const mountedTiles = custom ? sliceHudTiles(tiles, defs) : tiles;
   // Captions and numbered Jarvis targets also paint these containers. Diff against the acknowledged
   // pixels from every producer, including after remounts, so a stale HUD cache cannot hide a dirty tile.
   const images = page.filter(item => item.kind === 'image');
-  const before = FINE_TILE_IDS.map(tile => images.find(item => item.id === tile.containerID && item.name === tile.containerName)?.data);
-  const dirty = changedTiles(before, tiles);
+  const before = defs.map(tile => images.find(item => item.id === tile.containerID && item.name === tile.containerName)?.data);
+  const dirty = changedTiles(before, mountedTiles);
   // While a list caption's Frosted Iris spins, interleave other-quadrant updates
   // 1-for-1 between iris frames so clock, lists, prices and rail never starve while keeping 1 write in flight.
   if (isSingleTileJarvis(s) && singleTileJarvisAnimator?.isLooping() && singleTileJarvisOwner === s) {
-    if (prism && !dirty.includes(3)) queueHudQuadrant(singleTileJarvisAnimator, s, page, 3, tiles[3]);
+    if (prism && !dirty.includes(3)) queueHudQuadrant(singleTileJarvisAnimator, s, page, 3, mountedTiles[3]);
     let queued = 0;
     for (const i of dirty) {
-      if (i === 2) continue; // fine-2 picks up the updated s.jarvisBaseTile2 on the very next iris tick.
-      queueHudQuadrant(singleTileJarvisAnimator, s, page, i, tiles[i]);
+      if (i === jIdx) continue; // Jarvis tile picks up the updated s.jarvisBaseTile2 on the very next iris tick.
+      queueHudQuadrant(singleTileJarvisAnimator, s, page, i, mountedTiles[i]);
       queued++;
     }
     if (queued) diag(`HUD: drawn in ${frame.ms} ms, ${queued} tile(s) interleaved`);
@@ -4944,14 +4984,14 @@ async function paintHud(s: TextScreen): Promise<boolean> {
     if (isSingleTileJarvis(s) && singleTileJarvisAnimator?.isAnimating() && defer()) {
       return true;
     }
-    const tile = FINE_TILE_IDS[i];
-    const result = await glassesTransport.updateImageRawData(new ImageRawDataUpdate({ ...tile, imageData: tiles[i] }), page);
+    const tile = defs[i];
+    const result = await glassesTransport.updateImageRawData(new ImageRawDataUpdate({ ...tile, imageData: mountedTiles[i] }), page);
     if (result === undefined) continue;
     if (result !== ImageRawDataUpdateResult.success) throw new Error(`Glasses rejected HUD tile ${i + 1} (${result}).`);
-    if (i === 2 && s.hudPage === page && isSingleTileJarvis(s)) singleTileJarvisAnimator?.noteExternalTile(tiles[2]);
+    if (i === jIdx && s.hudPage === page && isSingleTileJarvis(s)) singleTileJarvisAnimator?.noteExternalTile(mountedTiles[jIdx]);
     sent++;
   }
-  if (sent) diag(`HUD: drawn in ${frame.ms} ms, ${sent}/4 tile(s) sent`);
+  if (sent) diag(`HUD: drawn in ${frame.ms} ms, ${sent}/${defs.length} tile(s) sent`);
   if (isSingleTileJarvis(s) && current === s && s.hudPage === page) syncSingleTileJarvisLoop();
   return current === s;
 }
@@ -10972,6 +11012,10 @@ async function paintWakeTargets(prompt: NonNullable<typeof wakePrompt>) {
   } else if (owner.hud && isTwoBandHud(owner)) {
     for (const module of modules) add(() => openFromHud(module));
     owner.twinWakeNumbered = true;
+  } else if (owner.hud && isCustomTileHud() && prompt.tiles.length === hudTileDefs().length) {
+    const defs = hudTileDefs();
+    const full = composeHudTiles(prompt.tiles.map(tile => tile.base!), defs);
+    tiles = sliceHudTiles(wakeHudTiles(full, add), defs);
   } else if (owner.hud && prompt.tiles.length === 4) {
     tiles = wakeHudTiles(prompt.tiles.map(tile => tile.base!), add);
   } else {
@@ -11094,25 +11138,35 @@ function clearWakeCaption(restoreSteady = true) {
           showPrismJarvis(owner, caption.page, listening ? { mode: 'listening' } : undefined);
           return;
         }
-        const tile2Entry = caption.tiles.find(t => t.name === 'fine-2');
+        const defs = hudTileDefs();
+        const custom = isCustomTileHud();
+        const jIdx = singleTileJarvisIndex();
+        const tile2Entry = caption.tiles.find(t => t.name === defs[jIdx].containerName);
         const cleanBase2 = owner.jarvisBaseTile2 ?? tile2Entry?.base;
         if (cleanBase2) {
-          const bases: number[][] = FINE_TILES.map((_, i) => {
-            const found = caption.page.find(it => it.name === `fine-${i}`);
-            return i === 2 ? cleanBase2 : (found?.kind === 'image' && found.data ? Array.from(found.data) : new Array(41472).fill(0));
-          });
+          const bases: number[][] = custom
+            ? composeHudTiles(defs.map((tile, i) => {
+                if (i === jIdx) return cleanBase2;
+                const found = caption.page.find(it => it.name === tile.containerName);
+                return found?.kind === 'image' && found.data ? Array.from(found.data) : new Array(tile.width * tile.height).fill(0);
+              }), defs)
+            : FINE_TILES.map((_, i) => {
+                const found = caption.page.find(it => it.name === `fine-${i}`);
+                return i === 2 ? cleanBase2 : (found?.kind === 'image' && found.data ? Array.from(found.data) : new Array(41472).fill(0));
+              });
+          const pickTile = (painted: number[][]) => (custom ? sliceHudTiles(painted, defs)[jIdx] : painted[2]);
           const animator = ensureSingleTileJarvisAnimator(owner);
           if (wasOpen && restoreSteady && wakeHomeOn() && wakeWord.phase() === 'listening') {
             const closeFrames = VECTOR_LEDGER_JARVIS_CLOSE_STEPS.map(p => {
               const f = wakeIdleAnimOn ? ++jarvisIrisFrame : 0;
-              return hudHome.paintJarvis(bases, { mode: 'listening' }, p, inkLevel, false, f, wakeIdleAnimOn)[2];
+              return pickTile(hudHome.paintJarvis(bases, { mode: 'listening' }, p, inkLevel, false, f, wakeIdleAnimOn));
             });
             animator.animate(closeFrames);
           } else {
             animator.stopLoop();
             jarvisLoopMode = undefined;
             const target2 = restoreSteady && wakeHomeOn() && wakeWord.phase() === 'listening'
-              ? hudHome.paintJarvis(bases, { mode: 'listening' }, 0, inkLevel, false, wakeIdleAnimOn ? jarvisIrisFrame : 0, wakeIdleAnimOn)[2]
+              ? pickTile(hudHome.paintJarvis(bases, { mode: 'listening' }, 0, inkLevel, false, wakeIdleAnimOn ? jarvisIrisFrame : 0, wakeIdleAnimOn))
               : cleanBase2;
             animator.sendImmediate(target2);
           }
@@ -11215,7 +11269,9 @@ function showWakeCaption(heard: string, result?: string, expires = false, dim = 
     }
 
     // 1. Pixel pages (pixel lists, pixel text pages, Markets detail, HUD)
-    const images = FINE_TILES.map((_, i) => page.find(item => item.name === `fine-${i}`));
+    const customHud = owner?.kind === 'text' && !!owner.hud && isCustomTileHud();
+    const captionDefs = customHud ? hudTileDefs() : FINE_TILE_IDS;
+    const images = captionDefs.map(tile => page.find(item => item.name === tile.containerName));
     if (images.every(img => img?.kind === 'image' && img.data)) {
       const fineImgs = images as (Extract<typeof page[number], { kind: 'image' }> & { data: number[] })[];
       const oldMap = new Map((caption.tiles ?? []).map(t => [t.name, t]));
@@ -11250,16 +11306,19 @@ function showWakeCaption(heard: string, result?: string, expires = false, dim = 
             if (expires) wakeCaptionTimer = setTimeout(() => { if (wakeCaption === caption) void clearWakeCaption(); }, WAKE_RESULT_MS);
             return;
           }
-          const cleanBases = bases.slice();
-          if (owner.jarvisBaseTile2) cleanBases[2] = owner.jarvisBaseTile2;
+          const jIdx = singleTileJarvisIndex();
+          const cleanMounted = bases.slice();
+          if (owner.jarvisBaseTile2) cleanMounted[jIdx] = owner.jarvisBaseTile2;
+          const cleanFull = customHud ? composeHudTiles(cleanMounted, captionDefs) : cleanMounted;
+          const pickTile = (painted: number[][]) => (customHud ? sliceHudTiles(painted, captionDefs)[jIdx] : painted[2]);
           const animator = ensureSingleTileJarvisAnimator(owner);
-          animator.noteExternalTile(fineImgs[2].data);
+          animator.noteExternalTile(fineImgs[jIdx].data);
           let finalTile2: number[];
           if (!owner.singleTileJarvisOpen) {
             owner.singleTileJarvisOpen = true;
             const openFrames = VECTOR_LEDGER_JARVIS_OPEN_STEPS.map(p => {
               const f = jarvisState.mode === 'final' ? 0 : ++jarvisIrisFrame;
-              return hudHome.paintJarvis(cleanBases, jarvisState, p, inkLevel, false, f, true)[2];
+              return pickTile(hudHome.paintJarvis(cleanFull, jarvisState, p, inkLevel, false, f, true));
             });
             finalTile2 = openFrames[openFrames.length - 1];
             animator.animate(openFrames);
@@ -11269,15 +11328,16 @@ function showWakeCaption(heard: string, result?: string, expires = false, dim = 
               animator.stopLoop();
               jarvisLoopMode = undefined;
             }
-            finalTile2 = hudHome.paintJarvis(cleanBases, jarvisState, 1, inkLevel, false, f, true)[2];
+            finalTile2 = pickTile(hudHome.paintJarvis(cleanFull, jarvisState, 1, inkLevel, false, f, true));
             animator.sendImmediate(finalTile2);
           }
           syncSingleTileJarvisLoop();
-          caption.tiles = [{ ...fineImgs[2], base: cleanBases[2], painted: finalTile2 }];
+          caption.tiles = [{ ...fineImgs[jIdx], base: cleanMounted[jIdx], painted: finalTile2 }];
           if (expires) wakeCaptionTimer = setTimeout(() => { if (wakeCaption === caption) void clearWakeCaption(); }, WAKE_RESULT_MS);
           return;
         }
-        nextTiles = hudHome.paintJarvis(bases, jarvisState, undefined, inkLevel);
+        const painted = hudHome.paintJarvis(customHud ? composeHudTiles(bases, captionDefs) : bases, jarvisState, undefined, inkLevel);
+        nextTiles = customHud ? sliceHudTiles(painted, captionDefs) : painted;
       } else if (owner?.kind === 'list' && owner.fine) {
         const line = formatWakeHomeText(heard, result, 256, fineMeasure(owner.fine));
         nextTiles = paintPixelListWakeHome(bases, owner.fine, line, inkByte(), dim, inkLevel);
@@ -11294,7 +11354,7 @@ function showWakeCaption(heard: string, result?: string, expires = false, dim = 
       }
       if (nextTiles) {
         const updated: WakeTile[] = [];
-        for (let i = 0; i < 4; i++) {
+        for (let i = 0; i < fineImgs.length; i++) {
           if (current !== owner || glassesState.items !== page) return;
           const img = fineImgs[i];
           const prev = oldMap.get(img.name);
@@ -11483,9 +11543,13 @@ function wakePhaseChanged(phase: WakePhase) {
       if (owner.kind === 'list' && plainList(owner) && !owner.fine && !owner.compat) await show(owner, false, true);
       if (revision !== wakeCueRevision || current !== owner) return;
       const page = glassesState.items;
+      const customNames = owner.kind === 'text' && owner.hud && isCustomTileHud()
+        ? new Set(hudTileDefs().map(t => t.containerName))
+        : null;
       const tiles: WakeTile[] = page.flatMap(item => {
         if (item.kind !== 'image') return [];
-        return (item.name.startsWith('fine-') || item.name === 'hud-fast') && item.data ? [{ ...item, base: Array.from(item.data) }] : [];
+        return (item.name.startsWith('fine-') || item.name === 'hud-fast' || !!customNames?.has(item.name)) && item.data
+          ? [{ ...item, base: Array.from(item.data) }] : [];
       });
       const prompt: NonNullable<typeof wakePrompt> = { owner, module: activeModule, page, tiles, texts: [], targets: [], writes: Promise.resolve() };
       wakePrompt = prompt;
