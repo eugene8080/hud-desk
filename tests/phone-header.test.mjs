@@ -109,6 +109,11 @@ test('the keyboard button: quiet, red warning, dashed wait, accent working; no o
 test('the CSS draws the sizes the width model counts, and the markup starts on step 0', () => {
   const top = rule('.top');
   assert.match(top, new RegExp(`column-gap: ${phoneHeader.HEADER_COLUMN_GAP}px;`));
+  assert.match(top, /flex-wrap: wrap;/);
+  const hint = rule('.key-hint');
+  assert.match(hint, /flex: 0 0 100%;/);
+  assert.match(hint, /overflow-wrap: anywhere;/);
+  assert.doesNotMatch(hint, /position:\s*(absolute|fixed)/);
   assert.match(rule('.tabs'), new RegExp(`flex: none;[^}]*gap: ${phoneHeader.NAV_GAP_PX}px;`));
   const step0 = phoneHeader.HEADER_STEPS[0];
   assert.deepEqual({ ...step0 }, { word: true, blackWord: true });
