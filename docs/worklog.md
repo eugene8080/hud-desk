@@ -16,6 +16,19 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-15 UTC worker iris-compare (Antigravity Gemini 4 Neon, task `task_ad84429a388e`, NOT merged). Inspected all 25
+of Eugene's exported phone screenshots of IRIS (`com.irispublic.assistant` v2.1.616, including Navigaze cross-promo,
+Even Hub listing, first-run onboarding, Pro trial/pricing/checkout disclosures, and the full Free vs Pro comparison
+table) and OcuClaw (Jev/TypeSafe settings modal, Home "Things to try" starter sheet, and Buy Me a Coffee supporter
+page at HK$110/mo with 20 supporters / 10 monthly members), alongside public pages (`eveniris.com`,
+`eveniris.com/discover`, `eveniris.com/chesly`, `ocuclaw.com`, `ocuclaw.com/features`, `ocuclaw.com/timeline`) and HUD
+Desk's docs on merged `main` `6052e2e`. Wrote [docs/iris-ocuclaw-comparison.md](docs/iris-ocuclaw-comparison.md) with
+a grouped Have/Partial/Missing feature table, architectural gap analysis (highlighting IRIS Pro "Your tools" Chrome
+ChatGPT/Claude sync + MCP, situational Modes / live cues, and expanded `"Hey Even"` integration, with inferences
+marked, effort S/M/L, and value), pricing & Pro-gating takeaways for HUD Desk's premium plan, and a ranked Top 5
+next-build list. No code changes, app tests, live competitor sign-ups, copied competitor assets, beta release, push, or
+merge to main.
+
 2026-12-15 UTC Eugene's decisions: (1) premium HUDs: let 1.0.300 through, next upload only Vector Ledger free, other styles to a private repo with key unlocks, history scrub held for his explicit yes (TODOS.md); (2) a clean-room rewrite of the 2,080 remaining upstream lines: worker upstream-prd writes the spec; (3) AI chat as a Cowork-style folder used through Coding's New Session: folder 'HUD Desk Chat' in his personal OneDrive with a CLAUDE.md (documents only, no scripts), to be added in Orca as a folder project by him; (4) worker iris-compare reads his 25 IRIS / OcuClaw screenshots (kept outside the repo).
 
 2026-12-15 UTC worker premium-research (Codex, task `task_4e5b0807bb48`, NOT merged). Checked Even Hub's public

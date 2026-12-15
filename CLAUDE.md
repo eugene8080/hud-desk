@@ -111,6 +111,11 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-15 UTC from the newest worklog entries:
+- 2026-12-15 UTC worker iris-compare (Antigravity Gemini 4 Neon, task `task_ad84429a388e`, NOT merged):
+  [docs/iris-ocuclaw-comparison.md](docs/iris-ocuclaw-comparison.md) compares IRIS (v2.1.616) and OcuClaw (v2.2.1)
+  against HUD Desk from all 25 exported screenshots and public docs, with a grouped gap table, architectural plans
+  (including ChatGPT/Claude Chrome sync + MCP, Modes/live cues, and expanded `"Hey Even"`), pricing/Pro-gating
+  takeaways, and a ranked Top 5 next-build list. Research only; open: coordinator review and merge.
 - 2026-12-15 UTC worker premium-research (task `task_4e5b0807bb48`, NOT merged): docs/premium-styles-research.md
   records the Even Hub policy and payment research, repository options, and 2,080 upstream-attributed text lines
   plus one identical binary at `d7fa22e`. Open: Even's review position on the proposed HUD pack.
