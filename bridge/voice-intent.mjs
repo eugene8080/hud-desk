@@ -16,8 +16,10 @@ export function createVoiceIntent({ transport = fetch, model = process.env.HUD_D
 
   return async input => {
     const { messages, ids } = input ?? {};
+    const stock = Array.isArray(ids) && ids.includes('NONE_OF_THE_ABOVE')
+      && ids.every(id => id === 'NONE_OF_THE_ABOVE' || typeof id === 'string' && /^STOCK_[1-9]\d?$/.test(id));
     if (!Array.isArray(messages) || messages.length !== 2 || !Array.isArray(ids) || ids.length < 2 || ids.length > 255
-      || new Set(ids).size !== ids.length || !ids.includes('UNKNOWN')
+      || new Set(ids).size !== ids.length || !stock && !ids.includes('UNKNOWN')
       || ids.some(id => typeof id !== 'string' || !/^[a-zA-Z][a-zA-Z0-9_]{0,31}$/.test(id))
       || messages.some((m, i) => m?.role !== (i === 0 ? 'system' : 'user') || typeof m.content !== 'string'
         || !m.content.length || m.content.length > 16_000)) return { error: 'invalid intent request' };

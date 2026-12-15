@@ -485,7 +485,8 @@ export function createTwelveDataReader(request: typeof fetch = fetch, now = Date
           const country = typeof row.country === 'string' ? row.country : '';
           const symbol = twelveDataSymbol(twelveLookupSymbol(row.symbol, exchange, mic, country));
           return symbol && /stock|equity|adr|depositary/i.test(row.instrument_type ?? '')
-            ? [{ symbol, name: row.instrument_name.slice(0, 96), exchange: exchange || mic || country }] : [];
+            ? [{ symbol, name: row.instrument_name.slice(0, 96), exchange: exchange || mic || country,
+              ...(/adr|depositary/i.test(row.instrument_type) && { depositary: true }) }] : [];
         });
       });
     },

@@ -29,10 +29,11 @@ import type { AiEngineChoice, NewsOverview, PictureEngine, ProcessingModel } fro
 import { calendarError, eventReviewLines, pendingEvent } from './ai-calendar';
 import { applyPage, extraDimmingLabel, getLang, LANG_AUTO, LANG_NAMES, parseLangPref, resolveLang, setLang, t as tr, type Key, type Lang, type LangPref } from './i18n';
 import { buildPowerLevelTimeline, createWakeWord, parseWakeFollowUp, POWER_LEVEL_HOLD_MS, POWER_LEVEL_OVERLOAD, randomPowerLevel, wakeCommandLabel, wakeNumberCorrection, wakeVocabulary, WAKE_COMMAND_PHRASES, WAKE_NUMBER_PHRASES, WAKE_STOCK_PHRASES, type WakeCommand, type WakePhase } from './wake-word';
-import { intentMessages, parseUnderstanding, understandVoice, type IntentScreen, type Understanding } from './voice-intent';
+import { intentMessages, parseUnderstanding, understandStock, understandVoice, type IntentProvider, type IntentScreen, type Understanding } from './voice-intent';
 import { createKeyField, type KeyFieldHandle } from './phone-key-field';
 import { VOICE_JARVIS_ORDER, voiceCommandRows, type VoiceJarvisId } from './voice-commands';
-import { resolveMarketLookup, type MarketLookup, type MarketLookupTrace, type MarketMatch } from './markets-lookup';
+import { marketLookupText, marketMatchExchange, parseMarketLookup, resolveMarketLookup, spokenMarketExchange, spokenMarketSources,
+  type MarketLookup, type MarketLookupTrace, type MarketMatch } from './markets-lookup';
 import { batteryRate, createWakeBattery } from './wake-word-battery';
 import { BATTERY_GROUPS, BATTERY_SAMPLE_MS, batteryPercent, createBatteryRecorder, createBatteryStore, summarizeBatteryLog } from './battery-log';
 import { markWakeTiles, paintMarketWakeHome, paintPixelListWakeHome, paintPixelTextWakeHome, pixelTextWakeSlot, WAKE_HOME_LIST_NATIVE, WAKE_HOME_TEXT_NATIVE, WAKE_HOME_TEXT_SLOT_NATIVE } from './wake-targets';
@@ -4242,6 +4243,11 @@ const marketsSource = (): MarketsSource => demoConnection ? api.markets : deskMa
 const currentMarketProvider = () => demoConnection ? 'demo' : deskMarkets.selectedProvider();
 const marketsNeedsPhoneKey = () => !demoConnection && currentMarketProvider() === 'demo';
 
+function visibleStockVocabulary(provider = currentMarketProvider()): MarketMatch[] {
+  const watchlist = marketsWatchlist.answer?.provider === provider ? marketsWatchlist.answer.items : [];
+  return watchlist.map(({ symbol, name }) => ({ symbol, name: name ?? symbol }));
+}
+
 // ---- The HUD home (2026-12-11; app/src/hud-home/, docs/hud-home/README.md 'Glasses build v1') ----
 // The v1 design as one 576x288 picture (four tiles), the start screen unless Settings > HUD home says the module list.
 // The module rail at its top is the way in: a swipe moves the ball, a click opens that module; a double-click at a
@@ -5232,6 +5238,10 @@ const marketsColumns = (quote: MarketQuote) => {
 };
 
 function recordMarketOpen(provider: string, symbol: string, result: MarketSecurity) {
+  if (!('error' in result)) {
+    const name = 'view' in result ? result.view.name : result.detail.quote.name;
+    deskMarkets.recordStockOpen(provider, { symbol, name: name || symbol });
+  }
   const answer = marketsWatchlist.answer;
   const row = answer?.provider === provider ? answer.items.find(item => item.symbol === symbol) : undefined;
   if (!answer || !row) return; // A result from a removed ticker or a previous source.
@@ -10757,8 +10767,27 @@ const wakeReaderRows = new WeakMap<SessionColumns, { tabs: ReaderTab[]; selected
 let wakePrompt: { owner: Screen; module: GlassModule; page: typeof glassesState.items; tiles: WakeTile[]; texts: WakeText[]; targets: WakeTarget[];
   targetLabels: string[]; actionHint?: string; writes: Promise<void>; dispatching?: boolean; closing?: boolean } | undefined;
 type WakeChoice = { picker?: Screen; prompt: NonNullable<typeof wakePrompt>; timer?: ReturnType<typeof setTimeout>;
-  run: (index: number, active: () => boolean) => Promise<boolean | void>; labels: string[] };
+  run: (index: number, active: () => boolean) => Promise<boolean | void>; labels: string[];
+  market?: (exchange: string, active: () => boolean) => Promise<boolean | void>; stocks?: MarketMatch[]; approveOne?: boolean };
 let wakeChoice: WakeChoice | undefined;
+let wakeStockGuide: { lookup: MarketLookup; hint: string } | undefined;
+const stockUnderstandingCalls = { local: 0, jev: 0, openrouter: 0 };
+
+function wakeIntentProvider(mode: Understanding): IntentProvider | undefined {
+  if (mode === 'local' && wakeIntentReady) return request => api.wakeIntent(intentMessages(request), request.choices.map(choice => choice.id));
+  if (mode === 'openrouter' && phoneAiAvailable()) return request => phoneAi.voiceIntent(request);
+  if (mode === 'jev' && wakeJevReady && wakeJevKey?.saved) {
+    const revision = connectionRevision;
+    return async request => {
+      const result = await api.wakeJev(request);
+      if (revision === connectionRevision && wakeJevKey) {
+        wakeJevKey.calls = Math.max(wakeJevKey.calls, result.calls);
+        renderWakeJevKey();
+      }
+      return result.result;
+    };
+  }
+}
 
 const phoneWakeAvailable = () => wakeUnderstanding === 'openrouter' && !wakeReady && phoneAiAvailable()
   && !['off', 'bridge'].includes(phoneAi.transcriber ?? '');
@@ -10957,12 +10986,16 @@ const wakeWord = createWakeWord({
   transcribe: async (pcm, preview) => {
     await wakeCue;
     if (!wakeReady && !pcm.some(sample => sample !== 0)) return '';
-    const prompt = wakeChoice ? wakeVocabulary(new Set(['stop']), wakeChoice.labels.length)
-      : wakePrompt ? wakeVocabulary(wakeIntentScreen(wakePrompt).commands, wakePrompt.targets.length) : undefined;
+    const provider = wakeStockGuide?.lookup.source ?? (demoConnection ? 'demo' : deskMarkets.spokenPreferredProvider());
+    const stocks = [...wakeChoice?.stocks ?? [], ...visibleStockVocabulary(provider), ...deskMarkets.stockVocabulary(provider)]
+      .map(({ symbol, name }) => [symbol.replace(/ Equity$/i, ''), name === symbol ? '' : name].filter(Boolean).join(' '));
+    const choiceHint = wakeChoice?.stocks ? (wakeChoice.approveOne ? 'Say yes, no, a market or a number. ' : 'Say a market or a number. ') : '';
+    const prompt = wakeChoice ? choiceHint + wakeVocabulary(new Set(['stop']), wakeChoice.labels.length, wakeChoice.stocks ? stocks : [])
+      : wakePrompt ? wakeVocabulary(wakeIntentScreen(wakePrompt).commands, wakePrompt.targets.length, stocks) : undefined;
     return (wakeReady ? (await api.transcribe(pcm, 'en', preview ? 1600 : 25_000, prompt)).text
       : await wakeDeadline(phoneAi.transcribe(pcm, prompt), 25_000, 'Phone transcription timed out')).trim();
   },
-  followUpMs: () => wakeFollowUpReady ? wakeChoice ? 12_000 : wakeFollowUpSeconds * 1000 : 0,
+  followUpMs: () => wakeChoice || wakeStockGuide ? 12_000 : wakeFollowUpReady ? wakeFollowUpSeconds * 1000 : 0,
   followTick: updateWakeFollowCaption,
   caption: text => {
     const ready = wakeCue;
@@ -11850,7 +11883,9 @@ function updateWakeFollowCaption(seconds?: number) {
     if (ready !== wakeCue || wakeWord.phase() !== 'followup' || wakeFollowSeconds !== seconds) return;
     const result = wakeLastResult;
     const remaining = (result?.until ?? 0) - performance.now();
-    if (result && remaining > 0) {
+    if (wakeStockGuide) {
+      void showWakeCaption('', wakeStockGuide.hint);
+    } else if (result && remaining > 0) {
       void showWakeCaption(result.heard, result.result);
       wakeFollowCaptionTimer = setTimeout(() => updateWakeFollowCaption(seconds), Math.ceil(remaining));
     } else if (wakeChatterUntil > performance.now()) {
@@ -11966,6 +12001,7 @@ function wakePhaseChanged(phase: WakePhase) {
     })();
     return wakeCue = opening;
   } else if (phase === 'idle' || phase === 'unavailable') {
+    wakeStockGuide = undefined;
     wakeCueRevision++;
     wakeCue = undefined;
     if (wakePrompt) void closeWakePrompt(wakePrompt).catch(error => diag((error as Error).message));
@@ -12028,7 +12064,7 @@ function clearWakeChoice(choice: WakeChoice) {
   wakeChoice = undefined;
 }
 
-async function finishWakeChoice(choice: WakeChoice, index: number, voiceActive?: () => boolean) {
+async function finishWakeChoice(choice: WakeChoice, index: number, voiceActive?: () => boolean, exchange?: string) {
   const { prompt, picker } = choice;
   if (wakeChoice !== choice || current !== picker) return false;
   clearWakeChoice(choice);
@@ -12039,23 +12075,23 @@ async function finishWakeChoice(choice: WakeChoice, index: number, voiceActive?:
   if (prompt.owner.kind === 'text' && prompt.owner.hud && current === prompt.owner) hudHome.start();
   const valid = () => (!voiceActive || voiceActive()) && revision === connectionRevision
     && !wakePauseReason() && (wakeEnabled || phoneWakeAvailable());
-  if (index < 0 || !valid() || current !== prompt.owner || activeModule !== moduleAtPick) return false;
+  if (index < 0 && !exchange || !valid() || current !== prompt.owner || activeModule !== moduleAtPick) return false;
   // The picker replaced the page. The numbered actions still refer to the
   // captured owner, never to the picker's rows or a later module screen.
   wakePrompt = { ...prompt, page: glassesState.items, closing: false, dispatching: false,
     tiles: [], texts: [], writes: Promise.resolve() };
   wakeCue = undefined;
-  return choice.run(index, valid);
+  return exchange && choice.market ? choice.market(exchange, valid) : choice.run(index, valid);
 }
 
 async function offerWakeChoice(prompt: NonNullable<typeof wakePrompt>, labels: string[],
-  active: () => boolean, run: WakeChoice['run']) {
+  active: () => boolean, run: WakeChoice['run'], options?: Pick<WakeChoice, 'market' | 'stocks' | 'approveOne'> & { heading?: string }) {
   await closeWakePrompt(prompt);
   if (!active() || current !== prompt.owner) return false;
-  const choice: WakeChoice = { prompt, labels, run };
+  const choice: WakeChoice = { prompt, labels, run, market: options?.market, stocks: options?.stocks, approveOne: options?.approveOne };
   wakeChoice = choice;
   const opened = showTextPicker(prompt.owner, labels.map((label, i) => `${i + 1}. ${label}`), 0,
-    i => finishWakeChoice(choice, i), () => finishWakeChoice(choice, -1), tr('wakeIntentConfirm'));
+    i => finishWakeChoice(choice, i), () => finishWakeChoice(choice, -1), options?.heading ?? tr('wakeIntentConfirm'));
   // show() sets current before painting. The picker must own all ring input.
   choice.picker = current ?? undefined;
   await opened;
@@ -12076,18 +12112,44 @@ function wakeIntentLabel(command: WakeCommand | 'FALLBACK_CHAT') {
   return wakeCommandLabel(command);
 }
 
-async function runSpokenStock(lookup: MarketLookup, prompt: NonNullable<typeof wakePrompt>, active: () => boolean) {
-  const source = marketsSource(), provider = currentMarketProvider(), revision = marketsRevision;
+async function runSpokenStock(lookup: MarketLookup, prompt: NonNullable<typeof wakePrompt>, active: () => boolean, heard: string): Promise<boolean> {
+  const source = marketsSource(), selected = currentMarketProvider(), revision = marketsRevision;
+  const preferred = () => demoConnection ? 'demo' : deskMarkets.spokenPreferredProvider();
+  const provider = lookup.source ?? preferred();
+  const sameSource = () => provider === (lookup.source ?? preferred()) && selected === currentMarketProvider() && revision === marketsRevision;
   const valid = () => active() && wakePrompt === prompt && current === prompt.owner && !prompt.closing
-    && provider === currentMarketProvider() && revision === marketsRevision && !wakePauseReason();
-  const trace = ({ provider: searched, query, stage, count, error }: MarketLookupTrace) => {
-    const line = `Stock lookup ${stage} provider=${searched} query=[${query}] count=${count} error=${error}`;
+    && sameSource() && !wakePauseReason();
+  const log = (line: string) => {
     diag(line, true, 'stock-lookup');
     if (!demoConnection) void api.diagPage(line).catch(() => {});
   };
+  const trace = ({ provider: searched, query, stage, count, error }: MarketLookupTrace) =>
+    log(`Stock lookup ${stage} provider=${searched} query=[${query}] count=${count} error=${error}`);
+  const providerOrder = demoConnection ? ['demo'] : deskMarkets.stockProviders(provider);
+  const transcript = heard.replace(/[\p{Cc}\p{Cf}]/gu, ' ').slice(0, 600);
+  const decision = (status: string, request = lookup, listing = '', listingProvider = '') =>
+    log(`Stock decision ${status} raw=[${transcript.slice(0, 180)}] query=[${marketLookupText(request)}] order=[${providerOrder.join(',')}] listing=[${listing}] provider=${listingProvider}`);
+  const label = (id: string) => spokenMarketSources[id as keyof typeof spokenMarketSources]
+    ?? (id === COMBINED ? 'Twelve Data + FMP' : marketsProviders.find(provider => provider.id === id)?.name ?? id);
+  const guide = async (hint: string) => {
+    if (!valid()) return false;
+    wakeStockGuide = { lookup, hint };
+    await showWakeCaption('', hint);
+    return valid();
+  };
+  if (lookup.source && (demoConnection || !deskMarkets.stockSourceConfigured(lookup.source))) {
+    decision('source-not-configured');
+    await closeWakePrompt(prompt, true);
+    if (active()) await showWakeResult('', tr('wakeStockSourceMissing', label(lookup.source)));
+    return false;
+  }
+  if (!lookup.query) {
+    decision('ask-company');
+    return guide(tr('wakeStockWhichCompany'));
+  }
   const open = async (match: MarketMatch, resolvedProvider: string, alive: () => boolean) => {
     const origin = wakePrompt;
-    if (!origin || !alive() || provider !== currentMarketProvider() || revision !== marketsRevision) return false;
+    if (!origin || !alive() || !sameSource()) return false;
     origin.dispatching = true;
     try {
       if (activeModule !== 'markets') { selectModule('markets'); cancelModuleSwitch(); }
@@ -12109,18 +12171,56 @@ async function runSpokenStock(lookup: MarketLookup, prompt: NonNullable<typeof w
     } finally { origin.dispatching = false; }
   };
   try {
-    const result = !modules.includes('markets') ? undefined : demoConnection
+    const result = !modules.includes('markets') && !lookup.source ? undefined : demoConnection
       ? await resolveMarketLookup(lookup, [{ id: provider, search: request => source.lookup?.(request, provider) ?? Promise.resolve([]) }], trace, valid)
-      : await deskMarkets.lookupSpoken(lookup, provider, valid, trace);
+      : await deskMarkets.lookupSpoken(lookup, provider, valid, trace, visibleStockVocabulary(provider));
     if (!valid()) return false;
-    if (result && result.matches.length > 1) return offerWakeChoice(prompt, result.matches.map(match => `${match.symbol} · ${match.name}`),
-      active, (i, alive) => open(result.matches[i], result.provider, alive));
-    if (result?.matches.length === 1) {
-      // Switching modules changes the current module during the open.
-      return await open(result.matches[0], result.provider, active);
+    if (result) {
+      const choose = (match: MarketMatch, alive: () => boolean) => {
+        decision('chosen', result.lookup, match.symbol, result.provider);
+        return open(match, result.provider, alive);
+      };
+      if (!result.fallbackFrom && result.matches.length > 1) {
+        const mode = wakeUnderstanding;
+        const understand = wakeIntentProvider(mode);
+        if (understand && mode !== 'off') {
+          const call = ++stockUnderstandingCalls[mode];
+          const selectedMatch = await understandStock(transcript, result.matches, result.preferences ?? {}, understand).catch(() => undefined);
+          decision(`understanding-${mode}-${call}`, result.lookup, selectedMatch?.symbol, result.provider);
+          if (!valid()) return false;
+          const foreignOverUS = selectedMatch && !result.lookup.exchange && marketMatchExchange(selectedMatch) !== 'US'
+            && result.matches.some(match => marketMatchExchange(match) === 'US' && !match.depositary);
+          if (selectedMatch && !foreignOverUS && mode === wakeUnderstanding) return choose(selectedMatch, active);
+        }
+      }
+      if (result.fallbackFrom || result.phonetic || result.matches.length > 1) {
+        const heading = result.fallbackFrom ? tr('wakeStockFallback', label(result.fallbackFrom), label(result.provider)) : undefined;
+        const pickListings = (origin: NonNullable<typeof wakePrompt>, matches: MarketMatch[], alive: () => boolean): Promise<boolean> => {
+          const shown = matches.slice(0, 3);
+          const names = shown.map(({ name, symbol, exchange }) => {
+            const ticker = symbol.replace(/ Equity$/i, '');
+            const venue = exchange && !ticker.endsWith(exchange) ? ` · ${exchange}` : '';
+            return `${name.slice(0, 24)} · ${ticker}${venue}`;
+          });
+          decision(result.fallbackFrom ? 'ask-source' : 'ask-listing', result.lookup,
+            shown.map(match => match.symbol).join(','), result.provider);
+          return offerWakeChoice(origin, names, alive, (i, confirmed) => choose(shown[i], confirmed), {
+            heading, stocks: shown, approveOne: !!result.fallbackFrom && matches.length === 1,
+            market: async (exchange, confirmed) => {
+              if (!sameSource() || !wakePrompt) return false;
+              const filtered = matches.filter(match => marketMatchExchange(match) === exchange);
+              if (filtered.length === 1 && !result.fallbackFrom) return choose(filtered[0], confirmed);
+              if (filtered.length) return pickListings(wakePrompt, filtered, confirmed);
+              return runSpokenStock({ ...lookup, exchange }, wakePrompt, confirmed, exchange);
+            },
+          });
+        };
+        return pickListings(prompt, result.matches, active);
+      }
+      return await choose(result.matches[0], active);
     }
-    await closeWakePrompt(prompt, true);
-    if (active()) await showWakeResult('', tr('wakeStockMissing'));
+    decision('no-match');
+    return guide(tr('wakeStockTryMarket'));
   } catch (error) {
     if (wakePrompt === prompt && current === prompt.owner && active()) {
       if (activeModule !== prompt.module) { selectModule(prompt.module); cancelModuleSwitch(); }
@@ -12140,13 +12240,26 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
     const index = typeof command === 'object' && 'select' in command
       ? choice.labels.length === 1 && choice.labels[0] === String(command.select) ? 0 : command.select - 1
       : ['first', 'second', 'third'].indexOf(words);
-    if (command === 'stop' || command === 'back' || words === 'cancel') return finishWakeChoice(choice, -1, active);
+    if (command === 'stop' || command === 'back' || words === 'cancel' || choice.approveOne && words === 'no') return finishWakeChoice(choice, -1, active);
+    if (choice.approveOne && /^(?:yes|open it)(?: please)?$/.test(words)) return finishWakeChoice(choice, 0, active);
     if (index >= 0 && index < choice.labels.length) return finishWakeChoice(choice, index, active);
+    const exchange = choice.market && spokenMarketExchange(heard);
+    if (exchange) return finishWakeChoice(choice, -1, active, exchange);
     return false;
   }
   const prompt = wakePrompt;
   if (!prompt || !active() || prompt.closing || current !== prompt.owner) return;
-  if (command && typeof command === 'object' && 'stock' in command) return runSpokenStock(command.stock, prompt, active);
+  const guide = inFollowUp ? wakeStockGuide : undefined;
+  wakeStockGuide = undefined;
+  if (command && typeof command === 'object' && 'stock' in command) {
+    return runSpokenStock({ ...command.stock, source: command.stock.source ?? guide?.lookup.source }, prompt, active, heard);
+  }
+  if (guide && !command && !failed) {
+    const exchange = spokenMarketExchange(heard);
+    const reply = exchange ? { ...guide.lookup, exchange } : parseMarketLookup(heard, true);
+    if (reply) return runSpokenStock({ ...reply, view: guide.lookup.view, source: reply.source ?? guide.lookup.source,
+      exchange: reply.exchange ?? guide.lookup.exchange }, prompt, active, heard);
+  }
   if (!command && !failed) {
     const target = wakeNumberCorrection(heard, prompt.targets.length);
     if (target) return offerWakeChoice(prompt, [String(target)], active,
@@ -12155,25 +12268,14 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
   let understood = false;
   const parsed = command;
   const mode = wakeUnderstanding;
-  if (!resolved && !command && !failed && heard.trim()
-    && (mode === 'local' && wakeIntentReady || mode === 'jev' && wakeJevReady && wakeJevKey?.saved
-      || mode === 'openrouter' && phoneAiAvailable())) {
+  const understand = !resolved && !command && !failed && heard.trim() ? wakeIntentProvider(mode) : undefined;
+  if (understand) {
     understood = true;
     const stillCurrent = () => active() && wakePrompt === prompt && !prompt.closing && current === prompt.owner
       && glassesState.items === prompt.page && activeModule === prompt.module && mode === wakeUnderstanding && !wakePauseReason();
     const start = performance.now();
-    const bridgeRevision = connectionRevision;
     try {
-      const verdict = await understandVoice(heard, wakeIntentScreen(prompt),
-        mode === 'local' ? request => api.wakeIntent(intentMessages(request), request.choices.map(choice => choice.id))
-          : mode === 'jev' ? async request => {
-            const result = await api.wakeJev(request);
-            if (bridgeRevision === connectionRevision && wakeJevKey) {
-              wakeJevKey.calls = Math.max(wakeJevKey.calls, result.calls);
-              renderWakeJevKey();
-            }
-            return result.result;
-          } : request => phoneAi.voiceIntent(request), wakeChatFallback && modules.includes('ai'), inFollowUp);
+      const verdict = await understandVoice(heard, wakeIntentScreen(prompt), understand, wakeChatFallback && modules.includes('ai'), inFollowUp);
       if (!stillCurrent()) return;
       diag(`Hey Jarvis understanding ${mode} ${verdict.kind} ${Math.round(performance.now() - start)}ms`, true, 'wake-word-timing');
       if (verdict.kind === 'confirm') return offerWakeChoice(prompt, verdict.choices.map(choice => wakeIntentLabel(choice.action!)),

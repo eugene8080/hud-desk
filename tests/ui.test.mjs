@@ -38,6 +38,7 @@ const wakeModules = ['wake-word', 'wake-word-battery', 'battery-log'].map(name =
     { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText]);
 const marketModules = Object.create(null);
 marketModules['./markets-lookup'] = appLoader()('markets-lookup');
+marketModules['./markets-voice-directory'] = appLoader()('markets-voice-directory');
 marketModules['./markets-synthetic.mjs'] = synthetic;
 for (const name of ['coding-read', 'phone-key-field', 'markets-cache', 'markets-read', 'markets-chart-axes', 'markets-intraday', 'markets-twelve-data', 'markets-fmp', 'markets-combined', 'markets-desk', 'markets']) {
   const exports = {};
@@ -6578,6 +6579,46 @@ async function sayWake(h, text) {
   restart[1].fn();
   await h.flush();
 }
+
+test('Jarvis asks for a company and requires consent before leaving the selected Markets source', async () => {
+  const provider = { id: 'bloomberg', name: 'Bloomberg', source: 'Bloomberg', delayNote: '', where: 'bridge' };
+  const reads = [];
+  const h = await harness(2, true, 'tap', '', 0, false, '', '', '', {
+    ...wakePaging, paired: true,
+    capabilities: { modules: ['coding', 'markets'], markets: { providers: [provider] }, wakeWord: true, wakeFollowUp: true },
+    storage: { ...wakePaging.storage, code: 'eho1.fixture.code', lang: 'en', 'markets-source': 'bloomberg', 'markets-twelve-key': 'fixture-twelve' },
+    markets: {
+      settings: async () => ({ provider: 'bloomberg', providers: [provider], watchlist: [], watchlists: { bloomberg: [] }, max: 30 }),
+      lookup: async () => [], lookupQuote: async () => undefined,
+    },
+    wakeWord: async (_id, action) => ({
+      detected: action === 'score', capture: action === 'score' || action === 'follow',
+      ...(action === 'capture' && { startBytes: 0, speechBytes: 2560, endBytes: 5120 }),
+    }),
+    marketFetch: async url => {
+      reads.push(url.pathname);
+      if (url.pathname === '/stocks') return Response.json({ data: [] });
+      if (url.pathname === '/symbol_search') return Response.json({ data: [{
+        symbol: 'FNDX', instrument_name: 'Invented Foundry', exchange: 'NYSE', instrument_type: 'Common Stock',
+      }] });
+      return Response.json({ name: 'Invented Foundry', close: '44.12', currency: 'USD', last_quote_at: 1768509900 });
+    },
+  });
+  h.api.transcribe = async () => ({ text: 'Find a stock' });
+  h.audio(5120); await h.flush();
+  h.audio(5120); await h.flush();
+  assert.match(container(h, 'jarvis-caption').content, /Which company/);
+  h.api.transcribe = async () => ({ text: 'Invented Foundry' });
+  h.audio(5120); await h.flush();
+  assert.match(h.pages.at(-1).textObject.map(item => item.content).join(' '), /Not found on Bloomberg.*Open on Twelve Data/);
+  assert.ok(!reads.includes('/quote'));
+  assert.equal(h.storage.get('markets-source'), 'bloomberg');
+  h.api.transcribe = async () => ({ text: 'Yes' });
+  h.audio(5120); await h.flush();
+  assert.ok(reads.includes('/quote'));
+  assert.equal(h.storage.get('markets-source'), 'bloomberg');
+  assert.ok(h.diagPages.some(line => /Stock decision chosen.*listing=\[FNDX\].*provider=twelve-data/.test(line)));
+});
 
 test('Jarvis home fits a native line on native lists/text, omits native overlays on pixel pages, and keeps long captions on one line', async () => {
   const h = await harness(5, true, 'tap', '', 0, false, '', '', '', {

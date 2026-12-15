@@ -5,7 +5,7 @@ import { createVoiceIntent } from '../bridge/voice-intent.mjs';
 import { appLoader } from './app-loader.mjs';
 
 const load = appLoader({ globals: { AbortSignal } });
-const { understandVoice, intentChoices, intentMessages, intentSchema } = load('voice-intent');
+const { understandVoice, understandStock, intentChoices, intentMessages, intentSchema } = load('voice-intent');
 const { matchWakeCommand, wakeNumberCorrection, wakeVocabulary } = load('wake-word');
 const screen = {
   module: 'reader', page: 'document', commands: new Set(['reader', 'ai', 'archive', 'select', 'page', 'percent', 'next']),
@@ -74,7 +74,8 @@ test('the Ollama adapter rejects remote model tags, validates requests and sends
     if (url.endsWith('/tags')) return Response.json({ models: [{ name: 'remote', size: 1 }, { name: 'local', size: 2 }] });
     if (url.endsWith('/show')) return Response.json({ model_info: { 'general.architecture': 'qwen' },
       ...(body.model === 'remote' ? { remote_model: 'remote' } : { capabilities: ['completion'] }) });
-    const content = JSON.stringify({ first: 'reader', second: 'UNKNOWN', confidence: 99, alternative: 1 });
+    const ids = body.format.properties.first.enum;
+    const content = JSON.stringify({ first: ids[0], second: ids.at(-1), confidence: 99, alternative: 1 });
     return Response.json({ message: { content }, done_reason: 'stop' });
   };
   const decide = createVoiceIntent({ transport });
@@ -87,6 +88,10 @@ test('the Ollama adapter rejects remote model tags, validates requests and sends
   assert.equal(calls.at(-1)[1].model, 'local');
   assert.equal(calls.at(-1)[1].think, false);
   assert.equal(JSON.stringify(calls.at(-1)[1].format), JSON.stringify(intentSchema(choices)));
+  const stock = { symbol: 'GOOG US Equity', name: 'Alphabet Class C' };
+  assert.equal(await understandStock('Alphabet class C', [stock, { symbol: 'GOOGL US Equity', name: 'Alphabet Class A' }],
+    { watchlist: [stock.symbol] }, input => decide({ messages: intentMessages(input), ids: input.choices.map(item => item.id) })), stock);
+  assert.match(calls.at(-1)[1].messages[0].content, /NONE_OF_THE_ABOVE/);
 });
 
 test('phone OpenRouter uses the saved key and strict schema, without streaming or bridge calls', async () => {
@@ -99,17 +104,39 @@ test('phone OpenRouter uses the saved key and strict schema, without streaming o
       assert.equal(init.headers.Authorization, 'Bearer fixture-key');
       const body = JSON.parse(init.body);
       assert.equal(body.response_format.json_schema.strict, true);
-      assert.deepEqual(body.response_format.json_schema.schema.properties.first.enum, ['reader', 'UNKNOWN']);
+      const ids = body.response_format.json_schema.schema.properties.first.enum;
+      assert.deepEqual(ids, calls === 1 ? ['reader', 'UNKNOWN'] : ['STOCK_1', 'STOCK_2', 'NONE_OF_THE_ABOVE']);
       assert.deepEqual(body.provider, { require_parameters: true, data_collection: 'deny' });
       return Response.json({ choices: [{ finish_reason: 'stop', message: {
-        content: '{"first":"reader","second":"UNKNOWN","confidence":98,"alternative":2}',
+        content: JSON.stringify({ first: ids[0], second: ids.at(-1), confidence: 98, alternative: 2 }),
       } }] });
     });
   await phone.load();
   const answer = await phone.voiceIntent({ transcript: 'Saved articles please', page: 'HUD', module: 'hud',
     choices: [{ id: 'reader', label: 'Open Reader' }, { id: 'UNKNOWN', label: 'Unclear' }] });
   assert.equal(answer.first, 'reader');
-  assert.equal(calls, 1);
+  const stock = { symbol: 'GOOG US Equity', name: 'Alphabet Class C' };
+  assert.equal(await understandStock('Alphabet class C', [stock, { symbol: 'GOOGL US Equity', name: 'Alphabet Class A' }],
+    {}, input => phone.voiceIntent(input)), stock);
+  assert.equal(calls, 2);
+});
+
+test('stock understanding sends a bounded candidate list and preserves the picker for an uncertain, none or invalid verdict', async () => {
+  const stocks = Array.from({ length: 20 }, (_, i) => ({ symbol: `TEST${i} US Equity`, name: `Fixture Company ${i}` }));
+  const prefs = { watchlist: [stocks[0].symbol], recent: [stocks[1].symbol] };
+  const resolve = answer => understandStock('the first fixture', stocks, prefs, async request => {
+    assert.equal(request.transcript, 'the first fixture');
+    assert.equal(request.choices.length, 13);
+    assert.match(request.choices[0].label, /TEST0 US Equity \| US \| watchlist yes \| recent no/);
+    assert.match(request.choices[1].label, /watchlist no \| recent yes/);
+    assert.equal(request.choices.at(-1).id, 'NONE_OF_THE_ABOVE');
+    return answer;
+  });
+  assert.equal(await resolve({ first: 'STOCK_1', second: 'STOCK_2', confidence: 96, alternative: 4 }), stocks[0]);
+  for (const [first, second, confidence, alternative] of [
+    ['STOCK_1', 'STOCK_2', 52, 47], ['NONE_OF_THE_ABOVE', 'STOCK_2', 99, 1],
+    ['STOCK_18', 'STOCK_1', 98, 2], ['STOCK_1', 'STOCK_1', 98, 2], ['STOCK_1', 'STOCK_2', 99, 49],
+  ]) assert.equal(await resolve({ first, second, confidence, alternative }), undefined);
 });
 
 test('the benchmark fixture contains more than 60 distinct unmatched and invented transcripts', () => {

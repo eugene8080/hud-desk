@@ -320,7 +320,10 @@ function codingRoutes(agents, orca, orcaSnapshotMs = 3_000) {
     // Behind the pairing token like every /api/ route; characters outside a plain set are replaced and the line is
     // capped, so a stray text can never reach the log.
     'POST /api/diag/page': (_q, b) => {
-      const line = String(b?.line ?? '').replace(/[^A-Za-z0-9 :=,;|()#/_.>\[\]·-]/g, '?').slice(0, 600);
+      const raw = String(b?.line ?? '').slice(0, 600);
+      const line = raw.startsWith('Stock decision ') || raw.startsWith('Stock lookup ')
+        ? raw.replace(/[^\p{L}\p{M}\p{N} :=,;|()#/_.>\[\]·'’&-]/gu, '?')
+        : raw.replace(/[^A-Za-z0-9 :=,;|()#/_.>\[\]·-]/g, '?');
       console.log(`[app] ${line}`);
       return { ok: true };
     },
