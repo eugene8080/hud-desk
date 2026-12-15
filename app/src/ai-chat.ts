@@ -7,14 +7,15 @@ import { eventRefusedLine, eventTranscriptLine } from './ai-calendar';
 // Key order is the order of the engine rows in the glasses picker and the phone's chat engine sheet
 // (aiEngineRows). Same order as bridge/ai-engines.mjs ENGINE_NAMES: Google's two engines last, together
 // (Eugene, 2026-12-06). tests/ai-engine-order.test.mjs keeps the two in step.
-const names = { local: 'Ollama', claude: 'Claude', 'claude-workspace': 'Claude (workspace)', codex: 'Codex', cursor: 'Cursor', openrouter: 'OpenRouter',
+const names = { local: 'Ollama', claude: 'Claude', 'claude-workspace': 'Claude (workspace)', codex: 'Codex',
+  'codex-workspace': 'Codex (workspace)', cursor: 'Cursor', openrouter: 'OpenRouter',
   'openrouter-phone': 'OpenRouter', antigravity: 'Antigravity', gemini: 'Gemini' };
 const ENGINE_ORDER = Object.keys(names) as AiEngineId[];
 export const AI_DEFAULT_ENGINE_KEY = 'ai-default-engine';
 export const aiEngineName = (id: AiEngineId) => id === 'openrouter-phone' ? t('aiPhoneEngine')
-  : id === 'claude-workspace' ? t('aiWorkspaceEngine') : names[id];
+  : id === 'claude-workspace' ? t('aiWorkspaceEngine') : id === 'codex-workspace' ? t('aiCodexWorkspaceEngine') : names[id];
 export const aiShortEngineName = (id: AiEngineId) => id === 'openrouter-phone' ? t('aiPhoneTag')
-  : id === 'claude-workspace' ? t('aiWorkspaceShort') : names[id];
+  : id === 'claude-workspace' ? t('aiWorkspaceShort') : id === 'codex-workspace' ? t('aiCodexWorkspaceShort') : names[id];
 export const isAiEngineId = (value: string): value is AiEngineId => own(names, value);
 export const parseAiDefaultEngine = (value: string | null | undefined): AiEngineId | null =>
   value && isAiEngineId(value) ? value : null;
@@ -111,6 +112,7 @@ const errors = new Map<string, Key>([
   ['rate limited', 'aiRateLimited'], ['quota used up', 'aiQuotaUsedUp'], ['out of credits', 'aiOutOfCredits'], ['authentication failed', 'aiAuthenticationFailed'],
   ['invalid engine config', 'aiConfigFailed'], ['request rejected', 'aiRequestRejected'],
   ['workspace folder unavailable', 'aiWorkspaceMissing'], ['workspace transcript unavailable', 'aiWorkspaceTranscriptMissing'],
+  ['codex session unavailable', 'aiCodexWorkspaceSessionMissing'],
   ['location unsupported', 'aiLocationUnsupported'],
   ['engine timed out', 'aiTimedOut'], ['engine did not start', 'aiStartFailed'],
   ['answer too long', 'aiAnswerTooLong'], ['engine gave no answer', 'aiNoAnswer'], ['web limit reached', 'aiWebLimit'],

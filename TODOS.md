@@ -94,8 +94,9 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   from its composer. Checked 1.4.310. The CLI and plugin API have no switch operation. The local pipe's internal
   native-chat picker stages a target and the next send applies it. Add "Switch agent" to Coding on the glasses and
   phone when Orca exposes a supported chat-only selection operation. [Investigation](docs/session-reader.md#switching-the-agent-in-an-orca-chat-2026-12-15-utc)
-  The separate Codex workspace engine for AI Chat (same folder, mail tools, Codex's own scratch) is held while
-  Eugene tries Orca's own switch.
+  The separate Codex workspace engine for AI Chat (same folder, mail tools, Codex's own scratch, switch with Claude
+  (workspace) mid-chat) was built 2026-12-15 on branch `eugene8080/codex-workspace` (docs/ai-chat.md, 'Codex
+  (workspace) and switching mid-chat'). Open: merge and beta (coordinator), then Eugene's live check.
 
 - [ ] **Promo videos for 1.0.300 (2026-12-15).** Tour approved (synced, B-Normal); 4K in %OneDrive%\Documents
   Personal\HUD Desk exports\Promo 1.0.300\ with youtube-description.txt. Open: Eugene uploads to YouTube; add the

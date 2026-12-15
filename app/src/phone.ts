@@ -1570,12 +1570,15 @@ export function createPhone(deps: PhoneDeps) {
       row.append(pick, custom);
       if (catalog?.models.length) row.append(finder);
       row.append(effortRow, save);
-      if (engine.id === 'claude-workspace' && settings.claudeWorkspace) {
+      // Claude (workspace) and Codex (workspace) (2026-12-15) share one working folder and the Run code switch
+      // (settings.claudeWorkspace); each card shows them, and only Claude's has the connectors switch.
+      const codexWorkspace = engine.id === 'codex-workspace';
+      if ((engine.id === 'claude-workspace' || codexWorkspace) && settings.claudeWorkspace) {
         const workspace = settings.claudeWorkspace;
         const form = el('form', 'ai-model-row');
         const label = el('label', 'ai-key-label', tr('aiWorkspaceFolder'));
         const input = el('input');
-        input.id = 'ai-workspace-folder';
+        input.id = codexWorkspace ? 'ai-codex-workspace-folder' : 'ai-workspace-folder';
         input.type = 'text';
         input.value = workspace.folder ?? '';
         input.autocomplete = 'off';
@@ -1619,7 +1622,7 @@ export function createPhone(deps: PhoneDeps) {
             })), engine.id);
           });
           codeLabel.append(codeToggle, el('span', '', tr('aiWorkspaceCode')));
-          codeControls.push(codeLabel, el('p', 'note', tr('aiWorkspaceCodeNote')));
+          codeControls.push(codeLabel, el('p', 'note', tr(codexWorkspace ? 'aiCodexWorkspaceNote' : 'aiWorkspaceCodeNote')));
           // Where the bridge found LibreOffice (Office conversions and PDF export); absent on older bridges.
           if (workspace.libreOffice !== undefined) {
             const office = el('p', 'note', workspace.libreOffice ? tr('aiWorkspaceLibreOffice', workspace.libreOffice)
@@ -1628,8 +1631,8 @@ export function createPhone(deps: PhoneDeps) {
             codeControls.push(office);
           }
         }
-        controls.append(form, el('p', 'note', tr('aiWorkspaceFolderNote')), ...codeControls, connectorLabel,
-          el('p', 'note', tr('aiWorkspaceConnectorsNote')));
+        controls.append(form, el('p', 'note', tr('aiWorkspaceFolderNote')), ...codeControls,
+          ...(codexWorkspace ? [] : [connectorLabel, el('p', 'note', tr('aiWorkspaceConnectorsNote'))]));
       }
       // The saved model left the engine's catalog: the bridge uses its current model until one is picked.
       if (engine.missingModel) controls.append(el('p', 'note ai-model-missing', tr('aiModelMissing', engine.missingModel, engine.model)));
@@ -2428,7 +2431,14 @@ export function createPhone(deps: PhoneDeps) {
       add('aiWorkspaceRecord', chat.files.record);
       if (chat.files.folder !== undefined) {
         add('aiWorkspaceFolder', chat.files.folder ?? tr('aiWorkspaceMissing'));
-        add('aiWorkspaceTranscript', chat.files.transcript ?? tr('aiWorkspaceNoTranscript'));
+        // Each workspace engine's own session (2026-12-15): Claude's transcript folder once a Claude turn ran, Codex's
+        // session file once a Codex turn ran; a chat that never used one engine does not list it.
+        if (chat.engine === 'claude-workspace' || chat.files.transcript) {
+          add('aiWorkspaceTranscript', chat.files.transcript ?? tr('aiWorkspaceNoTranscript'));
+        }
+        if (chat.files.codexTranscript !== undefined) {
+          add('aiCodexWorkspaceTranscript', chat.files.codexTranscript ?? tr('aiCodexWorkspaceNoTranscript'));
+        }
         add('aiWorkspaceFiles', chat.files.recent?.join('\n') || tr('aiWorkspaceNoFiles'));
         (files.lastElementChild as HTMLElement).style.whiteSpace = 'pre-line';
         if (chat.files.scratch) add('aiWorkspaceScratch', chat.files.scratch);
