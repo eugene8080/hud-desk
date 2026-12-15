@@ -326,26 +326,42 @@ const timer = setInterval(() => {
 </script>`;
 
 const port = Number(process.env.STORE_PREVIEW_PORT) || 8794;
+const anrFromMain = process.env.V300_ANR_FROM_MAIN === '1';
 const server = await createServer({
   root: join(v300Root, 'app'),
   configFile: false,
   define: { __BRIDGE_ORIGIN__: '""', __APP_VERSION__: JSON.stringify(version) },
-  server: { host: '127.0.0.1', port, strictPort: true },
+  server: { host: '127.0.0.1', port, strictPort: true, headers: { 'Cache-Control': 'no-store' } },
   plugins: [{
     name: 'video-300-fixture',
     enforce: 'pre',
     resolveId(id) { if (id === './api') return '\0store-api'; },
-    load(id) { if (id === '\0store-api') return api; },
+    load(id) {
+      if (id === '\0store-api') return api;
+      if (anrFromMain) {
+        const norm = id.replace(/\\/g, '/').split('?')[0];
+        if (norm.endsWith('/app/src/markets-company-glasses.ts')) {
+          const src = readFileSync(join(repoRoot, 'app', 'src', 'markets-company-glasses.ts'), 'utf8');
+          // v1.0.300 fine-text.ts exports scaleGlassPixels (not scaleGlassPixel); adapt cleanly in-memory.
+          return src
+            .replace('scaleGlassPixel,', 'scaleGlassPixels,')
+            .replace("import { t } from './i18n';", "import { t } from './i18n';\nconst scaleGlassPixel = (byte: number, level: number): number => level === INK_MAX ? byte : scaleGlassPixels([byte], level)[0];");
+        }
+        if (norm.endsWith('/app/src/markets-company.ts')) {
+          return readFileSync(join(repoRoot, 'app', 'src', 'markets-company.ts'), 'utf8');
+        }
+      }
+    },
     transformIndexHtml(html) { return html.replace('<head>', '<head>' + shim); },
     configureServer(dev) {
       dev.middlewares.use('/__store/mode', (req, res) => {
         res.setHeader('content-type', 'application/json');
         res.setHeader('cache-control', 'no-store');
-        res.end(JSON.stringify({ version, v300Root, video: true }));
+        res.end(JSON.stringify({ version, v300Root, video: true, anrFromMain }));
       });
     },
   }],
 });
 await server.listen();
-console.log(`HUD Desk ${version} video fixture: http://127.0.0.1:${port}/?code=demo&lang=en`);
+console.log(`HUD Desk ${version} video fixture: http://127.0.0.1:${port}/?code=demo&lang=en${anrFromMain ? ' (main ANR option 04 renderer)' : ''}`);
 console.log(`Serving tag v1.0.300 source from: ${v300Root}`);

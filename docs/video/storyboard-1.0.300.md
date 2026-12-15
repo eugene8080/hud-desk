@@ -10,7 +10,10 @@ ratings & broker table, free Twelve Data / FMP phone keys with no PC needed, plu
 ## Accuracy rule
 
 Every glasses and phone frame is captured from tag `v1.0.300` (`4e6d481`) running in the official Even Hub G2 simulator
-with `STORE_VIDEO=1` and invented Demo data only (`scripts/video-300-fixture.mjs`, `scripts/make-video-300.mjs`).
+with `STORE_VIDEO=1` and invented Demo data only (`scripts/video-300-fixture.mjs`, `scripts/make-video-300.mjs`), with
+one targeted visual fix for scene `11` (`S6`): `V300_ANR_FROM_MAIN=1` loads `main` (`bb4fd81a`, beta `1.0.370`)'s
+option 04 Markets ANR chart renderer (muted L1–L3 Buy/Hold/Sell bars with solid 2 px Target and 1 px Price traces)
+inside the `v1.0.300` app with the same invented Demo data.
 No later-version or unreleased features appear anywhere; only the seven public `1.0.300` HUD styles and features
 shipped in tag `v1.0.300` are shown:
 
@@ -87,13 +90,13 @@ in landscape and not portrait, can't see the screens"). `video-300-compose.py` r
 
 ## Outputs (gitignored: `.local/video/1.0.300/`)
 
-- `hud-desk-1.0.300-tour-music.mp4` — 4K 16:9 Tour, music-only (116.82 s, 16.19 Mbps, -14.0 LUFS)
-- `hud-desk-1.0.300-tour-narrated.mp4` — 4K 16:9 Tour, narrated + ducked music (116.82 s, 16.19 Mbps, -14.8 LUFS)
-- `hud-desk-1.0.300-tour-narrated-tg.mp4` — 1080p 2-pass Telegram review copy (< 50 MB Bot API limit: 43.5 MB, 3.13 Mbps)
+- `hud-desk-1.0.300-tour-music.mp4` — 4K 16:9 Tour, music-only (116.82 s, 225.6 MB, 16.20 Mbps, -14.0 LUFS)
+- `hud-desk-1.0.300-tour-narrated.mp4` — 4K 16:9 Tour, narrated + ducked music (116.82 s, 225.6 MB, 16.20 Mbps, -14.8 LUFS)
+- `hud-desk-1.0.300-tour-narrated-tg.mp4` — 1080p 2-pass Telegram preview copy (28.9 MB)
 - `hud-desk-1.0.300-tour-silent.mp4` — 4K 16:9 Tour, silent captioned master
-- `hud-desk-1.0.300-short-music.mp4` — 4K 16:9 landscape Short, music-only (57.62 s < 58 s, 15.98 Mbps, -14.0 LUFS)
-- `hud-desk-1.0.300-short-narrated.mp4` — 4K 16:9 landscape Short, narrated + ducked music (57.62 s < 58 s, 15.98 Mbps, -14.7 LUFS)
-- `hud-desk-1.0.300-short-narrated-tg.mp4` — 1080p 2-pass Telegram review copy (< 50 MB Bot API limit: 43.4 MB, 6.31 Mbps)
+- `hud-desk-1.0.300-short-music.mp4` — 4K 16:9 landscape Short, music-only (57.62 s < 58 s, 109.9 MB, 16.00 Mbps, -14.0 LUFS)
+- `hud-desk-1.0.300-short-narrated.mp4` — 4K 16:9 landscape Short, narrated + ducked music (57.62 s < 58 s, 109.9 MB, 16.00 Mbps, -14.7 LUFS)
+- `hud-desk-1.0.300-short-narrated-tg.mp4` — 1080p 2-pass Telegram preview copy (15.8 MB)
 - `hud-desk-1.0.300-tour-contact-sheet.png` — 16:9 Tour scene contact sheet (14 tiles)
 - `hud-desk-1.0.300-short-contact-sheet.png` — 16:9 Short scene contact sheet (8 tiles)
 - `scenes/` and `scenes-short/` — per-scene 4K clips (`*.mp4`, `*-clean.mp4`, `*.srt`, `order.txt`) for hand editing
