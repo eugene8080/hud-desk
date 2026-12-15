@@ -471,3 +471,34 @@ test('HUD styles: the registry builds every style to the contract; Vector Ledger
   assert.match(f.css({ id: 'robotomono', cap: 8 }), /px "HUDF-robotomono"$/);
   assert.equal(f.ink(0), 'rgb(0,0,0)');
 });
+
+test('custom 2-container middle-band HUD tile slicing and composition preserve pixels and keep outside rows black', () => {
+  const bandRects = [
+    { xPosition: 0, yPosition: 72, width: 288, height: 144 },
+    { xPosition: 288, yPosition: 72, width: 288, height: 144 },
+  ];
+  const full = new Uint8ClampedArray(576 * 288);
+  // Stamp sentinel pixels in both left (x<288) and right (x>=288) halves of the y=72..216 middle band,
+  // spanning both the upper half (y<144) and lower half (y>=144) of the 4 FINE_TILES grid.
+  const pts = [
+    [12, 72, 255], [287, 143, 170], [0, 144, 119], [200, 215, 238],
+    [288, 72, 204], [575, 143, 153], [288, 144, 85], [560, 215, 255],
+  ];
+  for (const [x, y, v] of pts) full[y * 576 + x] = v;
+  const fine4 = render.panelTiles(full);
+  const sliced = render.sliceHudTiles(fine4, bandRects);
+  assert.equal(sliced.length, 2);
+  assert.equal(sliced[0].length, 288 * 144);
+  assert.equal(sliced[1].length, 288 * 144);
+  assert.equal(sliced[0][0 * 288 + 12], 255);
+  assert.equal(sliced[0][71 * 288 + 287], 170);
+  assert.equal(sliced[0][72 * 288 + 0], 119);
+  assert.equal(sliced[0][143 * 288 + 200], 238);
+  assert.equal(sliced[1][0 * 288 + 0], 204);
+  assert.equal(sliced[1][71 * 288 + 287], 153);
+  assert.equal(sliced[1][72 * 288 + 0], 85);
+  assert.equal(sliced[1][143 * 288 + 272], 255);
+
+  const recomposed = render.composeHudTiles(sliced, bandRects);
+  assert.deepEqual(recomposed, fine4, 'sliceHudTiles -> composeHudTiles round-trip is exact for middle-band frames');
+});
