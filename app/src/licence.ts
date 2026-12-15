@@ -37,7 +37,7 @@ export type PublicKeyEntry = {
 // Public verification keys only. Private signing keys NEVER enter this repository.
 // Generated via `node scripts/licence-keygen.mjs init`; rotate by adding a new `kid` entry.
 export const LICENCE_PUBLIC_KEYS: readonly PublicKeyEntry[] = [
-  { kid: 'k1', publicKey: 'ND50Gk7Kx0L4vZGTEWvWl8bvtV5KBZCulRzG2p8vJxE' },
+  { kid: 'k1', publicKey: 'sorEuuHrRqzVAuK3W2K95OZRq4ft0w9uvxjG_AGrPVU' },
 ];
 
 export type LicencePayload = {
