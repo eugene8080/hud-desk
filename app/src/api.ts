@@ -8,6 +8,7 @@ import type { DailySeriesView, MarketDetail, MarketQuotes, MarketsChange, Market
 import { parseCompanyAnswer } from './markets-company';
 import { parseIntradayAnswer } from './markets-intraday';
 import type { WakeAction, WakePacket } from './wake-word';
+import { marketSearchTerm } from './markets-lookup';
 let token = '';
 let base = '';
 
@@ -442,7 +443,7 @@ export const api = {
   // A page the glasses rejected: one line of sizes, no text (bridge logs '[app] page rejected ...'). Older bridges answer 404.
   diagPage: (line: string) => call<{ ok: boolean }>('POST', '/api/diag/page', { line }, 5000),
   // search: the modules this bridge searches (capabilities.search); an older bridge omits it.
-  capabilities: () => call<{ voice: boolean; wakeWord?: boolean; wakeFollowUp?: boolean; hudAgenda?: boolean; hudCodingMessages?: boolean; bridgeVersion?: string; modules?: string[]; search?: string[]; ai?: AiEngineId[]; aiCalendar?: boolean; aiChatEngine?: boolean; chatFeatures?: ChatFeatures; chatTranslateTargets?: string[]; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: ReaderPdfSetting[]; readerCloudProxy?: ReaderCloudProxy; readerExport?: boolean; readerLibrary?: boolean; readerNews?: number; chatShare?: boolean; chatSort?: string[]; codingSort?: string[]; codingBoard?: boolean; slashCommands?: string[]; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }>; widget?: boolean; localCloudAi?: boolean; markets?: { providers: MarketsProviderInfo[] } }>('GET', '/api/capabilities'),
+  capabilities: () => call<{ voice: boolean; wakeWord?: boolean; wakeFollowUp?: boolean; wakeIntent?: boolean; hudAgenda?: boolean; hudCodingMessages?: boolean; bridgeVersion?: string; modules?: string[]; search?: string[]; ai?: AiEngineId[]; aiCalendar?: boolean; aiChatEngine?: boolean; chatFeatures?: ChatFeatures; chatTranslateTargets?: string[]; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: ReaderPdfSetting[]; readerCloudProxy?: ReaderCloudProxy; readerExport?: boolean; readerLibrary?: boolean; readerNews?: number; chatShare?: boolean; chatSort?: string[]; codingSort?: string[]; codingBoard?: boolean; slashCommands?: string[]; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }>; widget?: boolean; localCloudAi?: boolean; markets?: { providers: MarketsProviderInfo[] } }>('GET', '/api/capabilities'),
   // Markets (2026-12-10; capabilities.markets, bridge/markets.mjs, docs/markets.md): the bridge's MarketsSource. A failure's
   // message is the bridge's code ('terminal-offline', 'bad symbol', ...): app/src/markets.ts marketsErrorText names it.
   markets: {
@@ -454,6 +455,10 @@ export const api = {
     },
     detail: (symbol: string, provider?: string, options?: { refresh?: boolean }) =>
       call<MarketDetail>('GET', `/api/markets/detail?${new URLSearchParams({ symbol, ...(provider ? { provider } : {}), ...(options?.refresh ? { refresh: '1' } : {}) })}`, undefined, 25_000),
+    lookup: (lookup: import('./markets-lookup').MarketLookup, provider?: string) =>
+      call<import('./markets-lookup').MarketMatch[]>('GET', `/api/markets/lookup?${new URLSearchParams({
+        q: marketSearchTerm(lookup, 'bloomberg'), ...(provider ? { provider } : {}),
+      })}`, undefined, 12_000),
     // Company support can be unknown until the first open. The caller handles an absent route and the
     // answer is checked field by field (app/src/markets-company.ts parseCompanyView).
     // 40 s: the bridge reads several Bloomberg requests for one view.
@@ -666,7 +671,11 @@ export const api = {
   wakeWord: (id: string, action: WakeAction, pcm: Uint8Array) =>
     call<WakePacket>('POST', `/api/wake-word?id=${encodeURIComponent(id)}&action=${action}`,
       pcm, action === 'start' ? 7500 : 2500, action === 'stop'),
-  transcribe: (pcm: Uint8Array, inputLang = lang, timeout = 0) => call<{ text: string }>('POST', '/api/transcribe', pcm, timeout, false, inputLang),
+  wakeIntent: (messages: { role: string; content: string }[], ids: string[]) =>
+    call<unknown>('POST', '/api/wake-intent', { messages, ids }, 16_000),
+  transcribe: (pcm: Uint8Array, inputLang = lang, timeout = 0, prompt?: string) =>
+    call<{ text: string }>('POST', prompt ? `/api/transcribe?${new URLSearchParams({ prompt })}` : '/api/transcribe',
+      pcm, timeout, false, inputLang),
   // An AI question carries the phone's time zone (2026-12-02): a calendar answer and an event use the user's zone.
   say: (handle: string, text: string) => isAiHandle(handle)
     ? call<{ sent: string }>('POST', aiPath(handle.slice(3)) + '/messages', { text, timeZone: Intl.DateTimeFormat().resolvedOptions().timeZone })

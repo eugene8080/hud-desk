@@ -21,9 +21,83 @@ menu already at the firmware's ten items do not get it.
 
 ## Which tool for which job
 
-Keyboard commands are surgical: one key, one exact action on the row or page in front of you. Hey Jarvis is a wake
-word on the glasses: short, local, immediate, a fixed phrase per command, no free text. Hey Even is Even AI's
-sentence-level agent: high-level steering questions, read-only today.
+Keyboard commands act on the row or page in front of you. Hey Jarvis handles exact phrases immediately and can route
+looser wording when Understanding is enabled. Hey Even is Even AI's sentence-level agent for read-only questions.
+
+## Understanding
+
+**Settings → Hey Jarvis → Understanding** defaults to **Local model (PC)**. The app checks its existing whole-phrase
+grammar first. On a miss it sends the transcript, module, page kind and available command choices to the selected
+provider. Choices use the same IDs as the help list and are filtered against the mounted screen. Numbered actions
+refer to visible targets. A page or percentage choice requires a spoken number in range. Private row titles are
+excluded. For example, “take me back to where I saw my holdings” can open Markets when that module is offered.
+
+The providers return two ranked IDs and bounded integer scores under a JSON schema. The scores from general-purpose
+models are self-reported, not calibrated probabilities. The app validates both IDs and scores before acting. A score
+of at least 94 with a margin of at least 30 can run a command. Close actionable scores (top score at least 42 and
+margin at most 20) open a two-choice picker. Inferred numbered selections, mail archive/star, new chats and inferred
+actions during a follow-up window require confirmation even at a high score. Use the ring to select a row or say its
+selection number. A double-click cancels. The picker expires in 12 seconds. Low scores, invalid results and UNKNOWN
+ask for another attempt. **Send unmatched questions to AI Chat** is off by default. With it on, a high-scoring
+FALLBACK_CHAT on the initial command starts a new question with the configured AI Chat engine. A request for an
+unsupported view such as “show me what's overdue” can only go to AI Chat if classified as an information question.
+
+- **Local model (PC).** The private, paired bridge sends the classifier input to loopback Ollama, using the smallest
+  installed completion model by default. Set `HUD_DESK_VOICE_INTENT_MODEL` on the bridge PC to select another
+  installed model. Ollama cloud tags are excluded. The classifier input stays on the PC. The separate transcription
+  setting still controls where the original audio goes.
+- **OpenRouter.** The phone uses the key configured under **AI Chat → On this phone** and requests
+  `openai/gpt-4.1-nano` with strict structured output. OpenRouter and the model provider receive the unmatched
+  transcript and command choices. With no PC bridge, tap **Speak a command** in the Hey Jarvis card. The phone's
+  configured OpenRouter transcription model also receives the audio. Passive wake detection uses the PC bridge
+  because the current pretrained wake weights are local non-commercial assets. [OpenRouter model and pricing](https://openrouter.ai/openai/gpt-4.1-nano)
+- **Off.** The built-in phrases, stock grammar and visible-number correction still work.
+
+TypeSafe Jev was evaluated for direct BYOK. Its bearer-authenticated `POST /v1/systemone` accepts `state`, a model
+and a Choice question with up to 255 options. It returns a choice, per-option probabilities and confidence. As
+checked on 2026-12-15, the listed rate was $0.042 per million input tokens, with free output. The API rejected
+preflights from the Even Hub origin, the local simulator origin and opaque WebView origin `null` with HTTP 400.
+The public site terms and quick start do not establish a supported BYOK arrangement for a distributed WebView
+client. A direct Jev option would need vendor-supported browser access and key handling or a separately agreed
+server integration. No TypeSafe key is collected.
+[TypeSafe quick start](https://docs.typesafe.ai/introduction/quickstart) ·
+[Choice](https://docs.typesafe.ai/primitives/choice) · [Pricing](https://typesafe.ai/pricing) ·
+[Terms](https://typesafe.ai/legal/terms)
+
+### Classifier measurement
+
+`node scripts/benchmark-voice-intent.mjs` replays the 83 invented loose utterances in
+`tests/fixtures/voice-intent.json` after transcription. The PC's existing `qwen3.8-27b-ctx32k` ranked 70/83
+correctly. It ran 46 correct actions, offered six confirmations containing the correct choice and retried 31
+times, including two cold-load timeouts. There were zero wrong automatic actions in this fixture. Median classifier
+latency was 502 ms, p95 was 704 ms and the first request reached the 10,064 ms timeout. The sample measures
+decision latency and false actions on invented transcripts. It does not establish a population false-action rate.
+OpenRouter was checked with a strict-schema fake response and a successful browser preflight. No existing key
+was available to the benchmark runner, so live OpenRouter latency and accuracy remain open. The same runner
+accepts `--openrouter` with an explicitly configured `OPENROUTER_API_KEY` to run the paid replay.
+
+## Open a stock by voice
+
+From any screen, say “open up the stock chart for AeroVironment”, “stock page for AVAV US Equity”,
+“AVAV chart”, or spell the ticker (“A V A V”). The active Markets source searches its directory. FMP charges
+one call per search, with a possible second call for name fallback. Twelve Data debits one search credit.
+Bloomberg uses the Desktop API's instruments service. Demo uses invented securities. Combined phone sources
+try FMP first and use Twelve Data if FMP has no usable match. Exchange words such as US, HK and LN restrict the
+search results and use the source's symbol format. If several results are plausible the glasses show two or
+three numbered choices.
+
+“Chart” opens the price chart on page one. “Page” starts at the company overview where the source supports it.
+The lookup and opening leave the watchlist alone. The security's **Add to watchlist** menu action saves it
+explicitly. The active provider sees the lookup text and symbol. Normal detail and chart calls still apply.
+
+## Spoken number corrections
+
+Command capture supplies the transcriber with the visible number words and valid command phrases. The hints contain
+app vocabulary rather than the labels of documents, mail and other user items. On a miss, a whole-utterance alias
+like “end” or “number end” can suggest 10 only when target 10 is visible. The prompt requires an explicit ring
+or voice selection. “Stop listening” still ends the session. The same alias can annotate a visible choice in the
+intent provider's candidate list. The transcriber hint reaches Whisper, the bridge's cloud audio chat models and
+OpenRouter transcription endpoints that support provider-specific prompts.
 
 A keyboard action moves to Hey Jarvis when it is (1) a navigation verb or a whole-screen action, (2) expressible as a
 short phrase no other command sounds like, and (3) safe on a false wake (reversible or harmless). An action moves to

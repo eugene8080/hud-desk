@@ -1684,6 +1684,15 @@
           <label class="check"><input type="checkbox" role="switch" id="wake-word-enabled" aria-describedby="wake-word-hint wake-status"><span data-i18n="wakeEnabled">Hey Jarvis wake word (prototype)</span></label>
           <p class="note" id="wake-word-hint" data-i18n="wakeHint">Streams the glasses microphone to your PC bridge while listening. Commands are in English.</p>
           <p class="note" id="wake-status" role="status" hidden></p>
+          <label class="row hud-pick"><span class="row-l" data-i18n="wakeUnderstanding">Understanding</span>
+            <select id="wake-understanding" aria-describedby="wake-understanding-hint">
+              <option id="wake-understanding-local" value="local" data-i18n="wakeIntentLocal">Local model (PC)</option>
+              <option value="openrouter">OpenRouter</option>
+              <option value="off" data-i18n="hudStartOff">Off</option>
+            </select></label>
+          <p class="note" id="wake-understanding-hint"></p>
+          <label class="check"><input type="checkbox" id="wake-chat-fallback"><span data-i18n="wakeIntentFallback">Send unmatched questions to AI Chat</span></label>
+          <button class="sec" id="wake-phone-talk" type="button" data-i18n="wakeIntentTalk" hidden>Speak a command</button>
           <label class="row hud-pick" id="wake-follow-up-row"><span class="row-l" data-i18n="wakeFollowUp">Follow-up window</span><select id="wake-follow-up"
             data-i18n-aria="wakeFollowUp" aria-label="Follow-up window"><option value="off" data-i18n="hudStartOff">Off</option><option value="5">5 s</option><option value="8" selected>8 s</option><option value="15">15 s</option></select></label>
           <p class="note" id="wake-command-list" lang="en"></p>

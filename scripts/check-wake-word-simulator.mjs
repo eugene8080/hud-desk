@@ -13,6 +13,7 @@ const captions = process.env.ORCA_GLASS_WAKE_CAPTIONS === '1';
 const corners = process.env.ORCA_GLASS_WAKE_CORNERS;
 const followUp = process.env.ORCA_GLASS_WAKE_FOLLOW_UP === '1';
 const foreground = process.env.ORCA_GLASS_WAKE_FOREGROUND === '1';
+const voiceIntent = process.env.ORCA_GLASS_VOICE_INTENT === '1';
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
 
 const targets = await (await fetch(`http://127.0.0.1:${cdp}/json/list`)).json();
@@ -81,7 +82,7 @@ async function trigger(command, longer, preview, follow = false) {
 await mkdir(output, { recursive: true });
 await call('Emulation.setDeviceMetricsOverride', { width: 360, height: 760, deviceScaleFactor: 2, mobile: true });
 await call('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
-const fixturePage = `${fixture}/?code=demo${followUp ? '&followUp=1' : ''}${foreground ? '&declineExit=1' : ''}`;
+const fixturePage = `${fixture}/?code=demo${followUp || voiceIntent ? '&followUp=1' : ''}${foreground ? '&declineExit=1' : ''}${voiceIntent ? '&voiceIntent=1' : ''}`;
 if (page.url === fixturePage) await call('Page.reload');
 else await call('Page.navigate', { url: fixturePage });
 const listening = () => evaluate(`['Listening'${followUp ? ', /^Listening · /' : ''}].some(state => {
@@ -130,7 +131,46 @@ async function command(phrase, { surface = 'native', screenshot, duringLoad, rec
 }
 
 try {
-  if (foreground) {
+  if (voiceIntent) {
+    const prompt = async () => {
+      const since = await mark();
+      await trigger('Could you take me to my inbox or the document library?');
+      const view = await until(async () => native(await logs(since), 'Native call ', 'rebuildPageContainer')
+        .find(entry => JSON.stringify(entry.data).includes('Did you mean')), 'intent confirmation');
+      const text = JSON.stringify(view.data);
+      assert.match(text, /1\. Email/i);
+      assert.match(text, /2\. Reader/i);
+      await until(async () => native(await logs(view.id), 'Native done ', 'rebuildPageContainer').length, 'mounted confirmation');
+      return since;
+    };
+    const confirm = async (by, target) => {
+      const since = await prompt();
+      await shot(`jarvis-intent-${by}`);
+      if (by === 'ring') {
+        const response = await fetch(`${sim}/api/input`, { method: 'POST', headers: { 'content-type': 'application/json' },
+          body: JSON.stringify({ action: 'click' }) });
+        assert.ok(response.ok);
+      } else await trigger('Two.', false, undefined, true);
+      await until(async () => native(await logs(since), 'Native call ', 'rebuildPageContainer')
+        .some(entry => entry.data.textObject?.some(item => item.containerName === 'head' && item.content.includes(target))),
+        `confirmed ${target} via ${by}`);
+      await until(listening, 'listening after selection');
+    };
+    await confirm('ring', '[Email');
+    await confirm('voice', '[Reader');
+    const settings = async () => await (await fetch(`${fixture}/api/markets/settings`)).json();
+    const before = (await settings()).watchlist;
+    for (const [utterance, view] of [['Open the stock chart for Relecloud', 'chart'], ['Open the stock page for RLCD US Equity', 'page']]) {
+      const since = await mark();
+      await trigger(utterance);
+      await until(async () => (await logs(since)).some(entry => entry.message === 'Jarvis fixture stock lookup ' + view), `stock ${view} lookup`);
+      await until(async () => (await logs(since)).some(entry => /^Hey Jarvis stock-lookup /.test(entry.message)), `stock ${view} completion`);
+      assert.deepEqual((await settings()).watchlist, before);
+      await shot(`jarvis-stock-${view}`);
+      await until(listening, 'listening after stock lookup');
+    }
+    console.log('Jarvis confirmed by ring and voice, and opened a stock chart and company page without changing the watchlist.');
+  } else if (foreground) {
     const system = type => evaluate(`window.dispatchEvent(new CustomEvent('evenHubEvent', {
       detail: { sysEvent: { eventType: ${type} } }
     }))`);
@@ -287,6 +327,6 @@ try {
     const { data } = await call('Page.captureScreenshot', { format: 'png', captureBeyondViewport: false });
     await writeFile(`${output}/jarvis-settings.png`, Buffer.from(data, 'base64'));
   }
-  if (!foreground) await writeFile(`${output}/timing-${followUp ? 'follow-up' : corners ? `corners-${corners}` : captions ? 'captions' : baseline ? 'before' : 'after'}.json`, JSON.stringify(measurements, null, 2));
+  if (!foreground && !voiceIntent) await writeFile(`${output}/timing-${followUp ? 'follow-up' : corners ? `corners-${corners}` : captions ? 'captions' : baseline ? 'before' : 'after'}.json`, JSON.stringify(measurements, null, 2));
   console.log(`Verified ${measurements.length} commands through the simulator.`);
 } finally { socket.close(); }

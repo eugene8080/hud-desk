@@ -10,6 +10,10 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
 
 ### High priority
 
+- [ ] **Hey Jarvis Understanding and stock lookup (2026-12-15).** Check loose commands, numbered confirmation and
+  spoken ticker lookup on the paired G2 after integration. The OpenRouter phone provider needs a user key for a live
+  latency check. Details in [docs/voice-commands.md](docs/voice-commands.md).
+
 - [x] **Opening animation not visible on the G2 (Eugene, 2026-12-15). CONFIRMED working on his G2 with beta 1.0.365 (2026-12-15).** Beta 1.0.346's Jarvis animation beside
   Starting HUD Desk shows in the simulator but not on his glasses. Worker boot-fix is finding the cause
   with startup timing evidence and making it visible (a short guaranteed display time).

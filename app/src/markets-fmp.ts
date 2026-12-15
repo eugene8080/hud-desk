@@ -11,6 +11,7 @@ import type {
 } from './markets-contract';
 import type { MarketsCache } from './markets-cache';
 import { isMarketIndex, thinIntradayPoints } from './markets-intraday';
+import { marketSearchTerm, type MarketLookup, type MarketMatch } from './markets-lookup';
 
 export const FMP = 'fmp';
 export const FMP_NAME = 'Financial Modeling Prep';
@@ -1511,6 +1512,26 @@ export function createFmpReader(request: typeof fetch = fetch, now = Date.now, s
     },
     quotes(symbols: string[], key: string, options?: FmpReadOptions) {
       return enqueue(generation => readQuotes(symbols, key, generation, options));
+    },
+    lookup(lookup: MarketLookup, key: string) {
+      return enqueue(async generation => {
+        await loadRate();
+        const term = marketSearchTerm(lookup, 'fmp');
+        const search = async (by: 'symbol' | 'name', query: string) => {
+          const result = await callApi('/stable/search-' + by, { query, limit: '12' }, key, generation);
+          if (!result.ok) throw new Error(outcomeErrorCode(result));
+          if (!Array.isArray(result.data)) return [];
+          return result.data.flatMap((row): MarketMatch[] => {
+            const symbol = typeof row?.symbol === 'string' ? fmpSymbol(row.symbol) : null;
+            const name = cleanName(row?.name, '', key);
+            const exchange = cleanName(row?.exchange, '', key);
+            return symbol && name ? [{ symbol, name, exchange }] : [];
+          });
+        };
+        if (!lookup.ticker) return search('name', term);
+        const result = await search('symbol', term);
+        return result.length || lookup.exchange || /^[0-9]/.test(term) ? result : search('name', term);
+      });
     },
     company(symbol: string, key: string, options?: FmpReadOptions) {
       return enqueue(generation => readCompany(symbol, key, generation, options));

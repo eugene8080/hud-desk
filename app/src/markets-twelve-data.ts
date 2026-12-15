@@ -1,6 +1,7 @@
 import type { DailySeriesView, IntradayView, MarketDetail, MarketQuote } from './markets-contract';
 import type { MarketsCache } from './markets-cache';
 import { thinIntradayPoints } from './markets-intraday';
+import { marketSearchTerm, twelveLookupSymbol, type MarketLookup, type MarketMatch } from './markets-lookup';
 
 function numeric(value: unknown): number | undefined {
   if (typeof value !== 'number' && (typeof value !== 'string' || !value.trim())) return undefined;
@@ -449,6 +450,44 @@ export function createTwelveDataReader(request: typeof fetch = fetch, now = Date
     },
     quotes(symbols: string[], key: string, options?: TwelveReadOptions) {
       return enqueue(generation => read(symbols, key, generation, options));
+    },
+    lookup(lookup: MarketLookup, key: string) {
+      return enqueue(async generation => {
+        await loadRate();
+        if (!key || generation !== revision) throw new Error('twelve-key-required');
+        const start = now();
+        syncDay(start);
+        credits = credits.filter(credit => start - credit < MINUTE);
+        if (Math.max(cooldown, credits.length >= TWELVE_DATA_MAX ? credits[0] + MINUTE : 0) > start) {
+          throw new Error(dailyReset > start ? `twelve-daily:${new Date(dailyReset).toISOString()}` : 'twelve-limit');
+        }
+        await reserve(1, start);
+        if (generation !== revision) throw new Error('twelve-key-required');
+        const { response, result } = await requestData('/symbol_search', { symbol: marketSearchTerm(lookup, 'twelve'), outputsize: '12' }, key, request);
+        if (generation !== revision) throw new Error('twelve-key-required');
+        const error = providerError(result), code = response.ok ? error?.code : response.status;
+        if (code === 429 || error?.code === 429) {
+          const until = retryAt(response, now(), !!error?.daily);
+          cooldown = Math.max(cooldown, until);
+          if (error?.daily) dailyReset = Math.max(dailyReset, until);
+          await saveRate();
+          throw new Error(error?.daily ? `twelve-daily:${new Date(dailyReset).toISOString()}` : 'twelve-limit');
+        }
+        if (code === 401 || code === 403) throw new Error('twelve-key-access');
+        if (code === 402 || error?.plan) throw new Error('twelve-plan');
+        if (!response.ok || error) throw new Error('twelve-unavailable');
+        const data = (result as { data?: unknown } | null)?.data;
+        if (!Array.isArray(data)) return [];
+        return data.flatMap((row): MarketMatch[] => {
+          if (typeof row?.symbol !== 'string' || typeof row?.instrument_name !== 'string') return [];
+          const exchange = typeof row.exchange === 'string' ? row.exchange : '';
+          const mic = typeof row.mic_code === 'string' ? row.mic_code : '';
+          const country = typeof row.country === 'string' ? row.country : '';
+          const symbol = twelveDataSymbol(twelveLookupSymbol(row.symbol, exchange, mic, country));
+          return symbol && /stock|equity|adr|depositary/i.test(row.instrument_type ?? '')
+            ? [{ symbol, name: row.instrument_name.slice(0, 96), exchange: exchange || mic || country }] : [];
+        });
+      });
     },
     intraday(symbol: string, key: string, options?: TwelveReadOptions) {
       return enqueue(async generation => {
