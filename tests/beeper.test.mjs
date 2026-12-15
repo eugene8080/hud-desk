@@ -66,7 +66,7 @@ test('Beeper allowlist refuses other operations and text mutations before creden
     ['POST', messagesPath, { text: 'Fixture', attachment: {} }],
     ['POST', messagesPath, { text: 'Fixture', replyToMessageID: 'bad/id' }],
     ['POST', messagesPath, { text: 'Fixture', replyToMessageID: 'fixture', attachment: {} }],
-    ['POST', `${messagesPath}/fixture/reactions`, { reactionKey: '❤️' }],
+    ['POST', `${messagesPath}/fixture/reactions`, { reactionKey: '😭' }],
     ['POST', `${messagesPath}/fixture/reactions`, { reactionKey: '👍', transactionID: 'fixture' }],
     ['DELETE', `${messagesPath}/fixture/reactions`, { reactionKey: '👍' }],
     ['POST', `${messagesPath}/a%2Fb/reactions`, { reactionKey: '👍' }],

@@ -64,7 +64,7 @@ export function readBeeperConfig(config) {
 
 const messagePath = id => `/v1/chats/${encodeURIComponent(id)}/messages`;
 const reactionPath = (id, msg) => `${messagePath(id)}/${encodeURIComponent(msg)}/reactions`;
-export const WATCH_REACTION_KEYS = Object.freeze(['👍', '🙏', '🙂', '😄', '😂', '😉', '😞', '😢', '👆']);
+export const WATCH_REACTION_KEYS = Object.freeze(['👍', '🙏', '🙂', '😄', '😂', '😉', '😞', '😢', '👆', '❤️', '✅']);
 // Mark a whole chat read (https://developers.beeper.com/desktop-api-reference/resources/chats/methods/mark_read).
 const readPath = id => `/v1/chats/${encodeURIComponent(id)}/read`;
 

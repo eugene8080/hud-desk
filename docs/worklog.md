@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-15 UTC beta 1.0.363 (bridge 1.0.363): coordinator, at the HUD Watch session's request: reaction keys U+2764 U+FE0F (Love) and U+2705 (Done) appended to WATCH_REACTION_KEYS after pointing up; the mock Beeper test covers them and refuses a bare U+2764; docs/watch-api.md updated. Bridge restarted.
+
 2026-12-15 UTC beta 1.0.362 (bridge 1.0.362): coordinator, at the HUD Watch session's request: reaction key U+1F446 (pointing up, no variation selector) appended to WATCH_REACTION_KEYS; the mock Beeper test covers it and refuses the variation-selector form; docs/watch-api.md updated. Bridge restarted.
 
 2026-12-15 UTC beta 1.0.361 (app only, bridge 1.0.360): worker offer-seven (Codex GPT-6.2 Sol, ae862d9) merged, Eugene's decision to publish 1.0.300 instead of withdrawing it: public builds offer its seven styles (Vector Ledger default, Capital Maven, Archival Index, Smoked Optics, Phosphor Strata, Veil Meridian, Prism Chassis); Smoked Twin and Sodium Haze only with Settings > Help > Advanced > Show unreleased HUD styles (off by default; Sodium Haze motion controls follow it); store text back to seven styles, portal-1298 current, portal-1359 superseded. Same day docs/hosted-feasibility.md: a scoped VPS pilot is plausible (2 vCPU / 4 GiB for Coding; the current 1 GiB server only for a bridge smoke test). Full suite 2,212 passed, 2 skipped (worker). Next: private styles repository and history scrub (approved, TODOS.md).
