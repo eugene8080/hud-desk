@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-15 UTC beta 1.0.367 (app only, bridge 1.0.366): worker jarvis-strip (Codex GPT-6.2 Sol, b4551f07) merged, Eugene: the row-0 Jarvis word overlapped the module strip labels. Jarvis clears while the strip is open and returns on close; a wake closes the strip first. Open: his G2 check.
+
 2026-12-15 UTC worker jarvis-strip (Codex GPT-6, task `task_3e9ff09c12b9`). Row 0 clears the native Jarvis
 overlay before writing the module strip. Native rebuilds and pixel lists use the same visibility condition.
 Jarvis returns when the strip closes or the chosen module finishes opening. Listening continues, and
