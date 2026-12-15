@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-15 UTC beta 1.0.357 (app only, bridge 1.0.351): worker free-set (Codex GPT-6.2 Sol, 008989f) merged, Eugene's decision to withdraw the in-review 1.0.300 (seven styles) so public users never lose styles later: Vector Ledger is the only offered HUD style (one list drives the Settings picker, the glasses menu and the previews; the picker and menu entry hide; a saved other style falls back quietly; Sodium Haze controls hidden; the other styles stay in code, unreachable, until they move to a private repository). Submission material: store/description.txt, store/features.md (what's new since 1.0.233), portal screenshots store/screenshots/portal-1357/ (8, Vector Ledger first). Same day the IRIS / OcuClaw comparison (docs/iris-ocuclaw-comparison.md) and the clean-room spec (docs/clean-room/) were merged. Full suite 2,203 passed, 2 skipped (worker). Open: Eugene's G2 check, then he withdraws 1.0.300, submits 1.0.357 and re-enters the Finance track before 20 Dec 16:00 UTC (reviewed and published).
+
 2026-12-15 UTC worker free-set (Codex GPT-6.2 Sol, task `task_cc34c52f1bc3`, NOT merged). Prepared the 1.0.357
 Finance submission with Vector Ledger as the only offered HUD style. The glasses menu and phone Settings hide
 the style picker, and Settings hides the Sodium Haze switch and calibration. A saved unavailable style falls back

@@ -111,6 +111,7 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-15 UTC from the newest worklog entries:
+- 2026-12-15 UTC beta 1.0.357 (app only, bridge 1.0.351): Vector Ledger only (submission candidate for the Finance entry; 1.0.300 to be withdrawn by Eugene).
 - 2026-12-15 UTC worker free-set (task `task_cc34c52f1bc3`, NOT merged): prepared 1.0.357 with Vector Ledger as
   the only offered HUD style. The Finance listing and eight Demo screenshots are in `store/`. Simulator checks
   confirmed the cold-start HUD, glasses menu and phone Settings. The coordinator handles submission.
@@ -1556,7 +1557,7 @@ Updated 2026-12-10 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.233 on Even Hub (seen 2026-12-11) and GitHub release v1.0.233 (Latest); beta
-  1.0.356. When Even Hub
+  1.0.357. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
