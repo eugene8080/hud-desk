@@ -17,8 +17,8 @@
 // fits its bar's slot; when none does the labels are left out rather than cut. Every page ends with the source, the
 // data time and the delay (Even's Finance track rules).
 import { t } from './i18n';
-import { drawTickerHeading, fineCells, fineMeasure, fitting, fontHeight, inkByte, INK_MAX, Surface, unitOf, type FineFont, type TurnBackground } from './fine-text';
-import { anrHistoryForPeriod, brokerDateShort, brokerRatingText, chartDomain, stackColumns, targetPriceText, upsideText, type AnalystSummaryModel, type BarChartModel, type CompanyPage, type CompanyTable, type StackChartModel } from './markets-company';
+import { drawTickerHeading, fineCells, fineMeasure, fitting, fontHeight, inkByte, INK_MAX, scaleGlassPixel, Surface, unitOf, type FineFont, type TurnBackground } from './fine-text';
+import { anrHistoryForPeriod, anrLinePixels, brokerDateShort, brokerRatingText, chartDomain, stackColumns, targetPriceText, upsideText, type AnalystSummaryModel, type AnrPixel, type BarChartModel, type CompanyPage, type CompanyTable, type StackChartModel } from './markets-company';
 import { anrDateTicks, axisNumber, dailyDateTicks, intradayTimeTicks, niceValueTicks, placePeriodLabels, seriesExtent, thinLabels, xRect, yRect, type XLabel } from './markets-chart-axes';
 import { clockText, dailyFacts, dailyHeader, dateText, fixed, formatPrice, intradayFacts, intradayPrice, shortDateText } from './markets';
 import type { AnalystHistoryPoint, AnalystPeriod } from './markets-contract';
@@ -30,18 +30,14 @@ const W = 576, H = 288, FRAME = 1, TOP = 4;
 const X0 = FRAME + 3, X1 = W - FRAME - 3;
 const GAP_CELLS = 2;
 
-type Inks = { ink: number; dim: number; soft: number; rule: number; buyBar: number; holdBar: number; sellBar: number };
-// Brightness steps for the user's level (Extra dimming): text, estimates, segment fills, rules, and ANR 3-step bars (Buy brightest, Sell dimmest).
+type Inks = { ink: number; dim: number; soft: number; rule: number };
+const ANR_BAR_INK = { buy: inkByte(3), hold: inkByte(2), sell: inkByte(1) };
+
+// Brightness steps for text, estimates, segment fills and rules.
 function inks(level: number): Inks {
   const n = Math.max(1, Math.min(INK_MAX, Math.round(level)));
-  const step = (share: number, min = 1) => inkByte(Math.max(min, Math.round(n * share)));
-  const buyLevel = Math.max(3, Math.round(n * 0.44));
-  const holdLevel = Math.max(2, Math.min(buyLevel - 1, Math.round(n * 0.24)));
-  const sellLevel = Math.max(1, Math.min(holdLevel - 1, Math.round(n * 0.12)));
-  return {
-    ink: inkByte(n), dim: step(0.55), soft: step(0.45), rule: step(0.3),
-    buyBar: inkByte(buyLevel), holdBar: inkByte(holdLevel), sellBar: inkByte(sellLevel),
-  };
+  const step = (share: number) => inkByte(Math.max(1, Math.round(n * share)));
+  return { ink: inkByte(n), dim: step(0.55), soft: step(0.45), rule: step(0.3) };
 }
 const columnsOf = (font: FineFont) => Math.floor((X1 - X0) / unitOf(font));
 const px = (text: string, font: FineFont) => fineCells(text, font) * unitOf(font);
@@ -382,36 +378,7 @@ function drawTriangle(s: Surface, x: number, y: number, dir: 'up' | 'down', leve
   }
 }
 
-// Draw a haloed polyline over stacked bars so bright lines read clearly over any bar brightness.
-function drawHaloLine(s: Surface, pts: Array<{ x: number; y: number }>, thickness: number, dashed: boolean, ink: Inks) {
-  if (pts.length < 2) return;
-  let dist = 0;
-  for (let i = 1; i < pts.length; i++) {
-    const a = pts[i - 1], b = pts[i];
-    const steps = Math.max(1, Math.ceil(Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y))));
-    for (let j = 0; j <= steps; j++) {
-      if (dashed && (dist % 5) >= 3) { dist++; continue; }
-      const x = Math.round(a.x + (b.x - a.x) * j / steps);
-      const y = Math.round(a.y + (b.y - a.y) * j / steps);
-      s.rect(x, y - 1, 1, thickness + 2, 0);
-      dist++;
-    }
-  }
-  dist = 0;
-  for (let i = 1; i < pts.length; i++) {
-    const a = pts[i - 1], b = pts[i];
-    const steps = Math.max(1, Math.ceil(Math.max(Math.abs(b.x - a.x), Math.abs(b.y - a.y))));
-    for (let j = 0; j <= steps; j++) {
-      if (dashed && (dist % 5) >= 3) { dist++; continue; }
-      const x = Math.round(a.x + (b.x - a.x) * j / steps);
-      const y = Math.round(a.y + (b.y - a.y) * j / steps);
-      s.rect(x, y, 1, thickness, ink.ink);
-      dist++;
-    }
-  }
-}
-
-function drawAnrPage(s: Surface, page: Extract<CompanyPage, { kind: 'anr' }>, plan: Plan, ink: Inks, period: AnalystPeriod) {
+function drawAnrPage(s: Surface, page: Extract<CompanyPage, { kind: 'anr' }>, plan: Plan, ink: Inks, period: AnalystPeriod, level: number) {
   const font = plan.font, lh = fontHeight(font), cw = unitOf(font);
   const ap = plan.anr ?? planAnrPage(page, font, plan.footer, period);
   if (!ap) { footerRows(s, plan.footer, font, ink); return; }
@@ -431,7 +398,7 @@ function drawAnrPage(s: Surface, page: Extract<CompanyPage, { kind: 'anr' }>, pl
     let lx = X0;
     if (row.swatch) {
       const sy = ly + Math.floor((lh - 6) / 2);
-      const col = row.swatch === 'buy' ? ink.buyBar : row.swatch === 'hold' ? ink.holdBar : ink.sellBar;
+      const col = ANR_BAR_INK[row.swatch];
       s.rect(lx, sy, 6, 6, col);
       outline(s, lx, sy, 6, 6, row.swatch === 'buy' ? ink.ink : ink.dim);
       lx += swatchCells * cw;
@@ -472,7 +439,7 @@ function drawAnrPage(s: Surface, page: Extract<CompanyPage, { kind: 'anr' }>, pl
     const plotRight = Math.max(plotLeft + 24, X1 - rightGutterW);
     const plotW = plotRight - plotLeft;
 
-    // Top mini-legend row: [2Y]  ━ Tgt $150  ┈ Px $131
+    // Top mini-legend row: thick Target and thin Price, matching the traces.
     let kx = plotLeft;
     const ky = areaTop;
     const pTag = `[${anrPeriodLabel(ap.period)}]`;
@@ -480,21 +447,25 @@ function drawAnrPage(s: Surface, page: Extract<CompanyPage, { kind: 'anr' }>, pl
     kx += px(pTag, axFont) + 6;
     const lastTgt = targets.at(-1);
     const lastPx = prices.at(-1);
+    // Keep all five tones distinct at maximum Extra dimming. The standard curve has only
+    // three lit levels there, so only the traces and their marks take the 4/5 floor.
+    const targetInk = Math.max(inkByte(5), ink.ink);
+    const priceInk = Math.max(inkByte(4), scaleGlassPixel(inkByte(8), level));
     if (lastTgt !== undefined) {
-      s.rect(kx, ky + Math.floor(ah / 2) - 1, 8, 2, ink.ink);
+      s.rect(kx, ky + Math.floor(ah / 2) - 1, 8, 2, targetInk);
       kx += 10;
       const lbl = `${t('marketsCoTarget')} ${formatPrice(lastTgt)}`;
       if (kx + px(lbl, axFont) <= X1) {
-        s.text(lbl, kx, ky, fineCells(lbl, axFont), ink.ink);
+        s.text(lbl, kx, ky, fineCells(lbl, axFont), targetInk);
         kx += px(lbl, axFont) + 7;
       }
     }
     if (lastPx !== undefined) {
-      s.pattern(kx, ky + Math.floor(ah / 2), 8, 1, ink.ink, x => x % 2 === 0);
+      s.rect(kx, ky + Math.floor(ah / 2), 8, 1, priceInk);
       kx += 10;
       const lbl = `${t('marketsCoPrice')} ${formatPrice(lastPx)}`;
       if (kx + px(lbl, axFont) <= X1) {
-        s.text(lbl, kx, ky, fineCells(lbl, axFont), ink.dim);
+        s.text(lbl, kx, ky, fineCells(lbl, axFont), priceInk);
       }
     }
 
@@ -511,7 +482,8 @@ function drawAnrPage(s: Surface, page: Extract<CompanyPage, { kind: 'anr' }>, pl
     // X coordinate of bar/point i (0..pts.length-1).
     const slot = plotW / pts.length;
     const barW = Math.max(1, Math.floor(slot) - (slot >= 4 ? 1 : 0));
-    const cx = (i: number) => plotLeft + (i + 0.5) * slot;
+    const cx = (i: number) => Math.round(plotLeft + (i + 0.5) * slot);
+    const edge = (i: number) => Math.round(plotLeft + i * slot);
 
     // 1. Stacked %Buy / %Hold / %Sell bars (three brightness levels: Buy brightest at bottom, Hold middle, Sell dimmest at top).
     for (let i = 0; i < pts.length; i++) {
@@ -519,15 +491,16 @@ function drawAnrPage(s: Surface, page: Extract<CompanyPage, { kind: 'anr' }>, pl
       const b = pt.buy ?? 0, h = pt.hold ?? 0, sl = pt.sell ?? 0;
       const sum = b + h + sl;
       if (sum <= 0) continue;
-      const bx = Math.round(plotLeft + i * slot);
+      const bx = edge(i);
       const w = Math.max(1, Math.min(barW, plotRight - bx));
       const buyH = Math.round((mainH * b) / sum);
-      const holdH = Math.round((mainH * h) / sum);
-      const sellH = Math.max(0, mainH - buyH - holdH);
+      const buyHoldH = Math.round((mainH * (b + h)) / sum);
+      const holdH = buyHoldH - buyH;
+      const sellH = mainH - buyHoldH;
       let cy = mainBottom;
-      if (buyH > 0) { cy -= buyH; s.rect(bx, cy, w, buyH, ink.buyBar); }
-      if (holdH > 0) { cy -= holdH; s.rect(bx, cy, w, holdH, ink.holdBar); }
-      if (sellH > 0) { cy -= sellH; s.rect(bx, Math.max(mainTop, cy), w, Math.min(sellH, mainBottom - mainTop), ink.sellBar); }
+      if (buyH > 0) { cy -= buyH; s.rect(bx, cy, w, buyH, ANR_BAR_INK.buy); }
+      if (holdH > 0) { cy -= holdH; s.rect(bx, cy, w, holdH, ANR_BAR_INK.hold); }
+      if (sellH > 0) s.rect(bx, mainTop, w, sellH, ANR_BAR_INK.sell);
     }
 
     // 2. Main plot right-hand axis & grid ticks.
@@ -543,22 +516,24 @@ function drawAnrPage(s: Surface, page: Extract<CompanyPage, { kind: 'anr' }>, pl
         s.rect(plotRight, Math.round(tick.y), 3, 1, ink.ink);
         s.text(tick.text, box.left, box.top, fineCells(tick.text, axFont), ink.ink);
       }
-      // Draw Price line (thinner/dotted) first, then 12M Target line (solid 2px bright) on top with black halo.
-      const pxPts: Array<{ x: number; y: number }> = [];
-      const tgtPts: Array<{ x: number; y: number }> = [];
+      const pxPts: AnrPixel[] = [];
+      const tgtPts: AnrPixel[] = [];
       pts.forEach((p, i) => {
         if (p.price !== undefined) pxPts.push({ x: cx(i), y: yOf(p.price) });
         if (p.target !== undefined) tgtPts.push({ x: cx(i), y: yOf(p.target) });
       });
-      drawHaloLine(s, pxPts, 1, true, ink);
-      drawHaloLine(s, tgtPts, 2, false, ink);
-      if (pxPts.length) {
-        const last = pxPts.at(-1)!;
-        s.rect(Math.round(last.x) - 1, Math.round(last.y) - 1, 3, 3, ink.ink);
+      // Paint both halos before either trace so a halo cannot erase the adjacent series.
+      const lines = [
+        { pixels: anrLinePixels(pxPts), height: 1, level: priceInk },
+        { pixels: anrLinePixels(tgtPts), height: 2, level: targetInk },
+      ];
+      for (const { pixels, height } of lines) {
+        for (const { x, y } of pixels) {
+          if (y + height < mainBottom) s.set(x, y + height, 0);
+        }
       }
-      if (tgtPts.length) {
-        const last = tgtPts.at(-1)!;
-        s.rect(Math.round(last.x) - 1, Math.round(last.y) - 1, 3, 3, ink.ink);
+      for (const { pixels, height, level } of lines) {
+        for (const { x, y } of pixels) s.rect(x, y, 1, height, level);
       }
     } else {
       // Bars-only (e.g. FMP grades-historical without targets): label 0% / 50% / 100% on right axis.
@@ -580,23 +555,26 @@ function drawAnrPage(s: Surface, page: Extract<CompanyPage, { kind: 'anr' }>, pl
       const spBottom = plotAreaBottom;
       const spY = scale([spreadAxis.min, spreadAxis.max], spTop + 1, spBottom - 1);
       const zeroY = spY(0);
+      const spreadFill = scaleGlassPixel(inkByte(5), level);
+      s.rect(plotLeft, zeroY, plotW, 1, ink.dim);
+      let previousY: number | undefined;
       for (let i = 0; i < pts.length; i++) {
         const sv = spreads[i];
-        if (sv === undefined) continue;
-        const bx = Math.round(plotLeft + i * slot);
-        const w = Math.max(1, Math.min(Math.max(1, Math.ceil(slot)), plotRight - bx));
+        if (sv === undefined) { previousY = undefined; continue; }
+        const bx = edge(i);
+        // Adjacent spread bars share the same rounded edge. Preserve unpaired observations as gaps.
+        const w = edge(i + 1) - bx;
         const vy = spY(sv);
         if (sv >= 0) {
-          const h = Math.max(1, zeroY - vy);
-          s.rect(bx, vy, w, h, ink.buyBar);
-          s.rect(bx, vy, w, 1, ink.ink);
+          s.rect(bx, vy, w, zeroY - vy, spreadFill);
         } else {
-          const h = Math.max(1, vy - zeroY);
-          s.pattern(bx, zeroY, w, h, ink.dim, (px0, py0) => (px0 + py0) % 2 === 0);
-          s.rect(bx, vy, w, 1, ink.ink);
+          s.rect(bx, zeroY + 1, w, vy - zeroY - 1, ink.dim);
         }
+        // Keep the step outline connected even when Extra dimming suppresses the area fill.
+        s.rect(bx, vy, w, 1, ink.ink);
+        if (previousY !== undefined) s.rect(bx, Math.min(vy, previousY), 1, Math.abs(vy - previousY) + 1, ink.ink);
+        previousY = vy;
       }
-      s.rect(plotLeft, zeroY, plotW, 1, ink.dim);
       s.rect(plotRight, spTop, 1, spBottom - spTop + 1, ink.ink);
       s.rect(plotLeft, spBottom, plotW, 1, ink.ink);
       const spTicks = [...new Set([spreadAxis.min, 0, spreadAxis.max])].sort((a, b) => a - b)
@@ -1002,13 +980,17 @@ export function renderCompanyPage(page: CompanyPage, readerFont: FineFont, level
   heading = page.kind === 'overview' ? page.title : '', background: TurnBackground = 'none', halo = false, anrPeriod: AnalystPeriod = '2Y'): number[][] {
   const font = companyPageFont(page, readerFont, footer, anrPeriod);
   const plan = planFits(page, font, footer, anrPeriod) ?? { font, footer: wrapFooter(footer, font), side: false, facts: page.kind === 'overview' ? wrapFooter(page.facts.join(' · '), font) : [] };
-  const ink = inks(level);
+  const nominal = inks(page.kind === 'anr' ? INK_MAX : level);
+  const dim = (v: number) => scaleGlassPixel(v, level);
+  const ink = page.kind === 'anr'
+    ? { ink: dim(nominal.ink), dim: dim(nominal.dim), soft: dim(nominal.soft), rule: dim(nominal.rule) }
+    : nominal;
   const s = new Surface(font, ink.ink);
   s.frame();
   drawTickerHeading(s, heading, t('pageCounter', at + 1, count), X0, TOP, X1 - X0, background, halo);
   if (page.kind === 'overview') drawOverview(s, page, plan, ink);
   else if (page.kind === 'table') drawTablePage(s, page, plan, ink);
-  else if (page.kind === 'anr') drawAnrPage(s, page, plan, ink, anrPeriod);
+  else if (page.kind === 'anr') drawAnrPage(s, page, plan, ink, anrPeriod, level);
   else if (page.kind === 'analysts') drawAnalystsPage(s, page, plan, ink);
   else if (page.kind === 'intraday') drawIntraday(s, page, plan, ink);
   else if (page.kind === 'daily') drawDaily(s, page, plan, ink);
