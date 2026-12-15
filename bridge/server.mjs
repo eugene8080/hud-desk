@@ -9,6 +9,7 @@ import { Readable } from 'node:stream';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { executable } from './platform.mjs';
 import * as o from './orca.mjs';
+import { BoardError, createOrcaBoard } from './orca-board.mjs';
 import * as secrets from './secrets.mjs';
 import { transcribe, transcribeWithEngine, voiceAvailable, startWhisper, warmWhisper, WHISPER_SERVER } from './whisper.mjs';
 import { FUNASR_ENGINE } from './chat-voice.mjs';
@@ -216,6 +217,7 @@ function codingRoutes(agents, orca, orcaSnapshotMs = 3_000) {
     void orcaSnapshot();
     return Promise.resolve(listing.available);
   }
+  const board = createOrcaBoard(orca, orcaListing, orcaSnapshotMs);
   const readThread = handle => isLocalAgent(handle)
     ? agents.read(handle).then(history => ({ ...history, menu: null, progress: '' }))
     : orca.readThread(handle);
@@ -352,6 +354,8 @@ function codingRoutes(agents, orca, orcaSnapshotMs = 3_000) {
       return { sent: text };
     },
     'GET /api/usage': () => orca.usage(),
+    'GET /api/coding/board': () => board.read(),
+    'POST /api/coding/board/move': (_q, input) => board.move(input),
     'GET /api/providers': async (q) => (await orcaSnapshot()).available ? providers(q, orca) : [],
     // Orca のフォルダ(非git)は CLI で名前を引けないため config で明示する
     'GET /api/workspaces': async () => [...(config.workspaces || []), ...((await orcaSnapshot()).available
@@ -687,7 +691,7 @@ export function createBridge({
       // the field, and the HUD dims its agenda list.
       ...(hud.routes['GET /api/hud/agenda'] && { hudAgenda: true }),
       hudCodingMessages: true,
-      orca: orcaOn, localAgents: agents.capabilities(),
+      orca: orcaOn, codingBoard: !!(orcaOn && orcaClient.readBoardWorkspaces), localAgents: agents.capabilities(),
       // search (2026-12-02; bridge/search.mjs): the modules whose content Enter on a list's Ctrl+F query can
       // search (GET /api/<module>/search). Bridges before it omit the field; the app then says to update the
       // bridge and keeps the list's own find.
@@ -936,7 +940,11 @@ async function handle(req, res, token, routes, capabilities, mail, chat, private
       }
       const route = key === 'GET /api/capabilities' ? capabilities : routes[key];
       if (!route) return send(res, 404, { error: 'not found' });
-      const result = await route(url.searchParams, req.method === 'POST' ? await body(req) : {});
+      if (url.pathname.startsWith('/api/coding/board')) res.setHeader('cache-control', 'no-store');
+      const input = req.method !== 'POST' ? {} : key === 'POST /api/coding/board/move'
+        ? await body(req).catch(() => { throw new BoardError('bad-board-move', 400); })
+        : await body(req);
+      const result = await route(url.searchParams, input);
       if (url.pathname === '/api/activity') {
         // Local diagnostics contain no bearer token, transcript, or full URL.
         const handle = url.searchParams.get('handle')?.slice(-6);
@@ -958,6 +966,7 @@ async function handle(req, res, token, routes, capabilities, mail, chat, private
     res.writeHead(200, { 'content-type': MIME[extname(file)] || 'application/octet-stream' });
     res.end(data);
   } catch (e) {
+    if (e instanceof BoardError) return send(res, e.status, { error: e.code });
     if (e instanceof WakeWordError) return send(res, e.status, { error: e.message });
     if (e instanceof ImageError || e instanceof SearchError || e instanceof LocalCloudError) {
       return send(res, e.status, { error: e.code });

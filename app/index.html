@@ -920,6 +920,12 @@
       /* Up to two lines (a sender and subject is long at 360 px), then an ellipsis. */
       .glist-tt { flex: 0 1 auto; min-width: 0; overflow: hidden; overflow-wrap: anywhere; display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; }
       .glist-row.unread .glist-tt { font-weight: 650; }
+      #coding-board-tabs { margin-bottom: 12px; }
+      #coding-board-card > .field { display: grid; grid-template-columns: minmax(0, 1fr) auto; }
+      #coding-board-card select { min-width: 0; min-height: 44px; }
+      .coding-board-row { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 8px; }
+      .coding-board-row .glist-row { grid-column: 1; }
+      .coding-board-row select { max-width: 34vw; padding-left: 8px; }
       .glist-s { flex: none; white-space: pre; color: var(--muted); }
       .glist-r { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: var(--s1); color: var(--muted); }
       .glist-note { display: flex; align-items: center; gap: 8px; min-height: var(--row); margin: 0; }
@@ -962,6 +968,18 @@
         <div class="lens-view"><canvas id="glasses-canvas" width="576" height="288" role="img" aria-label="What the glasses show now" aria-describedby="glasses-swipe-hint"></canvas><span class="lens-swipe-cue" aria-hidden="true"></span><span class="lens-touch" id="glasses-touch" aria-hidden="true"></span></div>
         <p class="lens-swipe-hint" id="glasses-swipe-hint" data-i18n="glassesControlHint">Tap, double-tap, hold or swipe here to control your glasses</p>
       </figure>
+      <div class="seg" id="coding-board-tabs" role="group" aria-label="Coding" data-i18n-aria="moduleCoding" hidden>
+        <button type="button" class="seg-item on" id="coding-sessions-tab" aria-pressed="true" data-i18n="sessionsLabel">Sessions</button>
+        <button type="button" class="seg-item" id="coding-board-tab" aria-pressed="false" data-i18n="boardTab">Board</button>
+      </div>
+      <div class="card" id="coding-board-card" role="region" aria-label="Board" data-i18n-aria="boardTab" hidden>
+        <div class="field field-inline">
+          <select id="coding-board-lanes" aria-label="Lane" data-i18n-aria="boardLane"></select>
+          <button type="button" class="btn" id="coding-board-refresh" data-i18n="refresh">Refresh</button>
+        </div>
+        <p class="muted" id="coding-board-status" role="status" hidden></p>
+        <div class="glist" id="coding-board-cards"></div>
+      </div>
       <!-- The glasses' list page as a card (Eugene, 2026-12-01: "I want to be able to select the sessions from the
            phone ... just show whatever is visible on the G2"): Sessions, Mail and Chats, filled by phone.ts from the
            glasses' last list page of the module; a tap opens the row on the glasses. Their titles, Usage, Labels

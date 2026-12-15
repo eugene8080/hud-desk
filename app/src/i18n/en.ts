@@ -1,6 +1,22 @@
 // English: the source dictionary. Every other language file has exactly these keys (Record<Key, string>).
 // Use symbols the G2 font supports. Glasses rows have width limits (tests/ui-languages.test.mjs).
 export const en = {
+  boardTab: 'Board',
+  boardPinned: 'Pinned',
+  boardTodo: 'Todo',
+  boardInProgress: 'In progress',
+  boardInReview: 'In review',
+  boardDone: 'Done',
+  boardMove: 'Move to…',
+  boardMoveButton: 'Move',
+  boardEmpty: 'No workspaces',
+  boardNoSessions: 'No open sessions',
+  boardWorking: 'Working',
+  boardWaiting: 'Waiting',
+  boardUnread: 'Unread',
+  boardUnavailable: 'Could not load the workspace board.',
+  boardMoveUnconfirmed: 'Could not confirm the move. Refresh the board and try again.',
+  boardLane: 'Lane',
   error: 'Error: {0}',
   homeTitle: 'Orca · {0} sessions',
   newSession: '＋ New session',

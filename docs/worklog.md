@@ -16,6 +16,18 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-15 UTC worker orca-board (Codex GPT-6, task `task_9e525bdbabfe`, NOT merged). Added the Coding
+workspace board on glasses and phone, with nine languages, custom Orca lanes, Pinned, filtered workspace
+sessions and status-only moves. The local Windows pipe supplies the configuration, and CLI-only boards
+show cards with moves disabled when the lane definitions are unavailable. In the official G2 simulator,
+native and Terminus both drew the board. Horizontal preview swipes changed lanes, an emulated ring hold
+opened the move picker, and a glasses move and a phone move reached their chosen Demo lanes. Phone preview
+at 390 px opened the workspace's two sessions on the glasses. Three verified screenshots went to Telegram.
+The isolated live bridge returned HTTP 200 for the real board and advertised the capability. The real board
+was only read. TypeScript, app build, fixture tests and the isolated named-pipe check passed. On main
+`0f64a57`, the full suite passed 2,184 tests with two skipped. Coordinator integration and a physical G2
+check remain open. No beta or push.
+
 2026-12-15 UTC worker private-styles (Codex GPT-6, task `task_b83c8702fe7c`, NOT merged). Two unreleased styles moved to a private repository. With the local library linked, the developer switch adds the installed styles to both pickers. A public build offers seven styles and keeps the IMU calibration probe under Diagnostics. TypeScript, linked and unlinked production builds, the public-only pack with the library linked, and 38 private tests passed. The unlinked public suite passed 2,180 tests with two skips. Local path inventories identify the files for the coordinator's history scrub. Repository publication, integration, history changes and beta upload are with the coordinator.
 2026-12-15 UTC Eugene published 1.0.300 on Even Hub (Approved 2026-12-15 01:04, now Public; package listed at 1,007,002 bytes). Finance track entry 22 (submitted 2026-12-12 20:54) stays on v1.0.300, status Entry received, awaiting campaign eligibility review; nothing more to submit. GitHub release v1.0.300 published by the coordinator (tag at 4e6d481, hud-desk-1.0.300.ehpk, 1,006,978 bytes, SHA-256 a0f3d671...e2fe9), marked Latest.
 

@@ -6,6 +6,22 @@
 import type { Key } from './en';
 
 export const zhHans: Record<Key, string> = {
+  boardTab: '看板',
+  boardPinned: '置顶',
+  boardTodo: '待办',
+  boardInProgress: '进行中',
+  boardInReview: '审核中',
+  boardDone: '已完成',
+  boardMove: '移至…',
+  boardMoveButton: '移动',
+  boardEmpty: '没有工作区',
+  boardNoSessions: '没有打开的会话',
+  boardWorking: '工作中',
+  boardWaiting: '等待中',
+  boardUnread: '未读',
+  boardUnavailable: '无法加载工作区看板。',
+  boardMoveUnconfirmed: '无法确认移动。请刷新看板后重试。',
+  boardLane: '栏目',
   error: '错误: {0}',
   homeTitle: 'Orca · {0} 个会话',
   newSession: '＋ 新会话',

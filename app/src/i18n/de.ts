@@ -4,6 +4,22 @@
 import type { Key } from './en';
 
 export const de: Record<Key, string> = {
+  boardTab: 'Board',
+  boardPinned: 'Angeheftet',
+  boardTodo: 'Offen',
+  boardInProgress: 'In Arbeit',
+  boardInReview: 'In Prüfung',
+  boardDone: 'Erledigt',
+  boardMove: 'Verschieben nach…',
+  boardMoveButton: 'Verschieben',
+  boardEmpty: 'Keine Arbeitsbereiche',
+  boardNoSessions: 'Keine offenen Sitzungen',
+  boardWorking: 'Arbeitet',
+  boardWaiting: 'Wartet',
+  boardUnread: 'Ungelesen',
+  boardUnavailable: 'Das Workspace-Board konnte nicht geladen werden.',
+  boardMoveUnconfirmed: 'Der Wechsel wurde nicht bestätigt. Aktualisiere das Board und versuche es erneut.',
+  boardLane: 'Spalte',
   error: 'Fehler: {0}',
   homeTitle: 'Orca · {0} Sitzungen',
   newSession: '＋ Neue Sitzung',

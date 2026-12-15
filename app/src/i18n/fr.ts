@@ -5,6 +5,22 @@
 import type { Key } from './en';
 
 export const fr: Record<Key, string> = {
+  boardTab: 'Tableau',
+  boardPinned: 'Épinglés',
+  boardTodo: 'À faire',
+  boardInProgress: 'En cours',
+  boardInReview: 'En révision',
+  boardDone: 'Terminé',
+  boardMove: 'Déplacer vers…',
+  boardMoveButton: 'Déplacer',
+  boardEmpty: 'Aucun espace de travail',
+  boardNoSessions: 'Aucune session ouverte',
+  boardWorking: 'En cours',
+  boardWaiting: 'En attente',
+  boardUnread: 'Non lu',
+  boardUnavailable: 'Impossible de charger le tableau.',
+  boardMoveUnconfirmed: 'Le déplacement reste à confirmer. Actualisez le tableau, puis réessayez.',
+  boardLane: 'Colonne',
   error: 'Erreur : {0}',
   homeTitle: 'Orca · {0} sessions',
   newSession: '＋ Nouvelle session',

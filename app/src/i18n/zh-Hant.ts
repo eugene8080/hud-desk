@@ -7,6 +7,22 @@
 import type { Key } from './en';
 
 export const zhHant: Record<Key, string> = {
+  boardTab: '看板',
+  boardPinned: '已釘選',
+  boardTodo: '待辦',
+  boardInProgress: '進行中',
+  boardInReview: '審查中',
+  boardDone: '已完成',
+  boardMove: '移至…',
+  boardMoveButton: '移動',
+  boardEmpty: '沒有工作區',
+  boardNoSessions: '沒有開啟的工作階段',
+  boardWorking: '工作中',
+  boardWaiting: '等候中',
+  boardUnread: '未讀',
+  boardUnavailable: '無法載入工作區看板。',
+  boardMoveUnconfirmed: '無法確認移動。請重新整理看板後再試。',
+  boardLane: '欄位',
   error: '錯誤: {0}',
   homeTitle: 'Orca · {0} 個工作階段',
   newSession: '＋ 新工作階段',

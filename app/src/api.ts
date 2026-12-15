@@ -97,6 +97,13 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown, tim
 // needsYouAt / finishedAt (2026-12-02, Agent activity; bridge/activity.mjs agentAttention): on an Orca row whose
 // agent waits for you (blocked or waiting) or finished a turn at most 30 min ago, the PC-clock time that began.
 export type Thread = { handle: string; title: string; agent: string; state: 'idle' | 'busy' | 'unknown'; workspaceId?: string; workspaceName?: string; worktreeName?: string; workspaceLabel?: string; lastOutputAt?: number; unread?: boolean; activityAt?: number; hermesGroup?: 'bot' | 'session' | 'job'; readOnly?: boolean; model?: string; needsYouAt?: number; finishedAt?: number };
+export type BoardCard = {
+  id: string; selector: string; project: string; name: string; branch: string; status: string;
+  pinned: boolean; unread: boolean; lastActivityAt: number | null; agentState: 'none' | 'idle' | 'working' | 'waiting';
+  linkedPR: number | null;
+};
+export type BoardLane = { id: string | null; label: string; movable: boolean; cards: BoardCard[] };
+export type CodingBoard = { lanes: BoardLane[] };
 // AI Chat, under the same authenticated private routes as Reader, Email and Messaging.
 // A POST to messages accepts one question. Poll detail for the answer or a localized error code.
 export type AiEngineId = 'local' | 'claude' | 'claude-workspace' | 'codex' | 'cursor' | 'openrouter' | 'openrouter-phone' | 'antigravity' | 'gemini';
@@ -429,7 +436,7 @@ export const api = {
   // A page the glasses rejected: one line of sizes, no text (bridge logs '[app] page rejected ...'). Older bridges answer 404.
   diagPage: (line: string) => call<{ ok: boolean }>('POST', '/api/diag/page', { line }, 5000),
   // search: the modules this bridge searches (capabilities.search); an older bridge omits it.
-  capabilities: () => call<{ voice: boolean; wakeWord?: boolean; wakeFollowUp?: boolean; hudAgenda?: boolean; hudCodingMessages?: boolean; bridgeVersion?: string; modules?: string[]; search?: string[]; ai?: AiEngineId[]; aiCalendar?: boolean; aiChatEngine?: boolean; chatFeatures?: ChatFeatures; chatTranslateTargets?: string[]; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: ReaderPdfSetting[]; readerCloudProxy?: ReaderCloudProxy; readerExport?: boolean; readerLibrary?: boolean; readerNews?: number; chatShare?: boolean; chatSort?: string[]; codingSort?: string[]; slashCommands?: string[]; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }>; widget?: boolean; localCloudAi?: boolean; markets?: { providers: MarketsProviderInfo[] } }>('GET', '/api/capabilities'),
+  capabilities: () => call<{ voice: boolean; wakeWord?: boolean; wakeFollowUp?: boolean; hudAgenda?: boolean; hudCodingMessages?: boolean; bridgeVersion?: string; modules?: string[]; search?: string[]; ai?: AiEngineId[]; aiCalendar?: boolean; aiChatEngine?: boolean; chatFeatures?: ChatFeatures; chatTranslateTargets?: string[]; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: ReaderPdfSetting[]; readerCloudProxy?: ReaderCloudProxy; readerExport?: boolean; readerLibrary?: boolean; readerNews?: number; chatShare?: boolean; chatSort?: string[]; codingSort?: string[]; codingBoard?: boolean; slashCommands?: string[]; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }>; widget?: boolean; localCloudAi?: boolean; markets?: { providers: MarketsProviderInfo[] } }>('GET', '/api/capabilities'),
   // Markets (2026-12-10; capabilities.markets, bridge/markets.mjs, docs/markets.md): the bridge's MarketsSource. A failure's
   // message is the bridge's code ('terminal-offline', 'bad symbol', ...): app/src/markets.ts marketsErrorText names it.
   markets: {
@@ -631,6 +638,8 @@ export const api = {
   },
   health: () => call<{ ok: boolean }>('GET', '/healthz'),
   threads: () => call<Thread[]>('GET', '/api/threads'),
+  codingBoard: () => call<CodingBoard>('GET', '/api/coding/board'),
+  moveCodingCard: (id: string, status: string) => call<{ id: string; status: string }>('POST', '/api/coding/board/move', { id, status }),
   // The '/' picker (2026-12-03; capabilities.slashCommands): a Coding session's slash commands, names and short
   // descriptions (app/src/slash.ts readCommands checks the answer).
   commands: (handle: string) => call<unknown>('GET', `/api/commands?${new URLSearchParams({ handle })}`, undefined, 15000),

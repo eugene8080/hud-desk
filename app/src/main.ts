@@ -64,6 +64,8 @@ import { syncWidgetKey } from './widget-key';
 import { FINE_FONTS, FINE_TILES, fineMenuLabel, fineLabel, compareSampleStart, NATIVE_SIZE, fitMarkdownTables, pixelTableFit, nativeTableFit, type TableFit, scannerCells, fineLayout, fineMeasure, fineCells, renderFineScreen, renderFontComparison, renderBackgroundComparison, type FindMark, fontSample, FONTS_BY_SIZE, captionTiles, labelTiles, renderKeysPage, renderTextPage, renderUsagePage, fineListLayout, fineListBase, fineListTiles, type FineList, type UsagePage, inkByte, INK_MAX, nativeTextColor, parseInk, scaleGlassPixels, DEFAULT_TURN_BACKGROUND, TURN_BACKGROUNDS, parseTurnBackground, turnBackgroundLabel, type FineFont, type FineStatus, type TurnBackground } from './fine-text';
 import { agentLabel, sessionRow, sessionHeading, moduleHeading, moduleButton, moduleLabel, rangeLabel, offeredModules, nextModule, stepModule, moduleStrip, stripText, stripLabels, MENU_HEAD, MENU_COUNT, MENU_LEFT, MENU_RIGHT, MENU_CURSOR, MENU_DOTS, sessionAgentLabel, sessionAgentFit, originAgentLabel, menuNativeText, menuCursorText, nativeRight, glassWidth, compactSessionTitle, compactRow, type GlassModule, type ModulePosition, type SessionColumns } from './session-list';
 import { markSeen, parseSeen, readMarker, withBaseline, type SeenMap } from './coding-read';
+import { boardLaneLabel } from './coding-board';
+import type { BoardCard, CodingBoard } from './api';
 import { fitFindLabel, findStep, isHit, rowText, type FindPage, type FindResult, type FindRow } from './list-find';
 import { MAX_QUERY_CHARS, markMatches, matchesWords, matchRanges, queryWords } from './text-match.mjs';
 import { Mail, mailColumns, imageNumbers, MAIL_ACCOUNTS_KEY, MAIL_LABELS_KEY, type ReaderContent, type ReaderLink, type ReaderPdf, type ReaderSource } from './mail';
@@ -164,7 +166,7 @@ type Screen = (
       // The module strip (2026-12-10): while set, row 0 shows every offered module with this one bracketed under the
       // strip's cursor, and swipes move along it (openStrip). Kept on the screen object, so a repaint of the same page
       // keeps it and any other page closes it (show clears it on a list that was not on screen).
-      strip?: GlassModule; readerTabChoice?: ReaderTab; pageJump?: ListPageJump }
+      strip?: GlassModule; readerTabChoice?: ReaderTab; pageJump?: ListPageJump; stepBoardLane?: (step: -1 | 1) => Promise<boolean>; holdBoardRow?: (row: number) => void }
   | { kind: 'text'; title: string; text: string; shownText?: string; openAtPosition?: number; usagePage?: UsagePage; conversationText?: string; choiceMenu?: ChoiceMenu | null; tail?: boolean; offset?: number; pageText?: string; pages?: ReaderPage[]; pageTarget?: number; pageWriting?: boolean; reading?: boolean; refreshing?: boolean; responsePage?: number; openAtResponse?: boolean; openingOffset?: number; voiceLines?: { id: string; line: number }[]; messageLines?: ChatMessageSpan[]; chatChoice?: number; aiAnswerIndex?: number; aiModelLabel?: string; model?: string; voice?: boolean; voiceHint?: string; voiceTail?: boolean; activityLabel?: string; activityState?: string; reportedSeconds?: number | null; statusFrame?: number; statusStartedAt?: number; savedHistory?: boolean; reader?: ReaderSource & { coding?: Thread }; fine?: FineFont; pagesFine?: FineFont; tiles?: number[][]; fineLabel?: string; fineQueued?: boolean; comparison?: Comparison; compareSelected?: number; listFonts?: boolean; imageView?: ImageView; keysPage?: boolean; sharePage?: SharePage; tickerView?: TickerScreen; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; menuFallback?: 'short' | 'none'; onClick?: () => void; onBack?: () => void;
       codingReplyPending?: boolean;
       // Find marks (2026-12-02): the query's words while Find is on in this reader; pagesMarks: the words the pages were cut with.
@@ -417,8 +419,9 @@ const LIST_TEXT_KEY = 'list-text';
 const NATIVE_LIST_ROWS = 10;
 const listRows = (font: ReaderText = listText) => font === 'native' ? NATIVE_LIST_ROWS : fineListLayout(font).rows;
 // The module lists use edge swipes for paging, leaving every row after the fixed controls usable.
-const codingFirstRow = 3, chatFirstRow = 2, readerFirstRow = 1, aiFirstRow = 3;
-const codingPageSize = (font: ReaderText = listText) => listRows(font) - codingFirstRow;
+const chatFirstRow = 2, readerFirstRow = 1, aiFirstRow = 3;
+const codingFirstRow = () => codingBoardOffered ? 4 : 3;
+const codingPageSize = (font: ReaderText = listText) => listRows(font) - codingFirstRow();
 const chatPageSize = (font: ReaderText = listText) => listRows(font) - chatFirstRow;
 const aiPageSize = (font: ReaderText = listText) => listRows(font) - aiFirstRow;
 // Markets (2026-12-10): one ticker per row under row 0, nine in native text.
@@ -530,6 +533,7 @@ const originToggleLabel = () => originToggleRow(viewOrigin);
 // without them keeps the saved choice and shows Recent.
 let codingSort: CodingSort = 'recent';
 let codingSortBridge = false;
+let codingBoardOffered = false;
 const codingSortNow = (): CodingSort => codingSortBridge ? codingSort : 'recent';
 // The session under the Coding list's cursor (none on row 0 or a filter row).
 const codingCursorHandle = () => lastLists.coding?.rowKeys?.[positions.coding.cursor - 1];
@@ -717,7 +721,7 @@ let chatSortBridge = false;
 let searchModules = new Set<GlassModule>();
 // The '/' picker (2026-12-03; capabilities.slashCommands): the agents whose slash commands the bridge lists.
 let slashAgentsOffered: SlashAgent[] = [];
-function applyCapabilities(capabilities: { bridgeVersion?: unknown; ai?: AiEngineId[]; aiCalendar?: boolean; aiChatEngine?: boolean; chatFeatures?: ChatFeatures; chatTranslateTargets?: unknown; readerEngines?: unknown; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: unknown; readerExport?: boolean; readerLibrary?: boolean; readerNews?: unknown; chatShare?: boolean; chatSort?: unknown; codingSort?: unknown; slashCommands?: unknown; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; search?: unknown; localCloudAi?: boolean } | null) {
+function applyCapabilities(capabilities: { bridgeVersion?: unknown; ai?: AiEngineId[]; aiCalendar?: boolean; aiChatEngine?: boolean; chatFeatures?: ChatFeatures; chatTranslateTargets?: unknown; readerEngines?: unknown; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: unknown; readerExport?: boolean; readerLibrary?: boolean; readerNews?: unknown; chatShare?: boolean; chatSort?: unknown; codingSort?: unknown; codingBoard?: boolean; slashCommands?: unknown; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; search?: unknown; localCloudAi?: boolean } | null) {
 
   phone?.setBridgeUpdate(bridgeUpdateAvailable(capabilities, demoConnection));
   if (capabilities) applyAiEngines(capabilities.ai);
@@ -748,6 +752,11 @@ function applyCapabilities(capabilities: { bridgeVersion?: unknown; ai?: AiEngin
     const activity = codingSortOffered(capabilities.codingSort);
     if (activity !== codingSortBridge) {
       codingSortBridge = activity;
+      moduleCache.delete('coding');
+      phone?.render();
+    }
+    if ((capabilities.codingBoard === true) !== codingBoardOffered) {
+      codingBoardOffered = capabilities.codingBoard === true;
       moduleCache.delete('coding');
       phone?.render();
     }
@@ -2793,7 +2802,7 @@ async function setListText(mode: ReaderText) {
     positions[module] = { page: Math.floor(index / size), cursor: cursor < first ? cursor : first + index % size };
     moduleStrides[module] = { ...stride, size };
   }
-  resize('coding', { size: codingPageSize(before), limit: Infinity, first: codingFirstRow }, codingPageSize(mode));
+  resize('coding', { size: codingPageSize(before), limit: Infinity, first: codingFirstRow() }, codingPageSize(mode));
   const email = moduleStrides.email;
   if (email) resize('email', email, Math.min(email.limit, listRows(mode) - email.first));
   const chat = moduleStrides.chat;
@@ -2941,33 +2950,30 @@ function home(askedPage?: number, askedRow?: number, mounted?: SessionMenuScreen
     const threads = codingListOf(allThreads);
     for (const t of allThreads) if (t.workspaceId) workspaceNames.set(t.workspaceId, (t.agent === 'hermes' ? t.workspaceLabel : t.workspaceName) || t.workspaceLabel || t.workspaceName || tr('workspaceFallback'));
     const workspaceFilter = workspaceSummary(viewWorkspaces, viewProvider, workspaceNames);
-    // Native: nine rows under row 0, two filters plus seven sessions. A pixel font: as many as it fits.
+    // The Board action and two filters take the lead rows before sessions.
+    const first = codingFirstRow();
     const pageSize = codingPageSize();
     const pageCount = Math.max(1, Math.ceil(threads.length / pageSize));
-    // The kept session's page and row (row 0 and the two filter rows come first).
+    // The kept session's page and row.
     const kept = follow ? threads.findIndex(t => t.handle === follow) : -1;
     if (kept >= 0) page = Math.floor(kept / pageSize);
     page = Math.max(0, Math.min(page, pageCount - 1));
-    const keepRow = kept >= 0 ? kept - page * pageSize + 3 : undefined;
+    const keepRow = kept >= 0 ? kept - page * pageSize + first : undefined;
     const start = page * pageSize;
     const visible = threads.slice(start, start + pageSize);
-    const actions: { label: string; run: () => unknown }[] = [
-      { label: `* ${tr('filterAgent')} ${providerFilterLabel()}`, run: () => { enterPage('agents'); return viewOptions(); } },
-      { label: `* ${tr('filterWorkspace')} [${workspaceFilter}]`, run: () => { enterPage('workspaces'); return workspaceOptions(); } },
-      ...visible.map(t => ({ label: sessionRow(t.title, t.handle, t.agent, readMarker(t, codingSeen), t.workspaceName, t.worktreeName), run: () => thread(t) })),
+    const lead: { columns: SessionColumns; run: () => unknown }[] = [
+      ...(codingBoardOffered ? [{ columns: { marker: '*', title: tr('boardTab'), right: '' }, run: () => openCodingBoard(home) }] : []),
+      { columns: { marker: '*', title: tr('filterAgent'), right: providerFilterLabel() }, run: () => { enterPage('agents'); return viewOptions(); } },
+      { columns: { marker: '*', title: tr('filterWorkspace'), right: `[${workspaceFilter}]` }, run: () => { enterPage('workspaces'); return workspaceOptions(); } },
     ];
-    const columns = actions.map((a, i): SessionColumns => {
-      const t = i >= 2 ? visible[i - 2] : undefined;
-      if (t) return codingColumns(t);
-      return i === 0 ? { marker: '*', title: tr('filterAgent'), right: providerFilterLabel() }
-        : i === 1 ? { marker: '*', title: tr('filterWorkspace'), right: `[${workspaceFilter}]` } : { marker: '', title: a.label, right: '' };
-    });
+    const columns = [...lead.map(action => action.columns), ...visible.map(codingColumns)];
     // Row 0 (2026-11-30): '[Coding {4}]', the sessions of this list marked '/' (unread); '1-7 of 23', this
     // page's sessions of the list. Both count only the sessions the list shows: the Sessions setting
     // (All, Orca Panes, Unattached), then the agent and workspace filters (codingThreads).
     const content: ModuleListContent = { columns, count: rangeLabel(start, visible.length, threads.length),
       pageJump: listPageJump(page, pageSize, threads.length, target => home(target, 1)),
-      unread: codingUnread(threads), firstItem: 2, itemCount: visible.length, rowKeys: [undefined, undefined, ...visible.map(t => t.handle)],
+      unread: codingUnread(threads), firstItem: lead.length, itemCount: visible.length,
+      rowKeys: [...lead.map(() => undefined), ...visible.map(t => t.handle)],
       onPreviousPage: page > 0 ? () => home(page - 1, -1) : undefined,
       onNextPage: page + 1 < pageCount ? () => home(page + 1, 1) : undefined,
       menuActions: [
@@ -2979,8 +2985,9 @@ function home(askedPage?: number, askedRow?: number, mounted?: SessionMenuScreen
         ...(codingSortBridge ? [{ id: CODING_SORT_MENU_ID, label: sortMenuLabel(codingSort), run: () => changeCodingSort() }] : []),
       ],
       ...(keepRow !== undefined && { keepRow }),
-      items: actions.map(a => a.label),
-      onPick: i => actions[i]?.run() };
+      items: [...lead.map(action => compactRow(action.columns)),
+        ...visible.map(t => sessionRow(t.title, t.handle, t.agent, readMarker(t, codingSeen), t.workspaceName, t.worktreeName))],
+      onPick: i => i < lead.length ? lead[i]?.run() : visible[i - lead.length] && thread(visible[i - lead.length]) };
     await showModuleList('coding', page, selected, content, mounted);
     // The kept row places this read's cursor only: a later redraw of the cached page (a module switch back)
     // uses the cursor as it is then.
@@ -2997,6 +3004,107 @@ const codingListOf = (allThreads: Thread[]) => codingOrder(codingThreads(allThre
 const codingColumns = (t: Thread): SessionColumns => ({ marker: readMarker(t, codingSeen), title: compactSessionTitle(t.title, t.handle),
   right: sessionAgentLabel(t.workspaceName || '', t.agent, t.worktreeName), rightFit: sessionAgentFit(t.workspaceName || '', t.agent, t.worktreeName),
   busy: t.state === 'busy', handle: t.handle });
+
+// The same aligned list renderer as Coding, with its own cursor and page.
+// Board navigation never changes the user's saved session filters.
+function boardList(title: string, count: string, rows: SessionColumns[], page: number, selected: number,
+  onPick: (row: number) => unknown, onBack: () => unknown, redraw: (page: number, row: number) => Promise<void>,
+  empty: string, headAction?: () => unknown): SessionMenuScreen {
+  const size = listRows() - 1;
+  const start = page * size;
+  const shown = rows.slice(start, start + size);
+  const columns = shown.length ? shown : [{ marker: '', title: empty, right: '' }];
+  const head = moduleButton(title);
+  const cursor = shown.length ? (selected < 0 ? shown.length : Math.min(selected, shown.length)) : headAction ? 0 : -1;
+  return {
+    kind: 'list', title, pickHead: head, count, columns, items: [head, ...columns.map(compactRow)],
+    headings: [...(headAction ? [] : [0]), ...(shown.length ? [] : [1])],
+    selected: cursor, paintedSelection: cursor,
+    onPreviousPage: page > 0 ? () => redraw(page - 1, -1) : undefined,
+    onNextPage: start + size < rows.length ? () => redraw(page + 1, 1) : undefined,
+    onBack: () => { void onBack(); },
+    onPick: row => { if (row === 0) void headAction?.(); else if (shown[row - 1]) void onPick(start + row - 1); },
+  };
+}
+
+async function openCodingBoard(back: () => unknown = home) {
+  const owner = current;
+  try {
+    const board = await api.codingBoard();
+    if (current === owner) await showBoardLane(board, 0, 0, 1, back);
+  } catch {
+    if (current === owner) await show({ kind: 'text', title: tr('boardTab'), text: tr('boardUnavailable'), onBack: () => { void back(); } });
+  }
+}
+
+async function showBoardLane(board: CodingBoard, index: number, page: number, selected: number, back: () => unknown) {
+  const lane = board.lanes[index];
+  if (!lane) return;
+  const title = boardLaneLabel(lane);
+  const rows = lane.cards.map((card): SessionColumns => ({
+    marker: card.unread ? '•' : '',
+    title: card.name,
+    right: [card.agentState === 'waiting' ? '!' : card.agentState === 'working' ? tr('boardWorking') : '', card.project].filter(Boolean).join(' · '),
+    busy: card.agentState === 'working',
+  }));
+  const redraw = (next: number, row: number) => showBoardLane(board, index, next, row, back);
+  const lanePicker = (pickerPage = 0, cursor = 1): Promise<void> => show(boardList(tr('boardLane'), '',
+    board.lanes.map(item => ({ marker: '', title: boardLaneLabel(item), right: String(item.cards.length) })),
+    pickerPage, cursor, next => showBoardLane(board, next, 0, 1, back), () => redraw(page, 0), lanePicker, tr('boardEmpty')));
+  const screen = boardList(title, String(rows.length), rows, page, selected,
+    n => showBoardSessions(lane.cards[n], () => redraw(page, n % (listRows() - 1) + 1)), back, redraw, tr('boardEmpty'), lanePicker);
+  screen.stepBoardLane = async step => {
+    const next = index + step;
+    if (!board.lanes[next]) return false;
+    await showBoardLane(board, next, 0, 1, back);
+    return true;
+  };
+  screen.holdBoardRow = row => {
+    const card = row > 0 ? lane.cards[page * (listRows() - 1) + row - 1] : undefined;
+    if (card) void showBoardMove(board, card, () => redraw(page, row), back, lane.id === null);
+  };
+  screen.onHold = () => screen.holdBoardRow?.(screen.selected ?? 0);
+  await show(screen);
+}
+
+async function showBoardMove(board: CodingBoard, card: BoardCard, returnToCard: () => unknown, back: () => unknown, pinned: boolean) {
+  const destinations = board.lanes.filter(lane => lane.movable && lane.id !== null && lane.id !== card.status);
+  if (!destinations.length) return;
+  let moving = false;
+  const chooser = (page = 0, row = 1): Promise<void> => show(boardList(tr('boardMove'), '',
+    destinations.map(lane => ({ marker: '', title: boardLaneLabel(lane), right: '' })),
+    page, row, async n => {
+      const status = destinations[n].id;
+      if (moving || status === null) return;
+      moving = true;
+      const owner = current;
+      try {
+        await api.moveCodingCard(card.id, status);
+        const fresh = await api.codingBoard();
+        if (current !== owner) return;
+        const destination = fresh.lanes.findIndex(lane => lane.id === (pinned ? null : status));
+        await showBoardLane(fresh, Math.max(0, destination), 0, 1, back);
+      } catch {
+        if (current !== owner) return;
+        const refresh = () => { void openCodingBoard(back); };
+        await show({ kind: 'text', title: tr('boardTab'), text: tr('boardMoveUnconfirmed'), onBack: refresh, onClick: refresh });
+      } finally { moving = false; }
+    }, returnToCard, chooser, tr('boardEmpty')));
+  await chooser();
+}
+
+function showBoardSessions(card: BoardCard, back: () => unknown = home) {
+  const owner = current;
+  return guard(card.name, async () => {
+    const threads = (await api.threads()).filter(row => row.workspaceId === card.id);
+    if (current !== owner) return;
+    const ordered = codingOrder(threads, codingSortNow(), row => readMarker(row, codingSeen) === '/');
+    const draw = (page: number, selected: number): Promise<void> => show(boardList(card.name, String(ordered.length),
+      ordered.map(codingColumns), page, selected, n => thread(ordered[n], '', () => draw(page, n % (listRows() - 1) + 1)),
+      back, draw, tr('boardNoSessions')));
+    await draw(0, 1);
+  }, () => { void back(); });
+}
 
 // A cold bridge can answer before collecting all rows. Read the same page again in place.
 const LIST_RETRY_MS = 1500, LIST_RETRIES = 10;
@@ -8755,6 +8863,11 @@ function previewGesture(g: PreviewGesture): PreviewAnswer | Promise<PreviewAnswe
       glassEvent(OsEventTypeList.DOUBLE_CLICK_EVENT);
       return;
     case 'hold': {
+      if (s.kind === 'list' && s.holdBoardRow) {
+        const row = previewRow(s, g.at);
+        s.holdBoardRow(row?.index ?? s.selected ?? 0);
+        return;
+      }
       // A reader with `hold` talks (Coding, Messaging, AI Chat); a document's hold (DocReader.onHold) is its Delete, which the menu has.
       const talks = s.kind === 'text' && !!s.reader && !(s.reader instanceof DocReader) && !!s.reader.hold;
       if (!talks) {
@@ -9006,6 +9119,7 @@ function commandItems(origin: Screen): FinderItem[] {
   if (activeModule === 'coding') items.push(
     ...(orcaAvailable ? [{ label: tr('menuNewSession'), run: (up: Up) => { enterPage('newSession', up); return newSession(); } }] : []),
     { label: tr('menuUsage'), run: up => { enterPage('usage', up); return usage(); } },
+    ...(codingBoardOffered ? [{ label: tr('boardTab'), run: (up: Up) => openCodingBoard(up) }] : []),
     { label: tr('filterAgent'), run: up => { enterPage('agents', up); return viewOptions(); } },
     { label: tr('filterWorkspace'), run: up => { enterPage('workspaces', up); return workspaceOptions(); } });
   if (activeModule === 'email') items.push(
@@ -9317,7 +9431,7 @@ async function loadFindPage(f: ListFind, page: number): Promise<FindPage | null>
     const size = codingPageSize();
     const visible = threads.slice(page * size, (page + 1) * size);
     if (!visible.length) return null;
-    return { rows: rows(codingFirstRow, visible.map(codingColumns)), hasMore: (page + 1) * size < threads.length };
+    return { rows: rows(codingFirstRow(), visible.map(codingColumns)), hasMore: (page + 1) * size < threads.length };
   }
   if (f.module === 'email') {
     const result = await mail.list(page, listRows() - 1);
@@ -9678,7 +9792,7 @@ async function loadListPage(s: SessionMenuScreen, step: -1 | 1, mounted: Screen)
 }
 
 function turnGlassPage(s: Screen, step: -1 | 1, refreshAtEnd: boolean): boolean | Promise<boolean> {
-  if (s.kind === 'list') return turnListPage(s, step);
+  if (s.kind === 'list') return s.stepBoardLane ? s.stepBoardLane(step) : turnListPage(s, step);
   if (s.imageView) return moveImage(s, step);
   if (s.comparison) {
     moveComparison(s, step);
@@ -9732,7 +9846,7 @@ function gmailKey(ev: KeyboardEvent, s: Screen, glassEvent: (type: OsEventTypeLi
         if (!modulePending && !moduleList.paging) void selectReaderTab(stepReaderTab(tabs, readerTab, step));
         return true;
       }
-      if (moduleList || reader) void turnGlassPage(s, step, true);
+      if (moduleList || reader || list?.stepBoardLane) void turnGlassPage(s, step, true);
       else glassEvent(step < 0 ? OsEventTypeList.SCROLL_TOP_EVENT : OsEventTypeList.SCROLL_BOTTOM_EVENT);
       return true;
     }
@@ -13292,6 +13406,8 @@ async function main() {
     setSessionOrigin: async origin => { await setSessionOrigin(parseSessionOrigin(origin)); refreshGlasses(); },
     codingSort: () => codingSort,
     codingSortOffered: () => codingSortBridge,
+    codingBoardOffered: () => codingBoardOffered,
+    openBoardCard: card => showBoardSessions(card, () => openCodingBoard()),
     setCodingSort: sort => changeCodingSort(sort, true).then(() => {}),
     setProvider: async id => {
       const store = prefs;

@@ -74,6 +74,8 @@ function phoneModule(document, usage) {
   modules['./phone-key-field'] = load('phone-key-field.ts', {});
   modules['./phone-card'] = load('phone-card.ts', { document });
   modules['./phone-markets'] = load('phone-markets.ts', { document, require: name => name === './i18n' ? i18n : modules[name] });
+  modules['./coding-board'] = load('coding-board.ts', { require: () => i18n });
+  modules['./phone-coding-board'] = load('phone-coding-board.ts', { document, require: name => modules[name] });
   // Offline reading (2026-12-07): app/src/phone-offline.ts and the store it reads its constants from.
   modules['./offline-store'] = load('offline-store.ts', { TextEncoder, URL, Intl, require: () => ({}) });
   modules['./phone-offline'] = load('phone-offline.ts', { document, Intl, require: name => ({ './i18n': i18n, './offline-store': modules['./offline-store'] })[name] });

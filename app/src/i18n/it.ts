@@ -5,6 +5,22 @@
 import type { Key } from './en';
 
 export const it: Record<Key, string> = {
+  boardTab: 'Bacheca',
+  boardPinned: 'In evidenza',
+  boardTodo: 'Da fare',
+  boardInProgress: 'In corso',
+  boardInReview: 'In revisione',
+  boardDone: 'Completato',
+  boardMove: 'Sposta in…',
+  boardMoveButton: 'Sposta',
+  boardEmpty: 'Nessuno spazio di lavoro',
+  boardNoSessions: 'Nessuna sessione aperta',
+  boardWorking: 'In corso',
+  boardWaiting: 'In attesa',
+  boardUnread: 'Non letto',
+  boardUnavailable: 'Impossibile caricare la bacheca.',
+  boardMoveUnconfirmed: 'Spostamento non confermato. Aggiorna la bacheca e riprova.',
+  boardLane: 'Colonna',
   error: 'Errore: {0}',
   homeTitle: 'Orca · {0} sessioni',
   newSession: '＋ Nuova sessione',

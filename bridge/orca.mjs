@@ -68,8 +68,9 @@ export async function orca(args, { timeoutMs = 15000 } = {}) {
 
 // Orca's local CLI uses newline-delimited RPC on Windows. The CLI remains the
 // fallback for custom/remote runtimes and for desktop versions with older RPCs.
-// Only the read call sites below use this path. Never log the descriptor or frames.
-async function desktopRead(method, params) {
+// Never log the descriptor or frames. A write can fall back only before its
+// request was submitted; a lost reply does not establish that Orca refused it.
+async function desktopCall(method, params) {
   if (!desktopRuntime) throw new Error('Use the configured Orca CLI');
   const { authToken, runtimeId, transports } = JSON.parse(await readFile(join(orcaUserDataDir(), 'orca-runtime.json'), 'utf8'));
   const endpoint = transports?.find(transport => transport.kind === 'named-pipe')?.endpoint;
@@ -80,15 +81,20 @@ async function desktopRead(method, params) {
   return new Promise((resolve, reject) => {
     const id = randomUUID();
     const socket = createConnection(endpoint);
-    const fail = () => socket.destroy(new Error('Local Orca read unavailable'));
+    let submitted = false;
+    const unavailable = () => Object.assign(new Error('Local Orca request unavailable'), { submitted });
+    const fail = () => socket.destroy(unavailable());
     const timer = setTimeout(fail, 750);
     let buffer = '';
-    socket.once('error', reject);
+    socket.once('error', () => reject(unavailable()));
     socket.once('close', () => {
       clearTimeout(timer);
-      reject(new Error('Local Orca read closed'));
+      reject(unavailable());
     });
-    socket.once('connect', () => socket.write(JSON.stringify({ id, authToken, method, params }) + '\n'));
+    socket.once('connect', () => {
+      submitted = true;
+      socket.write(JSON.stringify({ id, authToken, method, params }) + '\n');
+    });
     socket.setEncoding('utf8').on('data', chunk => {
       buffer += chunk;
       if (Buffer.byteLength(buffer) > 16 * 1024 * 1024) return fail();
@@ -98,8 +104,13 @@ async function desktopRead(method, params) {
         try { frame = JSON.parse(buffer.slice(0, end)); } catch { return fail(); }
         buffer = buffer.slice(end + 1);
         if (frame?._keepalive) continue;
-        if (frame?.ok !== true || frame.id !== id || frame._meta?.runtimeId !== runtimeId ||
-            !frame.result || typeof frame.result !== 'object') return fail();
+        if (frame?.id !== id || frame._meta?.runtimeId !== runtimeId) return fail();
+        if (frame.ok === false) {
+          reject(Object.assign(new Error('Orca refused the request'), { submitted, rpcCode: frame.error?.code }));
+          socket.destroy();
+          return;
+        }
+        if (frame.ok !== true || !frame.result || typeof frame.result !== 'object') return fail();
         resolve(frame.result);
         socket.destroy();
         return;
@@ -109,7 +120,7 @@ async function desktopRead(method, params) {
 }
 
 function readOrca(method, params, args, valid, options) {
-  return desktopRead(method, params).then(result => {
+  return desktopCall(method, params).then(result => {
     if (!valid(result)) throw new Error('Unsupported local Orca response');
     return result;
   }).catch(() => orca(args, options));
@@ -591,6 +602,33 @@ export async function listWorkspaces() {
       // Orca's own last-activity time orders the picker's Recent workspaces.
       lastActivityAt: Number.isFinite(w.lastActivityAt) ? w.lastActivityAt : undefined,
     })).concat(hermesCatalog()); // Hermes bots/jobs, marked 'hermes', for the Hermes picker.
+}
+
+export async function readBoardWorkspaces() {
+  const limit = 2_000;
+  const options = { timeoutMs: 2_500 };
+  const [listed, ui, repos] = await Promise.all([
+    readOrca('worktree.list', { limit }, ['worktree', 'list', '--limit', String(limit)], r => Array.isArray(r.worktrees), options),
+    // Orca's Workspace board reads this ordered array, including renamed defaults and empty custom lanes.
+    // The CLI exposes each card's status but has no command for this UI setting.
+    desktopCall('ui.get', {}).then(r => r.ui).catch(() => null),
+    readOrca('repo.list', {}, ['repo', 'list'], r => Array.isArray(r.repos), options).then(r => r.repos, () => []),
+  ]);
+  if (!Array.isArray(listed.worktrees)) throw new Error('Orca returned an invalid workspace list');
+  return { worktrees: listed.worktrees, statuses: ui?.workspaceStatuses, repos: Array.isArray(repos) ? repos : [] };
+}
+
+export async function moveBoardWorkspace(selector, status) {
+  let moved;
+  try {
+    moved = await desktopCall('worktree.set', { worktree: selector, workspaceStatus: status });
+  } catch (error) {
+    if (error.submitted && error.rpcCode !== 'method_not_found') throw error;
+    moved = await orca(['worktree', 'set', '--worktree', selector, '--workspace-status', status]);
+  }
+  if (moved.warnings?.length || moved.worktree?.workspaceStatus !== status) {
+    throw new Error('Orca did not confirm the board move');
+  }
 }
 
 export async function startSession({ workspaceId, command, prompt }) {

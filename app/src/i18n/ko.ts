@@ -5,6 +5,22 @@
 import type { Key } from './en';
 
 export const ko: Record<Key, string> = {
+  boardTab: '보드',
+  boardPinned: '고정됨',
+  boardTodo: '할 일',
+  boardInProgress: '진행 중',
+  boardInReview: '검토 중',
+  boardDone: '완료',
+  boardMove: '이동할 열…',
+  boardMoveButton: '이동',
+  boardEmpty: '작업 공간 없음',
+  boardNoSessions: '열린 세션 없음',
+  boardWorking: '작업 중',
+  boardWaiting: '대기 중',
+  boardUnread: '읽지 않음',
+  boardUnavailable: '보드를 불러올 수 없습니다.',
+  boardMoveUnconfirmed: '이동을 확인하지 못했습니다. 보드를 새로 고친 후 다시 시도하세요.',
+  boardLane: '열',
   error: '오류: {0}',
   homeTitle: 'Orca · 세션 {0}개',
   newSession: '＋ 새 세션',

@@ -1,5 +1,28 @@
 # Session list
 
+## Orca workspace board (2026-12-15, unreleased)
+
+- On glasses, choose **Board** at the top of Coding. The header shows the current lane and its card count.
+  Swipe left or right in the phone's glasses preview, use Left or Right on a keyboard, or select the lane
+  header to open a picker with the ring. Up and down move through cards and page within a long lane.
+  A click shows that workspace's Coding sessions with the same session rows and sorting as Coding.
+  A hold on a card opens **Move to…**. The glasses use the selected Coding menu font.
+- On the phone, choose **Coding → Board**, pick a lane, then tap a workspace to open its sessions on the
+  glasses. Pick a destination from the card's **Move** control. Refresh reads the current board.
+  Pinned workspaces appear first in their own strip and retain their pin when the status changes.
+- The paired bridge advertises `codingBoard`. `GET /api/coding/board` returns `{ lanes }` in Orca's
+  configured order, including empty lanes. A lane has `id`, `label`, `movable` and `cards`. The Pinned
+  strip uses a null ID. Cards include their workspace ID and selector, project, name, branch, status, pin
+  and unread flags, last activity, session activity, and linked GitHub PR number.
+- The local Windows Orca pipe exposes lane labels and order through `ui.get`, alongside `worktree.list`
+  and `repo.list` for card metadata. The bridge reuses the Coding session snapshot for agent state.
+  CLI-only reads still show cards and observed status IDs, with the default lane order and moves disabled
+  when the lane configuration can't be read.
+- `POST /api/coding/board/move` accepts only `{ id, status }`, where `id` is a visible workspace ID and
+  `status` is a configured lane ID. The bridge checks the current configuration and workspace first,
+  then sends a status-only update to Orca. A successful response invalidates the board cache.
+  An unconfirmed write returns HTTP 409 and is never replayed automatically.
+
 ## The phone's preview as the ring (2026-12-10, unreleased)
 
 Eugene: "can you make it so that my tap and swipe and tap. Hold and all of the actions, on the ring are replicated.

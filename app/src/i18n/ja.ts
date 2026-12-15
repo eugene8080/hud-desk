@@ -4,6 +4,22 @@ import type { Key } from './en';
 
 // Record<Key, string> makes TypeScript reject a missing or an extra key.
 export const ja: Record<Key, string> = {
+  boardTab: 'ボード',
+  boardPinned: 'ピン留め',
+  boardTodo: '未着手',
+  boardInProgress: '進行中',
+  boardInReview: 'レビュー中',
+  boardDone: '完了',
+  boardMove: '移動先…',
+  boardMoveButton: '移動',
+  boardEmpty: 'ワークスペースがありません',
+  boardNoSessions: '開いているセッションはありません',
+  boardWorking: '作業中',
+  boardWaiting: '応答待ち',
+  boardUnread: '未読',
+  boardUnavailable: 'ボードを読み込めませんでした。',
+  boardMoveUnconfirmed: '移動を確認できませんでした。ボードを更新して再試行してください。',
+  boardLane: '列',
   error: 'エラー: {0}', // upstream
   homeTitle: 'Orca · セッション{0}件',
   newSession: '＋ 新規セッション', // upstream

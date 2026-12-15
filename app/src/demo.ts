@@ -1,11 +1,27 @@
 // デモモード: 中継サーバなしで全画面を試せる架空データ(審査・ストア画像用)。実在の名前や会話は入れない
 import { LANGS, type Lang } from './i18n';
-import type { ChatConversation, MailThread, ReaderSettings } from './api';
+import type { BoardCard, BoardLane, ChatConversation, MailThread, ReaderSettings } from './api';
 import { articleChatText, articleTextFile, shareLimits, utf8Length } from './chat-article.mjs';
 import { leadSnippet, matchesWords, matchSnippet, queryWords } from './text-match.mjs';
 import { DEMO_MARKETS_PROVIDER, demoMarkets } from './markets-demo';
 
 type Thread = { handle: string; title: string; agent: string; state: 'idle' | 'busy' | 'unknown'; unread?: boolean; needsYouAt?: number };
+
+const demoBoardLanes = [
+  { id: 'todo', label: 'Todo' },
+  { id: 'in-progress', label: 'In progress' },
+  { id: 'in-review', label: 'In review' },
+  { id: 'verify', label: 'Ready to test' },
+  { id: 'completed', label: 'Done' },
+];
+const demoBoardCards: BoardCard[] = [
+  { id: 'demo-ws-1', selector: 'id:demo-ws-1', project: 'my-app', name: 'Release checklist', branch: 'release-checklist',
+    status: 'todo', pinned: false, unread: true, lastActivityAt: null, agentState: 'waiting', linkedPR: null },
+  { id: 'demo-ws-2', selector: 'id:demo-ws-2', project: 'website', name: 'Search filters', branch: 'search-filters',
+    status: 'in-progress', pinned: false, unread: false, lastActivityAt: null, agentState: 'working', linkedPR: 18 },
+  { id: 'demo-ws-3', selector: 'id:demo-ws-3', project: 'my-app', name: 'Import samples', branch: 'import-samples',
+    status: 'in-review', pinned: false, unread: true, lastActivityAt: null, agentState: 'none', linkedPR: 24 },
+];
 
 const demoLabels = ['Inbox', 'Bulletins', 'Events', 'Logistics', 'Planning', 'Projects', 'Reading', 'Reference', 'Travel', 'Updates'];
 const demoSubjects = ['Field notes newsletter', 'Workshop schedule', 'Revised packing list', 'Trail opening', 'Reading list', 'A new meeting room', 'Map corrections', 'April notes', 'Survey draft', 'Volunteer schedule'];
@@ -205,7 +221,7 @@ export function demoCall(lang: Lang, method: string, path: string, body: unknown
   switch (`${method} ${pathname}`) {
     case 'GET /api/capabilities':
       return { voice: true, modules: ['coding', 'email', 'chat', 'reader', 'markets'], readerEngines: { text: true, marker: true, claude: true, codex: true }, readerArchive: true, readerPage: true, readerDelete: true,
-        readerExport: true, chatShare: true, chatSort: ['recent', 'unread'], chatFeatures: { transcribe: true, translate: true }, chatTranslateTargets: [...LANGS], codingSort: ['recent', 'activity'],
+        readerExport: true, chatShare: true, chatSort: ['recent', 'unread'], chatFeatures: { transcribe: true, translate: true }, chatTranslateTargets: [...LANGS], codingSort: ['recent', 'activity'], codingBoard: true,
         // Content search (2026-12-02): the sample data answers it (the search cases below).
         search: ['coding', 'email', 'chat', 'reader'],
         // The '/' picker (2026-12-03): the sample sessions answer GET /api/commands (below).
@@ -214,6 +230,18 @@ export function demoCall(lang: Lang, method: string, path: string, body: unknown
         localCloudAi: true,
         // Markets (2026-12-10): the demo provider (app/src/markets-demo.ts).
         markets: { providers: [DEMO_MARKETS_PROVIDER] } };
+    case 'GET /api/coding/board': {
+      const lanes: BoardLane[] = demoBoardLanes.map(lane => ({
+        ...lane, movable: true, cards: demoBoardCards.filter(card => card.status === lane.id),
+      }));
+      return { lanes };
+    }
+    case 'POST /api/coding/board/move': {
+      const card = demoBoardCards.find(item => item.id === b.id);
+      if (!card || typeof b.status !== 'string' || !demoBoardLanes.some(lane => lane.id === b.status)) throw new Error('bad-board-move');
+      card.status = b.status;
+      return { id: card.id, status: card.status };
+    }
     case 'GET /api/local-cloud-ai':
     case 'POST /api/local-cloud-ai':
       return {

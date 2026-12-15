@@ -25,6 +25,7 @@ import * as chatLang from '../app/src/chat-lang.mjs';
 // i18nSandbox: the dictionary's global object; a test sets i18nSandbox.navigator for the phone's language.
 const { exports: i18nExports, sandbox: i18nSandbox } = loadI18n();
 const guardError = appLoader({ stubs: { i18n: i18nExports } })('guard-error');
+const codingBoardExports = appLoader({ stubs: { i18n: i18nExports } })('coding-board');
 const wakeTargets = appLoader()('wake-targets');
 const glassesTransport = appLoader()('glasses-transport');
 const bootJarvisExports = appLoader()('boot-jarvis');
@@ -380,6 +381,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './usage-reset': usageResetExports,
     './session-list': listExports,
     './coding-read': codingReadExports,
+    './coding-board': codingBoardExports,
     './mail': mailModule(api),
     './chat': chatModule(api, options.chatSandbox),
     './reader-module': readerModule(api, { setTimeout: (fn, delay) => { timeouts.set(++timerId, { fn, delay }); return timerId; }, clearTimeout: id => timeouts.delete(id) }),

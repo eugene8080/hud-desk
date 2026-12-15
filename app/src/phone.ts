@@ -9,6 +9,8 @@ import { CHAT_SORTS, CODING_SORTS, sortLabel, type ChatSort, type CodingSort } f
 import { extraDimmingLabel, intlLocale, LANG_NAMES, t as tr, type Key, type Lang } from './i18n';
 import { accountName, mailLabelName, mailLabelUnread, matchesMailLabel, type AccountLabels } from './mail';
 import { moduleLabel, type GlassModule } from './session-list';
+import { phoneCodingBoard } from './phone-coding-board';
+import type { BoardCard } from './api';
 import { chatTime, parseChatTranslate, type ChatTranslateChoice } from './chat';
 import { docActionLabel as actionLabel, docAsksFirst as asksFirst, readerKindLabel, readerTitle, choiceLabel, isConvertEngine, pdfEngineLabel, pdfProgressText, pdfSettingLabel, pdfSettingNote, cloudProxyLine, type DocAction, type LinkAction } from './reader-module';
 import { createSendPages, type SendCodes } from './reader-send';
@@ -128,6 +130,8 @@ export type PhoneDeps = {
   // Filter by Agent row and long-press menu row; offered while the bridge sends Orca's times (capabilities.codingSort).
   codingSort(): CodingSort;
   codingSortOffered(): boolean;
+  codingBoardOffered(): boolean;
+  openBoardCard(card: BoardCard): Promise<void>;
   setCodingSort(sort: CodingSort): Promise<void>;
   setProvider(id: string): Promise<void>;
   setWorkspaces(scopes: WorkspaceScope[], value: Set<string> | null): Promise<void>;
@@ -346,6 +350,7 @@ export function createPhone(deps: PhoneDeps) {
   let threads: Thread[] = [];
   let catalog: Workspace[] = [];
   let usage: Usage | null = null;
+  const codingBoard = phoneCodingBoard(() => render(), card => deps.openBoardCard(card));
   let usageError = '';
   let loaded = false;
   let loading: Promise<void> | null = null;
@@ -941,6 +946,7 @@ export function createPhone(deps: PhoneDeps) {
   function connection(c: Connection) {
     deletions.reset();
     markets.reset();
+    codingBoard.reset();
     aiConnection++;
     threads = [];
     catalog = [];
@@ -1171,6 +1177,7 @@ export function createPhone(deps: PhoneDeps) {
     markets.render(page !== 'settings' && selected === 'markets', page === 'settings', selected === 'markets');
     offlineCopy.render(!byId('page-settings').hidden);
     cards.sync();
+    codingBoard.render(usable && selected === 'coding' && deps.codingBoardOffered());
     renderLists();
     renderSettingsCards(usable, offered);
     if (ai) {
@@ -1179,7 +1186,7 @@ export function createPhone(deps: PhoneDeps) {
       if (aiChats === null && !aiChatsError) void loadAiChats();
       if (!aiSettings && !aiRequest && (deps.aiSupported() || deps.phoneAiSettings())) void loadAiSettings();
     }
-    byId('filters-card').hidden = byId('usage-card').hidden = !usable || selected !== 'coding';
+    byId('filters-card').hidden = byId('usage-card').hidden = !usable || selected !== 'coding' || codingBoard.active();
     // The network list is kept while Messaging is offered (Settings shows it too); a new connection reads it again.
     if (!offered.includes('chat')) resetNetworks();
     if (!reading) resetDocs();
@@ -2136,7 +2143,7 @@ export function createPhone(deps: PhoneDeps) {
     const { selected } = deps.modules();
     for (const module of Object.keys(LIST_CARDS) as ListModule[]) {
       const ids = LIST_CARDS[module];
-      const shown = usable && selected === module;
+      const shown = usable && selected === module && (module !== 'coding' || !codingBoard.active());
       byId(ids.card).hidden = !shown;
       if (shown) renderGlassesList(module);
     }
