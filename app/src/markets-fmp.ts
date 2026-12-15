@@ -1524,7 +1524,8 @@ export function createFmpReader(request: typeof fetch = fetch, now = Date.now, s
           return result.data.flatMap((row): MarketMatch[] => {
             const symbol = typeof row?.symbol === 'string' ? fmpSymbol(row.symbol) : null;
             const name = cleanName(row?.name, '', key);
-            const exchange = cleanName(row?.exchange, '', key);
+            const exchange = cleanName(row?.exchangeShortName, '', key) || cleanName(row?.exchange, '', key)
+              || cleanName(row?.exchangeFullName, '', key);
             return symbol && name ? [{ symbol, name, exchange }] : [];
           });
         };

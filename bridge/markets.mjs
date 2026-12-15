@@ -397,8 +397,16 @@ export function createMarkets({ config = {}, dir = DEFAULT_DIR, cacheDir = null,
         const text = query.get('q')?.trim() ?? '';
         if (!/^[\p{L}\p{N}][\p{L}\p{M}\p{N} .'’/&-]{0,78}$/u.test(text)) throw new MarketsError('bad request', 400);
         const provider = chosen(query, await load());
-        if (typeof provider.lookup !== 'function') throw new MarketsError('not-supported', 404);
-        return provider.lookup(text);
+        try {
+          if (typeof provider.lookup !== 'function') throw new MarketsError('not-supported', 404);
+          const rows = await provider.lookup(text);
+          log('[markets lookup] ' + JSON.stringify({ provider: provider.id, query: text, count: rows.length, error: 'none' }));
+          return rows;
+        } catch (error) {
+          log('[markets lookup] ' + JSON.stringify({ provider: provider.id, query: text, count: 0,
+            error: error instanceof MarketsError ? error.code : 'failed' }));
+          throw error;
+        }
       },
       'GET /api/markets/company': query => readCompany(query),
       'GET /api/markets/intraday': query => readIntraday(query),

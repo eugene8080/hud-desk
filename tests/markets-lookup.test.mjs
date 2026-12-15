@@ -4,10 +4,11 @@ import { mkdtemp, rm } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createMarkets } from '../bridge/markets.mjs';
+import { bloombergStockListing } from '../bridge/markets-bloomberg.mjs';
 import { appLoader } from './app-loader.mjs';
 
 const load = appLoader({ globals: { AbortSignal } });
-const { parseMarketLookup, marketSearchTerm, rankedMarketMatches } = load('markets-lookup');
+const { parseMarketLookup, marketSearchTerm, rankedMarketMatches, resolveMarketLookup } = load('markets-lookup');
 const { matchWakeCommand } = load('wake-word');
 
 test('stock phrases keep the lookup and destination separate from ordinary paging and matching', () => {
@@ -20,6 +21,10 @@ test('stock phrases keep the lookup and destination separate from ordinary pagin
     ['A V A V US equity', 'AVAV', true, 'US', 'page'],
     ['stock page for FAB LN', 'FAB', true, 'LN', 'page'],
     ['stock page for Ford', 'Ford', false, undefined, 'page'],
+    ['Hey Jarvis, bring me the stock chart for AVAV', 'AVAV', true, undefined, 'chart'],
+    ['bring up the stock chart for aerovironment please', 'aerovironment', false, undefined, 'chart'],
+    ['pull up stock charts for oracle', 'oracle', false, undefined, 'chart'],
+    ['bring me a stock chart for ticker A. V. A. V.', 'AVAV', true, undefined, 'chart'],
   ]) {
     const command = matchWakeCommand(utterance)?.stock;
     assert.ok(command, utterance);
@@ -35,6 +40,86 @@ test('stock phrases keep the lookup and destination separate from ordinary pagin
   assert.equal(marketSearchTerm(parseMarketLookup('700 HK Equity'), 'fmp'), '0700.HK');
   assert.equal(marketSearchTerm(parseMarketLookup('FAB LN Equity'), 'fmp'), 'FAB.L');
   assert.equal(marketSearchTerm(parseMarketLookup('FAB LN Equity'), 'bloomberg'), 'FAB LN');
+});
+
+test('Bloomberg instrument parse keys produce usable security IDs and prefer an exact unqualified US match', () => {
+  const rows = [
+    { symbol: 'AVAV US<equity>', name: 'AeroVironment Inc (U.S.)' },
+    { symbol: 'AVAV UW<equity>', name: 'AeroVironment Inc (NASDAQ GS)' },
+    { symbol: 'AVAV US 03/19/27 C150<equity>', name: 'Calls on AVAV US' },
+    { symbol: 'ORCL US<equity>', name: 'Oracle Corp (U.S.)' },
+    { symbol: 'ORCL UN<equity>', name: 'Oracle Corp (New York)' },
+    { symbol: 'ORCL CN<equity>', name: 'Oracle Commodity Holding Corp (Canada)' },
+    { symbol: '4716 JP<equity>', name: 'Oracle Corp Japan (Japan)' },
+  ].map(bloombergStockListing).filter(Boolean);
+  assert.equal(rows.length, 6);
+  for (const [phrase, symbol] of [
+    ['bring me the stock chart for AVAV', 'AVAV US Equity'], ['stock chart for aerovironment', 'AVAV US Equity'],
+    ['stock chart for ORCL', 'ORCL US Equity'], ['stock chart for oracle', 'ORCL US Equity'],
+    ['ORCL CN Equity', 'ORCL CN Equity'],
+  ]) {
+    assert.deepEqual([...rankedMarketMatches(parseMarketLookup(phrase), rows)].map(match => match.symbol), [symbol], phrase);
+  }
+});
+
+test('fallback tries providers in order, then verifies direct ticker forms without guessing company names', async () => {
+  const traces = [];
+  const loop = [
+    { id: 'bloomberg', search: async () => { throw new Error('not-entitled'); },
+      verify: async symbol => { assert.equal(symbol, 'AVAV US Equity'); return undefined; } },
+    { id: 'fmp', search: async () => [{ symbol: 'ZZZ', name: 'Unrelated Co' }],
+      verify: async symbol => ({ symbol, name: 'AeroVironment Inc' }) },
+    { id: 'twelve-data', search: async () => [] },
+  ];
+  const found = await resolveMarketLookup(parseMarketLookup('AVAV chart'), loop, row => traces.push(row), () => true);
+  assert.equal(found.provider, 'fmp');
+  assert.equal(found.matches[0].symbol, 'AVAV');
+  assert.equal(JSON.stringify(traces.map(row => [row.provider, row.stage, row.query, row.count, row.error])), JSON.stringify([
+    ['bloomberg', 'search', 'AVAV', 0, 'not-entitled'], ['fmp', 'search', 'AVAV', 1, 'none'],
+    ['twelve-data', 'search', 'AVAV', 0, 'none'], ['bloomberg', 'direct', 'AVAV US Equity', 0, 'none'],
+    ['fmp', 'direct', 'AVAV', 1, 'none'],
+  ]));
+  traces.length = 0;
+  assert.equal(await resolveMarketLookup(parseMarketLookup('stock chart for Oracle'), loop, event => traces.push(event), () => true), undefined);
+  assert.ok(traces.every(({ stage }) => stage === 'search'));
+});
+
+test('desk stock fallback uses each configured phone key and preserves the selected source', async () => {
+  const { createDeskMarkets } = load('markets-desk');
+  const { sampleMarkets } = load('markets-demo');
+  const saved = new Map([['markets-source', 'bloomberg'], ['markets-fmp-key', 'fixture-fmp'], ['markets-twelve-key', 'fixture-twelve']]);
+  const calls = [], traces = [];
+  let fmpMatch = true;
+  const desk = createDeskMarkets({ get: async k => saved.get(k), set: async (k, v) => saved.set(k, v) }, {
+    lookup: async (lookup, provider) => {
+      calls.push([provider, lookup.query]);
+      return [];
+    },
+  }, () => true, async (url, init) => {
+    const request = new URL(url);
+    if (request.pathname === '/stable/search-name') {
+      assert.equal(request.searchParams.get('apikey'), 'fixture-fmp');
+      calls.push(['fmp', request.searchParams.get('query')]);
+      return Response.json(fmpMatch ? [{ symbol: 'AVAV', name: 'AeroVironment Inc', exchangeShortName: 'NASDAQ' }] : []);
+    }
+    assert.equal(request.pathname, '/symbol_search');
+    assert.equal(new Headers(init.headers).get('authorization'), 'apikey fixture-twelve');
+    calls.push(['twelve-data', request.searchParams.get('symbol')]);
+    return Response.json({ data: [{ symbol: 'ORCL', instrument_name: 'Oracle Corporation', exchange: 'NYSE', mic_code: 'XNYS', instrument_type: 'Common Stock' }] });
+  });
+  desk.useAutomaticSource(sampleMarkets, () => [{ id: 'bloomberg' }]);
+  await desk.init();
+  const resolve = phrase => desk.lookupSpoken(parseMarketLookup(phrase), desk.selectedProvider(), () => true, row => traces.push(row));
+  const avav = await resolve('stock chart for AeroVironment');
+  assert.equal(avav.provider, 'fmp');
+  assert.equal(avav.matches[0].symbol, 'AVAV');
+  fmpMatch = false;
+  const oracle = await resolve('stock chart for Oracle');
+  assert.equal(oracle.provider, 'twelve-data');
+  assert.equal(oracle.matches[0].symbol, 'ORCL');
+  assert.deepEqual(calls, [['bloomberg', 'AeroVironment'], ['fmp', 'AeroVironment'], ['bloomberg', 'Oracle'], ['fmp', 'Oracle'], ['twelve-data', 'Oracle']]);
+  assert.equal(desk.selectedProvider(), 'bloomberg');
+  assert.ok(!JSON.stringify(traces).includes('fixture-'));
 });
 
 test('search filters the spoken exchange and keeps multiple plausible listings for confirmation', () => {

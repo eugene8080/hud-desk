@@ -462,6 +462,9 @@ export const api = {
       call<import('./markets-lookup').MarketMatch[]>('GET', `/api/markets/lookup?${new URLSearchParams({
         q: marketSearchTerm(lookup, 'bloomberg'), ...(provider ? { provider } : {}),
       })}`, undefined, 12_000),
+    lookupQuote: async (symbol: string, provider: string) =>
+      (await call<MarketQuotes>('GET', `/api/markets/quotes?${new URLSearchParams({ provider, symbols: symbol })}`,
+        undefined, 12_000)).items[0],
     // Company support can be unknown until the first open. The caller handles an absent route and the
     // answer is checked field by field (app/src/markets-company.ts parseCompanyView).
     // 40 s: the bridge reads several Bloomberg requests for one view.

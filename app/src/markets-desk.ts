@@ -6,7 +6,7 @@ import { createFmpReader, FMP, FMP_DEFAULT_WATCHLIST, FMP_DELAY, FMP_NAME, FMP_S
 import { COMBINED, COMBINED_MAX, combinedSymbol, createCombinedReader } from './markets-combined';
 import { maskApiKey } from './phone-key-field';
 import type { sampleMarkets } from './markets-demo';
-import { rankedMarketMatches } from './markets-lookup';
+import { rankedMarketMatches, resolveMarketLookup, type MarketLookup, type MarketLookupTrace } from './markets-lookup';
 
 type Storage = { get(key: string): Promise<string>; set(key: string, value: string): Promise<void> };
 const SOURCE = 'markets-source';
@@ -272,6 +272,26 @@ export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridg
   return {
     init,
     source,
+    lookupSpoken(lookup: MarketLookup, selected: string, active: () => boolean, trace: (event: MarketLookupTrace) => void) {
+      const bridgeIds = bridgeOffersMarkets() ? (bridgeProviders?.() ?? []).map(item => item.id) : [];
+      const ids = [...new Set([
+        ...(selected === COMBINED ? [] : [selected]),
+        ...(fmpKey ? [FMP] : []),
+        ...(twelveKey ? [TWELVE_DATA] : []),
+        ...bridgeIds.filter(id => id === 'bloomberg'),
+      ])];
+      return resolveMarketLookup(lookup, ids.map(id => ({
+        id,
+        search: request => source.lookup!(request, id),
+        verify: async symbol => {
+          const row = id === FMP ? (await fmpReader.quotes([symbol], fmpKey))[0]
+            : id === TWELVE_DATA ? (await twelveReader.quotes([symbol], twelveKey))[0]
+            : id === 'bloomberg' ? await needBridge().lookupQuote?.(symbol, id) : undefined;
+          if (row?.error) throw new Error(row.error);
+          if (row?.symbol === symbol && (row.name || Number.isFinite(row.last))) return { symbol, name: row.name ?? symbol };
+        },
+      })), trace, active);
+    },
     selectedProvider,
     automaticSource: () => !chosen || selectedProvider() !== provider,
     useAutomaticSource(demo: typeof sampleMarkets, offered: () => MarketsProviderInfo[]) {

@@ -80,17 +80,28 @@ server. Live Jev measurements await a TypeSafe key.
 
 ## Open a stock by voice
 
-From any screen, say “open up the stock chart for AeroVironment”, “stock page for AVAV US Equity”,
+From any screen, say “bring me the stock chart for AeroVironment”, “stock page for AVAV US Equity”,
 “AVAV chart”, or spell the ticker (“A V A V”). The active Markets source searches its directory. FMP charges
 one call per search, with a possible second call for name fallback. Twelve Data debits one search credit.
-Bloomberg uses the Desktop API's instruments service. Demo uses invented securities. Combined phone sources
-try FMP first and use Twelve Data if FMP has no usable match. Exchange words such as US, HK and LN restrict the
-search results and use the source's symbol format. If several results are plausible the glasses show two or
-three numbered choices.
+Bloomberg uses the Desktop API's instruments service. It converts lookup IDs such as `AVAV US<equity>` to
+price-feed IDs such as `AVAV US Equity`, and prefers the US composite for an exact unqualified US match.
+Demo uses invented securities. After an empty or failed search, Jarvis tries other configured sources.
+Combined phone sources try FMP first and then Twelve Data. When the phrase specifies a ticker, Jarvis can finally
+verify its provider-specific symbol directly with a quote. The screen uses the source that found the security,
+and the selected Markets source stays as set. Exchange words such as US, HK and LN restrict the results.
+If several results are plausible the glasses show two or three numbered choices.
 
 “Chart” opens the price chart on page one. “Page” starts at the company overview where the source supports it.
 The lookup and opening leave the watchlist alone. The security's **Add to watchlist** menu action saves it
-explicitly. The active provider sees the lookup text and symbol. Normal detail and chart calls still apply.
+explicitly when the listing belongs to the selected watchlist. The sources searched see the lookup text and
+symbol. The bridge diagnostics record the search stage, provider, query, result count and error code.
+Normal detail and chart calls still apply.
+
+On 2026-12-15, the running bridge returned zero results for AVAV and ORCL despite receiving valid Bloomberg
+instrument responses. A read-only run through the corrected bridge returned AVAV US Equity for AVAV and
+AeroVironment, and ORCL US Equity for ORCL and Oracle. Bloomberg lookup and FMP directory request shapes are
+described by the providers. [Bloomberg API guide](https://data.bloomberglp.com/professional/sites/4/blpapi-developers-guide-2.54.pdf#page=101) ·
+[FMP Search](https://site.financialmodelingprep.com/developer/docs#search)
 
 ## Spoken number corrections
 

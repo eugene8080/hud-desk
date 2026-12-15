@@ -31,6 +31,7 @@ export type MarketsSource = {
   quotes(provider?: string, options?: MarketReadOptions): Promise<MarketQuotes>;
   detail(symbol: string, provider?: string, options?: MarketReadOptions): Promise<MarketDetail>;
   lookup?(request: import('./markets-lookup').MarketLookup, provider?: string): Promise<import('./markets-lookup').MarketMatch[]>;
+  lookupQuote?(symbol: string, provider: string): Promise<MarketQuote | undefined>;
   // The company view (app/src/markets-company.ts): only sources whose provider says company: true answer it (Bloomberg,
   // Demo data); the others throw. Optional so a source without it (an older build's) still fits.
   company?(symbol: string, provider?: string, options?: MarketReadOptions): Promise<CompanyRead>;
