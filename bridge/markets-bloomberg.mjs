@@ -69,6 +69,15 @@ export function bloombergSecurity(input) {
   return security.length <= MAX_SECURITY_LENGTH ? security : null;
 }
 
+export function bloombergStockListing(row) {
+  // Instruments returns parse keys such as AVAV US<equity>. The pricing API
+  // expects AVAV US Equity. Option contracts also carry the equity tag.
+  const raw = typeof row?.symbol === 'string' ? row.symbol.trim().replace(/\s*<equity>$/i, ' Equity') : '';
+  if (!/^[A-Za-z0-9][A-Za-z0-9./-]* [A-Za-z0-9]{2} Equity$/i.test(raw) || typeof row?.name !== 'string') return;
+  const symbol = bloombergSecurity(raw);
+  if (symbol) return { symbol, name: row.name.slice(0, 96) };
+}
+
 // The fields of a watchlist row (one BDP for the whole list). Checked against the live Terminal with a field search
 // (FieldInfoRequest) on the date in docs/markets.md; the time of the last trade comes from LAST_UPDATE_DT + TIME,
 // both in UTC through useUTCTime.
@@ -879,10 +888,7 @@ export function createBloombergProvider({
     available: async () => !!await locate(),
     async lookup(query) {
       const { results } = await run({ op: 'lookup', query });
-      return (Array.isArray(results) ? results : []).slice(0, 12).flatMap(row => {
-        const symbol = bloombergSecurity(row?.symbol);
-        return symbol?.endsWith(' Equity') && typeof row?.name === 'string' ? [{ symbol, name: row.name.slice(0, 96) }] : [];
-      });
+      return (Array.isArray(results) ? results : []).slice(0, 12).map(bloombergStockListing).filter(Boolean);
     },
     async quote(symbols) {
       const { data, utc } = await bdp(symbols, QUOTE_FIELDS);

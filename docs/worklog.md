@@ -22,6 +22,19 @@ published API, releases, packaged handlers, and local Windows pipe. The native c
 without opening or changing a chat. There is no supported integration command for the picker action. Recorded the
 required Orca interface in docs/session-reader.md and TODOS.md. Documentation only, with no beta or bridge restart.
 
+2026-12-15 UTC worker voice-intent stock lookup (Codex GPT-6.2 Sol, task `task_59f3b24e1591`, `937def55`).
+The running PC bridge selected Bloomberg and returned zero entries for AVAV and ORCL. Bloomberg returned stock IDs
+such as `AVAV US<equity>` and `ORCL US<equity>`, which the bridge dropped before ranking. The bridge now converts
+those IDs to Bloomberg pricing form and excludes option contracts from stock results. Jarvis now extracts the company
+or ticker from “bring me the stock chart for …” and similar phrases. Markets checks the active provider, then the
+other configured providers, then verifies a direct ticker by quote. FMP and Twelve Data use their existing saved keys.
+Lookup diagnostics record provider, query, result count and fixed error codes with no credentials. A read-only test
+through a temporary bridge against live Bloomberg returned `AVAV US Equity` and `ORCL US Equity` first for both
+tickers and both company names. The focused suites passed 90 tests before merging current main and 53 afterward,
+including Bloomberg, FMP, and Twelve Data fixtures. The full suite passed 2,278 tests with two skipped and zero
+failures. The app build passed on beta 1.0.378 main. The G2 simulator opened both stock views and left the watchlist
+unchanged. Open: physical G2 verification and release. The running bridge was kept in service.
+
 2026-12-15 UTC beta 1.0.378 (app only, bridge 1.0.377): worker sodium-band (Antigravity Gemini 4 Neon, 13e06c32; private 577d99e) merged: 10 s power-level build-up (69 frames, left container only, ~6.8 fps est. on G2), lit readout, 3 flashing inward triangles on high readings; display names Sodium Visor (id sodium-band) and Sodium Port (id sodium-band-left). Open: his G2 check.
 
 2026-12-15 UTC beta 1.0.377 (bridge 1.0.377): worker voice-intent follow-up (Codex GPT-6.2 Sol, 84c28203) merged: TypeSafe Jev as a Jarvis Understanding provider through the PC bridge, key saved on the PC as OcuClaw does, call counter, fallback to the phrase table. Bridge restarted. Open: live check with Eugene's key.
