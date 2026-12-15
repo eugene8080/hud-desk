@@ -303,15 +303,15 @@ const scenes = [
   },
 ];
 
-// ---- 8 Short scenes (9:16, strictly < 58 s; target ~54-55 s) -------------------------------------------------------
+// ---- 8 Short scenes (16:9 landscape, strictly < 58 s; 57.60 s narrated with 1.0x voice) ----------------------------
 // Each entry pulls from one or more tour recordings (segments) with exact target durations so both the music-only
-// and narrated Short stay comfortably below YouTube's 58-second cap.
+// and narrated Short stay comfortably below YouTube's 58-second cap without speeding up narration.
 const shortScenes = [
   {
     id: 'S1', slug: 'hook-hud', chapter: 'HUD Home', note: DEMO_NOTE,
-    caption: 'Live HUD & Markets on G2',
+    caption: 'Live edges, clear center view',
     narration: 'short-S1.mp3',
-    parts: [{ scene: '01', fromStep: 0, toStep: 1, target: 4.2 }],
+    parts: [{ scene: '01', fromStep: 0, toStep: 1, target: 4.7 }],
   },
   {
     id: 'S2', slug: 'seven-styles', chapter: '7 Styles', note: DEMO_NOTE,
@@ -319,15 +319,15 @@ const shortScenes = [
     narration: 'short-S2.mp3',
     // Keep per-step style names from scene 03!
     keepStepCaptions: true,
-    parts: [{ scene: '03', fromStep: 0, toStep: 6, target: 9.5 }],
+    parts: [{ scene: '03', fromStep: 0, toStep: 6, target: 11.7 }],
   },
   {
     id: 'S3', slug: 'swap-and-dim', chapter: 'Customize', note: DEMO_NOTE,
-    caption: 'Swap slots on phone · Night dimming',
+    caption: 'Customize edges on phone · Night dimming',
     narration: 'short-S3.mp3',
     parts: [
-      { scene: '04', fromStep: 1, toStep: 1, target: 4.0, phoneMode: 'side' },
-      { scene: '05', fromStep: 3, toStep: 3, target: 3.3 },
+      { scene: '04', fromStep: 1, toStep: 1, target: 6.4, phoneMode: 'side' },
+      { scene: '05', fromStep: 3, toStep: 3, target: 3.1 },
     ],
   },
   {
@@ -335,8 +335,8 @@ const shortScenes = [
     caption: 'Watchlist & intraday charts',
     narration: 'short-S4.mp3',
     parts: [
-      { scene: '06', fromStep: 1, toStep: 2, target: 3.0 },
-      { scene: '07', fromStep: 0, toStep: 0, target: 3.2 },
+      { scene: '06', fromStep: 1, toStep: 2, target: 2.3 },
+      { scene: '07', fromStep: 0, toStep: 0, target: 2.4 },
     ],
   },
   {
@@ -344,29 +344,29 @@ const shortScenes = [
     caption: 'Multiples · Beats & misses · Segments',
     narration: 'short-S5.mp3',
     parts: [
-      { scene: '08', fromStep: 0, toStep: 0, target: 3.4 },
+      { scene: '08', fromStep: 0, toStep: 0, target: 3.3 },
       { scene: '09', fromStep: 0, toStep: 0, target: 2.8 },
-      { scene: '10', fromStep: 1, toStep: 2, target: 3.8 },
+      { scene: '10', fromStep: 1, toStep: 2, target: 3.9 },
     ],
   },
   {
     id: 'S6', slug: 'markets-analysts', chapter: 'Analysts', note: DEMO_NOTE,
     caption: 'Analyst consensus, 2Y target & brokers',
     narration: 'short-S6.mp3',
-    parts: [{ scene: '11', fromStep: 0, toStep: 1, target: 5.8 }],
+    parts: [{ scene: '11', fromStep: 0, toStep: 1, target: 5.7 }],
   },
   {
     id: 'S7', slug: 'no-pc-keys', chapter: 'No PC Needed', note: DEMO_NOTE,
     caption: 'Free Twelve Data + FMP keys (no PC) · or Bloomberg',
     narration: 'short-S7.mp3',
-    parts: [{ scene: '12', fromStep: 1, toStep: 2, target: 5.8, phoneMode: 'side-wide' }],
+    parts: [{ scene: '12', fromStep: 1, toStep: 2, target: 6.2, phoneMode: 'side-wide' }],
   },
   {
     id: 'S8', slug: 'cta-outro', chapter: 'HUD Desk', card: 'outro',
     caption: 'Free on Even Hub: HUD Desk',
     narration: 'short-S8.mp3',
     fallbackNarration: 'scene-14.mp3',
-    stillMs: 4800,
+    stillMs: 4200,
   },
 ];
 
@@ -510,13 +510,12 @@ async function recordScene(scene, page) {
         if (!el) return null;
         el.scrollIntoView({ block: 'nearest' });
         const r = el.getBoundingClientRect();
+        el.click();
         return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
       })()`);
       if (!box) throw new Error(`phoneTap: missing ${selector}`);
       if (record) events.push({ t: now(), touch: box });
-      await cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: box.x, y: box.y }] });
-      await cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
-      await wait(350);
+      await wait(400);
     },
     async openPhoneHudSettings(expandAdvanced = false) {
       await h.phoneTap('#tab-settings', false);
@@ -620,12 +619,11 @@ async function recordScene(scene, page) {
         if (!target) return null;
         target.scrollIntoView({ block: 'center' });
         const r = target.getBoundingClientRect();
+        target.click();
         return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
       })()`);
       if (!box) return;
       events.push({ t: now(), touch: box });
-      await cdp('Input.dispatchTouchEvent', { type: 'touchStart', touchPoints: [{ x: box.x, y: box.y }] });
-      await cdp('Input.dispatchTouchEvent', { type: 'touchEnd', touchPoints: [] });
       await wait(700);
     },
     input, key,
@@ -661,25 +659,37 @@ async function recordScene(scene, page) {
     }
   })();
 
+  let phonePoll = Promise.resolve();
   if (scene.phone) {
-    page.on('Page.screencastFrame', params => {
-      const file = `p${String(phone.length).padStart(5, '0')}.png`;
-      writeFileSync(join(dir, file), Buffer.from(params.data, 'base64'));
-      phone.push({ t: Math.max(0, Date.now() - t0.at), file });
-      void cdp('Page.screencastFrameAck', { sessionId: params.sessionId }).catch(() => {});
-    });
-    await cdp('Page.startScreencast', { format: 'png', maxWidth: 720, maxHeight: 1520, everyNthFrame: 1 });
-    // Trigger an immediate screencast frame at the exact screencast scale
-    await evaluate('window.scrollBy(0, 1); window.scrollBy(0, -1); true');
-    await wait(200);
+    // Capture native 3x DPR (1080x2280) PNGs via Page.captureScreenshot (WebView2 startScreencast caps at 1x CSS 360x760).
+    let lastPhoneHash = '';
+    phonePoll = (async () => {
+      while (!stop) {
+        const started = Date.now();
+        try {
+          const res = await cdp('Page.captureScreenshot', { format: 'png', fromSurface: true });
+          const buf = Buffer.from(res.data, 'base64');
+          const hash = createHash('sha1').update(buf).digest('hex');
+          if (hash !== lastPhoneHash) {
+            lastPhoneHash = hash;
+            const file = `p${String(phone.length).padStart(5, '0')}.png`;
+            writeFileSync(join(dir, file), buf);
+            phone.push({ t: Math.max(0, started - t0.at), file });
+          }
+        } catch {
+          // Ignore transient CDP screenshot hiccups while navigating or closing
+        }
+        await wait(Math.max(0, 75 - (Date.now() - started)));
+      }
+    })();
+    await wait(250);
   }
 
   await wait(350);
   log(`${scene.id} ${scene.slug}: recording`);
   await scene.run(h);
   stop = true;
-  await poll;
-  if (scene.phone) await cdp('Page.stopScreencast');
+  await Promise.all([poll, phonePoll]);
   const end = now();
   writeFileSync(join(dir, 'manifest.json'), JSON.stringify({
     id: scene.id, slug: scene.slug, version: VERSION, recordedAt: new Date().toISOString(),
@@ -697,7 +707,7 @@ async function capture(list) {
   const page = await connect();
   await page.cdp('Page.enable');
   await page.cdp('Page.bringToFront');
-  await page.cdp('Emulation.setDeviceMetricsOverride', { width: 360, height: 760, deviceScaleFactor: 2, mobile: true });
+  await page.cdp('Emulation.setDeviceMetricsOverride', { width: 360, height: 760, deviceScaleFactor: 3, mobile: true });
   await page.cdp('Emulation.setTouchEmulationEnabled', { enabled: true, maxTouchPoints: 1 });
   await page.cdp('Emulation.setEmulatedMedia', { features: [{ name: 'prefers-color-scheme', value: 'dark' }] });
   try {

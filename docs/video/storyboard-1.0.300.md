@@ -28,24 +28,28 @@ music / narration mastering). Outputs live in `.local/video/1.0.300/` (gitignore
 
 ## Look and sound (matching 1.0.233)
 
-- **Through the lens.** The simulator's 576x288 RGBA waveguide frame is flattened on black and added as green light with
-  a subtle two-radius glow over Eugene's soft-focus darkened conference-room clip (`conference-room-level.mp4`, blurred
-  so no lettering reads). Whole-number nearest-neighbour scaling in 16:9: 3x (1728x864) alone, 2x (1152x576) beside the
-  phone WebView (360x760 capture, dark mode, rounded bezel, touch ripple).
-- **16:9 landscape Short (Eugene, 2026-12-15).** Both the Tour and the under-58 s Short render in 16:9 landscape
-  (1920x1080) so the 2:1 wide 576x288 G2 glasses display stays at full 3x nearest-neighbour (1728x864) alone and 2x
-  (1152x576) beside a full-height framed phone (468x968 / 488x996) on customization and Settings > Markets beats.
-  Transient simulator page-rebuild blank/partial frames (< 1,000 lit pixels or superseded within 120 ms) are filtered
-  out so style switches snap cleanly with zero black flicker.
-- **Title and end cards.** Crisp nearest-neighbour Even Hub icon (`store/icon/hud-desk-icon.png`), `HUD Desk`, and the
-  outro CTA (`Free on Even Hub: HUD Desk`, `Create with Even Hub: Daily Utility · Finance track`,
+- **Through the lens (4K master, 3840x2160, 30 fps, H.264 High crf 10, BT.709, ~16 Mbps).** The simulator's 576x288
+  RGBA waveguide frame is flattened on black and added as green light with a thresholded two-radius glow over Eugene's
+  soft-focus darkened conference-room clip (`conference-room-level.mp4`, blurred at 960x540 so no lettering reads).
+  Whole-number nearest-neighbour scaling for glasses: 6x (3456x1728) alone and 4x (2304x1152) beside the phone WebView
+  (captured at native 3x DPR, 1080x2280 via CDP `Page.captureScreenshot`, dark mode, rounded bezel, touch ripple,
+  Lanczos-downscaled to 888x1888 / 928x1944).
+- **16:9 landscape Short (Eugene, 2026-12-15).** Both the Tour (116.82 s) and the under-58 s Short (57.62 s) render in
+  16:9 landscape at 4K (3840x2160) so the 2:1 wide 576x288 G2 glasses display stays at full 6x integer nearest-neighbour
+  (3456x1728) alone and 4x (2304x1152) beside a full-height framed phone (936x1936 / 976x1992) on customization and
+  Settings > Markets beats. Transient simulator page-rebuild blank/partial frames (< 1,000 lit pixels or superseded
+  within 120 ms) are filtered out so style switches snap cleanly with zero black flicker.
+- **Title and end cards.** Crisp nearest-neighbour Even Hub icon (`store/icon/hud-desk-icon.png`, 12x = 288 px at 4K),
+  `HUD Desk`, and the outro CTA (`Free on Even Hub: HUD Desk`, `Create with Even Hub: Daily Utility · Finance track`,
   `eugene8080.github.io/hud-desk`).
-- **Sound.** Same royalty-free Pixabay track as `1.0.233` (`Electronic Corporate` by orvien, 3:02 — plays cleanly
-  without looping for both cuts). Music-only cuts sit at -16 LUFS; narrated cuts pair ElevenLabs voice
-  `Noah - Confident Canadian Narrator` (`9hb1f7xQcMLB90qbYSY3`, `eleven_v4`) at -15 LUFS with smooth mid/high spectral
-  ducking (-12 dB mid-high, -2 dB low, -3 dB stereo side) under speech and clean fades at both ends.
+- **Sound.** Same royalty-free Pixabay track as `1.0.233` (`Electronic Corporate` by orvien, 48 kHz native, 3:02 — plays
+  cleanly without looping for both cuts). Mastered in 32-bit float at 48 kHz (SoXR 28-bit resample on 44.1 kHz narration
+  only) and encoded with Windows Media Foundation `aac_mf` at 320 kbps: music-only cuts sit at -14.0 LUFS (-3.9 / -3.1
+  dBTP, untouched dynamics); narrated cuts pair ElevenLabs voice `Noah - Confident Canadian Narrator`
+  (`9hb1f7xQcMLB90qbYSY3`, `eleven_v4`, 1.0x natural speed) with lifestyle-style spectral ducking (-11.5 dB mid-high
+  above 220 Hz, -2.0 dB bass, -3.0 dB stereo side) at -14.8 LUFS (Tour) and -14.7 LUFS (Short), -1.0 dBTP.
 
-## Master tour: 16:9, 1920x1080, 30 fps, H.264 High, target ~105-115 s (90-120 s)
+## Master tour: 16:9, 3840x2160 (4K), 30 fps, H.264 High (~16.2 Mbps), 116.82 s
 
 | #  | Clip                 | Chapter         | Target | Phone | Steps (input -> caption)                                                                                         | Data |
 |----|----------------------|-----------------|-------:|:-----:|------------------------------------------------------------------------------------------------------------------|------|
@@ -64,7 +68,7 @@ music / narration mastering). Outputs live in `.local/video/1.0.300/` (gitignore
 | 13 | `13-other-modules`   | Six Modules     | 8.0 s  |  No   | One fast beat across the other 5 modules: Coding (Claude question), Email (newsletter), Messaging (Chinese/English), Reader (article), AI Chat (engines) | Store fixture |
 | 14 | `14-outro`           | HUD Desk        | 5.3 s  |  No   | End card: pixel icon, HUD Desk, Free on Even Hub: HUD Desk, Create with Even Hub: Daily Utility · Finance track, eugene8080.github.io/hud-desk | Card |
 
-## Short cut: 16:9 landscape, 1920x1080, 30 fps, H.264 High, under 58 s (target ~54-55 s)
+## Short cut: 16:9 landscape, 3840x2160 (4K), 30 fps, H.264 High (~16.0 Mbps), 57.62 s (< 58 s)
 
 Both **music-only** (`hud-desk-1.0.300-short-music.mp4`) and **narrated** (`hud-desk-1.0.300-short-narrated.mp4`) cuts
 are rendered from the same `v1.0.300` recordings in 16:9 landscape (Eugene, 2026-12-15: "the video really needs to be
@@ -83,14 +87,17 @@ in landscape and not portrait, can't see the screens"). `video-300-compose.py` r
 
 ## Outputs (gitignored: `.local/video/1.0.300/`)
 
-- `hud-desk-1.0.300-tour-music.mp4` — 16:9 Tour, music-only
-- `hud-desk-1.0.300-tour-narrated.mp4` — 16:9 Tour, narrated + ducked music
-- `hud-desk-1.0.300-tour-silent.mp4` — 16:9 Tour, silent captioned master
-- `hud-desk-1.0.300-short-music.mp4` — 16:9 landscape Short (< 58 s), music-only
-- `hud-desk-1.0.300-short-narrated.mp4` — 16:9 landscape Short (< 58 s), narrated + ducked music
-- `hud-desk-1.0.300-tour-contact-sheet.png` — 16:9 Tour scene contact sheet
-- `hud-desk-1.0.300-short-contact-sheet.png` — 16:9 Short scene contact sheet
-- `scenes/` and `scenes-short/` — per-scene clips (`*.mp4`, `*-clean.mp4`, `*.srt`, `order.txt`) for hand editing
+- `hud-desk-1.0.300-tour-music.mp4` — 4K 16:9 Tour, music-only (116.82 s, 16.19 Mbps, -14.0 LUFS)
+- `hud-desk-1.0.300-tour-narrated.mp4` — 4K 16:9 Tour, narrated + ducked music (116.82 s, 16.19 Mbps, -14.8 LUFS)
+- `hud-desk-1.0.300-tour-narrated-tg.mp4` — 1080p 2-pass Telegram review copy (< 50 MB Bot API limit: 43.5 MB, 3.13 Mbps)
+- `hud-desk-1.0.300-tour-silent.mp4` — 4K 16:9 Tour, silent captioned master
+- `hud-desk-1.0.300-short-music.mp4` — 4K 16:9 landscape Short, music-only (57.62 s < 58 s, 15.98 Mbps, -14.0 LUFS)
+- `hud-desk-1.0.300-short-narrated.mp4` — 4K 16:9 landscape Short, narrated + ducked music (57.62 s < 58 s, 15.98 Mbps, -14.7 LUFS)
+- `hud-desk-1.0.300-short-narrated-tg.mp4` — 1080p 2-pass Telegram review copy (< 50 MB Bot API limit: 43.4 MB, 6.31 Mbps)
+- `hud-desk-1.0.300-tour-contact-sheet.png` — 16:9 Tour scene contact sheet (14 tiles)
+- `hud-desk-1.0.300-short-contact-sheet.png` — 16:9 Short scene contact sheet (8 tiles)
+- `scenes/` and `scenes-short/` — per-scene 4K clips (`*.mp4`, `*-clean.mp4`, `*.srt`, `order.txt`) for hand editing
+- `master-report.json` — measured loudness, true peak, and per-scene speech start/end/tail margins
 
 ## YouTube description drafts
 
