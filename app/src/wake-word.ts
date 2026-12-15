@@ -398,16 +398,132 @@ export type WakeCommandName = keyof typeof WAKE_COMMANDS;
 export type WakeSecretCommandName = keyof typeof WAKE_SECRET_COMMANDS;
 export type WakeCommand = WakeCommandName | WakeSecretCommandName | { select: number } | { page: number } | { percent: number };
 export const POWER_LEVEL_MAX = 200_000_000;
-export const POWER_LEVEL_OVERLOAD = 10_000_000;
+export const POWER_LEVEL_OVERLOAD = 9_000_000;
+export const POWER_LEVEL_BUILD_FRAMES = 50;
+export const POWER_LEVEL_LOCK_FRAMES = 19;
+export const POWER_LEVEL_TOTAL_FRAMES = POWER_LEVEL_BUILD_FRAMES + POWER_LEVEL_LOCK_FRAMES; // 69 frames * 145 ms = ~10.0 s
+export const POWER_LEVEL_HOLD_MS = 3000;
+
+export type PowerLevelFrame = {
+  phase: 'scan' | 'lock' | 'overload';
+  value: number;
+  progress: number;
+  spin: number;
+  triangles: boolean;
+  flash: boolean;
+};
 
 export function randomPowerLevel(rand: () => number = Math.random): number {
   const clampUnit = (v: number) => Math.max(0, Math.min(1 - 1e-12, Number.isFinite(v) ? v : 0));
   const tier = clampUnit(rand());
   const u = clampUnit(rand());
-  if (tier < 0.15) return Math.floor(u * 5_001);
-  if (tier < 0.45) return 5_001 + Math.floor(u * (90_000 - 5_001 + 1));
-  if (tier < 0.75) return 90_001 + Math.floor(u * (POWER_LEVEL_OVERLOAD - 90_001));
+  // Skewed distribution: ~85% low/normal readings, ~15% rare high/overload readings (>= 9,000,000).
+  if (tier < 0.25) return Math.floor(u * 5_001);
+  if (tier < 0.55) return 5_001 + Math.floor(u * (90_000 - 5_001 + 1));
+  if (tier < 0.85) return 90_001 + Math.floor(u * (POWER_LEVEL_OVERLOAD - 90_001));
   return Math.min(POWER_LEVEL_MAX, POWER_LEVEL_OVERLOAD + Math.floor(u * (POWER_LEVEL_MAX - POWER_LEVEL_OVERLOAD + 1)));
+}
+
+export function buildPowerLevelTimeline(
+  target: number,
+  opts: { buildFrames?: number; lockFrames?: number; rand?: () => number } = {},
+): PowerLevelFrame[] {
+  const buildFrames = Math.max(4, Math.round(opts.buildFrames ?? POWER_LEVEL_BUILD_FRAMES));
+  const lockFrames = Math.max(2, Math.round(opts.lockFrames ?? POWER_LEVEL_LOCK_FRAMES));
+  const rand = opts.rand ?? Math.random;
+  const unit = () => Math.max(0, Math.min(1 - 1e-12, Number.isFinite(rand()) ? rand() : 0.5));
+  const finalVal = Math.max(0, Math.min(POWER_LEVEL_MAX, Math.round(Number.isFinite(target) ? target : 0)));
+  const high = finalVal >= POWER_LEVEL_OVERLOAD;
+  const seed = finalVal <= 40
+    ? Math.max(0, Math.floor(finalVal * 0.2))
+    : Math.min(Math.max(12, Math.floor(finalVal * 0.015)), 420);
+
+  // Brief realistic suspense stalls along the climb (2-3 frames where readout ticks nervously before surging).
+  const stallCenters = [0.22, 0.46, 0.68];
+  const warpProgress = (p: number): number => {
+    let w = p;
+    for (const c of stallCenters) {
+      const d = p - c;
+      if (Math.abs(d) < 0.055) {
+        w -= Math.sin((d / 0.055) * Math.PI) * 0.018;
+      }
+    }
+    return Math.max(0, Math.min(1, w));
+  };
+
+  const out: PowerLevelFrame[] = [];
+  let spin = 0;
+  let lastVal = seed;
+
+  for (let i = 0; i < buildFrames; i++) {
+    const p = buildFrames > 1 ? i / (buildFrames - 1) : 1;
+    const wp = warpProgress(p);
+    // Accelerating angular velocity: slow ominous start (~0.09 rad) speeding up to fast climax (~0.52 rad).
+    spin += 0.09 + 0.43 * wp * wp;
+
+    let base: number;
+    if (finalVal === 0) {
+      base = 0;
+    } else if (p >= 0.80) {
+      // Last ~1.5 s: close in tightly on the final value from ~84%..99.6%.
+      const closeT = (p - 0.80) / 0.20;
+      const startClose = finalVal * 0.84;
+      base = startClose + (finalVal - startClose) * (1 - Math.pow(1 - closeT, 2.2));
+    } else if (finalVal > 600) {
+      // Log-exponential climb so huge readings rise dramatically from hundreds -> thousands -> millions.
+      const climbT = wp / 0.80;
+      const eased = Math.pow(Math.max(0, Math.min(1, climbT)), 1.45);
+      const lo = Math.log10(Math.max(10, seed));
+      const hi = Math.log10(Math.max(10, finalVal * 0.84));
+      base = Math.pow(10, lo + (hi - lo) * eased);
+    } else {
+      const climbT = wp / 0.80;
+      base = seed + (finalVal * 0.84 - seed) * Math.pow(Math.max(0, Math.min(1, climbT)), 1.6);
+    }
+
+    // Add realistic jitter (small stalls/ticks early, sharp surges mid, narrowing tightly on close-in).
+    const jitterAmp = p >= 0.80
+      ? (1 - (p - 0.80) / 0.20) * 0.035
+      : 0.06 + 0.08 * Math.sin(p * Math.PI);
+    const signed = unit() * 2 - 1;
+    // Occasional small plateau/stall frame early-to-mid where digits only tick slightly.
+    const isStall = p > 0.14 && p < 0.72 && stallCenters.some(c => Math.abs(p - c) < 0.025);
+    let val = isStall
+      ? Math.round(lastVal * (1 + (unit() * 0.03 - 0.008)))
+      : Math.round(base * (1 + signed * jitterAmp));
+    if (i === buildFrames - 1) {
+      val = finalVal <= 10 ? finalVal : Math.max(0, Math.round(finalVal * (0.985 + unit() * 0.012)));
+    }
+    const maxCap = Math.min(POWER_LEVEL_MAX, Math.max(finalVal, Math.round(finalVal * 1.04) + 5));
+    val = Math.max(0, Math.min(maxCap, val));
+    // Keep the climb visually advancing over time without collapsing far backwards.
+    if (i > 0 && p < 0.80 && val < Math.round(lastVal * 0.88)) val = Math.round(lastVal * (0.92 + unit() * 0.08));
+    lastVal = val;
+
+    out.push({
+      phase: 'scan',
+      value: val,
+      progress: p,
+      spin,
+      triangles: false,
+      flash: false,
+    });
+  }
+
+  for (let j = 0; j < lockFrames; j++) {
+    spin += high ? 0.36 : 0.06;
+    const isLast = j === lockFrames - 1;
+    out.push({
+      phase: high ? 'overload' : 'lock',
+      value: finalVal,
+      progress: 1,
+      spin,
+      triangles: high,
+      flash: high ? (isLast || j % 2 === 0) : j === 0,
+    });
+  }
+
+  return out;
 }
 
 export function powerLevelJitterSamples(count = 8, rand: () => number = Math.random): number[] {

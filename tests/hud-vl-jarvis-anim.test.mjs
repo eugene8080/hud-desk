@@ -641,3 +641,51 @@ test('proto-vl-iris capture guard rejects single-colour green and blank black si
     .png().toBuffer();
   await assert.rejects(() => analyzeAndGuardCapture('day-idle-0', flatBlack), /single-colour image detected/);
 });
+
+test('HudJarvisAnimator lazy frame source skips lagging frames without rendering them and fires onComplete after final frame', async () => {
+  let clock = 0;
+  const rendered = [];
+  const sent = [];
+  const pending = [];
+  let completed = 0;
+
+  const animator = createHudJarvisAnimator({
+    now: () => clock,
+    setTimer: (fn, ms) => ({ fn, due: clock + ms }),
+    clearTimer: () => {},
+    frameMs: 145,
+    sendTile(tile) {
+      sent.push(tile[0]);
+      return new Promise(resolve => pending.push(() => resolve(true)));
+    },
+  });
+
+  animator.animate({
+    length: 10,
+    at(index) {
+      rendered.push(index);
+      return [index];
+    },
+  }, { frameMs: 145, onComplete: () => { completed++; } });
+
+  // Frame 0 starts immediately; simulate slow 450 ms BLE ack -> should skip frames 1 & 2 and jump to frame 3!
+  assert.deepEqual(sent, [0]);
+  clock += 450;
+  pending.shift()();
+  await new Promise(r => setImmediate(r));
+  assert.deepEqual(sent, [0, 3], 'skips stale intermediate frames rather than lagging');
+  assert.deepEqual(rendered, [0, 3], 'lazy source never renders skipped intermediate frames');
+  assert.ok(animator.stats().droppedFrames >= 2);
+  assert.equal(completed, 0);
+
+  // Big 2000 ms BLE stall -> jumps straight to final frame 9 and fires onComplete once acked.
+  clock += 2000;
+  pending.shift()();
+  await new Promise(r => setImmediate(r));
+  assert.deepEqual(sent, [0, 3, 9], 'always lands exact final frame');
+  assert.equal(completed, 0, 'onComplete waits for final ack');
+  clock += 145;
+  pending.shift()();
+  await new Promise(r => setImmediate(r));
+  assert.equal(completed, 1, 'onComplete fires once final frame acks');
+});
