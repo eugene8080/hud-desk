@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-15 UTC beta 1.0.358 (bridge 1.0.358): worker ai-cowork (Codex GPT-6.2 Sol, 2c3fc3a) merged, Eugene's Cowork-style AI Chat: engine Claude (workspace) runs Claude Code in a folder on the PC (default the HUD Desk Chat folder in his personal OneDrive, with its CLAUDE.md: documents only, no scripts), one persistent Claude session per chat (transcript in Claude's own projects folder), web search and fetch plus read/write limited to that folder, no code execution, his Claude connectors behind an off-by-default switch, tool status on the glasses, and the chat record, transcript and folder paths with the newest files on the phone. Bridge restarted. NOT the submission build: Eugene submits 1.0.357. Full suite 2,207 passed, 2 skipped (worker). Open: his G2 and phone check.
+
 2026-12-15 UTC worker ai-cowork (Codex, task `task_83676906c079`, NOT merged). Added Claude (workspace)
 alongside Claude in AI Chat, with an existing PC workspace folder from Settings, a saved Claude session per
 chat, opt-in MCP, paths and recent file names on the phone, and tool status on glasses. The labels are

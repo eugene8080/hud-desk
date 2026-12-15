@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-15. Current beta: **1.0.357** (submission build prepared). Public: **1.0.233** (Even Hub `ls` 2026-12-11: Published, channel public; GitHub release v1.0.233). Contest entry: Daily Utility, Routines, version 1.0.233.
+Updated: 2026-12-15. Current beta: **1.0.358** (submission build prepared). Public: **1.0.233** (Even Hub `ls` 2026-12-11: Published, channel public; GitHub release v1.0.233). Contest entry: Daily Utility, Routines, version 1.0.233.
 
 Open this file when you update a release in Even Hub:
 
@@ -823,5 +823,5 @@ Novedades desde 1.0.233: la pantalla HUD Vector Ledger muestra la hora, el tiemp
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.357: New since 1.0.233: Vector Ledger HUD home with customizable time, weather, markets, messages, coding and AI usage. New Markets module: watchlist, intraday charts, forward estimates, earnings beats and misses, segments and analyst ratings. Use free Twelve Data and FMP keys on your phone or Bloomberg through your PC. Extra dimming throughout the app.
+1.0.358: AI Chat: new engine Claude (workspace): Claude works in a folder on your PC with web search and document files, keeps each chat as a real session, and shows where chats and files are stored.
 <!-- whatsnew:end -->

@@ -104,7 +104,8 @@ test('AI Chat switches engine and model with history, persisted notes and answer
 test('AI route gate, key storage and masking, and engine capability order', async t => {
   const dir = tempDir(t), logs = captureConsole(t);
   const { call, get, post } = await serve(t, { readerOptions: { dir: tempDir(t), engines: noEngines },
-    aiOptions: { dir, keyDir: dir, commands, transport: async url => reply(url.endsWith('/api/tags')
+    // workspaceEnv: {} keeps the machine's real OneDrive chat folder from making Claude (workspace) available here.
+    aiOptions: { dir, keyDir: dir, commands, workspaceEnv: {}, transport: async url => reply(url.endsWith('/api/tags')
       ? { models: [{ name: models.local }, { name: 'looks-local' }, { name: 'explicit-cloud' }] }
       : url && (++checks === 1 ? localModel : { ...localModel, remote_host: 'fixture' })), home: dir } });
   let checks = 0;

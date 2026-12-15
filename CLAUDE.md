@@ -111,6 +111,7 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-15 UTC from the newest worklog entries:
+- 2026-12-15 UTC beta 1.0.358 (bridge 1.0.358): AI Chat engine Claude (workspace); bridge restarted. Submission build stays 1.0.357.
 - 2026-12-15 UTC worker ai-cowork (Codex, task `task_83676906c079`, NOT merged): Claude (workspace)
   uses a PC folder and one Claude Code session per chat. The phone shows the record, transcript folder
   and recent file names. Scratch verification and the connector settings are in docs/ai-chat.md and docs/worklog.md.
@@ -1560,7 +1561,7 @@ Updated 2026-12-10 UTC from the newest worklog entries:
   (h32 t0 c31 d789), Email open 470 ms (bridge 28 ms, glasses 441 ms); 'Slow cold start' closed in TODOS.md.
 
 - Releases: public v1.0.233 on Even Hub (seen 2026-12-11) and GitHub release v1.0.233 (Latest); beta
-  1.0.357. When Even Hub
+  1.0.358. When Even Hub
   approves a public version, publish GitHub release v<version> with the uploaded .ehpk; betas stay off GitHub.
 - Bridge: started with Eugene's approval on 2026-12-02 after a crash at boot (0xC0000409, cause unknown).
   Restart-on-crash is live since the 2026-12-02 restart (crash lines in .local/bridge-crashes.log). Restart with
