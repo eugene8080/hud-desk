@@ -1103,6 +1103,7 @@ export const de: Record<Key, string> = {
   hudTextSizeNormal: 'Normal',
   hudTextSizeLarge: 'Groß',
   hudTextSizeLarger: 'Größer',
+  imuHudSwitch: "Kopfbewegung im HUD",
   imuTitle: "Kalibrierung der Kopfbewegung",
   imuGuide: "Folge den Anweisungen. Neige den Kopf sanft und halte die Position.",
   imuPace: "Meldeintervall",

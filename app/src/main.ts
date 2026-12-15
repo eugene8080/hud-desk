@@ -12334,6 +12334,10 @@ function ensureKeyFocus() {
 function onEvent(e: EvenHubEvent, fromGlasses = true) {
   const systemType = e.sysEvent?.eventType;
   if (systemType === OsEventTypeList.IMU_DATA_REPORT) {
+    if (imuStart) {
+      imuStart.reports++;
+      renderImuDiagnostics();
+    }
     const value = imuVector(e.sysEvent?.imuData);
     if (value) {
       const now = performance.now();
@@ -12637,7 +12641,29 @@ function diag(line: string, retain = false, key?: string) {
 }
 
 const HEAD_MOTION_KEY = 'hud-head-motion';
-const controlImu = createImuControl<ImuReportPace>((on, pace) => bridge.imuControl(on, pace));
+let imuStart: { pace: ImuReportPace; result: string; reports: number } | undefined;
+function renderImuDiagnostics() {
+  const output = document.getElementById('imu-diagnostics');
+  if (!output || !imuStart) return;
+  output.hidden = false;
+  output.textContent = `IMU start (P${imuStart.pace}): ${imuStart.result}\nIMU reports received: ${imuStart.reports}`;
+}
+const controlImu = createImuControl<ImuReportPace>(async (on, pace) => {
+  if (pace === undefined) return bridge.imuControl(on, pace);
+  imuStart = { pace, result: 'pending', reports: 0 };
+  renderImuDiagnostics();
+  try {
+    const accepted = await bridge.imuControl(on, pace);
+    // The SDK maps a missing host acknowledgement to false. Report that separately from a rejected call.
+    imuStart.result = accepted === true ? 'accepted' : 'no positive acknowledgement';
+    return accepted;
+  } catch (error) {
+    imuStart.result = 'error';
+    throw error;
+  } finally {
+    renderImuDiagnostics();
+  }
+});
 let headMotionGui: ReturnType<typeof mountHeadMotionTest>;
 let headMotionSession: { previous: Screen; test: ReturnType<typeof createHeadMotionTest> } | undefined;
 let headMotionRestore: Screen | undefined;

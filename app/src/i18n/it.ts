@@ -1104,6 +1104,7 @@ export const it: Record<Key, string> = {
   hudTextSizeNormal: 'Normale',
   hudTextSizeLarge: 'Grande',
   hudTextSizeLarger: 'Più grande',
+  imuHudSwitch: "HUD con movimento della testa",
   imuTitle: "Calibrazione dei movimenti della testa",
   imuGuide: "Segui le istruzioni. Inclina la testa lentamente e mantieni la posizione.",
   imuPace: "Impostazione della frequenza",

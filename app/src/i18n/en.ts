@@ -1127,6 +1127,7 @@ export const en = {
   hudTextSizeNormal: 'Normal',
   hudTextSizeLarge: 'Large',
   hudTextSizeLarger: 'Larger',
+  imuHudSwitch: "Head motion HUD",
   imuTitle: "Head-motion calibration",
   imuGuide: "Follow each prompt. Tilt gently and hold until the next prompt.",
   imuPace: "Report pace",

@@ -1104,6 +1104,7 @@ export const ko: Record<Key, string> = {
   hudTextSizeNormal: '보통',
   hudTextSizeLarge: '크게',
   hudTextSizeLarger: '최대',
+  imuHudSwitch: "머리 움직임 연동 HUD",
   imuTitle: "머리 움직임 보정",
   imuGuide: "지시에 따라 고개를 천천히 기울이고 자세를 유지하세요.",
   imuPace: "보고 간격 설정",

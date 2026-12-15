@@ -1097,6 +1097,7 @@ export const ja: Record<Key, string> = {
   hudTextSizeNormal: '標準',
   hudTextSizeLarge: '大',
   hudTextSizeLarger: '特大',
+  imuHudSwitch: "頭の動きに連動する HUD",
   imuTitle: "頭の動きの調整",
   imuGuide: "指示に従い、頭をゆっくり傾けて姿勢を保ってください。",
   imuPace: "送信頻度の設定",

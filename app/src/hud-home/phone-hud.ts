@@ -783,7 +783,8 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
           option.selected = option.value === (deps.headMotion?.() ? 'on' : 'off');
         }
         for (const label of Array.from(motion.querySelectorAll<HTMLElement>('[data-hud-style-text]'))) {
-          label.textContent = styleText(label.dataset.hudStyleText ?? '');
+          const key = label.dataset.hudStyleText;
+          label.textContent = key === 'imuHudSwitch' ? tr(key) : styleText(key ?? '');
         }
         motion.toggleAttribute('data-other-style', !motionActive);
         for (const id of ['imu-run', 'imu-pace-options', 'hud-motion-hint', 'hud-motion-calibration']) {
