@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-15 UTC beta 1.0.366 (bridge 1.0.366): worker watch-photo-cache (Codex GPT-6.2 Sol, 10ede117) merged for the HUD Watch coordinator: per-source cache of prepared watch photo variants; reopening a photo went from 609-777 ms to under 0.1 ms in the worker benchmark, output byte-identical. Bridge restarted.
+
 2026-12-15 UTC worker watch-photo-cache (Codex GPT-6, task `task_859755845a20`). The bridge keeps four
 prepared PNG or JPEG variants per downloaded source in memory, with least recently used eviction.
 The cache uses format, requested side, byte limit and the clamped crop. Concurrent cold opens share the
