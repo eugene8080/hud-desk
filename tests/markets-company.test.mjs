@@ -24,6 +24,94 @@ const plain = value => JSON.parse(JSON.stringify(value));
 const EQUITIES = ['NWTR US Equity', 'CTSO HK Equity', 'FBKM US Equity', 'RLCD US Equity', 'TLSP US Equity', 'WWIM LN Equity'];
 const view = symbol => co.parseCompanyView(plain(demo.demoCompany(symbol)));
 
+test('ANR Price and Target occupy one and two rows per sample column through the last observation', () => {
+  const demoPage = co.companyPages(view('NWTR US Equity')).find(page => page.kind === 'anr');
+  const steep = points => points.map((point, i) => ({ ...point, price: i % 2 ? 29 : 55, target: i % 2 ? 110 : 85 }));
+  const steepPage = { ...demoPage, history: steep(demoPage.history), historyMonthly: steep(demoPage.historyMonthly) };
+  for (const [name, page] of [['Demo', demoPage], ['steep', steepPage]]) {
+    for (const period of co.ANR_PERIODS) {
+      const { length } = co.anrHistoryForPeriod(page.history, page.historyMonthly, period);
+      for (const [mode, font] of [['Native fallback', 'terminus'], ['Pixel font', 'scientifica']]) {
+        const footer = 'Demo data';
+        const fitted = glasses.companyPageFont(page, font, footer, period);
+        const mainTop = 9 + fine.fontHeight(fitted) + fine.fontHeight('scientifica');
+        for (let level = 1; level <= fine.INK_MAX; level++) {
+          const tiles = glasses.renderCompanyPage(page, font, level, 8, 10, footer, 'NWTR US', 'none', false, period);
+          const at = (x, y) => tiles[Math.floor(y / 144) * 2 + Math.floor(x / 288)][(y % 144) * 288 + x % 288];
+          const axis = fine.scaleGlassPixel(fine.inkByte(15), level);
+          const target = Math.max(fine.inkByte(5), axis);
+          const price = Math.max(fine.inkByte(4), fine.scaleGlassPixel(fine.inkByte(8), level));
+          assert.ok(price > fine.inkByte(3) && price < target);
+          // The main plot's right axis starts at mainTop. Its bottom rule runs across the full plot.
+          const right = Array.from({ length: 270 }, (_, i) => 569 - i).find(x => at(x, mainTop) === axis && at(x, mainTop + 1) === axis);
+          assert.ok(right, `${name}/${period}/${mode}/${level} right axis`);
+          let bottom = mainTop + 2;
+          while (bottom < 240 && !Array.from({ length: 60 }, (_, i) => at(300 + i, bottom)).every(v => v === axis)) bottom++;
+          assert.ok(bottom < 240, 'main plot bottom rule');
+          let left = 300;
+          while (at(left - 1, bottom) === axis) left--;
+          const first = Math.round(left + (right - left) / length / 2);
+          const last = Math.round(right - (right - left) / length / 2);
+          const visibleInks = new Set();
+          for (let x = left; x < right; x++) {
+            const priceRows = [], targetRows = [];
+            for (let y = mainTop; y < bottom; y++) {
+              visibleInks.add(at(x, y));
+              if (at(x, y) === price) priceRows.push(y);
+              if (at(x, y) === target) targetRows.push(y);
+            }
+            const inTrace = x >= first && x <= last;
+            const where = `${name}/${period}/${mode}/${level} x=${x}`;
+            assert.equal(priceRows.length, inTrace ? 1 : 0, `Price ${where}`);
+            assert.equal(targetRows.length, inTrace ? 2 : 0, `Target ${where}`);
+            if (inTrace) assert.equal(targetRows[1] - targetRows[0], 1, `contiguous Target ${where}`);
+          }
+          assert.ok([1, 2, 3].every(bar => visibleInks.has(fine.inkByte(bar))), 'all three bar inks remain visible');
+          // The initial positive spread bars meet without a blank raster column.
+          const spreadTop = bottom + 3 + fine.fontHeight('scientifica');
+          let spreadBottom = spreadTop + 2;
+          while (spreadBottom < 270 && !Array.from({ length: 60 }, (_, i) => at(300 + i, spreadBottom)).every(v => v === axis)) spreadBottom++;
+          assert.ok(spreadBottom < 270, 'spread plot bottom rule');
+          const spreadEnd = Math.round(left + 5 * (right - left) / length);
+          let previousRows = [];
+          for (let x = left; x < spreadEnd; x++) {
+            const rows = [];
+            for (let y = spreadTop; y < spreadBottom; y++) if (at(x, y) === axis) rows.push(y);
+            const where = `${name}/${period}/${mode}/${level} spread bar column ${x}`;
+            assert.ok(rows.length, where);
+            if (x > left) assert.ok(previousRows.some(y => rows.includes(y)), `joined ${where}`);
+            previousRows = rows;
+          }
+        }
+      }
+    }
+  }
+});
+
+test('phone ANR uses crisp one- and two-row paths with matching legends for every Demo range', () => {
+  const { document } = parseHTML('<html></html>');
+  const panel = phoneCompany.renderCompanyPanel(document, view('NWTR US Equity'), 'demo', 360);
+  for (const chip of panel.querySelectorAll('.cv-anr-periods button')) {
+    chip.click();
+    const chart = panel.querySelector('.cv-anr-svg');
+    for (const [kind, height] of [['px', 1], ['tgt', 2]]) {
+      const line = chart.querySelector(`.cv-anr-${kind}-line`);
+      assert.equal(line.getAttribute('shape-rendering'), 'crispEdges');
+      const data = line.getAttribute('d');
+      const columns = Array.from(data.matchAll(new RegExp(`M(\\d+) \\d+h1v${height}h-1z`, 'g')), m => +m[1]);
+      assert.ok(columns.length > 200);
+      assert.equal(columns.length, (data.match(/M/g) ?? []).length);
+      assert.ok(columns.every((x, i) => x === columns[0] + i));
+      assert.ok(panel.querySelector(`.cv-k-anr-${kind}`));
+    }
+    const bars = [...chart.querySelectorAll('.cv-anr-sp-pos,.cv-anr-sp-neg')];
+    assert.equal(chart.querySelector('.cv-anr-sp-line').getAttribute('d').match(/M/g).length, 1);
+    for (let i = 1; i < bars.length; i++) {
+      assert.equal(+bars[i - 1].getAttribute('x') + +bars[i - 1].getAttribute('width'), +bars[i].getAttribute('x'));
+    }
+  }
+});
+
 test('large-cap Bloomberg shape fits every font and draws all seven pages with ticker bands', () => {
   const fixture = co.parseCompanyAnswer(plain({ company: largeCompany(), stale: { error: 'terminal-offline' } }));
   for (const lang of LANGS) inLang(lang, () => {

@@ -5382,9 +5382,12 @@ function tickerTiles(s: TextScreen, index: number): number[][] {
   const at = Math.max(0, Math.min(index, company.pages.length - 1));
   const page = company.pages[at];
   const footer = page.kind === 'intraday' || page.kind === 'daily' ? page.footer : tickerCompanyFooter(company.pages, at, page.footer ?? company.footer);
-  let tiles = renderCompanyPage(page, s.fine!, INK_MAX, at, company.pages.length, footer, company.heading, turnBackground, turnHalo, marketsAnrPeriod);
+  // ANR preserves five distinct chart levels at maximum Extra dimming.
+  const anr = page.kind === 'anr';
+  let tiles = renderCompanyPage(page, s.fine!, anr ? inkLevel : INK_MAX, at, company.pages.length, footer, company.heading, turnBackground, turnHalo, marketsAnrPeriod);
+  if (!anr) tiles = glassTiles(tiles);
   if (wakeHomeOn() && wakeWord.phase() === 'listening') {
-    tiles = paintMarketWakeHome(tiles, 'Jarvis', inkByte(INK_MAX), true, true);
+    tiles = paintMarketWakeHome(tiles, 'Jarvis', inkByte(INK_MAX), true, true, inkLevel);
   }
   return tiles;
 }
@@ -5393,7 +5396,7 @@ async function paintTickerTiles(s: TextScreen, page: number): Promise<boolean> {
   const company = s.tickerView!;
   const mounted = glassesState.items;
   const wasIncomplete = company.pendingPage !== undefined;
-  const start = Date.now(), tiles = glassTiles(tickerTiles(s, page));
+  const start = Date.now(), tiles = tickerTiles(s, page);
   const renderMs = Date.now() - start;
   const status = (content: string) => current === s
     ? upgradeText(new TextContainerUpgrade({ ...MARKET_DRAW_STATUS, content })).catch(() => false)

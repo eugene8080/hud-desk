@@ -589,9 +589,14 @@ is left out (Bloomberg had no segment EBIT for IBM and 700 HK).
 8. Analyst recommendations (ANR, second-to-last when the provider supplies analyst data): left column shows Consensus
    (1–5 with up/down mark vs 4 weeks earlier), Buy / Hold / Sell % and counts, 12M Target with `targets/analysts`
    (e.g. `61/91`), Last Price, Currency, Return potential, and LTM return; right area draws 100% stacked `%Buy / %Hold /
-   %Sell` bars in three brightness levels (Buy brightest, Sell dimmest), haloed 12M Target (2 px solid) and Price (1 px
-   dashed) lines against a right-hand price axis, a `Spread (Tgt-Px)` area panel underneath, and a shared X axis with
-   month ticks and year labels. Defaults to `2Y`; long-press menu offers `Period: 6M / 1Y / 2Y / 5Y` (5Y uses monthly
+   %Sell` bars in the three lowest G2 brightness levels (Buy 3, Hold 2, Sell 1). The 12M Target and Price lines and
+   their legend marks use solid strokes. Target is 2 px at level 15 and Price is 1 px at level 8 by default. Extra
+   dimming keeps them at level 5 and 4 or higher, so both stay above all three bars. The
+   G2 and phone charts plot one Price row and two Target rows per column between samples, with a one-pixel shadow below each trace.
+   The lines end at their last samples at the same weight. Below the price axis, the `Spread (Tgt-Px)` panel joins
+   adjacent spread bars with a stepped outline that stays visible under Extra dimming. It shows gaps where the provider
+   lacks a target–price pair. Both plots share
+   an X axis with month ticks and year labels. Defaults to `2Y`. The long-press menu offers `Period: 6M / 1Y / 2Y / 5Y` (5Y uses monthly
    points). Without target/price history (e.g. FMP `grades-historical`), draws the stacked bars on a 0–100% axis; without
    history, draws the stats column only.
 9. Analysts (last page, only when per-firm broker rows exist): Firm, Rating, Target and Date, newest first, as many rows
