@@ -19,6 +19,7 @@ test('stock phrases keep the lookup and destination separate from ordinary pagin
     ['stock page for 700 HK Equity', '700', true, 'HK', 'page'],
     ['A V A V US equity', 'AVAV', true, 'US', 'page'],
     ['stock page for FAB LN', 'FAB', true, 'LN', 'page'],
+    ['stock page for Ford', 'Ford', false, undefined, 'page'],
   ]) {
     const command = matchWakeCommand(utterance)?.stock;
     assert.ok(command, utterance);
@@ -30,6 +31,7 @@ test('stock phrases keep the lookup and destination separate from ordinary pagin
   assert.equal(matchWakeCommand('Next page.'), 'next');
   assert.equal(matchWakeCommand('Page 12.')?.page, 12);
   assert.equal(parseMarketLookup('Please show my hotel booking'), undefined);
+  assert.equal(parseMarketLookup('read page'), undefined);
   assert.equal(marketSearchTerm(parseMarketLookup('700 HK Equity'), 'fmp'), '0700.HK');
   assert.equal(marketSearchTerm(parseMarketLookup('FAB LN Equity'), 'fmp'), 'FAB.L');
   assert.equal(marketSearchTerm(parseMarketLookup('FAB LN Equity'), 'bloomberg'), 'FAB LN');
@@ -45,6 +47,12 @@ test('search filters the spoken exchange and keeps multiple plausible listings f
   assert.deepEqual(matches('open stock page for AeroVironment'), ['AVAV US Equity', 'AVAV LN Equity']);
   assert.deepEqual(matches('AVAV US Equity'), ['AVAV US Equity']);
   assert.deepEqual(matches('AVAV HK Equity'), []);
+  const ford = [
+    { symbol: 'FORD US Equity', name: 'Forward Industries' },
+    { symbol: 'F US Equity', name: 'Ford Motor Company' },
+  ];
+  assert.equal(rankedMarketMatches(parseMarketLookup('stock page for Ford'), ford)[0].symbol, 'F US Equity');
+  assert.equal(rankedMarketMatches(parseMarketLookup('FORD US Equity'), ford)[0].symbol, 'FORD US Equity');
 });
 
 test('FMP name and ticker searches use quota accounting and do not fetch or write a watchlist', async () => {

@@ -32,8 +32,8 @@ provider. Choices use the same IDs as the help list and are filtered against the
 refer to visible targets. A page or percentage choice requires a spoken number in range. Private row titles are
 excluded. For example, “take me back to where I saw my holdings” can open Markets when that module is offered.
 
-The providers return two ranked IDs and bounded integer scores under a JSON schema. The scores from general-purpose
-models are self-reported, not calibrated probabilities. The app validates both IDs and scores before acting. A score
+The providers return two ranked IDs and bounded integer scores under a JSON schema. General-purpose models report
+their own scores. The app validates both IDs and scores before acting. A score
 of at least 94 with a margin of at least 30 can run a command. Close actionable scores (top score at least 42 and
 margin at most 20) open a two-choice picker. Inferred numbered selections, mail archive/star, new chats and inferred
 actions during a follow-up window require confirmation even at a high score. Use the ring to select a row or say its
@@ -115,7 +115,9 @@ and `node scripts/benchmark-voice-command-forms.mjs voice-number-forms.json --co
 | “Number ten” | 24/24 | 24/24 | 0 / 0 |
 
 The prompted run resolved 20 additional bare numbers exactly overall. The largest gains were five (14→24)
-and four (4→14). Twelve dropped from 20 to 14. There were zero wrong numbered selections and zero incorrect
+and four (4→14). Twelve dropped from 20 to 14. The previous parser would have automatically accepted 12 additional
+unprompted bare clips through its old speech-to-text aliases, for 236/288 total correct actions. The current policy
+offers a confirmation for all 15 cases it recognises by alias. There were zero wrong numbered selections and zero incorrect
 alias confirmations in the sample. These Windows voices did not produce “end” for ten. The G2 simulator injected
 “Number end,” displayed a confirmation for target 10 and accepted “Ten” before opening it.
 

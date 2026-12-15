@@ -11,7 +11,7 @@ import type {
 } from './markets-contract';
 import type { MarketsCache } from './markets-cache';
 import { isMarketIndex, thinIntradayPoints } from './markets-intraday';
-import { marketSearchTerm, type MarketLookup, type MarketMatch } from './markets-lookup';
+import { marketSearchTerm, rankedMarketMatches, type MarketLookup, type MarketMatch } from './markets-lookup';
 
 export const FMP = 'fmp';
 export const FMP_NAME = 'Financial Modeling Prep';
@@ -1530,7 +1530,8 @@ export function createFmpReader(request: typeof fetch = fetch, now = Date.now, s
         };
         if (!lookup.ticker) return search('name', term);
         const result = await search('symbol', term);
-        return result.length || lookup.exchange || /^[0-9]/.test(term) ? result : search('name', term);
+        return lookup.exchange || /^[0-9]/.test(term) || rankedMarketMatches(lookup, result).length
+          ? result : search('name', term);
       });
     },
     company(symbol: string, key: string, options?: FmpReadOptions) {

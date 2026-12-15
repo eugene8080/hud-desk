@@ -19,9 +19,9 @@ const tickerKey = (text: string) => /^\d+$/.test(text) ? String(Number(text)) : 
 export function parseMarketLookup(input: string): MarketLookup | undefined {
   const text = input.normalize('NFKC').trim().replace(/^(?:hey jarvis[, ]+|please +)+/i, '')
     .replace(/[.!?]+$/, '').replace(/ please$/i, '').trim();
-  const requested = /^(?:(?:open|show)(?: me)?(?: up)? (?:the )?(?:stock )?|stock )(chart|page)(?: for| of) (.+)$/i.exec(text);
+  const requested = /^(?:(?:open|show)(?: me)?(?: up)? (?:the )?)?(stock chart|stock page|chart)(?: for| of) (.+)$/i.exec(text);
   const stock = /^(?:open|show)(?: me)?(?: up)? (?:the )?stock(?: for)? (.+)$/i.exec(text);
-  const tail = /^(?:open |show (?:me )?)?(.+?) (?:stock )?(chart|page)$/i.exec(text);
+  const tail = /^(?:open |show (?:me )?)?(.+?) (?:stock )?chart$/i.exec(text);
   const equity = /^([a-z0-9./ -]+) equity$/i.exec(text);
   let query = (requested?.[2] ?? stock?.[1] ?? tail?.[1] ?? (equity && text))?.trim();
   if (!query || !/^[\p{L}\p{N}][\p{L}\p{M}\p{N} .'’/&-]{0,78}$/u.test(query)) return;
@@ -36,11 +36,13 @@ export function parseMarketLookup(input: string): MarketLookup | undefined {
   if (spelled) query = query.replace(/[ .]/g, '');
   // Speech recognition often lowercases short tickers. Longer single words
   // keep name search unless the user actually dictated ticker form.
-  const ticker = spelled || yellow || !!exchange || /^[a-z0-9]{1,5}$/i.test(query) || /^[a-z\d]+[.-][a-z\d]{1,3}$/i.test(query);
+  const named = !!(requested || stock) && /^\p{Lu}\p{Ll}+$/u.test(query);
+  const ticker = spelled || yellow || !!exchange || !named && /^[a-z0-9]{1,5}$/i.test(query)
+    || /^[a-z\d]+[.-][a-z\d]{1,3}$/i.test(query);
   if (!requested && !stock && !equity && !ticker) return;
   if (!requested && !stock && !equity && !/^[a-z0-9.\- ]{1,20}$/i.test(query)) return;
   return { query: ticker ? query.toUpperCase() : query, ticker, exchange,
-    view: (requested?.[1] ?? tail?.[2])?.toLowerCase() === 'chart' ? 'chart' : 'page' };
+    view: tail || /chart$/i.test(requested?.[1] ?? '') ? 'chart' : 'page' };
 }
 
 export function marketSearchTerm(lookup: MarketLookup, provider: 'fmp' | 'twelve' | 'bloomberg') {
@@ -71,8 +73,9 @@ export function rankedMarketMatches(lookup: MarketLookup, matches: readonly Mark
       || (suffix && suffix === venue.fmp))) continue;
     const ticker = tickerKey(base), root = tickerKey(suffix ? base.slice(0, -suffix.length) : base);
     const name = normalize(match.name);
-    const score = ticker === wantedTicker || root === wantedTicker ? 100 : name === wanted ? 98
-      : name.startsWith(wanted) ? 90 : name.includes(wanted) ? 75 : ticker.startsWith(wanted) ? 65 : 0;
+    const exactTicker = ticker === wantedTicker || root === wantedTicker;
+    const score = lookup.ticker && exactTicker ? 100 : name === wanted ? 98 : name.startsWith(wanted) ? 90
+      : exactTicker ? 80 : name.includes(wanted) ? 75 : ticker.startsWith(wanted) ? 65 : 0;
     if (score && score > (unique.get(match.symbol)?.score ?? 0)) unique.set(match.symbol, { match, score });
   }
   const ranked = [...unique.values()].sort((a, b) => b.score - a.score);
