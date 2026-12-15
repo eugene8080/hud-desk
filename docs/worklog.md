@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-15 UTC beta 1.0.356 (app only, bridge 1.0.351): worker head-motion round 3 (Codex GPT-6.2 Sol, 00db842) merged, Eugene's G2 feedback: the side ladder value boxes show only their data (no head motion); the centre wings alone move, with full-circle roll (upside down when the head is) and bounded pitch; Calibrate beside the Sodium Haze switch, status Default for G2 or Calibrated with the date; the guide is centre, up, neutral, down, neutral, left, neutral, right, neutral, with 30-degree targets, live angle and progress, timed acceptance and neutral drift; no turn poses (yaw is not measurable). Full suite 2,201 passed, 2 skipped (worker). Open: his G2 check.
+
 2026-12-15 UTC worker head-motion (Codex GPT-6.2 Sol, task `task_0b5e3df77faf`, NOT merged). Fixed both
 Sodium Haze ladder readouts in place and limited motion to the centre wings. Pitch offsets clamp at 8 px.
 Roll follows a full circle and holds the previous roll near the pitch poles. Moved Calibrate from Diagnostics
