@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-15. Current beta: **1.0.360** (submission build prepared). Public: **1.0.233** (Even Hub `ls` 2026-12-11: Published, channel public; GitHub release v1.0.233). Contest entry: Daily Utility, Routines, version 1.0.233.
+Updated: 2026-12-15. Current beta: **1.0.360**. Finance publication uses the approved 1.0.300 build and its `store/screenshots/portal-1298/` set. The copy below describes the seven released styles.
 
 Open this file when you update a release in Even Hub:
 
@@ -558,9 +558,10 @@ Rule for every agent: each beta release updates this file in the release commit:
 - The module rail along the top: swipe moves the ball, click opens that module. A double-click at a module's top
   level returns to the HUD; a double-click on the HUD closes the app. Keyboard: Ctrl+0 or Esc shows the HUD.
 - Settings > HUD home: off opens HUD Desk on the module list, as before.
-- HUD home offers Vector Ledger by default and Capital Maven for a market-hours dial, compact watchlist and AI
-  usage meters. Choose either in phone Settings or from the glasses' long-press menu. Both include a fixed
-  bottom-left Frosted Iris for Jarvis, configurable weather, three HUD text sizes, Night mode and crisp Extra dimming.
+- HUD home offers seven styles in phone Settings and the glasses' long-press menu. Vector Ledger is the default.
+  Capital Maven features a market-hours dial, compact watchlist and AI usage meters. Archival Index, Smoked Optics,
+  Phosphor Strata, Veil Meridian and Prism Chassis offer other layouts. Configure weather, choose from three HUD
+  text sizes and adjust brightness with Night mode and Extra dimming.
 - Settings > HUD home lists every complication by position and lets you change it, the same choices for every
   design: clock, date, next meeting; weather (Open-Meteo; your phone's location rounded to about 1 km, asked only
   when you pick weather, or a place you type; C/F); glasses and phone battery; price and move of any watchlist
@@ -737,7 +738,7 @@ Your whole desk on your glasses
 
 HUD Desk (formerly Orca Glass) is a super app that puts six apps on G2: Coding, Email, Messaging, Reader, AI Chat and Markets, powered by your own Windows PC or Mac
 
-HUD home in two styles, Vector Ledger and Capital Maven. Time, weather, markets, messages and AI usage at a glance.
+HUD home in seven styles, including Vector Ledger, Capital Maven and Archival Index. Time, weather, markets, messages and AI usage at a glance.
 
 Markets: a watchlist, the intraday chart and company pages (valuation, estimates, earnings, segments). Bloomberg blpapi through your PC, or free Twelve Data and FMP keys without a PC
 
@@ -769,7 +770,7 @@ Fork of: https://github.com/2ero20ne/orca-glass under MIT License
 
 Portal tags (Eugene, 2026-12-11, 5 of 5): claude, email, chat, news, stocks. The description above is his portal edit of 2026-12-11, evening (Markets after the intro, 'Bloomberg blpapi'); the two video lines are kept from his 'Tour + lifestyle' choice (his paste had none).
 
-## Paste: review release notes (1.0.359, new since 1.0.233)
+## Paste: review release notes (new since 1.0.233)
 
 Even Hub asks for release notes for each language in app/app.json supported_languages. The zh field
 includes Simplified Chinese first and Traditional Chinese second.
@@ -777,50 +778,50 @@ includes Simplified Chinese first and Traditional Chinese second.
 en:
 
 ```
-New since 1.0.233: Vector Ledger / Capital Maven HUD home with customizable time, weather, markets, messages and AI usage. Markets adds a watchlist, intraday charts, company estimates, earnings beats and misses, segments and analyst ratings. Extra dimming throughout the app.
+New since 1.0.233: HUD home in seven styles with customizable time, weather, markets, messages and AI usage. Markets adds a watchlist, intraday charts, company estimates, earnings beats and misses, segments and analyst ratings. Extra dimming throughout the app.
 ```
 
 zh:
 
 ```
-自 1.0.233 起新增 Vector Ledger / Capital Maven HUD 首页，可自定义时间、天气、行情、消息和 AI 用量。行情模块提供自选列表、日内图表、公司业绩预估、财报高于或低于预期、分部业务和分析师评级。全应用支持额外调暗。
-自 1.0.233 起新增 Vector Ledger / Capital Maven HUD 首頁，可自訂時間、天氣、行情、訊息和 AI 用量。行情模組提供自選清單、日內圖表、公司業績預估、財報高於或低於預期、分部業務和分析師評級。全應用程式支援額外調暗。
+自 1.0.233 起新增七种样式的 HUD 首页，可自定义时间、天气、行情、消息和 AI 用量。行情模块提供自选列表、日内图表、公司业绩预估、财报高于或低于预期、分部业务和分析师评级。全应用支持额外调暗。
+自 1.0.233 起新增七種樣式的 HUD 首頁，可自訂時間、天氣、行情、訊息和 AI 用量。行情模組提供自選清單、日內圖表、公司業績預估、財報高於或低於預期、分部業務和分析師評級。全應用程式支援額外調暗。
 ```
 
 fr:
 
 ```
-Depuis la version 1.0.233, l’accueil HUD Vector Ledger / Capital Maven affiche l’heure, la météo, les marchés, les messages et l’utilisation de l’IA selon vos choix. Le module Marchés propose une liste de suivi, des graphiques intrajournaliers, des estimations, des résultats comparés aux attentes, les activités par segment et les recommandations des analystes. Luminosité réduite dans toute l’application.
+Depuis la version 1.0.233, l’accueil HUD propose sept styles et affiche l’heure, la météo, les marchés, les messages et l’utilisation de l’IA selon vos choix. Le module Marchés propose une liste de suivi, des graphiques intrajournaliers, des estimations, des résultats comparés aux attentes, les activités par segment et les recommandations des analystes. Luminosité réduite dans toute l’application.
 ```
 
 de:
 
 ```
-Neu seit 1.0.233: Der Vector-Ledger-HUD zeigt Uhrzeit, Wetter, Kurse, Nachrichten und KI-Nutzung nach Wunsch. Das Marktmodul bietet eine Watchlist, Intraday-Charts, Schätzungen, Ergebnisse im Vergleich zu den Erwartungen, Geschäftssegmente und Analystenempfehlungen. Die Helligkeit lässt sich in der ganzen App weiter reduzieren.
+Neu seit 1.0.233: Die HUD-Startseite bietet sieben Stile und zeigt Uhrzeit, Wetter, Kurse, Nachrichten und KI-Nutzung nach Wunsch. Das Marktmodul bietet eine Watchlist, Intraday-Charts, Schätzungen, Ergebnisse im Vergleich zu den Erwartungen, Geschäftssegmente und Analystenempfehlungen. Die Helligkeit lässt sich in der ganzen App weiter reduzieren.
 ```
 
 it:
 
 ```
-Novità dalla versione 1.0.233: la schermata HUD Vector Ledger / Capital Maven mostra ora, meteo, mercati, messaggi e utilizzo dell’IA con campi personalizzabili. Il modulo Mercati offre una lista titoli, grafici intraday, stime, risultati rispetto alle attese, segmenti di attività e raccomandazioni degli analisti. Luminosità riducibile in tutta l’app.
+Novità dalla versione 1.0.233: la schermata HUD offre sette stili e mostra ora, meteo, mercati, messaggi e utilizzo dell’IA con campi personalizzabili. Il modulo Mercati offre una lista titoli, grafici intraday, stime, risultati rispetto alle attese, segmenti di attività e raccomandazioni degli analisti. Luminosità riducibile in tutta l’app.
 ```
 
 ja:
 
 ```
-1.0.233 からの新機能：Vector Ledger / Capital Maven HUD ホームで時刻、天気、市況、メッセージ、AI 使用量の表示をカスタマイズできます。マーケットではウォッチリスト、日中チャート、業績予想、決算の予想比、事業セグメント、アナリスト評価を確認できます。アプリ全体でさらに暗く表示できます。
+1.0.233 からの新機能：HUD ホームでは7種類のスタイルを選べ、時刻、天気、市況、メッセージ、AI 使用量の表示をカスタマイズできます。マーケットではウォッチリスト、日中チャート、業績予想、決算の予想比、事業セグメント、アナリスト評価を確認できます。アプリ全体でさらに暗く表示できます。
 ```
 
 ko:
 
 ```
-1.0.233 이후 새 기능: Vector Ledger / Capital Maven HUD 홈에서 시간, 날씨, 시세, 메시지, AI 사용량을 원하는 대로 표시합니다. 시장 모듈에서 관심 종목, 장중 차트, 실적 추정치, 예상 대비 실적, 사업 부문, 애널리스트 투자의견을 확인할 수 있습니다. 앱 전체에서 밝기를 더 낮출 수 있습니다.
+1.0.233 이후 새 기능: HUD 홈은 7가지 스타일을 제공하며 시간, 날씨, 시세, 메시지, AI 사용량을 원하는 대로 표시합니다. 시장 모듈에서 관심 종목, 장중 차트, 실적 추정치, 예상 대비 실적, 사업 부문, 애널리스트 투자의견을 확인할 수 있습니다. 앱 전체에서 밝기를 더 낮출 수 있습니다.
 ```
 
 es:
 
 ```
-Novedades desde 1.0.233: la pantalla HUD Vector Ledger / Capital Maven muestra la hora, el tiempo, los mercados, los mensajes y el uso de IA con campos personalizables. Mercados incluye una lista de seguimiento, gráficos intradía, estimaciones, resultados frente a las previsiones, segmentos y recomendaciones de analistas. Brillo reducido en toda la aplicación.
+Novedades desde 1.0.233: la pantalla HUD ofrece siete estilos y muestra la hora, el tiempo, los mercados, los mensajes y el uso de IA con campos personalizables. Mercados incluye una lista de seguimiento, gráficos intradía, estimaciones, resultados frente a las previsiones, segmentos y recomendaciones de analistas. Brillo reducido en toda la aplicación.
 ```
 
 ## Paste: what's new

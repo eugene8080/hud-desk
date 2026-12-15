@@ -27,6 +27,7 @@ const renderMod = load('hud-home/hud-render.ts');
 const homeMod = load('hud-home/hud-home.ts');
 const weatherMod = load('hud-home/hud-weather.ts');
 const phoneHudMod = load('hud-home/phone-hud.ts');
+const stylesMod = load('hud-home/styles/index.ts');
 const { SCREEN, FINE_TILES, INK_MAX } = load('fine-text.ts');
 
 const { width: W, height: H } = SCREEN;
@@ -53,7 +54,7 @@ function makeHome(over = {}, styleIds = registeredHudStyleIds(load)) {
     setTimer: () => 0,
     clearTimer() {},
     ...over,
-  }, styleIds);
+  }, styleIds ?? undefined);
   for (const { id, family } of Object.values(home.hud.VFONTS)) {
     const fontPath = fileURLToPath(new URL(`../app/src/hud-home/fonts/${id}.ttf`, import.meta.url));
     GlobalFonts.registerFromPath(fontPath, family);
@@ -254,26 +255,91 @@ test('HUD text size preference defaults to Normal, parses safely, and localizes 
   }
 });
 
-test('store HUD Settings offers two styles and hides motion controls even with motion saved on', async () => {
+const releasedStyles = [
+  ['vector-ledger', 'Vector Ledger'], ['capital-maven', 'Capital Maven'], ['rain-archive', 'Archival Index'],
+  ['smoked-optics', 'Smoked Optics'], ['phosphor-strata', 'Phosphor Strata'], ['veil-meridian', 'Veil Meridian'],
+  ['prism-chassis', 'Prism Chassis'],
+];
+
+test('HUD Settings shows seven released styles and the developer switch adds two labelled styles', async () => {
   const { document } = parseHTML(await readFile(new URL('../app/index.html', import.meta.url), 'utf8'));
-  const home = makeHome({}, load('hud-home/styles/index.ts').OFFERED_HUD_STYLES);
+  const home = makeHome({}, null);
+  const toggle = document.querySelector('#help-card details.settings-advanced #show-unreleased-hud-styles');
+  assert.ok(toggle, 'developer switch belongs in Help > Advanced');
+  assert.equal(toggle.hasAttribute('checked'), false);
+  assert.deepEqual(plain(stylesMod.OFFERED_HUD_STYLES), releasedStyles.map(([id]) => id));
+  assert.equal(home.style().id, 'vector-ledger');
   const card = phoneHudMod.createPhoneHud(document, {
     design: () => home.design(), hud: () => home.hud, overrides: () => home.overrides(),
     styles: () => home.styles(), style: () => home.style().id,
-    setHeadMotion: async () => assert.fail('hidden motion change'),
+    setHeadMotion: () => {},
     headMotion: () => true,
     provider: () => 'demo', providerName: () => 'Demo',
     unavailable: () => new Set(),
     weather: { place: () => null, error: () => null, unit: () => 'c' },
   });
+  const options = () => Array.from(document.querySelector('#hud-style select').options, o => [o.value, o.textContent]);
+  const motion = document.getElementById('imu-test');
+  const calibrate = document.getElementById('imu-run');
   card.render();
   const controls = Array.from(document.querySelectorAll('#hud-style select'));
   assert.deepEqual(controls.map(el => el.getAttribute('aria-label')), ['HUD style', 'HUD text size', 'Night mode']);
-  assert.deepEqual(Array.from(controls[0].options, o => [o.value, o.textContent, o.selected]),
-    [['vector-ledger', 'Vector Ledger', true], ['capital-maven', 'Capital Maven', false]]);
   assert.equal(document.getElementById('hud-motion-switch').closest('[hidden]').id, 'imu-test');
-  assert.equal(document.getElementById('imu-run').closest('[hidden]').id, 'imu-run');
-  assert.equal(document.getElementById('imu-test').hidden, true);
+  assert.deepEqual(options(), releasedStyles);
+  assert.equal(motion.hidden, true, 'hidden even with motion saved on');
+  assert.equal(calibrate.hidden, true);
+  assert.equal(home.setStyle('sodium-haze'), false);
+
+  assert.equal(home.setShowUnreleasedStyles(true), false, 'enabling keeps the active released style');
+  assert.equal(home.setStyle('sodium-haze'), true);
+  card.render();
+  assert.deepEqual(options(), [
+    ...releasedStyles, ['smoked-twin', 'Smoked Twin (Unreleased)'], ['sodium-haze', 'Sodium Haze (Unreleased)'],
+  ]);
+  assert.equal(motion.hidden, false);
+  assert.equal(calibrate.hidden, false);
+
+  assert.equal(home.setShowUnreleasedStyles(false), true, 'disabling falls back from an unreleased style');
+  card.render();
+  assert.equal(home.style().id, 'vector-ledger');
+  assert.deepEqual(options(), releasedStyles);
+  assert.equal(motion.hidden, true);
+  assert.equal(calibrate.hidden, true);
+
+  for (const lang of i18n.LANGS) {
+    const dict = i18n.dictionaryFor(lang);
+    assert.ok(dict.showUnreleasedHudStyles.trim(), lang);
+    assert.ok(dict.hudStyleUnreleased.trim(), lang);
+  }
+});
+
+test('saved unreleased HUD choices fall back while keeping the saved layouts and global HUD preferences', async () => {
+  for (const id of ['smoked-twin', 'sodium-haze']) {
+    const home = makeHome({}, null);
+    home.setTextSize('large');
+    home.setNightMode('on');
+    const releasedLayout = JSON.stringify({ nyse: { field: 'market.open', params: { exchange: 'TSE' } } });
+    const unreleasedLayout = JSON.stringify({ time: { field: 'time.clock', params: {} } });
+    const store = new Map([
+      [stylesMod.HUD_STYLE_KEY, id],
+      [stylesMod.overridesKey('vector-ledger'), releasedLayout],
+      [stylesMod.overridesKey(id), unreleasedLayout],
+    ]);
+    const chosen = await stylesMod.restoreHudStylePrefs({
+      get: async key => store.get(key),
+      set: async (key, value) => store.set(key, value),
+    }, home.installedStyles(), {
+      setOverridesFor: (styleId, raw, style) => home.setOverridesFor(styleId, catalog.parseOverrides(raw, style.design, home.hud)),
+      setStyle: home.setStyle,
+    }, undefined, home.styles());
+    assert.equal(chosen, 'vector-ledger');
+    assert.equal(home.style().id, 'vector-ledger');
+    assert.equal(store.get(stylesMod.HUD_STYLE_KEY), 'vector-ledger');
+    assert.equal(store.get(stylesMod.overridesKey(id)), unreleasedLayout);
+    assert.equal(home.design().slots.find(slot => slot.id === 'nyse').params.exchange, 'TSE');
+    assert.equal(home.textSize(), 'large');
+    assert.equal(home.nightMode(), 'on');
+  }
 });
 
 test('Phone Settings > HUD home shows HUD text size directly under HUD style and persists across styles', async () => {

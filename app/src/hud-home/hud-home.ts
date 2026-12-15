@@ -9,7 +9,7 @@ import type { HudDesign, HudRenderer } from './hud-pure.mjs';
 import { createHudFeed, providerSymbol, type HudBatteries, type HudFeedDeps, type QuotaLike } from './hud-feed';
 import { designMarkets, designNeeds, hudData, withTempUnit, type HudCoding, type HudEvent, type HudInputs, type HudMessage, type HudQuote, type HudWeather, type MarketEntry } from './hud-data';
 import { hudRenderer, renderStyleFrame, softCanvas, type HudCanvas, type HudFrame } from './hud-render';
-import { DEFAULT_HUD_STYLE, OFFERED_HUD_STYLES, hudStyles, type HudStyle, type HudStyleId } from './styles';
+import { DEFAULT_HUD_STYLE, OFFERED_HUD_STYLES, UNRELEASED_HUD_STYLES, hudStyles, type HudStyle, type HudStyleId } from './styles';
 import { paintHudJarvisTiles, spinPrismJarvisTile, type HudJarvisState } from './styles/jarvis-panel';
 import { hudTextFilter } from './hud-fonts';
 import { applyOverrides, bandOrderOf, DEFAULT_HUD_NIGHT_MODE, DEFAULT_HUD_TEXT_SIZE, isHudNightAt, isTickerField, jarvisLookOf, localMinutesOf, parseHudNightMode, parseHudTextSize, textPerspectiveOf, type HudNightMode, type HudOverrides, type HudTextSize } from './hud-catalog';
@@ -128,14 +128,16 @@ export function hudQuote(q: { last?: number; change?: number; changePct?: number
   return { price: q.last, ...(typeof pct === 'number' && Number.isFinite(pct) && { changePct: pct }) };
 }
 
-export function createHudHome(deps: HudHomeDeps, styleIds: readonly HudStyleId[] = OFFERED_HUD_STYLES) {
+export function createHudHome(deps: HudHomeDeps, styleIds?: readonly HudStyleId[]) {
   // The design is validated by the renderer itself (an invalid file fails here, at start, not on the glasses).
   const bootstrap = hudRenderer(HUD_DESIGN as HudDesign);
   const hud: HudRenderer = hudRenderer(bootstrap.validateDesign(HUD_DESIGN));
   const textFilter = hudTextFilter(Object.values(hud.FONTS));
-  const styles = hudStyles(hud, styleIds);
-  const overridesOf = new Map<HudStyleId, HudOverrides>(styles.map(s => [s.id, {}]));
-  let current: HudStyle = styles.find(s => s.id === DEFAULT_HUD_STYLE) ?? styles[0];
+  const installed = hudStyles(hud, styleIds ?? [...OFFERED_HUD_STYLES, ...UNRELEASED_HUD_STYLES]);
+  const released = styleIds ? installed : installed.slice(0, OFFERED_HUD_STYLES.length);
+  let available = released;
+  const overridesOf = new Map<HudStyleId, HudOverrides>(installed.map(s => [s.id, {}]));
+  let current: HudStyle = available.find(s => s.id === DEFAULT_HUD_STYLE) ?? available[0];
   let design = current.design;
   let textSize: HudTextSize = DEFAULT_HUD_TEXT_SIZE;
   let nightMode: HudNightMode = DEFAULT_HUD_NIGHT_MODE;
@@ -210,11 +212,26 @@ export function createHudHome(deps: HudHomeDeps, styleIds: readonly HudStyleId[]
         mailUnread: s.mailUnread ?? undefined, coding: s.coding ?? undefined }) };
   }
 
+  // The caller saves the choice and redraws after the style's overrides take effect.
+  function setStyle(id: HudStyleId) {
+    const next = available.find(s => s.id === id);
+    if (!next || next === current) return false;
+    current = next;
+    design = applyOverrides(current.design, overridesOf.get(current.id) ?? {});
+    if (feed.running()) void feed.tick();
+    return true;
+  }
+
   return {
     // The active style's default layout (its slots before this phone's overrides).
     get base() { return current.design; },
     design: () => design,
-    styles: () => styles,
+    styles: () => available,
+    installedStyles: () => installed,
+    setShowUnreleasedStyles(on: boolean) {
+      available = on ? installed : released;
+      return !available.includes(current) && setStyle(DEFAULT_HUD_STYLE);
+    },
     style: () => current,
     textSize: () => textSize,
     setTextSize(next: HudTextSize) {
@@ -232,15 +249,7 @@ export function createHudHome(deps: HudHomeDeps, styleIds: readonly HudStyleId[]
       return true;
     },
     isNight: () => nightState().night,
-    // Switch the style on the glasses: its own overrides apply; the caller saves the choice and redraws.
-    setStyle(id: HudStyleId) {
-      const next = styles.find(s => s.id === id);
-      if (!next || next === current) return false;
-      current = next;
-      design = applyOverrides(current.design, overridesOf.get(current.id) ?? {});
-      if (feed.running()) void feed.tick();
-      return true;
-    },
+    setStyle,
     overridesFor: (id: HudStyleId) => overridesOf.get(id) ?? {},
     // A style's overrides (loaded at start, or the phone's change); the active style redraws with them.
     setOverridesFor(id: HudStyleId, next: HudOverrides) {

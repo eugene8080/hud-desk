@@ -398,6 +398,8 @@ export const fr: Record<Key, string> = {
   tabSettings: 'Réglages',
   appearanceTitle: 'Apparence',
   settingsAdvanced: "Avancé",
+  showUnreleasedHudStyles: "Afficher les styles HUD non publiés",
+  hudStyleUnreleased: "Non publié",
   themeLight: 'Clair',
   themeDark: 'Sombre',
   themeSystem: 'Système',

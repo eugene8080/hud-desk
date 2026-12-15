@@ -397,6 +397,8 @@ export const de: Record<Key, string> = {
   tabSettings: 'Optionen',
   appearanceTitle: 'Darstellung',
   settingsAdvanced: "Erweitert",
+  showUnreleasedHudStyles: "Unveröffentlichte HUD-Stile anzeigen",
+  hudStyleUnreleased: "Unveröffentlicht",
   themeLight: 'Hell',
   themeDark: 'Dunkel',
   themeSystem: 'System',

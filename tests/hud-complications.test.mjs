@@ -48,7 +48,7 @@ const smokedTwinMod = sharedLoader('hud-home/styles/smoked-twin.ts');
 const home = load('hud-home/hud-home.ts', { './hud-feed': feed, './hud-data': data, './hud-render': render, './hud-design': design,
   './hud-fonts': fonts, './hud-catalog': catalog, './styles': stylesMod, './styles/jarvis-panel': jarvisPanelMod, './styles/smoked-twin': smokedTwinMod });
 const weather = load('hud-home/hud-weather.ts');
-const phoneHudMod = load('hud-home/phone-hud.ts', { '../i18n': i18n, './hud-catalog': catalog, './exchanges': exchanges, './hud-design': design });
+const phoneHudMod = load('hud-home/phone-hud.ts', { '../i18n': i18n, './hud-catalog': catalog, './exchanges': exchanges, './hud-design': design, './styles': stylesMod });
 
 const plain = v => JSON.parse(JSON.stringify(v));
 const UTC = s => Date.parse(s);

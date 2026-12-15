@@ -16,6 +16,21 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-15 UTC worker offer-seven (Codex GPT-6, task `task_e312cb07deeb`, NOT merged). Restored Vector Ledger
+(default), Capital Maven, Archival Index, Smoked Optics, Phosphor Strata, Veil Meridian and Prism Chassis.
+The off-by-default Show unreleased HUD styles switch in Settings > Help > Advanced adds Smoked Twin and
+Sodium Haze to both pickers. It is localized in nine languages and shared between Demo and paired mode.
+Both renderers stay in the package. With the switch off, an unavailable saved style falls back to Vector
+Ledger and retains its slot overrides and the phone's other HUD settings. The official G2 simulator
+showed seven choices with the switch off and nine with it on. Turning it off from Sodium Haze restored
+Vector Ledger and hid the head-motion switch and Calibrate. Store copy describes seven styles and
+`store/screenshots/portal-1298/` is the current Finance gallery for 1.0.300. On main `27ed119` the full suite
+passed 2,212 with two skipped at four concurrent test files. At default concurrency one Beeper/Gmail fixture
+failed and then passed in isolation and in the full rerun. After merging main `18b10bd` (the HUD Watch version
+and release-note update), TypeScript, the production build, the official simulator, and 59 store, session
+and Watch tests passed. Integration and publication are with the coordinator. No worker version bump,
+beta upload or push.
+
 2026-12-15 UTC worker hosted-feasibility (Codex GPT-6, task `task_562d6a63bad6`, NOT merged). Wrote
 [docs/hosted-feasibility.md](hosted-feasibility.md) after reviewing the bridge, the private VPS capacity records,
 and public Orca, Cloudways, OcuClaw and provider documentation. Upstream Orca supports headless Linux. HUD Desk's

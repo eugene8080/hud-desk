@@ -111,6 +111,9 @@ Work log: docs/worklog.md. Before you start, read its top entries. Record new wo
 facts) and update this section in the same commit.
 
 Updated 2026-12-15 UTC from the newest worklog entries:
+- 2026-12-15 UTC worker offer-seven (Codex GPT-6, task `task_e312cb07deeb`, NOT merged) restored the seven
+  styles from 1.0.300 with Vector Ledger as default. Help > Advanced can show Smoked Twin and Sodium Haze.
+  The Finance publication uses approved 1.0.300 and the `store/screenshots/portal-1298/` gallery.
 - 2026-12-15 UTC worker hosted-feasibility (task `task_562d6a63bad6`, NOT merged) documented a private Linux
   VPS trial, the headless Orca compatibility checks, OcuClaw's hosting model and source-access limits in
   `docs/hosted-feasibility.md`. The trial has not run.

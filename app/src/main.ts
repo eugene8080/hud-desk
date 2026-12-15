@@ -50,7 +50,7 @@ import { fitHeader, keyButtonClass, KEY_WARN_KEY, type KeyState } from './phone-
 import { AWAKE_TEXT, createAwakeVideo, createKeyAwake, KEY_AWAKE_KEY, type AwakeStatus, type WakeLockLike } from './key-awake';
 import { createBlackCover } from './black-cover';
 import { createTheme, THEME_KEY } from './theme';
-import { DEMO_CODE, enterDemo, isDemoCode, leaveDemo, preferenceStore, readSlot, type PairingStore } from './demo-mode';
+import { DEMO_CODE, SHOW_UNRELEASED_HUD_STYLES_KEY, enterDemo, isDemoCode, leaveDemo, preferenceStore, readSlot, type PairingStore } from './demo-mode';
 import { applyPage as applyMirrorPage, emptyMirror, isBlank, mirrorBridge, NATIVE_LINE, REDDIT_CONTINUATION_NAME, type MirrorState } from './glasses-mirror';
 import { createGlassesTransport } from './glasses-transport';
 import type { GlassesPoint, PreviewAnswer, PreviewGesture, SwipeDirection } from './preview-gestures';
@@ -89,7 +89,7 @@ import { DEMO_MARKETS_PROVIDER, sampleMarkets } from './markets-demo';
 // The HUD home page (2026-12-11; docs/hud-home/README.md 'Glasses build v1').
 import { createHudHome, HUD_START_KEY, hudStartOn, type HudCanvas, type HudEvent, type HudMessage } from './hud-home/hud-home';
 import { checkOverride, HUD_NIGHT_MODE_KEY, HUD_NIGHT_MODES, HUD_TEXT_SIZE_KEY, HUD_TEXT_SIZES, parseHudNightMode, parseHudTextSize, parseOverrides, serializeOverrides, type HudBandOrder, type HudNightMode, type HudOverrides, type HudTextSize } from './hud-home/hud-catalog';
-import { HUD_STYLE_KEY, overridesKey, restoreHudStylePrefs } from './hud-home/styles';
+import { HUD_STYLE_KEY, hudStylePickerName, overridesKey, restoreHudStylePrefs } from './hud-home/styles';
 import { usageMeters } from './hud-home/hud-data';
 import { createHudWeather } from './hud-home/hud-weather';
 import { createPhoneHud, type PhoneHud } from './hud-home/phone-hud';
@@ -4207,6 +4207,10 @@ async function setHudStyle(id: Parameters<typeof hudHome.setStyle>[0]) {
   if (!hudHome.setStyle(id)) return;
   syncHeadMotionHud(false);
   await prefs.set(HUD_STYLE_KEY, id).catch(e => diag((e as Error).message));
+  await redrawHudStyle();
+}
+
+async function redrawHudStyle() {
   phoneHud?.render();
   const s = current;
   if (s?.kind !== 'text' || !s.hud) return;
@@ -4215,6 +4219,26 @@ async function setHudStyle(id: Parameters<typeof hudHome.setStyle>[0]) {
   if (current !== s) return;
   s.menuActions = hudMenu();
   await show(s, false, true);
+}
+
+async function setShowUnreleasedHudStyles(toggle: HTMLInputElement) {
+  const on = toggle.checked;
+  toggle.disabled = true;
+  try {
+    const fellBack = hudHome.setShowUnreleasedStyles(on);
+    const saveFallback = fellBack ? prefs.set(HUD_STYLE_KEY, hudHome.style().id) : Promise.resolve();
+    if (!on && headMotionSession) closeHeadMotionTest();
+    syncHeadMotionHud(false);
+    const refreshPicker = hudStylePicker && current === hudStylePicker.screen ? hudStylePicker.refresh() : undefined;
+    await Promise.all([
+      saveFallback.catch(e => diag(String(e))),
+      prefs.set(SHOW_UNRELEASED_HUD_STYLES_KEY, on ? 'on' : 'off').catch(e => diag(String(e))),
+      refreshPicker,
+      redrawHudStyle(),
+    ]);
+  } finally {
+    toggle.disabled = false;
+  }
 }
 
 async function setHudTextSize(size: HudTextSize) {
@@ -4498,13 +4522,16 @@ async function setHudNightMode(mode: HudNightMode) {
   await show(s, false, true);
 }
 
+let hudStylePicker: { screen: Screen | null; refresh: () => Promise<void> | undefined } | undefined;
+
 function showHudStyles(owner: Screen, up?: Up) {
   const styles = hudHome.styles();
   if (styles.length < 2) return;
   const selected = styles.findIndex(style => style.id === hudHome.style().id);
-  const labels = styles.map((style, i) => `${i === selected ? '[x]' : '[ ]'} ${style.name}`);
+  const unreleased = tr('hudStyleUnreleased');
+  const labels = styles.map((style, i) => `${i === selected ? '[x]' : '[ ]'} ${hudStylePickerName(style, unreleased)}`);
   let choosing = false;
-  return showTextPicker(owner, labels, selected, i => {
+  const shown = showTextPicker(owner, labels, selected, i => {
     const picker = current;
     if (!styles[i] || choosing) return;
     choosing = true;
@@ -4512,6 +4539,8 @@ function showHudStyles(owner: Screen, up?: Up) {
       if (current === picker) return showHud();
     }).catch(e => diag((e as Error).message)).finally(() => { choosing = false; });
   }, up ?? showHud, tr('hudStyleLabel'));
+  hudStylePicker = { screen: current, refresh: () => showHudStyles(owner, up) };
+  return shown;
 }
 
 function showHudTextSizes(owner: Screen, up?: Up) {
@@ -13006,11 +13035,14 @@ async function loadPreferences() {
   const bootAnimSwitch = $('boot-anim');
   if (bootAnimSwitch) bootAnimSwitch.checked = bootAnimOn;
   hudStart = hudStartOn(await prefs.get(HUD_START_KEY));
-  // Every style's own overrides, then the style chosen on this phone (Settings > HUD home); retired styles fall back and drop overrides.
-  await restoreHudStylePrefs(prefs, hudHome.styles(), {
+  const showUnreleased = await prefs.get(SHOW_UNRELEASED_HUD_STYLES_KEY) === 'on';
+  const unreleasedSwitch = document.getElementById('show-unreleased-hud-styles') as HTMLInputElement | null;
+  if (unreleasedSwitch) unreleasedSwitch.checked = showUnreleased;
+  hudHome.setShowUnreleasedStyles(showUnreleased);
+  await restoreHudStylePrefs(prefs, hudHome.installedStyles(), {
     setOverridesFor: (id, raw, style) => hudHome.setOverridesFor(id, parseOverrides(raw, style.design, hudHome.hud)),
     setStyle: id => { hudHome.setStyle(id); },
-  }, e => diag((e as Error).message));
+  }, e => diag((e as Error).message), hudHome.styles());
   hudHome.setTextSize(parseHudTextSize(await prefs.get(HUD_TEXT_SIZE_KEY)));
   hudHome.setNightMode(parseHudNightMode(await prefs.get(HUD_NIGHT_MODE_KEY)));
   headMotionOn = await prefs.get(HEAD_MOTION_KEY) === 'on';
@@ -13711,6 +13743,9 @@ async function main() {
   });
   document.getElementById('no-pc-test')?.addEventListener('change', event => {
     void setNoPcTest(event.target as HTMLInputElement).catch(e => diag((e as Error).message));
+  });
+  document.getElementById('show-unreleased-hud-styles')?.addEventListener('change', event => {
+    void setShowUnreleasedHudStyles(event.target as HTMLInputElement).catch(e => diag(String(e)));
   });
   $('g2-speed-test').addEventListener('click', () => void openG2SpeedTest());
   $('g2-speed-copy').addEventListener('click', () => void copyG2SpeedResults());

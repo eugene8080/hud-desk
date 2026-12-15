@@ -2858,7 +2858,7 @@ test('Sodium Haze uses P100 on a fresh launch and the saved probe pace after res
   }
 });
 
-test('the store HUD restores Vector Ledger and can switch to Capital Maven from the glasses menu', async () => {
+test('the store HUD restores Vector Ledger and the developer switch updates the glasses picker', async () => {
   const overrides = JSON.stringify({ nyse: { field: 'market.open', params: { exchange: 'TSE' } } });
   const parkedOverrides = JSON.stringify({ clock: { field: 'date', params: {} } });
   let phone;
@@ -2872,7 +2872,9 @@ test('the store HUD restores Vector Ledger and can switch to Capital Maven from 
     imuControl: async () => assert.fail('Sodium Haze motion must not start'),
   });
   assert.ok(isHudPage(h.pages.at(-1)));
-  assert.deepEqual(Array.from(phone.styles(), ({ id }) => id), ['vector-ledger', 'capital-maven']);
+  assert.deepEqual(Array.from(phone.styles(), ({ id }) => id), [
+    'vector-ledger', 'capital-maven', 'rain-archive', 'smoked-optics', 'phosphor-strata', 'veil-meridian', 'prism-chassis',
+  ]);
   assert.equal(phone.style(), 'vector-ledger');
   assert.equal(phone.textSize(), 'larger');
   assert.equal(phone.overrides().nyse.params.exchange, 'TSE');
@@ -2885,12 +2887,30 @@ test('the store HUD restores Vector Ledger and can switch to Capital Maven from 
     ['Extra dimming', 'HUD style', 'Text size', 'Night mode', 'Edit on phone']);
   const action = h.pages.at(-1).menuObject.menuItems.find(({ itemName }) => itemName.startsWith('HUD style'));
   await h.menu(action.itemID);
-  assert.deepEqual(menuItems(h).slice(1), ['[x] Vector Ledger', '[ ] Capital Maven']);
+  assert.deepEqual(menuItems(h).slice(1), [
+    '[x] Vector Ledger', '[ ] Capital Maven', '[ ] Archival Index', '[ ] Smoked Optics',
+    '[ ] Phosphor Strata', '[ ] Veil Meridian', '[ ] Prism Chassis',
+  ]);
   await h.pickRow(2);
   assert.ok(isHudPage(h.pages.at(-1)));
   assert.equal(phone.style(), 'capital-maven');
   assert.equal(phone.textSize(), 'larger');
   assert.equal(h.storage.get('hud-style'), 'capital-maven');
+
+  const toggle = h.elements.get('show-unreleased-hud-styles');
+  assert.equal(toggle.checked, false);
+  await h.menu(action.itemID);
+  toggle.checked = true;
+  toggle.dispatchEvent({ type: 'change', target: toggle });
+  await h.flush();
+  assert.equal(h.storage.get('show-unreleased-hud-styles'), 'on');
+  assert.equal(menuItems(h).slice(1).length, 9);
+  assert.deepEqual(menuItems(h).slice(-2), ['[ ] Smoked Twin (Unreleased)', '[ ] Sodium Haze (Unreleased)']);
+  toggle.checked = false;
+  toggle.dispatchEvent({ type: 'change', target: toggle });
+  await h.flush();
+  assert.equal(h.storage.get('show-unreleased-hud-styles'), 'off');
+  assert.equal(menuItems(h).slice(1).length, 7);
 });
 
 test('HUD style and Extra dimming are reachable from the HUD menu and redraw the HUD at the chosen level', async () => {
@@ -2906,7 +2926,8 @@ test('HUD style and Extra dimming are reachable from the HUD menu and redraw the
   for (const id of ['vector-ledger', 'rain-archive']) {
     const chosen = styles.findIndex(style => style.id === id);
     await h.menu(menuAction('HUD style'));
-    assert.deepEqual(menuItems(h).slice(1).map(label => label.slice(4)), Array.from(styles, style => style.name));
+    assert.deepEqual(menuItems(h).slice(1).map(label => label.slice(4)),
+      Array.from(styles, style => hudModules['./hud-home/styles'].hudStylePickerName(style, 'Unreleased')));
     assert.equal(menuItems(h).slice(1).findIndex(label => label.startsWith('[x]')), styles.findIndex(style => style.id === (h.storage.get('hud-style') ?? 'vector-ledger')));
     await h.pickRow(chosen + 1);
     assert.ok(isHudPage(h.pages.at(-1)));
