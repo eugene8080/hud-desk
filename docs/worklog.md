@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-15 UTC worker jarvis-strip (Codex GPT-6, task `task_3e9ff09c12b9`). Row 0 clears the native Jarvis
+overlay before writing the module strip. Native rebuilds and pixel lists use the same visibility condition.
+Jarvis returns when the strip closes or the chosen module finishes opening. Listening continues, and
+a wake closes the strip before adding the caption and numbered targets. The renderer test checked all
+nine languages in Native, Terminus and Scientifica. The official G2 simulator showed the six German
+module labels in all three fonts, mirrored the native strip on the phone preview, restored Jarvis after
+switching to Email and closed the strip on a fixture wake. The two black-composited Native frames went
+to Telegram. TypeScript, the app build and the full suite passed (2,192 passed, 2 skipped). The worker
+left physical G2 verification, beta integration, push and bridge restart to the coordinator.
+
 2026-12-15 UTC beta 1.0.366 (bridge 1.0.366): worker watch-photo-cache (Codex GPT-6.2 Sol, 10ede117) merged for the HUD Watch coordinator: per-source cache of prepared watch photo variants; reopening a photo went from 609-777 ms to under 0.1 ms in the worker benchmark, output byte-identical. Bridge restarted.
 
 2026-12-15 UTC worker watch-photo-cache (Codex GPT-6, task `task_859755845a20`). The bridge keeps four
