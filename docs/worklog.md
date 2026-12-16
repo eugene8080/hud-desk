@@ -45,7 +45,7 @@ zero Markets lookups; unit forms in `tests/jarvis-long-commands.test.mjs`. Remov
 benchmark figures in docs/voice-commands.md predate that and were not re-run. Docs: docs/voice-commands.md (Hey Jarvis
 parts rewritten; Long commands and Short or longer phrases marked history), docs/markets.md, store/privacy-and-terms.md,
 phase 2 ticked. Checks: `npx --prefix app tsc -p app --noEmit` clean; `npm --prefix app run build` passed; full suite
-2,331 pass, 2 skipped, 1 fail: "HUD power level reaches its final hold once (late foreground)" (41 !== 68 frames)
+2,331 pass, 2 skipped, 1 fail (first run): "HUD power level reaches its final hold once (late foreground)" (41 !== 68 frames)
 under `--test-concurrency=4`; it passed 3 of 3 runs alone and touches no changed code path (timing under load).
 NOT done: the simulator voice-exit check (`scripts/check-voice-exit-simulator.mjs`): a second simulator joined the
 WebView2 browser of the simulator already running (pid 169996, another worker's) and exposed no CDP port; that
@@ -57,6 +57,16 @@ Open for Eugene: decision 1 says Jarvis never calls an LLM or a paid AI, but the
 Ollama (local LLM), OpenRouter `openai/gpt-4.1-nano` and Jev Router (paid); all are constrained to the closed list and
 return no free text. The 440 ms end and 2.5 s cap are reasoned, not measured (phase 4). Bridge code changed; the
 coordinator owns beta, push and bridge restart.
+Second coordinator request, same worker (Eugene: an idle label reading like "Jarvis listening" made people say a
+navigation word without the wake word): idle shows **Standby · say Hey Jarvis** (`wakeStandby`), else **Jarvis
+standby** (`wakeStandbyShort`), never "[Hey Jarvis]" or "Jarvis" alone (`standbyForRoom` in
+`app/src/wake-targets.ts`, HUD panels, Prism, band); awake **Jarvis: say a command** (`wakeAwake`; HUD panels keep
+"JARVIS Say a command"); follow-up **Next command? 8s** (`wakeFollowNext`); `wakeListening` removed; nine languages
+(ko full form shortened to fit 280 px). Native text-page slot widened to 144 px (x 216-360, was 230-346) and the
+pixel slot to 17 cells, so the short label fits in every language. Six HUD goldens regenerated (`npm run
+golden:update`; prism-chassis and rain-archive actuals viewed before). Tests: no idle or follow-up label in any
+language matches that language's word for listening; full then short fallback; widths. Full suite after: 2,333
+pass, 2 skipped, 0 fail; tsc clean; app build passed.
 
 2026-12-16 UTC worker jarvis-popup-spike (Codex GPT-6.2 Sol). [Popup spike](jarvis-popup-spike.md)
 records 20 official G2 simulator screenshots and a standalone developer-QR hardware test. A premounted
