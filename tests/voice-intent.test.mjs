@@ -55,10 +55,17 @@ test('intent policy handles confidence, invalid IDs, opt-in chat, and actions ne
   assert.equal((await run(provider('reader', 'invented'))).kind, 'retry');
   assert.equal((await run(provider('reader', 'reader'))).kind, 'retry');
   assert.equal((await run(provider('reader', 'UNKNOWN', 99, 90))).kind, 'retry');
-  assert.equal((await run(provider('reader', 'UNKNOWN', 78, 12))).kind, 'retry');
+  const low = await run(provider('UNKNOWN', 'reader', 40, 39));
+  assert.equal(low.kind, 'retry');
+  assert.deepEqual(low.ranking.map(({ id, score }) => `${id} ${score}%`).join(', '), 'UNKNOWN 40%, reader 39%');
   assert.equal((await run(provider('archive'))).kind, 'confirm');
   assert.equal((await run(provider('select_2'))).kind, 'confirm');
-  assert.equal((await run(provider('reader', 'ai', 54, 44))).kind, 'confirm');
+  const close = await run(provider('reader', 'ai', 54, 44));
+  assert.equal(close.kind, 'confirm');
+  assert.equal(close.choices.map(({ score }) => score).join(','), '54,44');
+  const rejected = await run(async () => ({ reason: 'http', status: 429, error: 'fixture secret' }));
+  assert.equal(rejected.kind, 'retry');
+  assert.equal(JSON.stringify(rejected.failure), '{"reason":"http","status":429}');
   assert.equal((await run(provider('reader', 'UNKNOWN', 54, 44))).kind, 'retry');
   assert.equal((await run(provider('FALLBACK_CHAT'))).kind, 'retry');
   assert.equal((await run(provider('FALLBACK_CHAT'), true)).kind, 'run');
@@ -94,32 +101,38 @@ test('the Ollama adapter rejects remote model tags, validates requests and sends
   assert.match(calls.at(-1)[1].messages[0].content, /NONE_OF_THE_ABOVE/);
 });
 
-test('phone OpenRouter uses the saved key and strict schema, without streaming or bridge calls', async () => {
-  const { PhoneAi } = load('ai-phone');
-  let calls = 0;
-  const phone = new PhoneAi({ get: async key => key.endsWith('-key') ? 'fixture-key' : '', set: async () => true },
-    async (url, init) => {
-      calls++;
-      assert.equal(url, 'https://openrouter.ai/api/v1/chat/completions');
-      assert.equal(init.headers.Authorization, 'Bearer fixture-key');
-      const body = JSON.parse(init.body);
-      assert.equal(body.response_format.json_schema.strict, true);
-      const ids = body.response_format.json_schema.schema.properties.first.enum;
-      assert.deepEqual(ids, calls === 1 ? ['reader', 'UNKNOWN'] : ['STOCK_1', 'STOCK_2', 'NONE_OF_THE_ABOVE']);
-      assert.deepEqual(body.provider, { require_parameters: true, data_collection: 'deny' });
-      return Response.json({ choices: [{ finish_reason: 'stop', message: {
-        content: JSON.stringify({ first: ids[0], second: ids.at(-1), confidence: 98, alternative: 2 }),
-      } }] });
-    });
-  await phone.load();
-  const answer = await phone.voiceIntent({ transcript: 'Saved articles please', page: 'HUD', module: 'hud',
-    choices: [{ id: 'reader', label: 'Open Reader' }, { id: 'UNKNOWN', label: 'Unclear' }] });
-  assert.equal(answer.first, 'reader');
-  const stock = { symbol: 'GOOG US Equity', name: 'Alphabet Class C' };
-  assert.equal(await understandStock('Alphabet class C', [stock, { symbol: 'GOOGL US Equity', name: 'Alphabet Class A' }],
-    {}, input => phone.voiceIntent(input)), stock);
-  assert.equal(calls, 2);
-});
+for (const [mode, model] of [[undefined, 'openai/gpt-4.1-nano'], ['jev-openrouter', 'typesafe/jev-router']]) {
+  test(`phone Understanding uses ${model}, the saved AI Chat key and strict schema`, async () => {
+    const { PhoneAi } = load('ai-phone');
+    let calls = 0;
+    const phone = new PhoneAi({ get: async key => key === 'ai-openrouter-phone-key' ? 'fixture-key' : '', set: async () => true },
+      async (url, init) => {
+        calls++;
+        assert.equal(url, 'https://openrouter.ai/api/v1/chat/completions');
+        assert.equal(init.headers.Authorization, 'Bearer fixture-key');
+        assert.equal(init.redirect, 'error');
+        const body = JSON.parse(init.body);
+        assert.equal(body.model, model);
+        assert.equal(Object.hasOwn(body, 'stream'), false);
+        assert.doesNotMatch(init.body, /fixture-key/);
+        assert.equal(body.response_format.json_schema.strict, true);
+        const ids = body.response_format.json_schema.schema.properties.first.enum;
+        assert.deepEqual(ids, calls === 1 ? ['reader', 'UNKNOWN'] : ['STOCK_1', 'STOCK_2', 'NONE_OF_THE_ABOVE']);
+        assert.deepEqual(body.provider, { require_parameters: true, data_collection: 'deny' });
+        return Response.json({ choices: [{ finish_reason: 'stop', message: {
+          content: JSON.stringify({ first: ids[0], second: ids.at(-1), confidence: 98, alternative: 2 }),
+        } }] });
+      });
+    await phone.load();
+    const answer = await phone.voiceIntent({ transcript: 'Saved articles please', page: 'HUD', module: 'hud',
+      choices: [{ id: 'reader', label: 'Open Reader' }, { id: 'UNKNOWN', label: 'Unclear' }] }, mode);
+    assert.equal(answer.first, 'reader');
+    const stock = { symbol: 'GOOG US Equity', name: 'Alphabet Class C' };
+    assert.equal(await understandStock('Alphabet class C', [stock, { symbol: 'GOOGL US Equity', name: 'Alphabet Class A' }],
+      {}, input => phone.voiceIntent(input, mode)), stock);
+    assert.equal(calls, 2);
+  });
+}
 
 test('stock understanding sends a bounded candidate list and preserves the picker for an uncertain, none or invalid verdict', async () => {
   const stocks = Array.from({ length: 20 }, (_, i) => ({ symbol: `TEST${i} US Equity`, name: `Fixture Company ${i}` }));

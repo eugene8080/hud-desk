@@ -6501,17 +6501,42 @@ test('Jarvis Understanding skips exact commands and executes a valid high-confid
   });
   await sayWake(h, 'Next page.');
   assert.equal(calls.length, 0);
+  assert.equal(h.elements.get('wake-intent-last').hidden, true);
   await sayWake(h, 'Turn back one sheet.');
   assert.equal(calls.length, 1);
   assert.equal(calls[0].request.transcript, 'Turn back one sheet.');
   assert.ok(calls[0].ids.includes('previous'));
   assert.ok(!calls[0].ids.includes('archive'));
   assert.doesNotMatch(JSON.stringify(calls[0].request.choices), /Session 0/);
+  assert.match(container(h, 'jarvis-caption').content, /Ollama 97%/);
+  assert.match(h.elements.get('wake-intent-last').textContent, /Last result · .+ · Ollama · “Turn back one sheet\.” · .+ 97% · .+ 3%/);
+});
+
+test('Jarvis puts both Understanding scores in the picker and shows the top score on retry', async () => {
+  let answer = { first: 'previous', second: 'commands', confidence: 56, alternative: 44 };
+  const h = await harness(25, true, 'tap', '', 0, false, '', '', '', {
+    ...wakePaging, capabilities: { wakeWord: true, wakeIntent: true },
+    wakeWord: async (id, action) => action === 'follow' ? { capture: true } : wakePaging.wakeWord(id, action),
+    wakeIntent: async (_messages, ids) => {
+      assert.ok(ids.includes(answer.first) && ids.includes(answer.second), ids.join(','));
+      return answer;
+    },
+  });
+  await sayWake(h, 'Next page.');
+  await sayWake(h, 'Turn back one sheet.', false);
+  assert.match(h.pages.at(-1).textObject.map(box => box.content).join('\n'), /1\. .+ 56%[\s\S]+2\. .+ 44%/);
+  await h.tap();
+  assert.match(container(h, 'jarvis-caption').content, /Ollama 56%/);
+  answer = { first: 'UNKNOWN', second: 'commands', confidence: 40, alternative: 30 };
+  await h.debounce();
+  await sayWake(h, 'Perhaps something over there.');
+  assert.match(container(h, 'jarvis-caption').content, /Ollama 40% · Say that again/);
 });
 
 function jevSettingsFixture() {
   const { document, window } = parseHTML('<select id="wake-understanding"><option value="local">Local</option>'
-    + '<option value="openrouter">OpenRouter</option><option value="off">Off</option></select><div id="wake-jev-key"></div>');
+    + '<option value="openrouter">OpenRouter</option><option value="jev-openrouter">Jev Router</option>'
+    + '<option value="off">Off</option></select><div id="wake-jev-key"></div>');
   const mount = document.getElementById('wake-jev-key');
   const select = document.getElementById('wake-understanding');
   Object.defineProperty(select, 'value', { value: 'local', writable: true });
@@ -6522,6 +6547,7 @@ test('Jarvis shows bridge-held TypeSafe key controls and only sends unmatched sp
   const { mount, select, window, elements } = jevSettingsFixture();
   const writes = [], transcripts = [];
   let saved = false;
+  let blocked = false;
   const h = await harness(25, true, 'tap', '', 0, false, '', '', '', {
     ...wakePaging, paired: true,
     storage: { ...wakePaging.storage, code: 'eho1.fixture.code', 'wake-understanding': 'jev' },
@@ -6533,6 +6559,7 @@ test('Jarvis shows bridge-held TypeSafe key controls and only sends unmatched sp
     },
     wakeJev: async request => {
       transcripts.push(request.transcript);
+      if (blocked) return { calls: transcripts.length, result: null, reason: 'http', status: 429 };
       return { calls: transcripts.length, result: { first: 'previous', second: 'UNKNOWN', confidence: 98, alternative: 2 } };
     },
   });
@@ -6557,7 +6584,12 @@ test('Jarvis shows bridge-held TypeSafe key controls and only sends unmatched sp
   assert.equal(transcripts.length, 0);
   await sayWake(h, 'Turn back one sheet.');
   assert.deepEqual(transcripts, ['Turn back one sheet.']);
+  assert.match(container(h, 'jarvis-caption').content, /Jev 98%/);
   assert.match(h.elements.get('wake-jev-status').textContent, /: 1$/);
+  blocked = true;
+  await sayWake(h, 'Turn back one sheet.');
+  assert.match(h.elements.get('wake-intent-last').textContent, /Jev · “Turn back one sheet\.” · HTTP 429/);
+  assert.match(h.elements.get('wake-jev-status').textContent, /: 2$/);
   await press('Replace');
   assert.equal(mount.querySelector('input').value, '');
   await press('Cancel');
@@ -6579,10 +6611,73 @@ test('Jarvis hides Jev on an unpaired phone and leaves the saved preference avai
   assert.equal(h.storage.get('wake-understanding'), 'jev');
 });
 
-async function sayWake(h, text) {
+test('Jarvis offers Jev Router without a PC and shares the OpenRouter key hint', async () => {
+  const { select, elements, window } = jevSettingsFixture();
+  const requests = [];
+  const h = await harness(4, true, 'tap', '', 0, false, '', '', '', {
+    storage: { code: '', 'wake-understanding': 'jev-openrouter' },
+    elements, phoneAiBackend: new Map(),
+    phoneAiFetch: async (...args) => { requests.push(args); return Response.json({ data: [] }); },
+  });
+  assert.ok(select.querySelector('option[value="jev-openrouter"]'));
+  assert.equal(select.value, 'jev-openrouter');
+  assert.equal(h.elements.get('wake-jev-router-price').hidden, false);
+  assert.equal(h.elements.get('wake-jev-unavailable').hidden, true);
+  assert.equal(h.elements.get('wake-phone-talk').hidden, true);
+  const missingKey = h.elements.get('wake-understanding-hint').textContent;
+  assert.match(missingKey, /Save an OpenRouter key under AI Chat/);
+  select.value = 'openrouter';
+  select.dispatchEvent(new window.Event('change'));
+  await h.flush();
+  assert.equal(h.elements.get('wake-jev-router-price').hidden, true);
+  assert.equal(h.elements.get('wake-understanding-hint').textContent, missingKey);
+  assert.equal(requests.length, 0);
+});
+
+test('Jarvis Jev Router uses the AI Chat key and falls back on a timeout, invalid response, or missing key', async () => {
+  const key = 'fixture-phone-understanding-key';
+  for (const [failure, reason] of [['timeout', 'Timed out'], ['invalid', 'Invalid answer'], ['missing key', 'No key saved'], ['http', 'HTTP 429']]) {
+    const requests = [], bridgeRequests = [];
+    const h = await harness(25, true, 'tap', '', 0, false, '', '', '', {
+      ...wakePaging, paired: true, capabilities: { wakeWord: true, wakeIntent: true, wakeJev: true },
+      elements: jevSettingsFixture().elements,
+      storage: { ...wakePaging.storage, code: 'eho1.fixture.code', 'wake-understanding': 'jev-openrouter',
+        'ai-openrouter-phone-key': failure === 'missing key' ? '' : key },
+      phoneAiBackend: new Map(),
+      phoneAiFetch: async (url, init) => {
+        if (!init?.body) return Response.json({ data: [] });
+        requests.push({ url, init });
+        if (failure === 'timeout') throw new DOMException(`Simulated timeout for ${key}`, 'TimeoutError');
+        if (failure === 'http') return new Response(key, { status: 429 });
+        return Response.json({ choices: [{ finish_reason: 'stop', message: { content: key } }] });
+      },
+      wakeIntent: async (...args) => { bridgeRequests.push(args); },
+      wakeJev: async (...args) => { bridgeRequests.push(args); },
+      wakeJevKey: async (...args) => { bridgeRequests.push(args); },
+    });
+    await sayWake(h, 'Next page.');
+    assert.equal(requests.length, 0, 'built-in grammar runs first');
+    await sayWake(h, 'Turn back one sheet.');
+    assert.equal(requests.length, failure === 'missing key' ? 0 : 1, failure);
+    if (requests.length) {
+      assert.equal(requests[0].url, 'https://openrouter.ai/api/v1/chat/completions');
+      assert.equal(requests[0].init.headers.Authorization, `Bearer ${key}`);
+      assert.ok(requests[0].init.signal);
+      assert.equal(JSON.parse(requests[0].init.body).model, 'typesafe/jev-router');
+    }
+    assert.match(container(h, 'jarvis-caption').content, /Say that again|Not a command/);
+    const last = h.elements.get('wake-intent-last').textContent;
+    assert.ok(last.includes(`Jev Router · “Turn back one sheet.” · ${reason}`), last);
+    assert.deepEqual(bridgeRequests, []);
+    assert.equal(JSON.stringify([last, h.elements.get('diag').textContent, h.diagPages]).includes(key), false);
+  }
+});
+
+async function sayWake(h, text, restartListener = true) {
   h.api.transcribe = async () => ({ text });
   h.audio(5120); await h.flush();
   h.audio(5120); await h.flush();
+  if (!restartListener) return;
   const restart = [...h.timeouts].find(([, timer]) => timer.delay === 0);
   assert.ok(restart, 'wake listener can resume');
   h.timeouts.delete(restart[0]);

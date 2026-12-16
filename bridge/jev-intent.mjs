@@ -89,28 +89,32 @@ export function createJevIntent({ keyFile = DEFAULT_KEY_FILE, transport = fetch,
 
   async function decide(input) {
     const body = choiceRequest(input);
-    if (!body || busy) return { result: null, calls };
+    const failed = reason => ({ result: null, calls, reason });
+    if (!body) return failed('invalid');
+    if (busy) return failed('busy');
     busy = true;
     try {
       await writes;
       const started = revision;
       const key = await read();
-      if (!key || started !== revision) return { result: null, calls };
+      if (!key) return failed('missing-key');
+      if (started !== revision) return failed('unavailable');
       calls++;
       const response = await transport(ENDPOINT, {
         method: 'POST', headers: { Authorization: 'Bearer ' + key, 'Content-Type': 'application/json' },
         body: JSON.stringify(body), redirect: 'error', signal: AbortSignal.timeout(timeoutMs),
       });
       if (!response.ok) {
-        await response.body?.cancel();
-        return { result: null, calls };
+        await response.body?.cancel().catch(() => {});
+        return { ...failed('http'), status: response.status };
       }
-      const { answers } = await response.json();
-      const result = started === revision && choiceResult(answers?.command, Object.keys(body.questions.command.criteria));
-      return { result: result || null, calls };
-    } catch {
+      const payload = await response.json();
+      if (started !== revision) return failed('unavailable');
+      const result = choiceResult(payload?.answers?.command, Object.keys(body.questions.command.criteria));
+      return result ? { result, calls } : failed('invalid');
+    } catch (error) {
       // The provider or HTTP client may echo request details in errors.
-      return { result: null, calls };
+      return failed(error?.name === 'TimeoutError' ? 'timeout' : error?.name === 'SyntaxError' ? 'invalid' : 'unavailable');
     } finally { busy = false; }
   }
 

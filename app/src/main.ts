@@ -29,7 +29,8 @@ import type { AiEngineChoice, NewsOverview, PictureEngine, ProcessingModel } fro
 import { calendarError, eventReviewLines, pendingEvent } from './ai-calendar';
 import { applyPage, extraDimmingLabel, getLang, LANG_AUTO, LANG_NAMES, parseLangPref, resolveLang, setLang, t as tr, type Key, type Lang, type LangPref } from './i18n';
 import { buildPowerLevelTimeline, createWakeWord, parseWakeFollowUp, POWER_LEVEL_HOLD_MS, POWER_LEVEL_OVERLOAD, randomPowerLevel, wakeCommandLabel, wakeNumberCorrection, wakeVocabulary, WAKE_COMMAND_PHRASES, WAKE_NUMBER_PHRASES, WAKE_STOCK_PHRASES, type WakeCommand, type WakePhase } from './wake-word';
-import { intentMessages, parseUnderstanding, understandStock, understandVoice, type IntentProvider, type IntentScreen, type Understanding } from './voice-intent';
+import { intentFailureFromError, intentMessages, isPhoneUnderstanding, parseUnderstanding, readIntentFailure, understandStock,
+  understandVoice, type IntentFailure, type IntentProvider, type IntentRanking, type IntentScreen, type Understanding } from './voice-intent';
 import { createKeyField, type KeyFieldHandle } from './phone-key-field';
 import { VOICE_JARVIS_ORDER, voiceCommandRows, type VoiceJarvisId } from './voice-commands';
 import { marketLookupText, marketMatchExchange, parseMarketLookup, resolveMarketLookup, spokenMarketExchange, spokenMarketSources,
@@ -10872,11 +10873,14 @@ type WakeChoice = { picker?: Screen; prompt: NonNullable<typeof wakePrompt>; tim
   market?: (exchange: string, active: () => boolean) => Promise<boolean | void>; stocks?: MarketMatch[]; approveOne?: boolean };
 let wakeChoice: WakeChoice | undefined;
 let wakeStockGuide: { lookup: MarketLookup; hint: string } | undefined;
-const stockUnderstandingCalls = { local: 0, jev: 0, openrouter: 0 };
+const stockUnderstandingCalls = { local: 0, jev: 0, openrouter: 0, 'jev-openrouter': 0 };
+const understandingName = { local: 'Ollama', jev: 'Jev', openrouter: 'OpenRouter', 'jev-openrouter': 'Jev Router' };
+type ActiveUnderstanding = Exclude<Understanding, 'off'>;
+let lastUnderstanding: { mode: ActiveUnderstanding; when: number; heard: string; ranking?: IntentRanking; failure?: IntentFailure } | undefined;
 
 function wakeIntentProvider(mode: Understanding): IntentProvider | undefined {
   if (mode === 'local' && wakeIntentReady) return request => api.wakeIntent(intentMessages(request), request.choices.map(choice => choice.id));
-  if (mode === 'openrouter' && phoneAiAvailable()) return request => phoneAi.voiceIntent(request);
+  if (isPhoneUnderstanding(mode) && phoneAiAvailable()) return request => phoneAi.voiceIntent(request, mode);
   if (mode === 'jev' && wakeJevReady && wakeJevKey?.saved) {
     const revision = connectionRevision;
     return async request => {
@@ -10885,12 +10889,12 @@ function wakeIntentProvider(mode: Understanding): IntentProvider | undefined {
         wakeJevKey.calls = Math.max(wakeJevKey.calls, result.calls);
         renderWakeJevKey();
       }
-      return result.result;
+      return result.result ?? readIntentFailure(result) ?? null;
     };
   }
 }
 
-const phoneWakeAvailable = () => wakeUnderstanding === 'openrouter' && !wakeReady && phoneAiAvailable()
+const phoneWakeAvailable = () => isPhoneUnderstanding(wakeUnderstanding) && !wakeReady && phoneAiAvailable()
   && !['off', 'bridge'].includes(phoneAi.transcriber ?? '');
 
 function renderVoiceUnderstanding() {
@@ -10910,13 +10914,16 @@ function renderVoiceUnderstanding() {
     select.value = wakeUnderstanding === 'jev' && !wakeJevReady ? 'off' : wakeUnderstanding;
   }
   const unavailable = $('wake-jev-unavailable');
-  if (unavailable) unavailable.hidden = wakeJevReady;
+  if (unavailable) unavailable.hidden = wakeJevReady || wakeUnderstanding === 'jev-openrouter';
   const hint = $('wake-understanding-hint');
   if (hint) hint.textContent = tr(wakeUnderstanding === 'local'
     ? wakeIntentReady ? 'wakeIntentLocalHint' : 'wakeIntentLocalUnavailable'
-    : wakeUnderstanding === 'openrouter'
+    : isPhoneUnderstanding(wakeUnderstanding)
       ? phoneAiAvailable() ? 'wakeIntentRouterHint' : 'wakeIntentRouterKey'
       : wakeUnderstanding === 'jev' && wakeJevReady ? 'wakeIntentJevHint' : 'wakeIntentOffHint');
+  const routerPrice = $('wake-jev-router-price');
+  if (routerPrice) routerPrice.hidden = wakeUnderstanding !== 'jev-openrouter';
+  renderLastUnderstanding();
   const talk = $('wake-phone-talk') as HTMLButtonElement | null;
   if (talk) {
     talk.hidden = !phoneWakeAvailable();
@@ -10924,6 +10931,25 @@ function renderVoiceUnderstanding() {
   }
   const fallback = $('wake-chat-fallback') as HTMLInputElement | null;
   if (fallback) fallback.disabled = wakeUnderstanding === 'off' || wakeUnderstanding === 'jev' && !wakeJevReady;
+}
+
+function recordUnderstanding(mode: ActiveUnderstanding, heard: string, result: { ranking?: IntentRanking; failure?: IntentFailure }) {
+  lastUnderstanding = { ...result, mode, when: Date.now(), heard: heard.trim().replace(/\s+/g, ' ').slice(0, 600) };
+  renderLastUnderstanding();
+}
+
+function renderLastUnderstanding() {
+  const row = $('wake-intent-last');
+  if (!row) return;
+  row.hidden = !lastUnderstanding;
+  if (!lastUnderstanding) return;
+  const { mode, when, heard, ranking, failure } = lastUnderstanding;
+  const reasons = { 'missing-key': 'wakeIntentNoKey', invalid: 'wakeIntentInvalid', timeout: 'wakeIntentTimeout',
+    unavailable: 'wakeIntentUnavailable', busy: 'wakeIntentBusy' } as const;
+  const detail = failure ? failure.reason === 'http' ? `HTTP ${failure.status}` : tr(reasons[failure.reason])
+    : ranking?.map(({ action, score }) => `${action ? wakeIntentLabel(action) : tr('wakeUnknown')} ${score}%`).join(' · ');
+  const time = new Intl.DateTimeFormat(getLang(), { hour: 'numeric', minute: '2-digit', second: '2-digit' }).format(when);
+  row.textContent = `${tr('wakeIntentLast')} · ${time} · ${understandingName[mode]} · “${heard}” · ${detail ?? tr('wakeIntentInvalid')}`;
 }
 
 function renderWakeJevKey() {
@@ -11545,6 +11571,9 @@ function formatWakeHomeText(heard: string, result: string | undefined, maxPx: nu
     return clipToWidth(idle, maxPx, measure);
   }
   if (!message && status) {
+    const scored = Object.values(understandingName).some(name => status.startsWith(name + ' ')
+      && /^\d+% · /.test(status.slice(name.length + 1)));
+    if (scored) return clipToWidth(status, maxPx, measure);
     // Follow-up countdown ('Listening · 8s' -> 'Jarvis · 8s') or plain status ('Not a command' -> 'Jarvis: Not a command').
     const prefix = status.startsWith('·') || /^\d/.test(status) || status.startsWith('…') ? 'Jarvis · ' : 'Jarvis: ';
     const clean = status.replace(/^·\s*/, '');
@@ -12314,7 +12343,10 @@ function wakeIntentLabel(command: WakeCommand | 'FALLBACK_CHAT') {
   if (command === 'FALLBACK_CHAT') return tr('wakeIntentChat');
   if (typeof command === 'string') {
     const index = VOICE_JARVIS_ORDER.indexOf(command as VoiceJarvisId);
-    if (index >= 0) return tr('voiceJarvisRows').split('\n')[index];
+    if (index >= 0) {
+      const label = tr('voiceJarvisRows').split('\n')[index];
+      return ['coding', 'email', 'chat', 'reader', 'ai', 'markets'].includes(command) ? tr('wakeIntentOpen', label) : label;
+    }
   }
   return wakeCommandLabel(command);
 }
@@ -12439,7 +12471,7 @@ async function runSpokenStock(lookup: MarketLookup, prompt: NonNullable<typeof w
 }
 
 async function runWakeCommand(command: WakeCommand | undefined, active: () => boolean, failed: boolean, heard: string,
-  inFollowUp = false, resolved = false): Promise<boolean | void> {
+  inFollowUp = false, resolved = false, intentBadge = ''): Promise<boolean | void> {
   await wakeCue;
   if (wakeChoice && current === wakeChoice.picker) {
     const choice = wakeChoice;
@@ -12475,8 +12507,15 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
   let understood = false;
   const parsed = command;
   const mode = wakeUnderstanding;
-  const understand = !resolved && !command && !failed && heard.trim() ? wakeIntentProvider(mode) : undefined;
-  if (understand) {
+  const attempted = !resolved && !command && !failed && heard.trim() && mode !== 'off';
+  const understand = attempted ? wakeIntentProvider(mode) : undefined;
+  const badgeFor = (score: number) => mode === 'off' ? '' : `${understandingName[mode]} ${score}%`;
+  const withBadge = (label: string) => intentBadge ? `${intentBadge} · ${label}` : label;
+  if (attempted && !understand) {
+    const missing = isPhoneUnderstanding(mode) && !demoConnection || mode === 'jev' && wakeJevReady && wakeJevKey?.saved === false;
+    recordUnderstanding(mode, heard, { failure: { reason: missing ? 'missing-key' : 'unavailable' } });
+  }
+  if (understand && mode !== 'off') {
     understood = true;
     const stillCurrent = () => active() && wakePrompt === prompt && !prompt.closing && current === prompt.owner
       && glassesState.items === prompt.page && activeModule === prompt.module && mode === wakeUnderstanding && !wakePauseReason();
@@ -12484,9 +12523,12 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
     try {
       const verdict = await understandVoice(heard, wakeIntentScreen(prompt), understand, wakeChatFallback && modules.includes('ai'), inFollowUp);
       if (!stillCurrent()) return;
+      recordUnderstanding(mode, heard, { ranking: verdict.ranking, failure: verdict.kind === 'retry' ? verdict.failure : undefined });
+      if (verdict.ranking) intentBadge = badgeFor(verdict.ranking[0].score);
       diag(`Hey Jarvis understanding ${mode} ${verdict.kind} ${Math.round(performance.now() - start)}ms`, true, 'wake-word-timing');
-      if (verdict.kind === 'confirm') return offerWakeChoice(prompt, verdict.choices.map(choice => wakeIntentLabel(choice.action!)),
-        active, (i, valid) => runWakeCommand(verdict.choices[i].action as WakeCommand, valid, false, '', false, true));
+      if (verdict.kind === 'confirm') return offerWakeChoice(prompt,
+        verdict.choices.map(choice => `${clipBytes(wakeIntentLabel(choice.action!), 32)} ${choice.score}%`),
+        active, (i, valid) => runWakeCommand(verdict.choices[i].action as WakeCommand, valid, false, '', false, true, badgeFor(verdict.choices[i].score)));
       if (verdict.kind === 'run') {
         if (verdict.choice.action === 'FALLBACK_CHAT') {
           if (!wakeChatFallback) return false;
@@ -12498,22 +12540,23 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
             if (wakePrompt === prompt) await closeWakePrompt(prompt, true);
             if (active()) {
               if (!sent && current === prompt.owner && activeModule !== prompt.module) { selectModule(prompt.module); cancelModuleSwitch(); }
-              void showWakeResult('', tr(sent ? 'wakeIntentChat' : 'wakeFailed'));
+              void showWakeResult('', withBadge(tr(sent ? 'wakeIntentChat' : 'wakeFailed')));
             }
             return !!sent;
           } catch {
             if (wakePrompt === prompt) await closeWakePrompt(prompt, true);
             if (active() && current === prompt.owner) {
               if (activeModule !== prompt.module) { selectModule(prompt.module); cancelModuleSwitch(); }
-              void showWakeResult('', tr('wakeFailed'));
+              void showWakeResult('', withBadge(tr('wakeFailed')));
             }
             return false;
           } finally { prompt.dispatching = false; }
         }
         command = verdict.choice.action;
       }
-    } catch {
+    } catch (error) {
       if (!stillCurrent()) return;
+      recordUnderstanding(mode, heard, { failure: intentFailureFromError(error) });
       diag(`Hey Jarvis understanding ${mode} unavailable`, true, 'wake-word-timing');
     }
   }
@@ -12533,7 +12576,8 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
           void runPowerLevelEasterEgg(prompt.owner, changed);
           return true;
         }
-        void showWakeResult(heard, typeof changed === 'string' ? changed : wakeCommandLabel(command));
+        const label = typeof changed === 'string' ? changed : intentBadge ? wakeIntentLabel(command) : wakeCommandLabel(command);
+        void showWakeResult(intentBadge ? '' : heard, withBadge(label));
         if (command === 'stop' && parsed !== 'stop') wakeWord.interrupt();
         return true;
       }
@@ -12554,14 +12598,14 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
   if (activeModule !== prompt.module) { selectModule(prompt.module); cancelModuleSwitch(); }
   // In the follow-up window, unrecognised nearby speech never flashes "Not a command" and never closes targets.
   if (inFollowUp && !failed) {
-    if (understood) void showWakeResult('', tr('wakeIntentRetry'));
+    if (understood) void showWakeResult('', withBadge(tr('wakeIntentRetry')));
     else showWakeFollowChatter();
     return false;
   }
   // Initial wake unmatched (or failed command): clear numbered marks and show note in the home for 1.5 s without flashing.
   const note = tr(failed ? 'wakeFailed' : understood ? 'wakeIntentRetry' : 'wakeUnknown');
   await closeWakePrompt(prompt, true);
-  if (active()) await showWakeResult('', note);
+  if (active()) await showWakeResult('', withBadge(note));
   return false;
 }
 

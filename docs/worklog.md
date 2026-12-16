@@ -17,6 +17,18 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 ---
 
 2026-12-15 UTC beta 1.0.383 (app only, bridge 1.0.381): worker power-menu (Codex GPT-6.2 Sol, 0c33d3e9) merged: Detect power level from the HUD long-press menu starts after the foreground repaint (400 ms fallback), so the menu return no longer wipes it. Open: his G2 check.
+2026-12-16 UTC worker jev-openrouter (Codex GPT-6.2 Sol, task `task_4b55345056a2`). **Hey Jarvis → Understanding**
+offers **TypeSafe Jev (OpenRouter, phone)** even without a PC. It uses the OpenRouter key saved under **AI Chat → On this phone**
+and shares the phone classifier’s strict JSON, thresholds, confirmations, fallback and stock-call diagnostics.
+OpenRouter lists `typesafe/jev-router` with structured-output support and variable pricing. The public endpoint for
+`typesafe/jev-latest` returned 404. Localized the option and linked pricing note in all nine languages. The 390 px
+phone preview from the merged worktree was sent to Telegram. The expanded scope adds provider and score to the
+glasses result, scores to confirmation rows, and a session-only **Last result** with heard text and the top two
+choices or a failure reason. The bridge now returns safe Jev and Ollama failure codes and HTTP statuses. TypeScript,
+the production build, 13 focused app and bridge tests, and doctor with the existing Whisper assets passed. The full
+suite on `68c85ed0`, incorporating `main` at `a3880dc7`, passed 2,306 tests with two skipped and zero failures.
+Live phone Jev checks remain open because the benchmark environment has no OpenRouter key. The confidence
+diagnostics change the bridge. Release and deployment stay with the coordinator.
 
 2026-12-16 UTC worker power-menu (Codex GPT-6.2 Sol, task `task_58d7258327fc`). Detect power level now waits
 for the HUD foreground repaint to finish. A 400 ms fallback handles a missing foreground-enter event, and a

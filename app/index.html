@@ -447,6 +447,7 @@
       .hud-licence-picks .check { margin-top: 0; }
       .hud-licence-error { color: var(--bad-text); }
       .note { color: var(--muted); font-size: var(--s1); line-height: 1.35; margin: 4px 0 0; }
+      #wake-intent-last { overflow-wrap: anywhere; }
       .note:empty, .muted:empty { margin: 0; line-height: 0; }
       #bridge-update-notice { color: var(--warn-text); }
 
@@ -1688,12 +1689,15 @@
             <select id="wake-understanding" aria-describedby="wake-understanding-hint">
               <option id="wake-understanding-local" value="local" data-i18n="wakeIntentLocal">Local model (PC)</option>
               <option value="openrouter">OpenRouter (phone)</option>
+              <option value="jev-openrouter" data-i18n="wakeIntentJevRouter">TypeSafe Jev (OpenRouter, phone)</option>
               <option value="off" data-i18n="hudStartOff">Off</option>
             </select></label>
           <p class="note" id="wake-understanding-hint"></p>
+          <p class="note" id="wake-jev-router-price" hidden><a href="https://openrouter.ai/typesafe/jev-router" target="_blank" rel="noopener noreferrer" data-i18n="wakeIntentJevRouterPrice">Price varies by the model the router selects.</a></p>
           <p class="note" id="wake-jev-unavailable" data-i18n="wakeIntentJevUnavailable" hidden>TypeSafe Jev needs a compatible paired PC bridge to hold your key.</p>
           <div id="wake-jev-key" hidden></div>
           <p class="note" id="wake-jev-status" role="status" hidden></p>
+          <p class="note" id="wake-intent-last" hidden></p>
           <label class="check"><input type="checkbox" id="wake-chat-fallback"><span data-i18n="wakeIntentFallback">Send unmatched questions to AI Chat</span></label>
           <button class="sec" id="wake-phone-talk" type="button" data-i18n="wakeIntentTalk" hidden>Speak a command</button>
           <label class="row hud-pick" id="wake-follow-up-row"><span class="row-l" data-i18n="wakeFollowUp">Follow-up window</span><select id="wake-follow-up"
