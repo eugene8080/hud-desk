@@ -16,6 +16,13 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-16 UTC worker ci-green. Main run 49895416172 reached the 60-second limits in two Windows
+PowerShell fallback tests and the eight-second limit in the pipe test, which had no shell output.
+The tests now invoke Windows PowerShell directly with profile loading and interaction disabled,
+surface spawn errors, and allow up to three minutes on CI. The pipe test waits for stdout and stderr
+to close, then asks the fixture process to echo a byte over loopback to prove it is still running.
+All 11 restart fallback tests passed on local Windows PowerShell 5.1. Production code is unchanged.
+
 2026-12-16 UTC beta 1.0.402 (bridge unchanged, 1.0.397): merged overlay-photo follow-up (Claude Opus, 0b867719). Eugene on 1.0.401: the photo never came back (bridge log: 'photo chooser opened' and nothing after). Now one permanent file input, pick kept in sessionStorage, nothing closes while pending, files re-checked on return; one shutter; the photo game (drag/pinch the globe onto a face, 2.6 s count-up with sound and the glasses' odds, Share / Download / Save on the PC / Retake); auto-open in photo mode; Settings card cleaned up. Open: Even app test.
 
 2026-12-16 UTC worker overlay-photo (Claude Opus 5.5, task `task_032fa1af6314`), branch `eugene8080/overlay-photo`, not
