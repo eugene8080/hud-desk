@@ -81,7 +81,8 @@ test('Jev sends one authenticated Choice and keeps the key and call count on the
   assert.equal(sent.body.model, 'jev-latest');
   assert.deepEqual(sent.body.state, { transcript: request.transcript, module: request.module, page: request.page });
   assert.equal(sent.body.questions.command.type, 'choice');
-  assert.deepEqual(Object.keys(sent.body.questions.command.criteria).sort(), ['UNKNOWN', 'markets', 'reader']);
+  // MARKETS_LOOKUP (2026-12-16): a price question about one instrument, offered whenever Markets is a module.
+  assert.deepEqual(Object.keys(sent.body.questions.command.criteria).sort(), ['MARKETS_LOOKUP', 'UNKNOWN', 'markets', 'reader']);
   assert.ok(!JSON.stringify(sent.body).includes(key));
 
   choosePreset('close');

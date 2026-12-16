@@ -72,7 +72,12 @@ const exchangeCode = (raw: string) => ({ UK: 'LN', CA: 'CN' })[raw] ?? raw;
 const normalize = (text: string) => text.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, '');
 const tickerKey = (text: string) => /^\d+$/.test(text) ? String(Number(text)) : normalize(text);
 export const spokenMarketSources = { bloomberg: 'Bloomberg', 'twelve-data': 'Twelve Data', fmp: 'FMP' } as const;
-const sourcePhrase = /(?:[, ]+)(?:on|from) (bloomberg|twelve data|12 data|f[ .-]*m[ .-]*p)$/i;
+// A spoken source at the end of a lookup: "on Bloomberg", "from Twelve Data", "with FMP", "using the Bloomberg
+// terminal" (2026-12-16: "with", "using", "via", "in", "through" and Whisper's spellings of Bloomberg were read as
+// part of the company name). The source is a provider choice, never a search word.
+const sourcePhrase = /(?:[, ]+)(?:on|from|with|using|via|in|through) (?:the )?(bloomberg|blumberg|bloomburg|blumburg|bloom berg|twelve ?data|12 ?data|f[ .-]*m[ .-]*p|financial modell?ing prep)(?: terminal| api| data)?$/i;
+// A preposition left at the end when the source itself was cut off ("Stock chart for Google on...").
+const danglingSource = /^(.*\S)[, ]+(?:on|from|with|using|via|in|through)$/i;
 const exchangeNames: Record<string, string> = {
   'UNITED STATES': 'US', 'U S A': 'US', USA: 'US', NASDAQ: 'US', NYSE: 'US', 'HONG KONG': 'HK', HKEX: 'HK',
   'UNITED KINGDOM': 'LN', LONDON: 'LN', LSE: 'LN', TSX: 'CN', SIX: 'SW',
@@ -117,17 +122,52 @@ function spelledTicker(text: string) {
   if (letters.every(letter => nato.includes(letter))) return letters.map(letter => letter[0]).join('');
 }
 
+// "How is gold doing", "how's Tesla trading", "what's bitcoin trading at", "how much is ether (worth)": a question about
+// one named instrument, as a 'price' request. One to three words, never a pronoun, an app screen or "the market".
+const ASKED = /^(?:how(?: is|'s|’s| are) (.+?) (?:doing|trading|performing|looking)|what(?: is|'s|’s) (.+?) (?:trading at|worth|doing)|how much is (?:an? |one )?(.+?)(?: worth| trading at| going for)?)(?: today| now| right now)?$/i;
+const NOT_INSTRUMENTS = /\b(?:i|you|we|they|it|this|that|things?|everything|everyone|the market|markets?|stocks|my|your|our|weather|time|day|today|it all|life)\b/i;
+function askedMarket(text: string): RegExpExecArray | null {
+  const asked = ASKED.exec(text);
+  const name = asked && (asked[1] ?? asked[2] ?? asked[3]).replace(/^the /i, '');
+  if (!asked || !name || name.split(' ').length > 3 || NOT_INSTRUMENTS.test(name) || APP_WORDS.test(name)) return null;
+  // Shaped as `requested`: [1] the kind (price), [2] the name.
+  return Object.assign([asked[0], 'price', name], { index: 0, input: text, groups: undefined }) as unknown as RegExpExecArray;
+}
+
+// The lookup for a sentence that Understanding classed as a Markets question (voice-intent.ts MARKETS_LOOKUP): the
+// grammar first, else the words left after question and command words. An empty query asks "Which company?".
+const QUESTION_WORDS = new Set(("what what's whats is are was the a an how how's hows much many doing trading performing "
+  + "looking worth at today now right current latest live please tell me show give get see can could would you i "
+  + "like want to of for on in about and its it's price prices quote quotes chart charts stock stocks share shares "
+  + "page pages ticker symbol value level market markets").split(' '));
+export function marketLookupFromSentence(text: string): MarketLookup {
+  const parsed = parseMarketLookup(text);
+  if (parsed) return parsed;
+  const clean = text.normalize('NFKC').replace(/[’]/g, "'").replace(/[^\p{L}\p{N}' .&-]+/gu, ' ').replace(/[.]+(?=\s|$)/g, ' ');
+  const words = clean.split(/\s+/).filter(word => word && !QUESTION_WORDS.has(word.toLowerCase()));
+  const view = /\bcharts?\b/i.test(text) ? 'chart' : 'page';
+  return parseMarketLookup(words.slice(0, 4).join(' '), true) ?? { query: '', ticker: false, view };
+}
+
 export function parseMarketLookup(input: string, guided = false): MarketLookup | undefined {
   let text = input.normalize('NFKC').trim().replace(/^(?:hey jarvis[, ]+|please +)+/i, '')
     .replace(/\s+/g, ' ').replace(/[.!?]+$/, '').replace(/(?:,? please| for me)+$/i, '').trim();
   const sourceWords = sourcePhrase.exec(text);
-  const source = sourceWords && (/^bloomberg$/i.test(sourceWords[1]) ? 'bloomberg' : /^f/i.test(sourceWords[1]) ? 'fmp' : 'twelve-data');
+  const source = sourceWords && (/^bl/i.test(sourceWords[1]) ? 'bloomberg' : /^f/i.test(sourceWords[1]) ? 'fmp' : 'twelve-data');
   if (sourceWords) text = text.slice(0, sourceWords.index);
+  // "for ON" and "of IN" stay tickers: only a preposition after a name is dropped.
+  const dangling = danglingSource.exec(text);
+  if (dangling && !/(?:^| )(?:for|of|on|in)$/i.test(dangling[1])) text = dangling[1];
   if (/^(?:find|look up|search for) (?:a |the )?stock$/i.test(text)) return { query: '', ticker: false, view: 'page', ...(source && { source }) };
-  const action = /^(?:(?:open|show|bring|pull)(?: up)?(?: me)?(?: up)? |take me to |let me see )(?:the |a )?/i;
+  // Lead-ins before the request itself (2026-12-16: "I want the stock chart for Google" and "Can I see the stock chart
+  // for Google?" matched nothing and went to Understanding).
+  // Questions too (2026-12-16: "what is the price of Bitcoin" matched nothing, went to Understanding, and AI Chat
+  // started a Claude session): "what is / what's / tell me / show me (the) price of X".
+  const action = /^(?:(?:can|could) (?:i|you) (?:please )?(?:see |get |have |show me |open |pull up |bring up |tell me )|i(?:'d| would) like(?: to see)? |i want(?: to see)? |give me |get me |tell me |what(?: is|'s|’s) |(?:open|show|bring|pull)(?: up)?(?: me)?(?: up)? |take me to |let me see )(?:the |a )?/i;
   const body = text.replace(action, '');
   // "price of bitcoin", "quote for EURUSD", "chart for gold": every asset class, not only stocks (2026-12-16).
-  const requested = /^(stock charts?|stock pages?|charts?|prices?|quotes?)(?: for| of| on) (.+)$/i.exec(body);
+  const requested = /^(?:current |latest |live |today'?s |today’s )?(stock charts?|stock pages?|charts?|prices?|quotes?)(?: for| of| on) (.+?)(?: today| now| right now)?$/i.exec(body)
+    ?? askedMarket(text);
   // "open ether", "open gold": the verb open and one or two words that are not a glasses command (those matched
   // before this parser runs, wake-word.ts matchWakeCommand), not the app's own screens and not command words alone.
   // Other verbs ("show", "bring up", "pull up") stay with the screens: "Bring up the watchlist", "Pull up the

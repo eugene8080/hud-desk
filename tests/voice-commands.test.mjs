@@ -26,15 +26,17 @@ test('every Hey Jarvis command has exactly one row, and its phrase matches back 
   const ids = [...Object.keys(WAKE_COMMANDS), ...Object.keys(WAKE_NUMBER_PHRASES)].sort();
   assert.deepEqual([...VOICE_JARVIS_ORDER].sort(), ids, 'VOICE_JARVIS_ORDER lists each parser command once');
   for (const id of Object.keys(WAKE_COMMANDS)) {
-    const phrase = jarvisPhrase(id);
-    assert.equal(phrase, WAKE_COMMANDS[id][0], `${id} shows the parser's first alias`);
-    assert.equal(matchWakeCommand(phrase), id, `'${phrase}' matches ${id}`);
+    const [first, ...more] = jarvisPhrase(id).split(' · ');
+    assert.equal(first, WAKE_COMMANDS[id][0], `${id} shows the parser's first alias`);
+    for (const phrase of [first, ...more]) assert.equal(matchWakeCommand(phrase), id, `'${phrase}' matches ${id}`);
   }
   // The numbered forms, with N filled in.
   assert.equal(matchWakeCommand('four')?.select, 4);
   assert.equal(matchWakeCommand('select 4')?.select, 4);
   assert.equal(matchWakeCommand(WAKE_NUMBER_PHRASES.page.replace('<N>', '12'))?.page, 12);
   assert.equal(matchWakeCommand(WAKE_NUMBER_PHRASES.percent.replace('<N>', '40'))?.percent, 40);
+  // The page itself says how to leave it by voice (2026-12-16).
+  assert.equal(jarvisPhrase('back'), 'back · exit');
 });
 
 test('every Hey Even phrase on the page and in the help reply is one the bridge recognises', () => {

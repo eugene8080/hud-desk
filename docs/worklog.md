@@ -26,6 +26,58 @@ returned HTTP 200 from bridge 1.0.387 with Coding, Chat and dictation enabled. T
 TypeScript and the app build passed. The full suite had 2,331 passes, 2 skips and 0 failures. The optional phone
 Settings row was skipped to keep the change in the watch API and setup docs. Bridge code changed. The coordinator
 owns beta, push and bridge restart.
+2026-12-16 UTC worker jarvis-speed (Claude Opus 5.5, task `task_d333b579abbd`), branch `eugene8080/jarvis-speed`, not
+released. Eugene (beta 1.0.386 on the G2): long commands ("stock chart for google on bloomberg") need 5-6 tries; no
+voice exit from the voice commands page. Evidence, read-only, from the main checkout's `.local/custom-output.log`
+(bridge 1.0.386, started 2026-12-16 05:18 UTC, last line 08:40 UTC; the log has no timestamps, so per-stage times for
+these attempts cannot be read from it):
+
+| Wake session (log line) | Transcript and what followed | Stage that failed |
+| --- | --- | --- |
+| 55 (2104) | "Open the stock chart for..." → ask-company; reply "Book." → Bloomberg search [Book] 53 rows in 2,385 ms; Jev names=14 → ask-company again | capture: ended in the pause before the name (480 ms end-of-speech); reply: onset clipped "Facebook" to "Book" (160 ms pre-roll) |
+| 94 (3578) | "Stock chart on Google from Bloomberg." → [Alphabet] 26 rows in 1,894 ms → GOOGL US Equity chosen; intraday 2,097 ms; company page 18,284 ms | none: first-time success; the company pages are the slow part |
+| 100 (3842) | "Open the stock page for" → ask-company | capture: cut before the name |
+| 59, 60, 77-79, 87-93, 95-99, 101 | no Stock line; 2 to 11 speech-to-text requests each | unknown: the app logged no transcript or timing for non-stock commands (seven wakes in a row, 87-93, end in the success at 94) |
+
+Speech-to-text was local Whisper on the CPU (`local-cloud task=voice choice=local-cpu`), 272 to 459 ms a request, not
+the GPU. Ruled out: the parser ("Stock chart for Google on Bloomberg." already gave query Google, source bloomberg);
+no Jev busy or timeout line. Not ruled out for the unlogged wakes: the 4 s capture cap (the app and the bridge both cut
+at 4 s from the wake word, cue time included). Changed: bridge end-of-speech 640 ms once speech has lasted 1.2 s (480
+ms before that); capture cap 7 s in app and bridge; follow-up pre-roll 400 ms; the bridge keeps counting after an end
+and marks it `resume`, and the app holds an end for up to 1.2 s when its transcript stops on an unfinished word or
+"..." (`wakeNeedsMore`), reusing that transcript as the final; parser: sources after with/using/via/in/through, the
+Blumberg and "12 data" spellings, a cut-off source preposition dropped, lead-ins ("I want", "Can I see", "Give me"),
+"open the X" / "go to X" as "open X"; glasses captions "Looking up on <source>…" and "Understanding…" (new keys
+`wakeStockLooking`, `wakeIntentThinking`, nine languages); back also answers exit, close, cancel, close this, exit this,
+go out, and the voice commands page shows "back · exit"; the '?' page's leave returns its page change and a spoken back
+waits up to 3 s for a page that loads after its handler returns (from a module list it reported "Could not run
+command" while the list loaded); one timing line per command in the bridge log (`[app] Hey Jarvis <command> total=…
+<stage>=… words=N`; the phone's diagnostics copy has the transcript instead, as the bridge does not log transcripts,
+store/privacy-and-terms.md; docs/voice-commands.md "Long commands"). Priority bug from Eugene on beta 1.0.387 ("what
+is the price of Bitcoin" opened the Claude workspace and started a session): the restarted bridge's log shows wake
+session=2, two local-CPU transcriptions, no Stock line, then POST /api/ai/chats and `[ai] claude-workspace ...
+mode=fits`. Cause: the grammar read "price of X" only at the start of a sentence; the Understanding choices had no
+Markets option, so FALLBACK_CHAT was the only fit; a high-scoring FALLBACK_CHAT sent at once when "Send unmatched
+questions to AI Chat" was on. Fixed: question forms ("what is / what's / tell me the price of X", "how is X doing",
+"how much is X") are Markets lookups in the grammar; Understanding is offered MARKETS_LOOKUP whenever Markets is a
+module (the name is the sentence minus question and command words, `marketLookupFromSentence`); FALLBACK_CHAT never
+sends by itself: the glasses ask "Send to AI Chat?" (new key `wakeIntentChatConfirm`, nine languages) unless the
+sentence names the AI ("ask Claude …", `explicitAiRequest`), which skips Understanding. store/privacy-and-terms.md says
+so. Round trips (coordinator's TypeSafe note): "stock chart for google on bloomberg" makes 0 Understanding calls
+before the lookup and at most 1 after it (security, market, names_company and asset_class in one request), before and
+after this change; an unmatched sentence makes 1 command call before and after; no voice path made two Understanding
+calls, so none was merged. Checks: tsc, app build, new
+`tests/jarvis-long-commands.test.mjs` (12: the logged transcripts replayed through `wakeNeedsMore` and the parser, the
+bridge endpoint at 480/640 ms and 7 s, a held end that moves, hold expiry, no hold for a complete command or an old
+bridge, the timing line), updated wake-word and voice-commands tests; full suite 2,345 tests: 2,342 pass, 2 skipped, 1 fail (tests/jev-intent.test.mjs expected the Jev choice list without the new MARKETS_LOOKUP; expectation updated, that file and tests/voice-intent.test.mjs then 12 of 12), new UI test "Jarvis never starts an AI Chat session unasked" (price questions start no session and make no Understanding call; "Ask Claude ..." sends without one; a 98% FALLBACK_CHAT shows "Send to AI Chat?" and sends only after a tap). Simulator (wake-word
+fixture, demo data, `scripts/check-voice-exit-simulator.mjs`, new): "open coding" → "voice commands" → "exit" / "close"
+/ "go back" each returned to the Coding list identical to the capture before (mean difference 0.00 against 9.93 for the
+commands page). bridge/ changed (`bridge/wake-word.mjs`): the release needs BRIDGE_VERSION and a bridge restart; the
+app holds only with a bridge that sends `resume`. Not done: no beta, push or bridge restart (brief); no live G2 or
+real-voice check (the hold and the 640 ms end are tuned on reasoning and the two logged cut-offs, not measured on his
+voice); the old-code simulator run that would show the back failure before the fix was not made; the 18 s Bloomberg
+company page after a spoken chart is not changed (Markets, out of this task's area); "Hey Jarvis" commands remain
+English-only, so the exit words are English in every language.
 
 2026-12-16 UTC beta 1.0.387 (bridge 1.0.387): merged workers asset-classes (Claude Opus, 869f705c), reader-video (Claude Opus, d946a9b7, docs only) and agent-explainer (Gemini 4 Neon, 377524ce, docs only). asset-classes: lookup across every asset class from provider metadata (Bloomberg unfiltered search, Twelve Data instrument_type, FMP exchange), one class module drives collapse, company view and price digits; asset_class Understanding question; worker live Bloomberg: bitcoin XBTUSD Curncy, ether XETUSD Curncy, gold XAUUSD Curncy, S&P 500 SPX Index, Google GOOGL US. Open: Twelve Data/FMP fixture-tested only; FMP cannot mark ETFs; XAU shows XAU as currency; phone Add choice buttons had no design pass; his G2 check.
 

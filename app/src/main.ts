@@ -28,13 +28,13 @@ import { AI_DEFAULT_ENGINE_KEY, aiColumns, aiContextLabel, aiContextSources, aiC
 import type { AiEngineChoice, NewsOverview, PictureEngine, ProcessingModel } from './api';
 import { calendarError, eventReviewLines, pendingEvent } from './ai-calendar';
 import { applyPage, extraDimmingLabel, getLang, LANG_AUTO, LANG_NAMES, parseLangPref, resolveLang, setLang, t as tr, type Key, type Lang, type LangPref } from './i18n';
-import { buildPowerLevelTimeline, createWakeWord, parseWakeFollowUp, POWER_LEVEL_HOLD_MS, POWER_LEVEL_OVERLOAD, randomPowerLevel, wakeCommandLabel, wakeNumberCorrection, wakeVocabulary, WAKE_COMMAND_PHRASES, WAKE_NUMBER_PHRASES, WAKE_STOCK_PHRASES, type WakeCommand, type WakePhase } from './wake-word';
+import { buildPowerLevelTimeline, createWakeWord, parseWakeFollowUp, POWER_LEVEL_HOLD_MS, POWER_LEVEL_OVERLOAD, randomPowerLevel, wakeCommandLabel, wakeNumberCorrection, wakeVocabulary, WAKE_COMMAND_PHRASES, WAKE_NUMBER_PHRASES, WAKE_STOCK_PHRASES, type WakeCommand, type WakePhase, wakeTimingLine } from './wake-word';
 import { intentFailureFromError, intentMessages, isPhoneUnderstanding, parseUnderstanding, readIntentFailure, understandStock,
-  understandVoice, STOCK_MARKET_NONE, type IntentFailure, type IntentProvider, type IntentRanking, type IntentScreen, type Understanding } from './voice-intent';
+  understandVoice, explicitAiRequest, STOCK_MARKET_NONE, type IntentAction, type IntentFailure, type IntentProvider, type IntentRanking, type IntentScreen, type Understanding } from './voice-intent';
 import { createKeyField, type KeyFieldHandle } from './phone-key-field';
 import { VOICE_JARVIS_ORDER, voiceCommandRows, type VoiceJarvisId } from './voice-commands';
 import { defaultStockMarket, marketLookupText, marketMatchExchange, matchFacts, parseMarketLookup, sameStockMarket, resolveMarketLookup, spokenMarketExchange, spokenMarketSources,
-  STOCK_CHOICE_LIMIT, type MarketLookup, type MarketLookupTrace, type MarketMatch } from './markets-lookup';
+  STOCK_CHOICE_LIMIT, marketLookupFromSentence, type MarketLookup, type MarketLookupTrace, type MarketMatch } from './markets-lookup';
 import { listedClass, rememberAssetClass } from './markets-asset-class';
 import { batteryRate, createWakeBattery } from './wake-word-battery';
 import { BATTERY_GROUPS, BATTERY_SAMPLE_MS, batteryPercent, createBatteryRecorder, createBatteryStore, summarizeBatteryLog } from './battery-log';
@@ -10216,11 +10216,13 @@ function showKeys(up?: Up, voice = false) {
   const back = current;
   if (!back || composing || (back.kind === 'text' && back.voice)) return;
   if (back.kind === 'text') back.reading = true;
-  const leave = () => {
-    if (up) { void Promise.resolve(up()).catch(e => diag((e as Error).message)); return; }
-    if (back.kind === 'list' && back.module) { void showModule(); return; }
+  // Returns the page change, so a spoken 'back' waits for it (2026-12-16: from a module list the list loads first, and
+  // 'back' on this page reported "Could not run command" before it had mounted).
+  const leave = (): Promise<unknown> => {
+    if (up) return Promise.resolve(up()).catch(e => diag((e as Error).message));
+    if (back.kind === 'list' && back.module) return Promise.resolve(showModule()).catch(e => diag((e as Error).message));
     if (back.kind === 'text') Object.assign(back, { reading: false });
-    void show(back).catch(e => diag((e as Error).message));
+    return show(back).catch(e => diag((e as Error).message));
   };
   return show({ kind: 'text', title: ' ', text: '', fine: smallFont, keysPage: true, keysVoice: voice, onBack: leave, onClick: leave });
 }
@@ -11086,6 +11088,14 @@ function applyFineTextWakeHome(tiles: number[][], s: TextScreen, _page: number):
 }
 let wakeCue: Promise<void> | undefined;
 let wakeCueRevision = 0;
+// The time each step of the current spoken command took after its transcript (ms), for the timing line.
+let wakeWorkTimings: Record<string, number> = {};
+function timeWakeWork<T>(stage: string, work: Promise<T>): Promise<T> {
+  const start = performance.now();
+  const done = () => { wakeWorkTimings[stage] = (wakeWorkTimings[stage] ?? 0) + performance.now() - start; };
+  void work.then(done, done);
+  return work;
+}
 const wakePageLoads = new Set<Promise<unknown>>();
 let wakeHoldPending = false;
 let wakeDictationRequests = 0;
@@ -11154,11 +11164,15 @@ const wakeWord = createWakeWord({
     diag(line, true, 'wake-word');
     console.info(line);
   },
-  timing: (command, stages) => {
-    const line = `Hey Jarvis ${command ? wakeCommandLabel(command).replaceAll(' ', '-') : 'unmatched'} ${Object.entries(stages)
-      .map(([stage, ms]) => `${stage}=${ms.toFixed(1)}ms`).join(' ')}`;
+  // One line per command, also in the bridge log (2026-12-16): the wake stages from wake-word.ts, then the work the
+  // command did (wakeWorkTimings: understand, lookup, stock understanding, open) and the transcript.
+  timing: (command, stages, heard) => {
+    const line = wakeTimingLine(command, stages, wakeWorkTimings, heard);
+    const logged = wakeTimingLine(command, stages, wakeWorkTimings, heard, false);
+    wakeWorkTimings = {};
     diag(line, true, 'wake-word-timing');
     console.info(line);
+    if (!demoConnection) void api.diagPage(logged).catch(() => {});
   },
 });
 const wakeBattery = createWakeBattery(async () => {
@@ -12345,8 +12359,9 @@ async function offerWakeChoice(prompt: NonNullable<typeof wakePrompt>, labels: s
   return true;
 }
 
-function wakeIntentLabel(command: WakeCommand | 'FALLBACK_CHAT') {
+function wakeIntentLabel(command: IntentAction) {
   if (command === 'FALLBACK_CHAT') return tr('wakeIntentChat');
+  if (command === 'MARKETS_LOOKUP') return tr('wakeStock');
   if (typeof command === 'string') {
     const index = VOICE_JARVIS_ORDER.indexOf(command as VoiceJarvisId);
     if (index >= 0) {
@@ -12402,8 +12417,8 @@ async function runSpokenStock(lookup: MarketLookup, prompt: NonNullable<typeof w
     try {
       if (activeModule !== 'markets') { selectModule('markets'); cancelModuleSwitch(); }
       const stillValid = () => alive() && wakePrompt === origin && !origin.closing && !wakePauseReason();
-      await openMarketSecurity(match.symbol, () => marketsHome(), undefined, undefined,
-        { view: lookup.view, name: match.name, provider: resolvedProvider, active: stillValid });
+      await timeWakeWork('open', openMarketSecurity(match.symbol, () => marketsHome(), undefined, undefined,
+        { view: lookup.view, name: match.name, provider: resolvedProvider, active: stillValid }));
       const opened = current !== origin.owner && stillValid();
       if (!opened && current === origin.owner && activeModule !== origin.module) { selectModule(origin.module); cancelModuleSwitch(); }
       if (wakePrompt === origin) await closeWakePrompt(origin, true);
@@ -12418,10 +12433,13 @@ async function runSpokenStock(lookup: MarketLookup, prompt: NonNullable<typeof w
       return false;
     } finally { origin.dispatching = false; }
   };
+  // The transcript and "Looking up…" while the providers search (1.4 to 4.4 s on Bloomberg), so a slow lookup is
+  // not taken for a missed command.
+  void showWakeCaption(heard, tr('wakeStockLooking', label(provider)));
   try {
-    const result = !modules.includes('markets') && !lookup.source ? undefined : demoConnection
-      ? await resolveMarketLookup(lookup, [{ id: provider, search: request => source.lookup?.(request, provider) ?? Promise.resolve([]) }], trace, valid)
-      : await deskMarkets.lookupSpoken(lookup, provider, valid, trace, visibleStockVocabulary(provider));
+    const result = !modules.includes('markets') && !lookup.source ? undefined : await timeWakeWork('lookup', demoConnection
+      ? resolveMarketLookup(lookup, [{ id: provider, search: request => source.lookup?.(request, provider) ?? Promise.resolve([]) }], trace, valid)
+      : deskMarkets.lookupSpoken(lookup, provider, valid, trace, visibleStockVocabulary(provider)));
     if (!valid()) return false;
     if (result) {
       const candidates = result.candidates ?? result.matches;
@@ -12440,7 +12458,7 @@ async function runSpokenStock(lookup: MarketLookup, prompt: NonNullable<typeof w
           const call = ++stockUnderstandingCalls[mode];
           // One call, three questions on the same transcript (voice-intent.ts understandStock): the listing among
           // every collapsed candidate, the market named, and whether a company is named at all.
-          const verdict = await understandStock(transcript, candidates, result.preferences ?? {}, understand).catch(() => undefined);
+          const verdict = await timeWakeWork('stockUnderstand', understandStock(transcript, candidates, result.preferences ?? {}, understand)).catch(() => undefined);
           const selectedMatch = verdict?.match;
           decision(`understanding-${mode}-${call}`, result.lookup, selectedMatch?.symbol, result.provider,
             `market=${verdict?.market ?? '-'} names=${verdict?.namesCompany ?? '-'} class=${verdict?.assetClass ?? '-'} ${counted}`);
@@ -12568,43 +12586,69 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
     const missing = isPhoneUnderstanding(mode) && !demoConnection || mode === 'jev' && wakeJevReady && wakeJevKey?.saved === false;
     recordUnderstanding(mode, heard, { failure: { reason: missing ? 'missing-key' : 'unavailable' } });
   }
+  // Sends the transcript to AI Chat's default engine (a Claude or Codex session, or a paid API). Reached only from an
+  // explicit request ("ask Claude ...") or a confirmation on the glasses, never from Understanding alone (2026-12-16:
+  // "what is the price of Bitcoin" started a Claude session: "I don't think users will appreciate it burning tokens
+  // randomly").
+  const sendChat = async (target: NonNullable<typeof wakePrompt>, alive: () => boolean): Promise<boolean> => {
+    if (!wakeChatFallback || !modules.includes('ai')) return false;
+    target.dispatching = true;
+    try {
+      if (activeModule !== 'ai') { selectModule('ai'); cancelModuleSwitch(); }
+      const sent = await startDefaultAiChat(() => { void aiHome(); }, null, undefined, heard,
+        () => alive() && wakeChatFallback && wakePrompt === target && !target.closing && !wakePauseReason());
+      if (wakePrompt === target) await closeWakePrompt(target, true);
+      if (alive()) {
+        if (!sent && current === target.owner && activeModule !== target.module) { selectModule(target.module); cancelModuleSwitch(); }
+        void showWakeResult('', withBadge(tr(sent ? 'wakeIntentChat' : 'wakeFailed')));
+      }
+      return !!sent;
+    } catch {
+      if (wakePrompt === target) await closeWakePrompt(target, true);
+      if (alive() && current === target.owner) {
+        if (activeModule !== target.module) { selectModule(target.module); cancelModuleSwitch(); }
+        void showWakeResult('', withBadge(tr('wakeFailed')));
+      }
+      return false;
+    } finally { target.dispatching = false; }
+  };
+  // AI Chat only on the glasses' word: one row, "Send to AI Chat?"; a tap, "yes" or "one" sends, "no", a double-click
+  // or 12 s without an answer does nothing.
+  const confirmChat = (target: NonNullable<typeof wakePrompt>, alive: () => boolean) => offerWakeChoice(target,
+    [clipBytes(tr('wakeIntentChatConfirm'), 32)], alive, (_index, valid) => wakePrompt ? sendChat(wakePrompt, valid) : Promise.resolve(false),
+    { approveOne: true });
+  // An action Understanding chose: a Markets lookup of the sentence, AI Chat (confirmed), or a glasses command.
+  const runIntent = (action: IntentAction, target: NonNullable<typeof wakePrompt>, alive: () => boolean, badge: string): Promise<boolean | void> =>
+    action === 'MARKETS_LOOKUP' ? runSpokenStock(marketLookupFromSentence(heard), target, alive, heard)
+      : action === 'FALLBACK_CHAT' ? sendChat(target, alive)
+        : runWakeCommand(action, alive, false, '', false, true, badge);
+  // "Ask Claude ...", "ask the AI ...": the user asked for the AI by name, so no Understanding call and no confirmation.
+  if (!resolved && !command && !failed && !inFollowUp && wakeChatFallback && modules.includes('ai') && explicitAiRequest(heard)) {
+    return sendChat(prompt, active);
+  }
   if (understand && mode !== 'off') {
     understood = true;
     const stillCurrent = () => active() && wakePrompt === prompt && !prompt.closing && current === prompt.owner
       && glassesState.items === prompt.page && activeModule === prompt.module && mode === wakeUnderstanding && !wakePauseReason();
     const start = performance.now();
+    // A slow provider must not look like a missed command: the transcript and "Understanding…" until it answers.
+    void showWakeCaption(heard, tr('wakeIntentThinking'));
     try {
-      const verdict = await understandVoice(heard, wakeIntentScreen(prompt), understand, wakeChatFallback && modules.includes('ai'), inFollowUp);
+      const verdict = await timeWakeWork('understand', understandVoice(heard, wakeIntentScreen(prompt), understand, wakeChatFallback && modules.includes('ai'), inFollowUp));
       if (!stillCurrent()) return;
       recordUnderstanding(mode, heard, { ranking: verdict.ranking, failure: verdict.kind === 'retry' ? verdict.failure : undefined });
       if (verdict.ranking) intentBadge = badgeFor(verdict.ranking[0].score);
       diag(`Hey Jarvis understanding ${mode} ${verdict.kind} ${Math.round(performance.now() - start)}ms`, true, 'wake-word-timing');
       if (verdict.kind === 'confirm') return offerWakeChoice(prompt,
         verdict.choices.map(choice => `${clipBytes(wakeIntentLabel(choice.action!), 32)} ${choice.score}%`),
-        active, (i, valid) => runWakeCommand(verdict.choices[i].action as WakeCommand, valid, false, '', false, true, badgeFor(verdict.choices[i].score)));
+        active, (i, valid) => wakePrompt ? runIntent(verdict.choices[i].action!, wakePrompt, valid, badgeFor(verdict.choices[i].score)) as Promise<boolean>
+          : Promise.resolve(false));
       if (verdict.kind === 'run') {
         if (verdict.choice.action === 'FALLBACK_CHAT') {
           if (!wakeChatFallback) return false;
-          prompt.dispatching = true;
-          try {
-            if (activeModule !== 'ai') { selectModule('ai'); cancelModuleSwitch(); }
-            const sent = await startDefaultAiChat(() => { void aiHome(); }, null, undefined, heard,
-              () => active() && wakeChatFallback && wakePrompt === prompt && !prompt.closing && !wakePauseReason());
-            if (wakePrompt === prompt) await closeWakePrompt(prompt, true);
-            if (active()) {
-              if (!sent && current === prompt.owner && activeModule !== prompt.module) { selectModule(prompt.module); cancelModuleSwitch(); }
-              void showWakeResult('', withBadge(tr(sent ? 'wakeIntentChat' : 'wakeFailed')));
-            }
-            return !!sent;
-          } catch {
-            if (wakePrompt === prompt) await closeWakePrompt(prompt, true);
-            if (active() && current === prompt.owner) {
-              if (activeModule !== prompt.module) { selectModule(prompt.module); cancelModuleSwitch(); }
-              void showWakeResult('', withBadge(tr('wakeFailed')));
-            }
-            return false;
-          } finally { prompt.dispatching = false; }
+          return explicitAiRequest(heard) ? sendChat(prompt, active) : confirmChat(prompt, active);
         }
+        if (verdict.choice.action === 'MARKETS_LOOKUP') return runSpokenStock(marketLookupFromSentence(heard), prompt, active, heard);
         command = verdict.choice.action;
       }
     } catch (error) {
@@ -12735,6 +12779,13 @@ async function jumpWakePage(screen: Screen, requested: number, active: () => boo
   return clampNote(target + 1);
 }
 
+// Polls for a page change that a handler started without returning it, up to `ms`.
+async function waitForWakeChange(changed: () => boolean, ms: number) {
+  const until = performance.now() + ms;
+  while (!changed() && performance.now() < until) await new Promise(resolve => setTimeout(resolve, 50));
+  return changed();
+}
+
 async function dispatchWakeCommand(command: WakeCommand, prompt: NonNullable<typeof wakePrompt>, active: () => boolean): Promise<boolean | string | number> {
   const s = prompt.owner;
   const changed = () => current !== s || glassesState.items !== prompt.page;
@@ -12794,7 +12845,8 @@ async function dispatchWakeCommand(command: WakeCommand, prompt: NonNullable<typ
       if (s.kind === 'text' && s.hud) return false;
       if (s.onBack) await Promise.resolve(s.onBack());
       else await showHud();
-      return changed();
+      // Some back handlers start a page that loads first (a module list fetches its rows) and return at once.
+      return changed() || waitForWakeChange(changed, 3000);
     // Tab / Shift+Tab from anywhere: the next or previous module's list (the keyboard does it on a module list).
     case 'nextModule': case 'previousModule': {
       const target = stepModule(modules, activeModule, command === 'nextModule' ? 1 : -1);

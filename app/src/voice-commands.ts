@@ -34,10 +34,16 @@ export const EVEN_PHRASES: readonly string[] = [
   'and from <name>',
 ];
 
-// The spoken phrase for one Jarvis row: the parser's own first alias, or the numbered form.
+// More aliases shown after the first, joined by ' · ' as the number row is. 'exit' on the back row (Eugene,
+// 2026-12-16: "when i enter the voice commands menu with jarvis, there doesn't seem to be a way to exit from there
+// with a voice command?"): back, go back, exit, close and cancel all leave a page.
+const SHOWN_ALIASES: Partial<Record<WakeCommandName, readonly string[]>> = { back: ['exit'] };
+
+// The spoken phrase for one Jarvis row: the parser's own first alias (and SHOWN_ALIASES), or the numbered form.
 export function jarvisPhrase(id: VoiceJarvisId): string {
   if (id in WAKE_NUMBER_PHRASES) return WAKE_NUMBER_PHRASES[id as keyof typeof WAKE_NUMBER_PHRASES];
-  return WAKE_COMMANDS[id as WakeCommandName][0];
+  const name = id as WakeCommandName;
+  return [WAKE_COMMANDS[name][0], ...SHOWN_ALIASES[name] ?? []].join(' · ');
 }
 
 // The rows of page 2. `even` is true only when the bridge advertises the pilot (capabilities.evenAgent: a key is
