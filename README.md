@@ -8,7 +8,7 @@ This is Eugene's Windows/Android fork of [2ero20ne's Orca Glass](https://github.
 
 ## Availability
 
-As of 2026-12-15 the Even Hub **public build is 1.0.300** ( install it from [Even Hub](https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass)) and the **beta is 1.0.401**. Each public version is also on [GitHub Releases](https://github.com/eugene8080/hud-desk/releases) with its notes and the exact package Even Hub serves.
+As of 2026-12-15 the Even Hub **public build is 1.0.300** ( install it from [Even Hub](https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass)) and the **beta is 1.0.402**. Each public version is also on [GitHub Releases](https://github.com/eugene8080/hud-desk/releases) with its notes and the exact package Even Hub serves.
 
 **Newer builds:** betas come out often and go to Even Hub's Testing group. To join, email quietsignal.apps@gmail.com with the email address of your Even Realities account; the beta then appears in the Even app under Me > Beta tester. Even Hub's "Upload a build" adds versions to an app in your own developer account, so to run your own copy, build it from source under your own package ID.
 
@@ -19,6 +19,10 @@ See [current work](TODOS.md), [beta setup and release history](docs/beta-install
 ## What's new
 
 <!-- changelog:start -->
+### 1.0.402 (2026-12-16)
+
+- Overlay is now a photo game: take a photo of a friend, drag the globe onto their face, watch their power level count up, then share or save the picture.
+
 ### 1.0.401 (2026-12-16)
 
 - Overlay: the live camera is not available inside the Even app, so the shutter now takes a photo and lays the Overlay over it, ready to share or save.
@@ -28,10 +32,6 @@ See [current work](TODOS.md), [beta setup and release history](docs/beta-install
 
 - Power level: the sound no longer cuts out just before 200,000,000; the boom now lands with the explosion on the glasses.
 - New: Overlay. Choose Camera in Settings > Glasses preview, or open the full-screen Overlay, to see the power level HUD over your phone camera, then capture a photo to share or save.
-
-### 1.0.399 (2026-12-16)
-
-- Power level: the overload explosion looks like a real fireball now, and the static screen at the end is gone; the hiss plays as the cloud fades.
 
 Every version: [CHANGELOG.md](CHANGELOG.md) and the [changelog on the website](https://eugene8080.github.io/hud-desk/changelog.html).
 <!-- changelog:end -->

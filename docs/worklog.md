@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-16 UTC beta 1.0.402 (bridge unchanged, 1.0.397): merged overlay-photo follow-up (Claude Opus, 0b867719). Eugene on 1.0.401: the photo never came back (bridge log: 'photo chooser opened' and nothing after). Now one permanent file input, pick kept in sessionStorage, nothing closes while pending, files re-checked on return; one shutter; the photo game (drag/pinch the globe onto a face, 2.6 s count-up with sound and the glasses' odds, Share / Download / Save on the PC / Retake); auto-open in photo mode; Settings card cleaned up. Open: Even app test.
+
 2026-12-16 UTC worker overlay-photo (Claude Opus 5.5, task `task_032fa1af6314`), branch `eugene8080/overlay-photo`, not
 released, no push, no bridge restart (brief); bridge/ unchanged. Eugene on beta 1.0.401 (Android): auto-open did
 nothing, the Camera chip only showed the unavailable line, Open Overlay showed a Take photo bubble and the shutter, and
