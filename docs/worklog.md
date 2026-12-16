@@ -75,6 +75,8 @@ branches at the top of runWakeCommand, the ack picker, the `ack` case in dispatc
 (`wakeAcks`), docs/voice-commands.md, docs/jarvis-navigation.md, tests. bridge/ changed: the release needs
 BRIDGE_VERSION.
 
+2026-12-16 UTC beta 1.0.391 (bridge unchanged, 1.0.389): merged worker screen-timeout (Codex GPT-6.2 Sol, df584381): six-option glasses screen timeout, default Never; blank page on timeout, background writes paused, exact restore, the waking input does not act. Simulator checked. Open: G2 check; background-event and head-tilt wake.
+
 2026-12-16 UTC worker screen-timeout (Codex GPT-6.2 Sol, task `task_ffc083785fcd`). Settings > Glasses display
 offers 30 s, 1 min, 10 min, 30 min, 1 hr and Never (default) in nine languages. The timeout rebuilds a blank
 input-capturing page. The app continues polling and holds updated text and tiles in memory while glasses writes

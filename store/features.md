@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-15. Current beta: **1.0.390**. Finance publication uses the approved 1.0.300 build and its `store/screenshots/portal-1298/` set. The copy below describes the seven released styles.
+Updated: 2026-12-15. Current beta: **1.0.391**. Finance publication uses the approved 1.0.300 build and its `store/screenshots/portal-1298/` set. The copy below describes the seven released styles.
 
 Open this file when you update a release in Even Hub:
 
@@ -828,5 +828,5 @@ Novedades desde 1.0.233: la pantalla HUD ofrece siete estilos y muestra la hora,
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.390: Hey Jarvis understands looser wording (command list, keyboard shortcuts, take me to my emails) with TypeSafe Jev or the local model; the plain OpenRouter option is gone. Power level now plays sound on the phone (switch and Test sound in the Hey Jarvis card).
+1.0.391: Glasses screen timeout: choose 30 s, 1 min, 10 min, 30 min, 1 hr or Never in Settings. The glasses go dark after that long without a touch, key or Jarvis command; any touch or Hey Jarvis brings back the same page.
 <!-- whatsnew:end -->
