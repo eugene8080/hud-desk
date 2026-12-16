@@ -6992,6 +6992,34 @@ test('Jarvis restores the follow-up setting and double-click ends the window on 
   }
 });
 
+// "Wait for a command" (Eugene, 2026-12-16): 3, 5 (default), 10 or 15 s after the cue, stored, and sent to a bridge
+// that paces captures (capabilities.wakeWait) as the no-onset deadline of each wake capture.
+test('Jarvis "Wait for a command" defaults to 5 s, is restored and stored, and paces the bridge capture', async () => {
+  const fresh = await harness(25, true, 'tap', '', 0, false, '', '', '', { ...wakePaging, capabilities: { wakeWord: true, wakeWait: true } });
+  assert.equal(fresh.elements.get('wake-wait').value, '5');
+  const waits = [];
+  const h = await harness(25, true, 'tap', '', 0, false, '', '', '', {
+    ...wakePaging, storage: { ...wakePaging.storage, 'wake-wait': '10' },
+    capabilities: { wakeWord: true, wakeWait: true },
+    wakeWord: async (id, action, pcm, options) => {
+      if (action === 'capture') waits.push(options?.wait);
+      return wakePaging.wakeWord(id, action, pcm);
+    },
+  });
+  const select = h.elements.get('wake-wait');
+  assert.equal(select.value, '10');
+  await sayWake(h, 'Next.');
+  assert.ok(waits.length > 0 && waits.every(wait => Number.isInteger(wait) && wait >= 0), waits.join(','));
+  const deadline = waits.at(-1);
+  assert.ok(deadline >= 10_000 * 32 && deadline < 12_000 * 32, `the wait is the cue delay + 10 s: ${deadline} bytes`);
+  for (const value of ['3', '15', '5']) {
+    select.value = value;
+    select.dispatchEvent({ type: 'change' });
+    await h.flush();
+    assert.equal(h.storage.get('wake-wait'), value);
+  }
+});
+
 test('Jarvis ends follow-up when a hold opens dictation', async () => {
   const h = await harness(5, true, 'tap', '', 0, false, '', '', '', {
     ...wakePaging, capabilities: { wakeWord: true, wakeFollowUp: true },

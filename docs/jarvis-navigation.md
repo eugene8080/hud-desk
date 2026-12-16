@@ -66,7 +66,8 @@ A wake followed by no speech goes back to standby with nothing shown.
 - Commands are 1 to 3 words: maximum capture about 2.5 s, end on 400-500 ms of silence, no hold for unfinished phrases
   (the 1.2 s hold and 7 s cap of 1.0.388 were for long lookups and go away). Phase 2 set 2.5 s and 440 ms.
   In 1.0.389 the 440 ms end never fired on the G2 (the noise estimate could not learn a room level of 90 RMS or more);
-  since task jarvis-capture the floor follows the room and a wake with no speech ends at 1.5 s
+  since task jarvis-capture the floor follows the room. After 1.0.393 the wait for a command is a setting (3, 5, 10 or
+  15 s from the cue, 5 s default) and the 2.5 s cap counts from the speech onset
   ([voice-commands.md](voice-commands.md), "Capture since 2026-12-16").
 - Constrained recognition, compared by measurement: Whisper with an initial prompt of the command phrases, against a
   grammar-only recogniser (for example Vosk with a phrase list), on the 816-clip set

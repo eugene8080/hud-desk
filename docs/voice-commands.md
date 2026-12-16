@@ -155,7 +155,9 @@ every surface".
 Commands are one to three words, so capture is short (`bridge/wake-word.mjs` createEndpoint, `app/src/wake-word.ts`):
 
 - **End of speech:** 440 ms of silence (22 VAD frames of 20 ms), for every command.
-- **Longest command:** 2.5 s from the wake word (`COMMAND_MS`, bridge `MAX_CAPTURE_FRAMES` 125).
+- **Longest command:** 2.5 s from the speech onset (`COMMAND_MS`, bridge `MAX_CAPTURE_FRAMES` 125; the bridge ends
+  the command there, end `cap`). Until 1.0.393 it counted from the wake word, which cut a late start short (1.0.393:
+  onset at 1.4 s, cut at 2.4 s). A bridge or app of 1.0.393 or older keeps the count from the wake.
 - **No hold:** the unfinished-phrase hold (`WAKE_HOLD_MS`, `wakeNeedsMore`) and the bridge's `resume` flag were
   removed; no navigation command has a pause inside it. An end that an older bridge still marks `resume` runs at once.
 - **Follow-up reply:** keeps 400 ms before the detected onset, as before.
@@ -166,9 +168,17 @@ Commands are one to three words, so capture is short (`bridge/wake-word.mjs` cre
   started at 25 RMS and learned only from frames under the threshold, so a room level of 90 RMS or more (the G2) held
   it there: no command ever ended on silence (0 of 90 timing lines had `speechEnd`), and room noise opened follow-up
   "replies" (all 39 empty transcripts were follow-ups).
-- **No speech after a wake:** no onset within 1.5 s ends the capture at once with no audio (`noSpeech`, timing line
+- **Wait for a command (setting, Hey Jarvis card, 2026-12-16):** 3 s, **5 s** (default), 10 s or 15 s, counted from the
+  moment the "say a command" cue is shown on the glasses; if the cue paint is skipped, from the wake plus the last
+  measured cue delay. No onset by then ends the capture at once with no audio (`noSpeech`, timing line
   `audio=0ms words=0`) and goes back to standby with nothing shown; a transcript with no words after a wake does the
-  same. 1.5 s rather than 1.2 s: the "say a command" cue reached the glasses up to 844 ms after a wake in the log.
+  same. The app sends the deadline with each capture packet (`wait`, a byte offset in its command buffer, 0 until the
+  cue shows); a bridge that supports it says `capabilities.wakeWait`. Safety cap in the app: cue + wait + 2.5 s.
+  Why (Eugene, beta 1.0.393: "it only listens for about 2 seconds then goes back to stand by"): 1.0.392 gave 1.5 s
+  from the wake word; the cue took 120-895 ms and he waits for it, so 8 of 9 wakes in the log ended `no-speech` at
+  1.52 s with no speech at all (peak 480-618 against a floor of 320-438). Without `wakeWait` (an older bridge) the
+  1.5 s from the wake still applies.
+- **Follow-up window:** unchanged: it waits for its own countdown, and a reply is capped 2.5 s after its onset.
 - **Repeated wake word:** a transcript that is only the wake word ("Hey Jarvis.", "Jarvis?", "OK Jarvis", "Hey Jarvis,
   hey Jarvis", Whisper's near spellings) is command `ack`: a random acknowledgement (`wakeAcks`: "Yes?", "I'm here",
   "Ready and waiting", "At your service", "More work, master?", "Still here", "Go ahead", "All ears", "Listening, sir",
@@ -183,7 +193,8 @@ or words (frame RMS of 16-bit PCM, full scale 32767):
 ```
 
 kind: `wake` (after the wake word) or `follow` (follow-up window); end: `silence` (440 ms end), `no-speech` (no onset
-in 1.5 s), `cap` (2.5 s reached) or `closed` (the app ended it: a follow-up window that ran out, or the cap timer);
+by the wait), `cap` (2.5 s after the onset) or `closed` (the app ended it: a follow-up window that ran out, or the
+safety cap); wait (paced wake captures only): the no-onset deadline from the capture start, `pending` before the cue;
 floor: the room level when the capture began > when the line was written; peak: the loudest 20 ms; onset: where
 speech began after the start; speech: onset to the last speech frame; heard: audio the bridge examined. With
 `HUD_DESK_WAKE_LEVELS=1` in the bridge's environment the line ends with `levels=`: the loudest frame of each 80 ms,

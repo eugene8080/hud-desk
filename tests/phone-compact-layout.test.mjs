@@ -35,6 +35,7 @@ test('Settings cards and module pages use compact inline rows and grouped action
   // Static inline label+control rows in app/index.html
   const staticRows = [
     ['hud-start-row', 'hud-start'],
+    ['wake-wait-row', 'wake-wait'],
     ['wake-follow-up-row', 'wake-follow-up'],
     ['offline-limit-row', 'offline-limit'],
     ['mail-label-search-row', 'mail-label-search'],

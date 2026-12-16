@@ -16,6 +16,31 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-16 UTC worker jarvis-capture-wait (Claude Opus 5.5, task `task_ef3c1ee8045d`), branch
+`eugene8080/jarvis-capture-wait` from main fe838e96 (beta 1.0.393), not released, no bridge restart. Eugene (G2, beta
+1.0.393): "when i say hey jarvis now, it only listens for about 2 seconds then goes back to stand by. there should be a
+setting ... 5s 10s 15s?". Evidence, `[wake-word] capture` lines of sessions 2-10 in the main checkout's bridge log
+(read only): 8 of 9 wakes ended `no-speech onset=none heard=1520ms` with peak 480-618 against a floor of 320-438 (no
+speech at all; the G2 room level the jarvis-capture entry inferred is about 350 RMS); session 4 caught speech at
+onset=1400ms (peak 12813) and was cut at 2.4 s by the 2.5 s cap counted from the wake. The cue was painted 120-895 ms
+after the wake and Eugene waits for it, so the 1.5 s no-onset window, counted from the wake word, usually ran out first;
+detection itself was fine. Done: (1) Settings > Hey Jarvis: **Wait for a command** 3 s / 5 s (default) / 10 s / 15 s
+(`wake-wait`, `wakeWait` in nine languages, `parseWakeWait`), stored, sent with each wake capture packet as `wait` (a
+byte offset in the app's command buffer; 0 until the cue shows); the bridge reports `capabilities.wakeWait` and the
+app paces only such a bridge. (2) The wait starts when the cue paint resolves (`watchCommandCue` -> `startWaiting`); if
+the phase handler painted nothing, at wake + the last measured cue delay (500 ms before any). (3) A paced wake capture
+runs up to 20 s on the bridge and ends 2.5 s after the detected onset (end `cap`), 440 ms end unchanged; the app's
+safety cap is cue + wait + 2.5 s (before the cue: 2 s allowance + wait + 2.5 s); the command buffer holds that. (4)
+Follow-up window unchanged. A capture without `wait` (an app of 1.0.393 or older) keeps 1.5 s and 2.5 s from the wake.
+The capture level line gains `wait=` for paced captures. Tests: `tests/wake-capture.test.mjs` +8 (onset at 1.4 / 4 / 9 s
+with 3 / 5 / 10 / 15 s at the G2 floor of 350 RMS: found when before cue + wait, `no-speech` within 80 ms of cue + wait
+otherwise; no give-up before a late cue; cap 2.5 s after the found onset for onsets at 1.4 and 4 s; legacy 1.5 s;
+malformed `wait` rejected and logged `wait=`; app wait from the painted cue at 700 ms and safety cap at 8200 ms; skipped
+paint uses wake + 500 ms; setting values and default), `tests/ui.test.mjs` (default 5 s, restored 10 s, stored 3 / 15
+/ 5, the packet carries cue + 10 s), `tests/phone-compact-layout.test.mjs` (the new row). NOT verified on the G2; the
+row is shown also with a bridge without `wakeWait`, where it has no effect (as the follow-up row). bridge/ changed
+(wake-word.mjs, server.mjs): the release needs BRIDGE_VERSION and a bridge restart.
+
 2026-12-16 UTC beta 1.0.393 (bridge unchanged, 1.0.392): merged worker wake-visible (Codex GPT-6.2 Sol, 73b22797): the phone-visible flag was read once at load and changed only on visibilitychange, which the Even WebView can skip after an update; now a live check, refresh on interaction, a status tap re-check, and a diagnostics line naming the fallback. Open: real Even app update-and-reopen check.
 
 2026-12-16 UTC worker wake-visible (`task_023194291cd3`). Hey Jarvis now reads phone visibility live and rechecks on phone focus,

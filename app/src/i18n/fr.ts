@@ -1675,6 +1675,7 @@ export const fr: Record<Key, string> = {
   wakeFailed: "Impossible d’exécuter la commande",
   wakeNotNavigation: "Commande hors navigation",
   wakeAcks: "Oui ?|Je suis là|Prêt, j'attends|À votre service|Du travail, maître ?|Toujours là|Allez-y|Tout ouïe|Je vous écoute|En attente",
+  wakeWait: "Attente d'une commande",
   wakeFollowUp: "Délai de commande suivante",
   wakeLastPage: "Page {0} (dernière page)",
   wakeUnavailable: "Mot d’activation indisponible. Vérifiez la connexion directe au PC, les modèles et la transcription.",
