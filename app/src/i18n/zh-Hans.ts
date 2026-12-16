@@ -1669,6 +1669,8 @@ export const zhHans: Record<Key, string> = {
   wakeStockAdd: "加入自选列表",
   wakeStockMissing: "未找到匹配股票",
   wakeStockWhichCompany: "哪家公司？",
+  wakeStockLooking: "正在{0}上查找…",
+  wakeIntentThinking: "正在理解…",
   wakeStockTryMarket: "未找到股票。请说出市场或公司名称。",
   wakeStockSourceMissing: "尚未设置 {0}。",
   wakeStockFallback: "在 {0} 找不到。要在 {1} 打开吗？",

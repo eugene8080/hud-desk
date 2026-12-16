@@ -6475,9 +6475,9 @@ test('Jarvis numbers visible native rows and selects the exact row without repai
   assert.match(container(h, 'body').content, /3\. Session 0[\s\S]+4\. Session 1/);
   assert.equal(h.transcriptions.length, 0);
   const cue = h.pages.length;
-  h.audio(128000);
+  h.audio(224000 /* COMMAND_MS 7 s of 16 kHz PCM16 fills the command buffer */);
   await h.flush();
-  assert.deepEqual(h.transcriptions.map(pcm => pcm.length), [128000]);
+  assert.deepEqual(h.transcriptions.map(pcm => pcm.length), [224000]);
   assert.equal(h.pages.length, cue + 1, 'the target follows the Jarvis cue without repainting the source list');
   assert.match(h.pages.at(-1).textObject[1].content, /Content terminal-1/);
   assert.equal(h.mic.at(-1), false);
@@ -7264,7 +7264,7 @@ test('Jarvis numbers the mounted HUD rail, and double-click restores the same pa
   assert.ok(restart);
   h.timeouts.delete(restart[0]); restart[1].fn(); await h.flush();
   h.audio(5120); await h.flush();
-  h.audio(128000); await h.flush();
+  h.audio(224000 /* COMMAND_MS 7 s of 16 kHz PCM16 fills the command buffer */); await h.flush();
   assert.equal(h.pages.length, before + 1);
   assert.match(h.pages.at(-1).textObject[0].content, /Coding/);
   assert.deepEqual(h.sends, []);
@@ -7482,7 +7482,7 @@ test('Jarvis numbers the Action Menu and selects its first command', async () =>
   h.audio(5120); await h.flush();
   assert.match(container(h, 'body').content, /1\. Refresh se/);
   assert.equal(h.pages.length, pages);
-  h.audio(128000); await h.flush();
+  h.audio(224000 /* COMMAND_MS 7 s of 16 kHz PCM16 fills the command buffer */); await h.flush();
   assert.equal(h.pages.length, pages + 1);
   assert.match(h.pages.at(-1).textObject[0].content, /Coding/);
   assert.doesNotMatch(h.pages.at(-1).textObject[4].content, /1\. Refresh sessions/);
@@ -14733,7 +14733,7 @@ test('Jarvis numbers the Reader tabs individually and opens the requested tab', 
   h.audio(5120); await h.flush();
   assert.ok(h.upgrades.some(update => /2 Feed.*3 Metered.*4 \[Clipped.*5 PC Library/.test(update.content)));
   assert.equal(h.pages.length, pages);
-  h.audio(128000); await h.flush();
+  h.audio(224000 /* COMMAND_MS 7 s of 16 kHz PCM16 fills the command buffer */); await h.flush();
   assert.equal(h.storage.get('reader-tab'), 'metered');
   assert.match(readerRows(h)[0], /\[Metered/);
   assert.doesNotMatch(readerRows(h)[0], /3 \[Metered/);
@@ -16668,7 +16668,7 @@ for (const order of ['menu first', 'foreground first', 'late foreground', 'actio
     if (order === 'voice') {
       h.audio(10240);
       await h.flush();
-      h.audio(128000);
+      h.audio(224000 /* COMMAND_MS 7 s of 16 kHz PCM16 fills the command buffer */);
       await h.flush();
       for (let i = 0; !starts && i < 12; i++) {
         const tick = [...h.timeouts.values()].find(t => t.delay <= 160);

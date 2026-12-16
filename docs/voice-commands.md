@@ -1,6 +1,6 @@
 # Voice commands: Hey Jarvis, Hey Even, and the keyboard-to-voice review
 
-Generated: 2026-12-15
+Generated: 2026-12-16
 
 The glasses' **?** page has two pages. Page 1 lists the keys (`keysAll` in `app/src/i18n/*.ts`). Page 2 lists the
 voice commands (`app/src/voice-commands.ts`). A swipe, **Right** / **PgDn** or a short **Space** turns to page 2;
@@ -173,6 +173,64 @@ instrument responses. A read-only run through the corrected bridge returned AVAV
 AeroVironment, and ORCL US Equity for ORCL and Oracle. Bloomberg lookup and FMP directory request shapes are
 described by the providers. [Bloomberg API guide](https://data.bloomberglp.com/professional/sites/4/blpapi-developers-guide-2.54.pdf#page=101) ·
 [FMP Search](https://site.financialmodelingprep.com/developer/docs#search)
+
+## Long commands (2026-12-16)
+
+Eugene (2026-12-16, beta 1.0.386): "simple commands like coding markets reader, 1, 2, 3 etc works. but 'stock chart for
+google on bloomberg' sometimes it takes 5-6 tries" and "when i enter the voice commands menu with jarvis, there doesn't
+seem to be a way to exit from there with a voice command?". The bridge log of that session had two commands cut at
+"Open the stock chart for..." and "Open the stock page for", and a reply to "Which company?" heard as "Book."
+(evidence table: [worklog.md](worklog.md), 2026-12-16 jarvis-speed).
+
+How a command is captured now (`bridge/wake-word.mjs` createEndpoint, `app/src/wake-word.ts`):
+
+- **End of speech.** 480 ms of silence ends a command, as before. Once the speech has lasted 1.2 s, 640 ms is needed:
+  long commands have pauses between their phrases.
+- **Unfinished phrases are held.** When the transcript at the end stops on a word a command does not end on (for, of,
+  on, from, with, the, chart, page, price, quote, stock, open, …) or on Whisper's trailing "...", the app keeps
+  listening for up to 1.2 s more (`wakeNeedsMore`, `WAKE_HOLD_MS`). The glasses show what was heard so far. If
+  speech starts again, the end moves; if not, the command runs as heard ("Open the stock chart for" asks "Which
+  company?"). A complete command, a number or one word alone is never held. The transcript of the held audio is
+  reused, so the hold adds no transcription. Only a bridge that answers `resume` (1.0.388 and later) is held.
+- **Longest command 7 s** (was 4 s), counted from the wake word. Silence still ends short commands at once.
+- **A reply after "Which company?"** keeps 400 ms before the detected onset (was 160 ms): a soft first sound (the f
+  of "Facebook") comes before the onset the detector needs.
+
+What Jarvis reads in a lookup (`app/src/markets-lookup.ts` parseMarketLookup):
+
+- A spoken source at the end is a provider choice, never part of the name: "on", "from", "with", "using", "via",
+  "in" or "through" before Bloomberg, Twelve Data or FMP ("using the Bloomberg terminal", "with Twelve Data", "via
+  F M P"), also as Whisper spells them (Blumberg, 12 data). A source cut off after its preposition ("Stock chart for
+  Google on...") leaves the name clean. "for ON" and "of IN" stay tickers. A named source that is not set up still
+  answers "… is not set up."
+- Lead-ins: "I want (to see) …", "I'd like …", "Can I see …", "Can you show me …", "Give me …", "Get me …".
+- "Open the reader", "go to markets": "open the X" and "go to X" read as "open X".
+
+On the glasses: the transcript and **Looking up on Bloomberg…** while the providers search, the transcript and
+**Understanding…** while the Understanding provider decides (`wakeStockLooking`, `wakeIntentThinking`, nine
+languages), then the result as before.
+
+Leaving a page by voice: **back**, **go back**, **exit**, **close**, **cancel** (also "close this", "exit this", "go
+out"). The voice commands page shows "back · exit". On the voice commands page opened from a module list, a spoken
+back now waits for the list to load (it answered "Could not run command" while the list was still loading); any back
+handler that loads its page after returning gets up to 3 s. `scripts/check-voice-exit-simulator.mjs` checks exit,
+close and go back from page 2 on the G2 simulator.
+
+**Timing line.** Every spoken command writes one line to the bridge log (`[app] Hey Jarvis …`) and to the phone's
+diagnostics (`wakeTimingLine`):
+
+```
+Hey Jarvis stock-lookup total=9002ms cue=310ms capture=3400ms speechEnd=2700ms endpoint=700ms hold=1250ms
+  audio=3300ms transcribe=402ms match=0ms page=5200ms lookup=2100ms stockUnderstand=900ms open=2000ms
+  heard=[Stock chart for Google on Bloomberg.]
+```
+
+total is wake word heard to command done (capture + transcribe + match + page). cue: the numbered page shown;
+capture: wake word to end of capture; speechEnd: speech length; endpoint: silence waited; hold: time held for an
+unfinished phrase; audio: audio sent to speech-to-text; transcribe: speech-to-text after capture (0 when the preview
+was reused); page: the whole command after the transcript, split into understand (Understanding of an unmatched
+command), lookup (provider searches), stockUnderstand (Understanding of the candidates) and open (opening the
+security). The transcript is in the line, at most 120 characters; there are no keys or provider data in it.
 
 ## Spoken number corrections
 
@@ -352,7 +410,8 @@ small differences (one or two clips).
 ## Hey Jarvis commands after this change
 
 The eight additions of 2026-12-15 are **back**, **next module**, **previous module**, **open menu**, **recent**,
-**voice commands**, **archive mail** and **star this mail** (shown forms; the one-word forms work too). `tests/wake-word.test.mjs` checks their aliases and near misses ("start",
+**voice commands**, **archive mail** and **star this mail** (shown forms; the one-word forms work too). Since 2026-12-16 back also answers to exit, close and cancel
+([Long commands](#long-commands-2026-12-16)). `tests/wake-word.test.mjs` checks their aliases and near misses ("start",
 "stars", "the menu", "archive this email" and "help me" match nothing). **archive** and **star** act only on an open
 mail in Email, never on a list row: a spoken command must not act on a row the user did not open. Where a command does
 not apply (archive outside an open mail, back on the HUD), Jarvis answers **Could not run command** and nothing changes.

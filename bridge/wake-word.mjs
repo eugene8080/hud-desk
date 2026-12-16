@@ -15,11 +15,21 @@ const MODELS = [
 const IDLE_MS = 8000;
 const FRAME_BYTES = 2560;
 const VAD_FRAME_BYTES = 640; // 20 ms.
+// End of a command: 480 ms of silence after a short one ("next", "open reader"), 640 ms once the speech has lasted
+// 1.2 s or more. Long commands ("stock chart for Google on Bloomberg") carry pauses between phrases; the short end kept
+// "Open the stock chart for..." as the whole command twice on 2026-12-16 (docs/voice-commands.md, "Long commands").
 const END_SILENCE_FRAMES = 24;
+const LONG_END_SILENCE_FRAMES = 32;
+const LONG_SPEECH_FRAMES = 60;
 const PREVIEW_SILENCE_FRAMES = 12;
 const START_SPEECH_FRAMES = 3;
 const POSTROLL_FRAMES = 8;
-const MAX_CAPTURE_FRAMES = 200;
+// Audio kept before a follow-up reply's detected onset. The onset needs three loud frames, so a soft first sound
+// (the f of "Facebook") falls before it: 160 ms turned "Facebook" into "Book." on 2026-12-16; 400 ms keeps it.
+const PREROLL_FRAMES = 20;
+// The longest command, in VAD frames (7 s), as the app's COMMAND_MS (app/src/wake-word.ts). 4 s cut long commands
+// whose speaker waited for the cue before speaking.
+const MAX_CAPTURE_FRAMES = 350;
 export const MAX_WAKE_WORD_BYTES = 10 * FRAME_BYTES;
 
 export class WakeWordError extends Error {
@@ -51,8 +61,10 @@ function frameRms(pcm, offset) {
 function createEndpoint(followUp = false) {
   const frameLimit = followUp ? 1000 : MAX_CAPTURE_FRAMES;
   let frames = 0, consecutive = 0, firstSpeech = 0, lastSpeech = 0, lastPreview = 0, noise = 25;
-  const onset = () => followUp && lastSpeech ? { startBytes: Math.max(0, firstSpeech - POSTROLL_FRAMES) * VAD_FRAME_BYTES } : {};
+  const onset = () => followUp && lastSpeech ? { startBytes: Math.max(0, firstSpeech - PREROLL_FRAMES) * VAD_FRAME_BYTES } : {};
   return pcm => {
+    // Every frame of the packet is counted, also after an end: the app may keep sending audio after an end it judged
+    // unfinished ('resume' below), and the byte offsets must stay those of the app's own buffer.
     for (let offset = 0; offset < pcm.length && frames < frameLimit; offset += VAD_FRAME_BYTES) {
       frames++;
       const rms = frameRms(pcm, offset);
@@ -64,9 +76,11 @@ function createEndpoint(followUp = false) {
         consecutive = 0;
         noise = 0.95 * noise + 0.05 * rms;
       }
-      if (lastSpeech && frames - lastSpeech >= END_SILENCE_FRAMES) {
-        return { ...onset(), speechBytes: lastSpeech * VAD_FRAME_BYTES, endBytes: (lastSpeech + POSTROLL_FRAMES) * VAD_FRAME_BYTES };
-      }
+    }
+    const endFrames = lastSpeech - firstSpeech >= LONG_SPEECH_FRAMES ? LONG_END_SILENCE_FRAMES : END_SILENCE_FRAMES;
+    if (lastSpeech && frames - lastSpeech >= endFrames) {
+      // resume: more capture packets are welcome after this end; speech that starts again moves the end later.
+      return { ...onset(), speechBytes: lastSpeech * VAD_FRAME_BYTES, endBytes: (lastSpeech + POSTROLL_FRAMES) * VAD_FRAME_BYTES, resume: true };
     }
     // Give the same snapshot to Whisper early, without ending capture. If the
     // speaker continues, the final endpoint gets a new snapshot instead.

@@ -1670,6 +1670,8 @@ export const zhHant: Record<Key, string> = {
   wakeStockAdd: "加入自選清單",
   wakeStockMissing: "找不到相符股票",
   wakeStockWhichCompany: "哪家公司？",
+  wakeStockLooking: "正在{0}上查找…",
+  wakeIntentThinking: "正在理解…",
   wakeStockTryMarket: "未找到股票。請說出市場或公司名稱。",
   wakeStockSourceMissing: "尚未設定 {0}。",
   wakeStockFallback: "在 {0} 找不到。要在 {1} 開啟嗎？",

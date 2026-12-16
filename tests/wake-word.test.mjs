@@ -134,18 +134,23 @@ test('the bridge detector checks packet sizes and ownership and closes a lease',
     assert.deepEqual(await detector.request(id, 'capture', Buffer.alloc(3 * 2560)), { detected: false, previewBytes: 10240 });
     assert.deepEqual(await detector.request(id, 'capture', Buffer.alloc(2 * 2560)), { detected: false });
     assert.deepEqual(await detector.request(id, 'capture', Buffer.alloc(2560)), {
-      detected: false, speechBytes: 5120, endBytes: 10240,
+      detected: false, speechBytes: 5120, endBytes: 10240, resume: true,
+    });
+    // After an end the endpoint keeps counting: silence repeats the same end, so a held end stays where it was.
+    assert.deepEqual(await detector.request(id, 'capture', Buffer.alloc(2 * 2560)), {
+      detected: false, speechBytes: 5120, endBytes: 10240, resume: true,
     });
     await assert.rejects(detector.request(other, 'follow', empty), { status: 409 });
     assert.deepEqual(await detector.request(id, 'follow', empty), { detected: false, capture: true });
     for (let i = 0; i < 7; i++) {
       assert.deepEqual(await detector.request(id, 'capture', Buffer.alloc(25600)), { detected: false }, 'waiting silence is not a speech segment');
     }
-    assert.deepEqual(await detector.request(id, 'capture', speech), { detected: false, startBytes: 174080 });
+    // The reply keeps 400 ms before its onset (PREROLL_FRAMES): onset frame 280, minus 20 frames of 640 bytes.
+    assert.deepEqual(await detector.request(id, 'capture', speech), { detected: false, startBytes: 166400 });
     assert.deepEqual(await detector.request(id, 'capture', Buffer.alloc(3 * 2560)),
-      { detected: false, startBytes: 174080, previewBytes: 186880 });
+      { detected: false, startBytes: 166400, previewBytes: 186880 });
     assert.deepEqual(await detector.request(id, 'capture', Buffer.alloc(3 * 2560)),
-      { detected: false, startBytes: 174080, speechBytes: 181760, endBytes: 186880 });
+      { detected: false, startBytes: 166400, speechBytes: 181760, endBytes: 186880, resume: true });
     await detector.request(id, 'stop', empty);
     await assert.rejects(detector.request(id, 'score', Buffer.alloc(2560)), { status: 409 });
     assert.deepEqual(await detector.request(other, 'start', empty), { detected: false });

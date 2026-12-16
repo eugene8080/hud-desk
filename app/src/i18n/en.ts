@@ -1704,6 +1704,8 @@ export const en = {
   wakeStockAdd: "Add to watchlist",
   wakeStockMissing: "No matching stock",
   wakeStockWhichCompany: "Which company?",
+  wakeStockLooking: "Looking up on {0}…",
+  wakeIntentThinking: "Understanding…",
   wakeStockTryMarket: "No stock found. Say a market or company.",
   wakeStockSourceMissing: "{0} is not set up.",
   wakeStockFallback: "Not found on {0}. Open on {1}?",

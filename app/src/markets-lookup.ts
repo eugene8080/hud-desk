@@ -72,7 +72,12 @@ const exchangeCode = (raw: string) => ({ UK: 'LN', CA: 'CN' })[raw] ?? raw;
 const normalize = (text: string) => text.toLowerCase().normalize('NFKD').replace(/[^\p{L}\p{N}]+/gu, '');
 const tickerKey = (text: string) => /^\d+$/.test(text) ? String(Number(text)) : normalize(text);
 export const spokenMarketSources = { bloomberg: 'Bloomberg', 'twelve-data': 'Twelve Data', fmp: 'FMP' } as const;
-const sourcePhrase = /(?:[, ]+)(?:on|from) (bloomberg|twelve data|12 data|f[ .-]*m[ .-]*p)$/i;
+// A spoken source at the end of a lookup: "on Bloomberg", "from Twelve Data", "with FMP", "using the Bloomberg
+// terminal" (2026-12-16: "with", "using", "via", "in", "through" and Whisper's spellings of Bloomberg were read as
+// part of the company name). The source is a provider choice, never a search word.
+const sourcePhrase = /(?:[, ]+)(?:on|from|with|using|via|in|through) (?:the )?(bloomberg|blumberg|bloomburg|blumburg|bloom berg|twelve ?data|12 ?data|f[ .-]*m[ .-]*p|financial modell?ing prep)(?: terminal| api| data)?$/i;
+// A preposition left at the end when the source itself was cut off ("Stock chart for Google on...").
+const danglingSource = /^(.*\S)[, ]+(?:on|from|with|using|via|in|through)$/i;
 const exchangeNames: Record<string, string> = {
   'UNITED STATES': 'US', 'U S A': 'US', USA: 'US', NASDAQ: 'US', NYSE: 'US', 'HONG KONG': 'HK', HKEX: 'HK',
   'UNITED KINGDOM': 'LN', LONDON: 'LN', LSE: 'LN', TSX: 'CN', SIX: 'SW',
@@ -121,10 +126,15 @@ export function parseMarketLookup(input: string, guided = false): MarketLookup |
   let text = input.normalize('NFKC').trim().replace(/^(?:hey jarvis[, ]+|please +)+/i, '')
     .replace(/\s+/g, ' ').replace(/[.!?]+$/, '').replace(/(?:,? please| for me)+$/i, '').trim();
   const sourceWords = sourcePhrase.exec(text);
-  const source = sourceWords && (/^bloomberg$/i.test(sourceWords[1]) ? 'bloomberg' : /^f/i.test(sourceWords[1]) ? 'fmp' : 'twelve-data');
+  const source = sourceWords && (/^bl/i.test(sourceWords[1]) ? 'bloomberg' : /^f/i.test(sourceWords[1]) ? 'fmp' : 'twelve-data');
   if (sourceWords) text = text.slice(0, sourceWords.index);
+  // "for ON" and "of IN" stay tickers: only a preposition after a name is dropped.
+  const dangling = danglingSource.exec(text);
+  if (dangling && !/(?:^| )(?:for|of|on|in)$/i.test(dangling[1])) text = dangling[1];
   if (/^(?:find|look up|search for) (?:a |the )?stock$/i.test(text)) return { query: '', ticker: false, view: 'page', ...(source && { source }) };
-  const action = /^(?:(?:open|show|bring|pull)(?: up)?(?: me)?(?: up)? |take me to |let me see )(?:the |a )?/i;
+  // Lead-ins before the request itself (2026-12-16: "I want the stock chart for Google" and "Can I see the stock chart
+  // for Google?" matched nothing and went to Understanding).
+  const action = /^(?:(?:can|could) (?:i|you) (?:please )?(?:see |get |have |show me |open |pull up |bring up )|i(?:'d| would) like(?: to see)? |i want(?: to see)? |give me |get me |(?:open|show|bring|pull)(?: up)?(?: me)?(?: up)? |take me to |let me see )(?:the |a )?/i;
   const body = text.replace(action, '');
   // "price of bitcoin", "quote for EURUSD", "chart for gold": every asset class, not only stocks (2026-12-16).
   const requested = /^(stock charts?|stock pages?|charts?|prices?|quotes?)(?: for| of| on) (.+)$/i.exec(body);

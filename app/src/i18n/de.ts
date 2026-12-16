@@ -1667,6 +1667,8 @@ export const de: Record<Key, string> = {
   wakeStockAdd: "Zur Watchlist hinzufügen",
   wakeStockMissing: "Keine passende Aktie",
   wakeStockWhichCompany: "Welches Unternehmen?",
+  wakeStockLooking: "Suche bei {0}…",
+  wakeIntentThinking: "Wird verstanden…",
   wakeStockTryMarket: "Keine Aktie gefunden. Nenne einen Markt oder ein Unternehmen.",
   wakeStockSourceMissing: "{0} ist nicht eingerichtet.",
   wakeStockFallback: "Bei {0} nicht gefunden. Auf {1} öffnen?",

@@ -16,6 +16,45 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-16 UTC worker jarvis-speed (Claude Opus 5.5, task `task_d333b579abbd`), branch `eugene8080/jarvis-speed`, not
+released. Eugene (beta 1.0.386 on the G2): long commands ("stock chart for google on bloomberg") need 5-6 tries; no
+voice exit from the voice commands page. Evidence, read-only, from the main checkout's `.local/custom-output.log`
+(bridge 1.0.386, started 2026-12-16 05:18 UTC, last line 08:40 UTC; the log has no timestamps, so per-stage times for
+these attempts cannot be read from it):
+
+| Wake session (log line) | Transcript and what followed | Stage that failed |
+| --- | --- | --- |
+| 55 (2104) | "Open the stock chart for..." → ask-company; reply "Book." → Bloomberg search [Book] 53 rows in 2,385 ms; Jev names=14 → ask-company again | capture: ended in the pause before the name (480 ms end-of-speech); reply: onset clipped "Facebook" to "Book" (160 ms pre-roll) |
+| 94 (3578) | "Stock chart on Google from Bloomberg." → [Alphabet] 26 rows in 1,894 ms → GOOGL US Equity chosen; intraday 2,097 ms; company page 18,284 ms | none: first-time success; the company pages are the slow part |
+| 100 (3842) | "Open the stock page for" → ask-company | capture: cut before the name |
+| 59, 60, 77-79, 87-93, 95-99, 101 | no Stock line; 2 to 11 speech-to-text requests each | unknown: the app logged no transcript or timing for non-stock commands (seven wakes in a row, 87-93, end in the success at 94) |
+
+Speech-to-text was local Whisper on the CPU (`local-cloud task=voice choice=local-cpu`), 272 to 459 ms a request, not
+the GPU. Ruled out: the parser ("Stock chart for Google on Bloomberg." already gave query Google, source bloomberg);
+no Jev busy or timeout line. Not ruled out for the unlogged wakes: the 4 s capture cap (the app and the bridge both cut
+at 4 s from the wake word, cue time included). Changed: bridge end-of-speech 640 ms once speech has lasted 1.2 s (480
+ms before that); capture cap 7 s in app and bridge; follow-up pre-roll 400 ms; the bridge keeps counting after an end
+and marks it `resume`, and the app holds an end for up to 1.2 s when its transcript stops on an unfinished word or
+"..." (`wakeNeedsMore`), reusing that transcript as the final; parser: sources after with/using/via/in/through, the
+Blumberg and "12 data" spellings, a cut-off source preposition dropped, lead-ins ("I want", "Can I see", "Give me"),
+"open the X" / "go to X" as "open X"; glasses captions "Looking up on <source>…" and "Understanding…" (new keys
+`wakeStockLooking`, `wakeIntentThinking`, nine languages); back also answers exit, close, cancel, close this, exit this,
+go out, and the voice commands page shows "back · exit"; the '?' page's leave returns its page change and a spoken back
+waits up to 3 s for a page that loads after its handler returns (from a module list it reported "Could not run
+command" while the list loaded); one timing line per command in the bridge log (`[app] Hey Jarvis <command> total=…
+<stage>=… heard=[…]`, docs/voice-commands.md "Long commands"). Checks: tsc, app build, new
+`tests/jarvis-long-commands.test.mjs` (12: the logged transcripts replayed through `wakeNeedsMore` and the parser, the
+bridge endpoint at 480/640 ms and 7 s, a held end that moves, hold expiry, no hold for a complete command or an old
+bridge, the timing line), updated wake-word and voice-commands tests; full suite FULLSUITE. Simulator (wake-word
+fixture, demo data, `scripts/check-voice-exit-simulator.mjs`, new): "open coding" → "voice commands" → "exit" / "close"
+/ "go back" each returned to the Coding list identical to the capture before (mean difference 0.00 against 9.93 for the
+commands page). bridge/ changed (`bridge/wake-word.mjs`): the release needs BRIDGE_VERSION and a bridge restart; the
+app holds only with a bridge that sends `resume`. Not done: no beta, push or bridge restart (brief); no live G2 or
+real-voice check (the hold and the 640 ms end are tuned on reasoning and the two logged cut-offs, not measured on his
+voice); the old-code simulator run that would show the back failure before the fix was not made; the 18 s Bloomberg
+company page after a spoken chart is not changed (Markets, out of this task's area); "Hey Jarvis" commands remain
+English-only, so the exit words are English in every language.
+
 2026-12-16 UTC worker asset-classes (Claude Opus 5.5, task `task_8094ccd8dc56`), branch `eugene8080/asset-classes`, not
 released. Eugene (2026-12-15) asked how to find Bitcoin or Ether in Markets and ruled out hand-made name → symbol tables.
 Every lookup row now carries one asset class (equity, etf, fund, index, fx, crypto, commodity, bond, other) taken only

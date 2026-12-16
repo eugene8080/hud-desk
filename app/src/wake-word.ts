@@ -2,7 +2,9 @@ import { parseMarketLookup, type MarketLookup } from './markets-lookup';
 
 export type WakeAction = 'start' | 'score' | 'capture' | 'follow' | 'stop';
 export type WakePhase = 'idle' | 'starting' | 'listening' | 'command' | 'followup' | 'transcribing' | 'unavailable';
-export type WakePacket = { detected: boolean; capture?: boolean; startBytes?: number; endBytes?: number; speechBytes?: number; previewBytes?: number; wakeSilenceMs?: number };
+// resume (bridge 1.0.388+): the bridge keeps counting capture packets after an end, so the app may hold an end whose
+// transcript is unfinished ("Open the stock chart for") and keep listening.
+export type WakePacket = { detected: boolean; capture?: boolean; startBytes?: number; endBytes?: number; speechBytes?: number; previewBytes?: number; wakeSilenceMs?: number; resume?: boolean };
 
 export function parseWakeFollowUp(value: string | null | undefined) {
   return value === 'off' ? 0 : value === '5' ? 5 : value === '15' ? 15 : 8;
@@ -12,12 +14,18 @@ const FRAME_BYTES = 2560; // 80 ms of mono 16 kHz PCM16.
 const PACKET_BYTES = 2 * FRAME_BYTES;
 const BUFFER_BYTES = 32 * FRAME_BYTES;
 const PCM_BYTES_PER_MS = 32;
-const COMMAND_MS = 4000;
+// The longest command after the wake word (bridge/wake-word.mjs MAX_CAPTURE_FRAMES). 4 s cut long commands
+// ("stock chart for Google on Bloomberg") when the speaker waited for the cue; silence still ends short ones at once.
+export const COMMAND_MS = 7000;
+// How long an end is held when its transcript stops on an unfinished phrase (wakeNeedsMore): a pause before the
+// company name ("Open the stock chart for ... Facebook") is a pause, not the end.
+export const WAKE_HOLD_MS = 1200;
 const CAPTION_MS = 1500;
 export const WAKE_AUDIO_TIMEOUT_MS = 3000;
 const EMPTY = new Uint8Array(0);
 
-type Timings = Partial<Record<'wakeDelay' | 'wakePacket' | 'cue' | 'capture' | 'speechEnd' | 'endpoint' | 'transcribe' | 'match' | 'page', number>>;
+export type WakeTimings = Partial<Record<'wakeDelay' | 'wakePacket' | 'cue' | 'capture' | 'speechEnd' | 'endpoint' | 'hold' | 'audio' | 'transcribe' | 'match' | 'page', number>>;
+type Timings = WakeTimings;
 type WakeDeps = {
   mic: (open: boolean) => Promise<boolean>;
   packet: (id: string, action: WakeAction, pcm: Uint8Array) => Promise<WakePacket>;
@@ -29,7 +37,7 @@ type WakeDeps = {
   caption?: (text: string) => void;
   error: (error: unknown) => void;
   watchdog?: () => void;
-  timing?: (command: WakeCommand | undefined, stages: Timings) => void;
+  timing?: (command: WakeCommand | undefined, stages: Timings, heard: string) => void;
 };
 
 type Session = {
@@ -48,6 +56,8 @@ type Session = {
   capturedSent: number;
   captureOnBridge?: boolean;
   preview?: { size: number; pending: boolean; text: Promise<string | undefined> };
+  // An end held because its transcript was unfinished: the bridge's end offset, when the hold expires, and since when.
+  hold?: { endBytes: number; until: number; since: number };
   nextCaption?: number;
   wokeAt: number;
   stages: Timings;
@@ -154,7 +164,7 @@ export function createWakeWord(deps: WakeDeps) {
 
   function beginFollowing(owner: Session, deadline: number) {
     const now = performance.now();
-    Object.assign(owner, { followUntil: deadline, startBytes: undefined, wokeAt: now, stages: {}, preview: undefined,
+    Object.assign(owner, { followUntil: deadline, startBytes: undefined, wokeAt: now, stages: {}, preview: undefined, hold: undefined,
       filled: 0, capturedSent: 0, pending: true, captureOnBridge: false,
       commandAudio: new Uint8Array(Math.ceil(deadline - now + COMMAND_MS + 160) * PCM_BYTES_PER_MS) });
     watchCommandCue(owner, 'followup');
@@ -202,6 +212,8 @@ export function createWakeWord(deps: WakeDeps) {
     const stages = owner.stages;
     const captureEnd = performance.now();
     stages.capture = captureEnd - owner.wokeAt;
+    stages.audio = pcm.length / PCM_BYTES_PER_MS;
+    if (owner.hold) stages.hold = captureEnd - owner.hold.since;
     if (endpoint?.speechBytes !== undefined) {
       stages.speechEnd = (endpoint.speechBytes - start) / PCM_BYTES_PER_MS;
       stages.endpoint = Math.max(0, stages.capture - stages.speechEnd);
@@ -210,8 +222,8 @@ export function createWakeWord(deps: WakeDeps) {
     let command: WakeCommand | undefined;
     let failed = false;
     let completed = false;
+    let text = '';
     try {
-      let text = '';
       try {
         // Whisper serializes inference. If a quiet preview already includes the
         // exact final samples, use its result without a second request.
@@ -236,7 +248,7 @@ export function createWakeWord(deps: WakeDeps) {
       if (active()) deps.error(error);
     } finally {
       if (active()) {
-        deps.timing?.(command, stages);
+        deps.timing?.(command, stages, text);
         const duration = deps.followUpMs?.() ?? 0;
         const now = performance.now();
         const deadline = completed ? now + duration : owner.followUntil ?? 0;
@@ -260,6 +272,33 @@ export function createWakeWord(deps: WakeDeps) {
     }).catch(() => undefined).finally(() => { preview.pending = false; });
   }
 
+  // An end whose words stop mid-phrase ("Open the stock chart for", "Stock chart for Google on...") is held for
+  // WAKE_HOLD_MS while capture goes on: the bridge returns the same end while the speaker stays silent, and a later
+  // one when speech starts again. The transcript of the held audio becomes the preview, so the final end with the
+  // same audio needs no second transcription, and a complete command ends as fast as before.
+  async function holdForMore(owner: Session, end: WakePacket): Promise<boolean> {
+    if (end.endBytes === undefined || !owner.commandAudio) return false;
+    const held = owner.hold;
+    if (held && held.endBytes === end.endBytes) return performance.now() < held.until;
+    const start = owner.startBytes ?? 0;
+    const size = Math.min(owner.filled, end.endBytes);
+    const even = size - size % 2;
+    if (even - start < 8000) return false; // Under 250 ms of audio: a short command, never unfinished.
+    let preview = owner.preview;
+    if (!preview || preview.size !== even) {
+      const pending = { size: even, pending: true, text: Promise.resolve<string | undefined>(undefined) };
+      pending.text = deps.transcribe(owner.commandAudio.subarray(start, even), true)
+        .catch(() => undefined).finally(() => { pending.pending = false; });
+      owner.preview = preview = pending;
+    }
+    const text = await preview.text;
+    if (!capturing(owner) || !text || !wakeNeedsMore(text)) return false;
+    const now = performance.now();
+    owner.hold = { endBytes: end.endBytes, until: now + WAKE_HOLD_MS, since: held?.since ?? now };
+    deps.caption?.(text);
+    return true;
+  }
+
   async function capture(owner: Session) {
     if (owner.pending || !owner.captureOnBridge || !owner.commandAudio) return;
     const audio = owner.commandAudio;
@@ -281,7 +320,13 @@ export function createWakeWord(deps: WakeDeps) {
         owner.commandTimer = setTimeout(() => { void finishCommand(owner); }, COMMAND_MS);
       }
       if (result.endBytes !== undefined) {
-        void finishCommand(owner, result);
+        if (result.resume && await holdForMore(owner, result)) {
+          if (!currentCapture()) return;
+          owner.pending = false;
+          void capture(owner);
+          return;
+        }
+        if (currentCapture()) void finishCommand(owner, result);
         return;
       }
       if (result.previewBytes !== undefined) previewCommand(owner, result.previewBytes);
@@ -311,6 +356,8 @@ export function createWakeWord(deps: WakeDeps) {
       owner.pending = false;
       if (result.detected) {
         owner.wokeAt = performance.now();
+        owner.hold = undefined;
+        owner.preview = undefined;
         owner.stages.wakePacket = owner.wokeAt - sent;
         if (result.wakeSilenceMs !== undefined) owner.stages.wakeDelay = result.wakeSilenceMs + owner.stages.wakePacket;
         clearTimeout(owner.audioTimer);
@@ -404,7 +451,7 @@ export const WAKE_COMMANDS = {
   hud: ['go home', 'home screen', 'back to hud', 'hud', 'h u d', 'back to h u d'], next: ['next', 'next page'],
   previous: ['previous', 'previous page', 'last page'], newChat: ['new chat'],
   refresh: ['refresh page', 'refresh'], stop: ['stop listening', 'stop', 'done', 'thanks'],
-  back: ['back', 'go back'], nextModule: ['next module'], previousModule: ['previous module'],
+  back: ['back', 'go back', 'exit', 'close', 'cancel', 'go out', 'close this', 'exit this'], nextModule: ['next module'], previousModule: ['previous module'],
   menu: ['open menu', 'menu'], recent: ['recent', 'recent places'], commands: ['voice commands', 'commands', 'help'],
   archive: ['archive mail', 'archive'], star: ['star this mail', 'star', 'start this mail', 'star this male'],
 } as const;
@@ -629,6 +676,21 @@ function wakeNumber(text: string, max: number): number | undefined {
   if (rest !== undefined && result + rest <= max) return result + rest;
 }
 
+// The diagnostic line for one spoken command, also written to the bridge log (docs/voice-commands.md, "Long
+// commands"). total: wake word heard to command done (capture + transcribe + match + page). The wake stages in the
+// order they happen, then the work after the transcript (understand, lookup, stockUnderstand, open) and the
+// transcript itself, control characters removed, at most 120 characters.
+export function wakeTimingLine(command: WakeCommand | undefined, stages: WakeTimings, work: Record<string, number>, heard: string) {
+  const label = command ? wakeCommandLabel(command).replaceAll(' ', '-') : 'unmatched';
+  const total = (stages.capture ?? 0) + (stages.transcribe ?? 0) + (stages.match ?? 0) + (stages.page ?? 0);
+  const order = ['wakeDelay', 'wakePacket', 'cue', 'capture', 'speechEnd', 'endpoint', 'hold', 'audio', 'transcribe', 'match', 'page'] as const;
+  const parts = [`total=${Math.round(total)}ms`,
+    ...order.filter(stage => stages[stage] !== undefined).map(stage => `${stage}=${Math.round(stages[stage]!)}ms`),
+    ...Object.entries(work).map(([stage, ms]) => `${stage}=${Math.round(ms)}ms`)];
+  const text = heard.replace(/[\p{Cc}\p{Cf}]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
+  return `Hey Jarvis ${label} ${parts.join(' ')} heard=[${text}]`;
+}
+
 export function wakeCommandLabel(command: WakeCommand): string {
   if (typeof command === 'string') {
     return command in COMMANDS
@@ -651,10 +713,32 @@ function oneEdit(a: string, b: string) {
     || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2));
 }
 
-export function matchWakeCommand(text: string): WakeCommand | undefined {
-  const phrase = text.normalize('NFKC').toLowerCase().replace(/(?<=\d),(?=\d)/g, '')
+// The phrase as the matcher reads it: lower case, letters, digits and % only, no "Hey Jarvis" or "please", and
+// "open the X" / "go to (the) X" read as "open X" ("Open the reader." matched nothing until 2026-12-16).
+function wakePhrase(text: string) {
+  return text.normalize('NFKC').toLowerCase().replace(/(?<=\d),(?=\d)/g, '')
     .replace(/[^a-z0-9% ]/g, ' ').replace(/\s+/g, ' ').trim()
-    .replace(/^(?:hey jarvis |please )+/, '').replace(/ please$/, '');
+    .replace(/^(?:hey jarvis |please )+/, '').replace(/ please$/, '')
+    .replace(/^(?:open|go to|switch to) (?:the )?(?=\S)/, 'open ');
+}
+
+// Words a spoken command does not end on: a preposition, an article, a verb or the noun before the name ("stock
+// chart for", "price of", "on"). A transcript ending on one, or on Whisper's trailing "...", was cut in a pause.
+const UNFINISHED_WORDS = new Set(('a an the my me and or to of for on in at from with using via about through '
+  + 'chart charts page pages price prices quote quotes stock stocks share shares open show find').split(' '));
+
+// True when a transcript stops mid-phrase, so capture should go on (wake-word.ts holdForMore). A complete glasses
+// command ("next page", "open menu", "go back") never counts, nor does one word alone (a number alias such as "for").
+export function wakeNeedsMore(text: string): boolean {
+  const command = matchWakeCommand(text);
+  if (command !== undefined && !(typeof command === 'object' && 'stock' in command)) return false;
+  const words = wakePhrase(text).split(' ').filter(Boolean);
+  if (words.length < 2) return false;
+  return /(?:\.\.\.|…)\s*$/.test(text.trim()) || UNFINISHED_WORDS.has(words[words.length - 1]);
+}
+
+export function matchWakeCommand(text: string): WakeCommand | undefined {
+  const phrase = wakePhrase(text);
   if (!phrase) return;
   if (phrase.startsWith('page ')) {
     const page = wakeNumber(phrase.slice(5), 9999);
