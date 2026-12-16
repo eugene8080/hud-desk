@@ -39,7 +39,50 @@ malformed `wait` rejected and logged `wait=`; app wait from the painted cue at 7
 paint uses wake + 500 ms; setting values and default), `tests/ui.test.mjs` (default 5 s, restored 10 s, stored 3 / 15
 / 5, the packet carries cue + 10 s), `tests/phone-compact-layout.test.mjs` (the new row). NOT verified on the G2; the
 row is shown also with a bridge without `wakeWait`, where it has no effect (as the follow-up row). bridge/ changed
-(wake-word.mjs, server.mjs): the release needs BRIDGE_VERSION and a bridge restart.
+(wake-word.mjs, server.mjs): the release needs BRIDGE_VERSION and a bridge restart. Also fixed: the ui test "Jarvis
+acknowledges a repeated wake word ..." (jarvis-capture) failed about 1 run in 12 on main after the jarvis-display merge:
+`sayWake` feeds two packets, and in a follow-up window the second packet could start a further reply and a third
+acknowledgement equal to the first; follow-up replies now feed one packet (0 failures in 30 runs). A test artefact,
+not a product race. After merging main 9476f014: full suite 2,407 pass, 0 fail, 2 skipped.
+
+2026-12-16 UTC worker jarvis-display (Claude Opus 5.5, task `task_ec66f601b1e7`), branch `eugene8080/jarvis-display`,
+not released. Phase 3 of [jarvis-navigation.md](jarvis-navigation.md) (Display decision): a centred popup on every
+surface except the HUD, and the HUD panel reworked in place. One state formatter and one popup renderer:
+`app/src/jarvis-display.ts` (`JarvisView`; `jarvisPopupLines` wraps the newest words with a left ellipsis, measured in
+the real font; `paintJarvisPopupTiles` for pixel pages; `jarvisPopupBacking` for native pages; `hudJarvisStateOf` for
+the HUD). `showWakeCaption(view)` / `clearWakeCaption` in `app/src/main.ts` route every frame; frames are coalesced.
+Popup 276 x 96 at (150, 96); line 1 (JARVIS and the state) above the tile seam, the words below it, so a transcript
+update rewrites the two bottom tiles only. Pixel pages restore the latest underlying tiles on close; native pages mount
+an unwritten image `jarvis-pop-bg` (ID 10) and an empty text `jarvis-pop` (ID 11) with the page and are rebuilt to
+close (`closeNativeJarvisPopup`; a live follow-up prompt gets its numbers painted again). A command that opens another
+page shows no result; one that stays on the page closes the popup, unless it returns a note (`Page 5 (last page)`);
+the HUD shows every result. Follow-up countdown and chatter stay in the small standby slot. Removed: the active use of
+the old slots (native list/reader caption with the VOICE/HINT yield, `paintMarketWakeHome` footer, pixel reader footer,
+pixel list row 0), `formatWakeHomeText`, `wakePageRightCounter`. HUD (`jarvis-panel.ts`): `HudJarvisState` gains
+`status`, `keepEnd`, `result`; row 1 JARVIS and the state, row 2 the newest words; a result too long for row 2 takes
+both rows; Prism's one-line dock uses the same logic and draws a too-long result in a smaller cap. Main merged twice
+(start; 1.0.392 before worker_done, one conflict in `understandingName`, resolved to main); the repeated-wake
+acknowledgement from 1.0.392 reuses an open native popup and stays under the prompt. Tests: `tests/jarvis-display.test.mjs` (24: 40-word
+sentence, every Jarvis string in nine languages in the popup for native and all 17 pixel fonts and in all 7 HUD
+panels, HUD goldens 7 styles x 9 states with no pixel outside the panel, popup goldens on a pixel list, pixel reader,
+Markets detail and the ? page; 83 PNG crops in `tests/golden/jarvis/`, 45 KB); 17 `tests/ui.test.mjs` Jarvis tests
+rewritten for the popup (native popup text, one rebuild on close at the same reply page). The tests found and fixed
+two fits: French "Dites une commande" did not fit line 1 in the native font (the state now moves to line 2); French
+"Impossible d’exécuter la commande" did not fit the Prism dock. Checks: tsc clean; app build passed; full suite
+2,389 pass, 2 skipped, 0 fail (`--test-concurrency=4`; two 1.0.392 tests that read the old slot updated). Simulator (own simulator, WebView2 folder `.local/jarvis-display-webview`, automation 9931, CDP 9351,
+fixture 8831): `scripts/check-voice-exit-simulator.mjs` passed (exit, close, go back: difference to the list 0.00;
+its wait regex updated for the Standby label); `scripts/check-jarvis-display-simulator.mjs` captured 10 surfaces and 7
+HUD styles ([jarvis-display/](jarvis-display/), 24 PNGs, 98 KB): difference before wake vs after close 0.00 on the
+native Coding/Email/Reader/Markets lists, native reader page, ? page, Markets detail and Terminus list; 0.13-0.18 on
+the Coding readers (only the animated footer activity text; body and Pg 4/4 identical after the rebuild); 0.03-0.09 on
+the HUD (iris animation). Bridge not changed. NOT done: G2 hardware check (four-tile popup latency, about 150 ms per
+tile write on earlier diagnostics, and the flash of the native rebuild on close are unmeasured); Understanding state in
+the simulator (the fixture offers no Understanding provider; covered by goldens); Large/Larger HUD text sizes not in
+the goldens; private two-band styles get `status`/`keepEnd` but their renderers are not in the public repo; Prism dock
+shows only the last two or three words of a long sentence; the Markets standby label still reads "Jarvis" alone at
+the right of the footer (`tickerTiles`, a longer label would cover the source line) and a wide pixel-list count still
+loses its left end under the standby label (audit finding 5): both left for a follow-up. No beta, push or bridge
+restart (brief).
 
 2026-12-16 UTC beta 1.0.393 (bridge unchanged, 1.0.392): merged worker wake-visible (Codex GPT-6.2 Sol, 73b22797): the phone-visible flag was read once at load and changed only on visibilitychange, which the Even WebView can skip after an update; now a live check, refresh on interaction, a status tap re-check, and a diagnostics line naming the fallback. Open: real Even app update-and-reopen check.
 
