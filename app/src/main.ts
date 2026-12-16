@@ -31,6 +31,7 @@ import { applyPage, extraDimmingLabel, getLang, LANG_AUTO, LANG_NAMES, parseLang
 import { buildPowerLevelTimeline, createWakeWord, parseWakeFollowUp, parseWakeWait, pickWakeAck, POWER_LEVEL_HOLD_MS, POWER_LEVEL_MAX, POWER_LEVEL_OVERLOAD, randomPowerLevel, wakeCommandLabel, wakeNumberCorrection, wakeVocabulary, WAKE_COMMAND_PHRASES, WAKE_NUMBER_PHRASES, type WakeCommand, type WakePhase, wakeTimingLine } from './wake-word';
 import { createPowerLevelSound } from './power-level-sound';
 import { createPowerExplosionSound } from './power-level-explosion-sound';
+import { createPowerLevelSecret, POWER_LEVEL_TAP_WINDOW_MS } from './power-level-secret';
 import { createPowerExplosion, isPowerExplosionCancel, POWER_BUILDUP_FRAME_MS, POWER_BUILDUP_MS, POWER_EXPLOSION_MS, POWER_EXTERNAL_BUILDUP_GRACE_MS,
   POWER_STATIC_MS, TAKEOVER_CAPTURE, TAKEOVER_TILES, type TakeoverLayout } from './power-level-explosion';
 import { intentFailureFromError, intentMessages, parseUnderstanding, readIntentFailure, understandVoice, voiceIntentAutoRunScore,
@@ -12145,6 +12146,7 @@ function wakeFollowLabel(seconds: number) {
 type HudMenuPower = { owner: TextScreen; timer: ReturnType<typeof setTimeout> };
 let pendingHudMenuPower: HudMenuPower | undefined;
 let hudForegroundRepaint: { owner: TextScreen; ready: Promise<void> } | undefined;
+let powerLevelStarting = false;
 
 function queueHudMenuPower(owner: TextScreen) {
   clearTimeout(pendingHudMenuPower?.timer);
@@ -12162,7 +12164,45 @@ function startHudMenuPower(pending: HudMenuPower, fallbackRevision?: number) {
   if (pendingHudMenuPower !== pending) return;
   pendingHudMenuPower = undefined;
   clearTimeout(pending.timer);
-  if (current === pending.owner) return runPowerLevelEasterEgg(pending.owner, randomPowerLevel(), fallbackRevision);
+  return startPowerLevelScan(pending.owner, { menu: { fallbackRevision } });
+}
+
+async function startPowerLevelScan(owner: Screen, options: {
+  force?: boolean;
+  active?: () => boolean;
+  menu?: { fallbackRevision?: number };
+  announce?: (result: string) => void;
+  keyboard?: boolean;
+} = {}): Promise<boolean> {
+  if (current !== owner || powerLevelStarting || powerExplosion.active() || options.active?.() === false) return false;
+  powerLevelStarting = true;
+  try {
+    const value = await nextPowerLevelReading(options.force);
+    // A late foreground event can start remounting the HUD while the fallback reads phone storage.
+    if (options.menu && hudForegroundRepaint?.owner === owner) await hudForegroundRepaint.ready;
+    if (current !== owner || options.active?.() === false) return false;
+    if (owner.kind === 'text' && owner.hud && (options.menu || isTwoBandHud(owner)
+      || isSingleTileJarvis(owner) && hudJarvisSupportsPower(hudHome.style().id))) {
+      await runPowerLevelEasterEgg(owner, value, options.menu?.fallbackRevision);
+    } else if (value === POWER_LEVEL_MAX) {
+      // On any other surface, the takeover draws the build-up too.
+      wakeLastResult = undefined;
+      void clearWakeCaption();
+      beginPowerExplosion(true);
+    } else if (options.keyboard && !wakeHomeOn() && !(owner.kind === 'text' && owner.hud)) {
+      // Native pages can omit the Jarvis caption when wake is off. Use the HUD's scan there.
+      await showHud();
+      if (current?.kind === 'text' && current.hud) await runPowerLevelEasterEgg(current, value);
+    } else {
+      const formatted = value.toLocaleString('en-US');
+      const label = value >= POWER_LEVEL_OVERLOAD ? `POWER LEVEL ${formatted} · OVERLOAD` : `POWER LEVEL ${formatted}`;
+      if (options.announce) options.announce(label);
+      else void showWakeResult('', label);
+    }
+    return true;
+  } finally {
+    powerLevelStarting = false;
+  }
 }
 
 function runPowerLevelEasterEgg(owner: TextScreen, value: number, menuPowerFallbackRevision?: number) {
@@ -12678,24 +12718,19 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
     try {
       await prompt.writes;
       if (!active() || prompt.closing || current !== prompt.owner) return;
+      if (command === 'powerLevel' || command === 'maximumPowerLevel') {
+        await closeWakePrompt(prompt, true);
+        return await startPowerLevelScan(prompt.owner, {
+          force: command === 'maximumPowerLevel',
+          active,
+          announce: label => { void showWakeResult(intentBadge ? '' : heard, withBadge(label)); },
+        });
+      }
       const changed = await wakeDeadline(dispatchWakeCommand(command, prompt, active), 15_000, 'Command page load timed out');
       if (!active() || wakePrompt !== prompt) return;
       if (changed || changed === 0) {
         await closeWakePrompt(prompt, true);
         if (!active()) return false;
-        if (command === 'powerLevel' && prompt.owner.kind === 'text' && prompt.owner.hud
-          && isSingleTileJarvis(prompt.owner) && hudJarvisSupportsPower(hudHome.style().id)
-          && typeof changed === 'number') {
-          void runPowerLevelEasterEgg(prompt.owner, changed);
-          return true;
-        }
-        // 200,000,000 on any other surface: the takeover draws the build-up too.
-        if (command === 'powerLevel' && typeof changed === 'number' && changed >= POWER_LEVEL_MAX) {
-          wakeLastResult = undefined;
-          void clearWakeCaption();
-          beginPowerExplosion(true);
-          return true;
-        }
         const label = typeof changed === 'string' ? changed : intentBadge ? wakeIntentLabel(command) : wakeCommandLabel(command);
         // Phase 3: the HUD shows the result in its panel. Elsewhere a navigation replaces the popup with the new page,
         // and a command that stays on the page closes it, unless it returns a note to read ("Page 5 (last page)").
@@ -12817,7 +12852,8 @@ async function waitForWakeChange(changed: () => boolean, ms: number) {
   return changed();
 }
 
-async function dispatchWakeCommand(command: WakeCommand, prompt: NonNullable<typeof wakePrompt>, active: () => boolean): Promise<boolean | string | number> {
+async function dispatchWakeCommand(command: Exclude<WakeCommand, 'powerLevel' | 'maximumPowerLevel'>, prompt: NonNullable<typeof wakePrompt>,
+  active: () => boolean): Promise<boolean | string | number> {
   const s = prompt.owner;
   const changed = () => current !== s || glassesState.items !== prompt.page;
   const remount = async () => {
@@ -12839,12 +12875,6 @@ async function dispatchWakeCommand(command: WakeCommand, prompt: NonNullable<typ
     case 'stop': return true;
     // runWakeCommand answers a repeated wake word before dispatch; nothing changes on the page.
     case 'ack': return false;
-    case 'powerLevel': {
-      const value = randomPowerLevel();
-      if (value >= POWER_LEVEL_MAX || s.kind === 'text' && s.hud && (isSingleTileJarvis(s) || isTwoBandHud(s))) return value;
-      const formatted = value.toLocaleString('en-US');
-      return value >= POWER_LEVEL_OVERLOAD ? `POWER LEVEL ${formatted} · OVERLOAD` : `POWER LEVEL ${formatted}`;
-    }
     case 'hud': await showHud(); return true;
     case 'next': case 'previous': {
       const step = command === 'next' ? 1 : -1;
@@ -14181,6 +14211,15 @@ const pairingStore: PairingStore = {
   get: key => bridge.getLocalStorage(key),
   set: (key, value) => bridge.setLocalStorage(key, value),
 };
+const powerLevelSecret = createPowerLevelSecret(pairingStore, randomPowerLevel);
+async function nextPowerLevelReading(force = false) {
+  try {
+    return await powerLevelSecret.nextReading(force);
+  } catch (error) {
+    diag((error as Error).message, true, 'power-level');
+    return force ? POWER_LEVEL_MAX : randomPowerLevel();
+  }
+}
 const phoneAi = new PhoneAi({ get: key => bridge.getLocalStorage(key), set: (key, value) => bridge.setLocalStorage(key, value) });
 const phoneAiSendOptions = () => ({
   bridgeReachable: aiConnection === 'connected' && aiCalendarOffered,
@@ -14635,6 +14674,8 @@ function useLang(saved: string | null | undefined) {
 // The page title: the name on its first line, the version under it in small text (D Lens, 2026-12-01).
 // A host without DOM building (the controller tests' stub page) gets the plain heading.
 function showHeading() {
+  const helpVersion = document.getElementById('help-version');
+  if (helpVersion && typeof __APP_VERSION__ === 'string') helpVersion.textContent = `HUD Desk ${__APP_VERSION__}`;
   const heading = document.getElementById('app-heading');
   if (!heading) return;
   if (typeof document.createElement !== 'function' || typeof heading.replaceChildren !== 'function') { heading.textContent = sessionHeading(); return; }
@@ -15298,6 +15339,24 @@ async function main() {
     open: () => phone?.revealSetting('whats-new') ?? false,
   });
   void whatsNew.check();
+  const versionStatus = document.getElementById('help-version-status');
+  if (versionStatus) {
+    let clearVersionStatus: ReturnType<typeof setTimeout> | undefined;
+    $('help-version')?.addEventListener('click', async () => {
+      try {
+        const hint = await powerLevelSecret.tapVersion();
+        clearTimeout(clearVersionStatus);
+        versionStatus.textContent = hint === undefined ? ''
+          : hint === 'primed' ? tr('powerLevelPrimed')
+          : hint === 'already-primed' ? tr('powerLevelAlreadyPrimed')
+          : hint === 1 ? tr('powerLevelOneTap') : tr('powerLevelTapsAway', hint);
+        clearVersionStatus = setTimeout(() => { versionStatus.textContent = ''; },
+          typeof hint === 'number' ? POWER_LEVEL_TAP_WINDOW_MS : 2500);
+      } catch (error) {
+        diag((error as Error).message, true, 'power-level');
+      }
+    });
+  }
   const langSelect = document.getElementById('lang') as HTMLSelectElement;
   langSelect.value = langPref;
   syncPickRows();
@@ -15523,6 +15582,15 @@ async function main() {
     if (strip && !['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'].includes(stripName)) {
       if (!(ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey) && stripKey(strip, stripName)) { ev.preventDefault(); return; }
       closeListStrip(strip);
+    }
+    if (ev.ctrlKey && !ev.metaKey && !ev.altKey
+      && (ev.code === 'Digit9' || (!ev.code || ev.code === 'Unidentified') && (ev.key === '9' || ev.keyCode === 57))) {
+      ev.preventDefault();
+      const owner = current;
+      if (ev.repeat || !owner || pendingHudMenuPower || powerExplosion.active()) return;
+      if (owner.kind === 'text' && (owner.singleTileJarvisState?.power || owner.twinJarvisState?.power)) return;
+      void startPowerLevelScan(owner, { force: ev.shiftKey, keyboard: true }).catch(e => diag((e as Error).message));
+      return;
     }
     if (ideKey(ev)) { ev.preventDefault(); return; }
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return;

@@ -848,6 +848,10 @@
       .overlay-tray img { display: block; width: 100%; max-height: 50vh; object-fit: contain; background: #000; border-radius: 6px; }
       html.overlay-open, html.overlay-open body { overflow: hidden; }
       /* Settings disclosures (Help, Send to HUD Desk): rows with a line between them. */
+      #help-version { all: unset; touch-action: manipulation; }
+      #help-version:focus-visible { outline: 2px solid var(--accent); }
+      #help-version-status { margin-inline-start: 8px; }
+      #help-version-status:empty { margin: 0; }
       #page-settings details { margin-top: 0; }
       /* Settings disclosures read as the lab's rows: body text, not headings. */
       #page-settings summary { font-family: var(--font-body); font-weight: 400; }
@@ -1833,6 +1837,7 @@
           <button type="button" id="g2-speed-copy" class="sec" hidden>Copy results</button>
         </details>
         </details>
+        <p class="note"><button type="button" id="help-version"></button><span id="help-version-status" role="status"></span></p>
       </div>
       </section>
     </main>
