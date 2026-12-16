@@ -127,6 +127,36 @@ Commands are one to three words, so capture is short (`bridge/wake-word.mjs` cre
 - **No hold:** the unfinished-phrase hold (`WAKE_HOLD_MS`, `wakeNeedsMore`) and the bridge's `resume` flag were
   removed; no navigation command has a pause inside it. An end that an older bridge still marks `resume` runs at once.
 - **Follow-up reply:** keeps 400 ms before the detected onset, as before.
+- **Speech level (2026-12-16, after the 1.0.389 G2 log):** a frame is speech at 3 x the room's noise floor (onset,
+  3 frames) and stays speech down to 2 x; the floor is the 20th percentile of the last 2 s of frame levels, fed by the
+  listening audio before the wake, so a capture starts from the room level just before it, and paused from a speech
+  onset to its end, so a command is measured against the room before it and never against itself. Until then the estimate
+  started at 25 RMS and learned only from frames under the threshold, so a room level of 90 RMS or more (the G2) held
+  it there: no command ever ended on silence (0 of 90 timing lines had `speechEnd`), and room noise opened follow-up
+  "replies" (all 39 empty transcripts were follow-ups).
+- **No speech after a wake:** no onset within 1.5 s ends the capture at once with no audio (`noSpeech`, timing line
+  `audio=0ms words=0`) and goes back to standby with nothing shown; a transcript with no words after a wake does the
+  same. 1.5 s rather than 1.2 s: the "say a command" cue reached the glasses up to 844 ms after a wake in the log.
+- **Repeated wake word:** a transcript that is only the wake word ("Hey Jarvis.", "Jarvis?", "OK Jarvis", "Hey Jarvis,
+  hey Jarvis", Whisper's near spellings) is command `ack`: a random acknowledgement (`wakeAcks`: "Yes?", "I'm here",
+  "Ready and waiting", "At your service", "More work, master?", "Still here", "Go ahead", "All ears", "Listening, sir",
+  "Standing by"; never the same twice in a row) and a fresh command window with the follow-up countdown, 8 s when the
+  follow-up window is Off. No Understanding call. "Hey Jarvis, coding" runs coding (the wake word is removed first).
+
+**Capture levels.** The bridge logs one line per command capture and per follow-up window: levels only, never audio
+or words (frame RMS of 16-bit PCM, full scale 32767):
+
+```
+[wake-word] capture session=3 kind=wake end=silence floor=212>240 peak=2810 onset=300ms speech=340ms heard=1120ms
+```
+
+kind: `wake` (after the wake word) or `follow` (follow-up window); end: `silence` (440 ms end), `no-speech` (no onset
+in 1.5 s), `cap` (2.5 s reached) or `closed` (the app ended it: a follow-up window that ran out, or the cap timer);
+floor: the room level when the capture began > when the line was written; peak: the loudest 20 ms; onset: where
+speech began after the start; speech: onset to the last speech frame; heard: audio the bridge examined. With
+`HUD_DESK_WAKE_LEVELS=1` in the bridge's environment the line ends with `levels=`: the loudest frame of each 80 ms,
+in order, so a G2 trace shows the room level, the command and whether the end was reachable (speech must reach
+3 x floor; the end needs 440 ms below 2 x floor).
 
 The phone and the bridge log still get one timing line per command (`wakeTimingLine`); the `hold`, `lookup`,
 `stockUnderstand` and `open` stages are gone:
@@ -136,8 +166,10 @@ Hey Jarvis next-module total=2102ms cue=310ms capture=1400ms speechEnd=900ms end
   audio=1300ms transcribe=402ms match=0ms page=300ms understand=420ms heard=[Next module.]
 ```
 
-Not measured yet: the 440 ms end and the 2.5 s cap are reasoned from the command lengths, not measured on Eugene's
-G2 recordings (phase 4 of [jarvis-navigation.md](jarvis-navigation.md)).
+Measured on synthetic PCM only (`tests/wake-capture.test.mjs`, `tests/fixtures/wake-pcm.mjs`: room noise 20-400
+RMS, speech 1500-3000 RMS): short commands end 410-490 ms after speech, a silent wake at 1.52 s; the 1.0.389 detector
+ran to the 2.5 s cap at room levels of 120 RMS and more. Not yet measured on Eugene's G2 recordings (phase 4 of
+[jarvis-navigation.md](jarvis-navigation.md)); the capture level line above is the evidence to collect.
 
 ## Long commands (2026-12-16)
 

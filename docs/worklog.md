@@ -16,6 +16,65 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-16 UTC worker jarvis-capture (Claude Opus 5.5, task `task_9623ec15d78b`), branch `eugene8080/jarvis-capture`,
+not released, no bridge restart. Brief: every Hey Jarvis command on Eugene's G2 (beta 1.0.389) ran the full 2.5 s and
+many transcribed to nothing. Evidence, the 90 `[app] Hey Jarvis` lines in the main checkout's bridge log
+(.local/custom-output.log, read only), counted by kind (a wake line has `wakeDelay`; a follow-up line has none and
+`audio` above 2500 ms because of the 400 ms pre-roll):
+
+```
+kind        lines  words=0  matched  unmatched with words
+----------  -----  -------  -------  --------------------
+wake           14        0        8                     6
+follow-up      76       39       20                    17
+all            90       39       28                    23
+```
+
+speechEnd appears in 0 of 90 lines (every capture ended on the 2.5 s timer), and `wakeDelay == wakePacket` in 14 of
+14 wakes (the bridge's last 20 ms frame of every wake packet was at 90 RMS or more). Cause (`bridge/wake-word.mjs`
+createEndpoint): a frame was speech at max(90, 3 x noise) and the noise estimate started at 25 and learned only from
+frames below that threshold; a room level of 90 RMS or more counts as speech, the estimate never moves, the 440 ms
+end never fires, and in a follow-up window room noise is an "onset" that captures 2.5 s of nothing. So all 39 empty
+transcripts are follow-up windows opened by room noise, not false wakes (0 of 14 wakes were empty), not lost pre-roll
+and not Whisper dropping short audio (the empty lines transcribed in 22-68 ms: no speech in the audio). The G2's
+actual level is inferred, not recorded: no G2 audio or level trace exists. Fix (bridge): `createNoiseFloor`, the 20th
+percentile of the last 2 s of frame levels, fed by every frame of the session from the listening audio on except
+inside a speech segment (so unbroken speech cannot raise the floor and end itself: the first full-suite run caught
+that in tests/jarvis-long-commands.test.mjs); onset at
+3 x floor, speech continues down to 2 x floor; a wake with no onset in 1.5 s ends at once with `noSpeech` and
+`endBytes` 0 (1.5 s, not 1.2 s: the cue reached the glasses up to 844 ms after a wake); the wake delay uses the same
+floor; one `[wake-word] capture ...` level line per capture (levels only), with the 80 ms trace behind
+`HUD_DESK_WAKE_LEVELS=1` (docs/voice-commands.md, "Capture levels"). Kept: 440 ms end, 2.5 s cap, 400 ms follow-up
+pre-roll; the existing byte-offset contract test passes unchanged. App: a wake with no speech (or an empty
+transcript) goes back to standby with nothing shown (`runWakeCommand`), not "Not a navigation command"; follow-up
+empties keep the chatter mark. Coordinator additions (Eugene): a transcript that is only the wake word (Whisper
+spellings included) is command `ack`: a random acknowledgement from `wakeAcks` (nine languages, 9-10 each, never the
+same twice in a row, `pickWakeAck` with an injectable random source), a fresh command window (8 s when follow-up is
+Off), no Understanding call, timing label `ack`; "Hey Jarvis, coding" strips the wake word and runs coding. Replay on
+synthetic PCM (`tests/fixtures/wake-pcm.mjs`, "next" 330 ms, speech end at 630 ms):
+
+```
+room RMS   old end     new end   new after speech   silent wake old   new
+--------   --------   --------   ----------------   ---------------   -------
+      20    1120 ms    1120 ms             490 ms          cap 2.5 s   1520 ms
+     120   cap 2.5 s   1120 ms             490 ms          cap 2.5 s   1520 ms
+     250   cap 2.5 s   1120 ms             490 ms          cap 2.5 s   1520 ms
+     400   cap 2.5 s   1040 ms             410 ms          cap 2.5 s   1520 ms
+```
+
+Tests: `tests/wake-capture.test.mjs` (12: the old detector's failure, unbroken 2.3 s speech runs to the cap, four commands x four room levels x two speech
+levels end within 540 ms of speech, no end inside a 200 ms word gap, no-speech wakes, 8 s of follow-up noise opens
+nothing, bridge session with the level line and trace, app no-speech path, ack matching and re-arm, rotation, ack
+widths in nine languages); `tests/ui.test.mjs` (ack with Understanding on: zero classifier calls, re-arm with
+follow-up Off, no-speech wake back to standby); `tests/wake-word.test.mjs` log expectation. NOT verified on the G2:
+the room level, whether 3 x / 2 x floor separates Eugene's voice from the G2's noise, the 1.5 s no-onset limit for a
+speaker who waits for the cue, and whether the wake word's own tail starts the capture (it would now end on silence
+and go back to standby silently). Next evidence: the `[wake-word] capture` lines after the next beta; set
+`HUD_DESK_WAKE_LEVELS=1` for traces. Files: bridge/wake-word.mjs, app/src/wake-word.ts, app/src/main.ts (two
+branches at the top of runWakeCommand, the ack picker, the `ack` case in dispatchWakeCommand), app/src/i18n/*.ts
+(`wakeAcks`), docs/voice-commands.md, docs/jarvis-navigation.md, tests. bridge/ changed: the release needs
+BRIDGE_VERSION.
+
 2026-12-16 UTC beta 1.0.389 (bridge 1.0.389): merged workers jarvis-strip (Claude Opus, 8d18910e), jarvis-audit (Codex GPT-6.2 Sol, 325582a6, docs only) and jarvis-popup-spike (Codex GPT-6.2 Sol, 7817adc7, docs and fixture only). Design: docs/jarvis-navigation.md (Eugene: Jarvis navigation only). jarvis-strip removed stock lookup, price questions, archive/star, new chat, ask-Claude, FALLBACK_CHAT, MARKETS_LOOKUP and the Send to AI Chat confirm and setting; Understanding offers navigation commands plus NOT_NAVIGATION; capture 2.5 s cap, 440 ms end, no hold; standby labels; detect power / detect level. Not done: simulator voice-exit check; voice-only Markets helpers left for a Markets task; phase 3 display (centred popup, HUD panel rework) open.
 
 2026-12-16 UTC worker jarvis-strip (Claude Opus 5.5, task `task_37e87b15d81b`), branch `eugene8080/jarvis-strip`,

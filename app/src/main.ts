@@ -28,7 +28,7 @@ import { AI_DEFAULT_ENGINE_KEY, aiColumns, aiContextLabel, aiContextSources, aiC
 import type { AiEngineChoice, NewsOverview, PictureEngine, ProcessingModel } from './api';
 import { calendarError, eventReviewLines, pendingEvent } from './ai-calendar';
 import { applyPage, extraDimmingLabel, getLang, LANG_AUTO, LANG_NAMES, parseLangPref, resolveLang, setLang, t as tr, type Key, type Lang, type LangPref } from './i18n';
-import { buildPowerLevelTimeline, createWakeWord, parseWakeFollowUp, POWER_LEVEL_HOLD_MS, POWER_LEVEL_OVERLOAD, randomPowerLevel, wakeCommandLabel, wakeNumberCorrection, wakeVocabulary, WAKE_COMMAND_PHRASES, WAKE_NUMBER_PHRASES, type WakeCommand, type WakePhase, wakeTimingLine } from './wake-word';
+import { buildPowerLevelTimeline, createWakeWord, parseWakeFollowUp, pickWakeAck, POWER_LEVEL_HOLD_MS, POWER_LEVEL_OVERLOAD, randomPowerLevel, wakeCommandLabel, wakeNumberCorrection, wakeVocabulary, WAKE_COMMAND_PHRASES, WAKE_NUMBER_PHRASES, type WakeCommand, type WakePhase, wakeTimingLine } from './wake-word';
 import { intentFailureFromError, intentMessages, isPhoneUnderstanding, parseUnderstanding, readIntentFailure,
   understandVoice, type IntentAction, type IntentFailure, type IntentProvider, type IntentRanking, type IntentScreen, type Understanding } from './voice-intent';
 import { createKeyField, type KeyFieldHandle } from './phone-key-field';
@@ -12348,6 +12348,13 @@ function wakeIntentLabel(command: IntentAction) {
   return wakeCommandLabel(command);
 }
 
+// The last acknowledgement shown, so the next random one differs (pickWakeAck).
+let wakeLastAck: string | undefined;
+function nextWakeAck() {
+  wakeLastAck = pickWakeAck(tr('wakeAcks').split('|').map(ack => ack.trim()).filter(Boolean), wakeLastAck);
+  return wakeLastAck;
+}
+
 async function runWakeCommand(command: WakeCommand | undefined, active: () => boolean, failed: boolean, heard: string,
   inFollowUp = false, resolved = false, intentBadge = ''): Promise<boolean | void> {
   await wakeCue;
@@ -12363,6 +12370,19 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
   }
   const prompt = wakePrompt;
   if (!prompt || !active() || prompt.closing || current !== prompt.owner) return;
+  // The wake word said again while Jarvis listens (Eugene, 2026-12-16): an acknowledgement, then a fresh command
+  // window (wake-word.ts finishCommand); never Understanding or "Not a navigation command".
+  if (command === 'ack') {
+    await closeWakePrompt(prompt, true);
+    if (active()) void showWakeResult('', nextWakeAck());
+    return true;
+  }
+  // No speech after a wake (no onset within 1.5 s, or no words in the transcript): back to standby with nothing
+  // shown, not "Not a navigation command" (2026-12-16). In the follow-up window the chatter mark below stays.
+  if (!command && !failed && !heard.trim() && !inFollowUp) {
+    await closeWakePrompt(prompt);
+    return false;
+  }
   if (!command && !failed) {
     const target = wakeNumberCorrection(heard, prompt.targets.length);
     if (target) return offerWakeChoice(prompt, [String(target)], active,
@@ -12557,6 +12577,8 @@ async function dispatchWakeCommand(command: WakeCommand, prompt: NonNullable<typ
   }
   switch (command) {
     case 'stop': return true;
+    // runWakeCommand answers a repeated wake word before dispatch; nothing changes on the page.
+    case 'ack': return false;
     case 'powerLevel': {
       const value = randomPowerLevel();
       if (s.kind === 'text' && s.hud && (isSingleTileJarvis(s) || isTwoBandHud(s))) return value;

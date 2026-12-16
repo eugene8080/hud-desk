@@ -6553,6 +6553,59 @@ for (const understanding of ['off', 'local']) {
   });
 }
 
+// A repeated "Hey Jarvis" (Eugene, 2026-12-16): an acknowledgement and a fresh command window, never Understanding
+// or "Not a navigation command". A wake with no speech returns to standby with nothing shown.
+test('Jarvis acknowledges a repeated wake word without Understanding and re-arms; a no-speech wake shows standby', async () => {
+  const intents = [], actions = [];
+  let noSpeech = false;
+  const acks = ['Yes?', "I'm here", 'Ready and waiting', 'At your service', 'More work, master?', 'Still here', 'Go ahead',
+    'All ears', 'Listening, sir', 'Standing by'];
+  const h = await harness(25, true, 'tap', '', 0, false, '', '', '', {
+    ...wakePaging, capabilities: { wakeWord: true, wakeIntent: true },
+    storage: { ...wakePaging.storage, 'wake-understanding': 'local', 'wake-follow-up': 'off' },
+    wakeWord: async (id, action) => {
+      actions.push(action);
+      if (action === 'follow') return { detected: false, capture: true };
+      if (action === 'capture' && noSpeech) return { detected: false, endBytes: 0, noSpeech: true };
+      // In the follow-up window the bridge reports the reply's onset with the end.
+      if (action === 'capture' && actions.includes('follow') && actions.at(-2) !== 'score') {
+        return { detected: false, startBytes: 0, endBytes: 5120 };
+      }
+      return wakePaging.wakeWord(id, action);
+    },
+    wakeIntent: async (...args) => { intents.push(args); return { first: 'NOT_NAVIGATION', second: 'next', confidence: 97, alternative: 3 }; },
+  });
+  let previous;
+  for (const text of ['Hey Jarvis.', 'Jarvis?', 'OK, Jarvis!']) {
+    await sayWake(h, text, false);
+    const caption = container(h, 'jarvis-caption').content;
+    const ack = acks.find(item => caption.includes(item));
+    assert.ok(ack, `${text}: ${caption}`);
+    assert.notEqual(ack, previous, 'never the same acknowledgement twice in a row');
+    assert.doesNotMatch(caption, /Not a navigation command/);
+    previous = ack;
+    assert.equal(actions.at(-1), 'follow', `${text}: a fresh command window, with the follow-up window Off`);
+  }
+  assert.equal(intents.length, 0, 'no Understanding call for the wake word');
+  // The follow-up window ends; a new wake hears nothing.
+  for (const [, timer] of [...h.timeouts]) if (timer.delay > 1000) timer.fn();
+  await h.flush();
+  noSpeech = true;
+  let transcribed = 0;
+  h.api.transcribe = async () => { transcribed++; return { text: 'never' }; };
+  h.audio(5120); await h.flush();
+  h.audio(5120); await h.flush();
+  assert.equal(transcribed, 0, 'nothing to transcribe');
+  const restart = [...h.timeouts].find(([, timer]) => timer.delay === 0);
+  assert.ok(restart, 'the wake listener resumes');
+  h.timeouts.delete(restart[0]);
+  restart[1].fn();
+  await h.flush();
+  assert.doesNotMatch(container(h, 'jarvis-caption').content, /Not a navigation command/);
+  assert.equal(container(h, 'jarvis-caption').content.trim(), 'Standby · say Hey Jarvis', 'back to standby');
+  assert.equal(intents.length, 0);
+});
+
 test('Jarvis puts both Understanding scores in the picker and shows the top score on retry', async () => {
   let answer = { first: 'previous', second: 'commands', confidence: 56, alternative: 44 };
   const h = await harness(25, true, 'tap', '', 0, false, '', '', '', {
