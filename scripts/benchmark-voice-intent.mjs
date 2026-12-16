@@ -25,12 +25,11 @@ if (useRouter) {
   decide = request => model({ messages: intentMessages(request), ids: request.choices.map(option => option.id) });
 }
 const commands = ['hud', 'markets', 'coding', 'email', 'chat', 'reader', 'ai', 'nextModule', 'previousModule',
-  'recent', 'menu', 'commands', 'newChat', 'stop', 'refresh', 'select'];
+  'recent', 'menu', 'commands', 'stop', 'refresh', 'select'];
 const screen = page => ({
   module: ({ hud: 'hud', list: 'reader', doc: 'reader', mail: 'email', numbered: 'coding' })[page],
   page: ({ hud: 'HUD home', list: 'module list', doc: 'document', mail: 'open mail', numbered: 'module list' })[page],
   commands: new Set([...commands, ...(page !== 'hud' ? ['back'] : []),
-    ...(page === 'mail' ? ['archive', 'star'] : []),
     ...(page === 'doc' ? ['next', 'previous', 'page', 'percent'] : [])]),
   targets: Array(page === 'numbered' ? 12 : page === 'doc' || page === 'mail' ? 0 : 4).fill(''),
   lastPage: page === 'doc' ? 24 : undefined,
@@ -50,7 +49,7 @@ for (const [page, transcript, expected] of rows) {
       errors++;
       return null;
     }
-  }, !numberMisses);
+  });
   const elapsed = performance.now() - start;
   intervals.push(elapsed);
   if (first === expected) matches++;

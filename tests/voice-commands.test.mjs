@@ -114,3 +114,47 @@ test('the labels have one line per Hey Jarvis row in every language, and keys pa
     assert.match(d.keysAll.split('\n').at(-1), /\t\? · (?:Right|→)$/, `${lang} keys page names the turn to page 2`);
   }
 });
+
+// Navigation only (Eugene, 2026-12-16, docs/jarvis-navigation.md): the page lists no stock lookups, mail actions or
+// new chat, and the "Not a navigation command" answer fits one line of the 280 px list home in every language.
+test('the Hey Jarvis rows are navigation only, and Not a navigation command fits the list home in every language', () => {
+  const rows = voiceCommandRows(true).join('\n');
+  assert.doesNotMatch(rows, /stock|archive|star this|new chat|ticker|Bloomberg/i);
+  assert.ok(!voiceCommandRows(false).some(row => /^# /.test(row) && row !== '# Hey Jarvis'), 'one section without Hey Even');
+  const textExports = load('text');
+  const { WAKE_HOME_LIST_NATIVE } = load('wake-targets');
+  for (const lang of i18n.LANGS) {
+    const text = i18n.dictionaryFor(lang).wakeNotNavigation;
+    assert.ok(text && !text.includes('\n'), lang);
+    assert.ok(textExports.glassTextWidth(text, () => 21) <= WAKE_HOME_LIST_NATIVE.width, `${lang}: ${text}`);
+  }
+});
+
+// Idle Jarvis is standby, not listening (Eugene, 2026-12-16): "Standby · say Hey Jarvis", or "Jarvis standby" where
+// that does not fit. A label reading like "Jarvis listening" made people say a navigation word without the wake word.
+test('idle Jarvis labels say standby and the wake word, never listening, and fall back full -> short', () => {
+  const listening = { en: /listen/i, de: /hör/i, es: /escuch/i, fr: /écout/i, it: /ascolt/i, ja: /聞/, ko: /듣/,
+    'zh-Hans': /听/, 'zh-Hant': /聽/ };
+  assert.deepEqual(Object.keys(listening).sort(), [...i18n.LANGS].sort());
+  const textExports = load('text');
+  const { standbyForRoom, WAKE_HOME_LIST_NATIVE, WAKE_HOME_TEXT_SLOT_NATIVE } = load('wake-targets');
+  const width = text => textExports.glassTextWidth(text, () => 21);
+  for (const lang of i18n.LANGS) {
+    const d = i18n.dictionaryFor(lang);
+    assert.equal(d.wakeListening, undefined, `${lang}: no listening label left`);
+    for (const key of ['wakeStandby', 'wakeStandbyShort', 'wakeFollowNext', 'wakeAwake']) {
+      assert.ok(d[key]?.trim(), `${lang}.${key}`);
+      assert.doesNotMatch(d[key], listening[lang], `${lang}.${key}: ${d[key]}`);
+    }
+    assert.match(d.wakeStandby, /Hey Jarvis/, `${lang}: the full label names the wake word`);
+    assert.match(d.wakeStandbyShort, /^Jarvis\b/, `${lang}: the short label names Jarvis`);
+    assert.ok(!/\[Hey Jarvis\]/.test(d.wakeStandby + d.wakeStandbyShort), lang);
+    // The short label fits the native text-page slot and the full one the native list home.
+    assert.ok(width(d.wakeStandbyShort) <= WAKE_HOME_TEXT_SLOT_NATIVE.width, `${lang}: ${d.wakeStandbyShort}`);
+    assert.ok(width(d.wakeStandby) <= WAKE_HOME_LIST_NATIVE.width, `${lang}: ${d.wakeStandby}`);
+    // Fallback order: full, then short; never '[Hey Jarvis]' or 'Jarvis' alone, even with no room.
+    assert.equal(standbyForRoom(d.wakeStandby, d.wakeStandbyShort, 1000, width), d.wakeStandby);
+    assert.equal(standbyForRoom(d.wakeStandby, d.wakeStandbyShort, width(d.wakeStandby) - 1, width), d.wakeStandbyShort);
+    assert.equal(standbyForRoom(d.wakeStandby, d.wakeStandbyShort, 1, width), d.wakeStandbyShort);
+  }
+});

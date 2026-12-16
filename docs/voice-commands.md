@@ -1,8 +1,9 @@
 # Voice commands: Hey Jarvis, Hey Even, and the keyboard-to-voice review
 
-> **2026-12-16: Hey Jarvis becomes navigation only.** Stock lookup, price questions, mail actions and every AI Chat
-> path leave Jarvis. Design and phases: [jarvis-navigation.md](jarvis-navigation.md). Sections below describe 1.0.388
-> until the phase 2 worker updates them.
+> **2026-12-16: Hey Jarvis is navigation only** (phase 2 of [jarvis-navigation.md](jarvis-navigation.md)). Stock
+> lookup, price questions, archive / star mail, new chat, "ask Claude …" and every AI Chat path were removed. Anything
+> that is not a navigation command answers **Not a navigation command** and sends nothing anywhere. Sections marked
+> *history* describe 1.0.388 and earlier and are kept for their measurements.
 
 Generated: 2026-12-16
 
@@ -25,8 +26,10 @@ menu already at the firmware's ten items do not get it.
 
 ## Which tool for which job
 
-Keyboard commands act on the row or page in front of you. Hey Jarvis handles exact phrases immediately and can route
-looser wording when Understanding is enabled. Hey Even is Even AI's sentence-level agent for read-only questions.
+Keyboard commands act on the row or page in front of you. Hey Jarvis moves between screens: exact phrases run at
+once, and Understanding (when on) maps a paraphrase of a navigation command to that command. Hey Even is Even AI's
+sentence-level agent for read-only questions. Stocks: the ring and the phone (Markets search). Mail actions: the ring.
+AI questions: AI Chat, opened by voice ("ai chat") and asked there.
 
 ## Understanding
 
@@ -36,23 +39,22 @@ provider. Choices use the same IDs as the help list and are filtered against the
 refer to visible targets. A page or percentage choice requires a spoken number in range. Private row titles are
 excluded. For example, “take me back to where I saw my holdings” can open Markets when that module is offered.
 
+The choices are the navigation commands that apply on the current screen plus **NOT_NAVIGATION** (questions,
+lookups, stocks and prices, mail actions, requests for an AI, unclear or incidental speech, several commands). The
+providers are classifiers over this closed list: they return two IDs and two scores, never text.
+
 The app checks the two highest-ranked IDs and their scores before acting. Ollama and both OpenRouter options use
 constrained JSON with model-reported scores. For TypeSafe Jev through the PC, the bridge converts the two highest
 Choice probabilities to the same 0–100 scale. A score of at least 94 with a margin of at least 30 can run a command.
-Close actionable scores (top score at least 42 and
-margin at most 20) open a two-choice picker. Inferred numbered selections, mail archive/star, new chats and inferred
-actions during a follow-up window require confirmation even at a high score. Use the ring to select a row or say its
-selection number. A double-click cancels. The picker expires in 12 seconds. Low scores, invalid results and UNKNOWN
-ask for another attempt. **Send unmatched questions to AI Chat** is off by default. With it on, a high-scoring
-FALLBACK_CHAT on the initial command does not send by itself (since 2026-12-16): the glasses ask **Send to AI Chat?**
-and a tap, “yes” or “one” sends; “no”, a double-click or 12 s without an answer sends nothing. A sentence that names
-the AI (“ask Claude …”, “ask the AI …”, “tell ChatGPT …”, `explicitAiRequest`) goes to AI Chat without Understanding
-or a confirmation. Understanding is also offered **MARKETS_LOOKUP** (a price, quote, chart or page of one named
-instrument) whenever Markets is a module: “what is the price of Bitcoin” started a Claude session on 2026-12-16,
-because the grammar had no question form and the only fitting choice was FALLBACK_CHAT. A request for an
-unsupported view such as “show me what's overdue” can only go to AI Chat if classified as an information question.
+Close actionable scores (top score at least 42 and margin at most 20) open a two-choice picker. Inferred numbered
+selections and inferred actions during a follow-up window require confirmation even at a high score. Use the ring to
+select a row or say its selection number. A double-click cancels. The picker expires in 12 seconds. NOT_NAVIGATION, a
+low score, an invalid result, a timeout or any other error answer **Not a navigation command** (`wakeNotNavigation`,
+nine languages) on one line and end the command; nothing is sent to AI Chat, a Claude or Codex session or Markets.
+The 1.0.388 setting **Send unmatched questions to AI Chat** was removed; a stored value is ignored.
 
-The glasses show the Understanding provider and its score when it runs a command or asks you to try again with a scored result.
+The glasses show the Understanding provider and its score when it runs a command. **Not a navigation command**
+carries no score: in the 280 px home of a native list it fits only on its own (its "Jarvis: " prefix is dropped there).
 The confirmation picker shows each offered choice's score. **Last result** in Hey Jarvis Settings shows the latest
 unmatched utterance checked during the current app session, the provider and time, and the top two choices with
 scores or a short reason why classification was unavailable. The phone keeps that line in memory.
@@ -63,7 +65,7 @@ scores or a short reason why classification was unavailable. The phone keeps tha
 | **TypeSafe Jev (through your PC)** | The paired bridge sends unmatched transcripts, screen context and available command choices to TypeSafe. | Paste a TypeSafe key into the Hey Jarvis card and choose **Save on PC**. The phone shows **Saved on PC** with **Replace** and **Remove key**. |
 | **OpenRouter (phone)** | The phone sends unmatched transcripts and command choices to OpenRouter and its model provider, using `openai/gpt-4.1-nano`. | **AI Chat → On this phone** |
 | **TypeSafe Jev (OpenRouter, phone)** | The phone uses `typesafe/jev-router` on OpenRouter for unmatched transcripts and command choices, including when the PC bridge is absent. | **AI Chat → On this phone** |
-| **Off** | Built-in phrases, stock grammar and visible-number correction remain available. | None |
+| **Off** | Built-in phrases and visible-number correction remain available. | None |
 
 Set `HUD_DESK_VOICE_INTENT_MODEL` on the bridge to choose another installed Ollama model. The separate
 transcription setting controls where the audio goes. With no PC bridge, **Speak a command** can send audio to
@@ -86,7 +88,9 @@ model for each request and the cost varies with that model. [Jev Router model an
 ### Classifier measurement
 
 `node scripts/benchmark-voice-intent.mjs` replays the 83 invented loose utterances in
-`tests/fixtures/voice-intent.json` after transcription. The PC's existing `qwen3.8-27b-ctx32k` ranked 70/83
+`tests/fixtures/voice-intent.json` after transcription. Since 2026-12-16 the archive, star, AI Chat and unclear rows
+expect NOT_NAVIGATION; the figures below are from before that relabelling (history) and were not re-run. The PC's
+existing `qwen3.8-27b-ctx32k` ranked 70/83
 correctly. It ran 46 correct actions, offered six confirmations containing the correct choice and retried 31
 times, including two cold-load timeouts. There were zero wrong automatic actions in this fixture. Median classifier
 latency was 502 ms, p95 was 704 ms and the first request reached the 10,064 ms timeout. The sample measures
@@ -97,93 +101,48 @@ accepts `--openrouter` with an explicitly configured `OPENROUTER_API_KEY` to run
 Jev's request, ranking, credential controls, call counting and error paths were checked against a fake HTTP
 server. Live Jev measurements await a TypeSafe key.
 
-## Open a stock by voice
+## Stocks by voice (removed 2026-12-16)
 
-From any screen, say “bring me the stock chart for AeroVironment”, “stock page for GOOG US”, or “AVAV chart”.
-Every asset class works the same way (since 2026-12-16): “price of bitcoin”, “chart for gold”, “quote for EURUSD”,
-“open ether”, “chart for S&P 500”. “Open” with one or two words that are not one of the app's screens (AI, chat,
-mail, markets, menu, watchlist, …) is a lookup; “show”, “bring up” and “pull up” stay with the screens.
-You can spell a ticker as “A V A V” or “alpha victor alpha victor”. Market words such as US, HK, London and Hong
-Kong narrow the search. “Find a stock” asks “Which company?” and listens for a reply. After an empty lookup you can
-say a market or another company. When listings are close, the glasses show a numbered list with their tickers and
-markets. Say the number or a market, or use the ring.
+Jarvis no longer opens stocks or answers price questions (Eugene, 2026-12-16: "not even to open stock pages").
+"Stock chart for Google on Bloomberg", "what is the price of bitcoin", "look up nvidia" and "find a stock" answer
+**Not a navigation command**. Say **markets** to open the watchlist, then pick a row with the ring or by its number,
+or search on the phone. The lookup code (`app/src/markets-lookup.ts`, provider searches, asset classes) stays for
+typed search in Markets ([markets.md](markets.md)). The spoken lookup's parse rules, listing understanding and
+measurements are in this file's git history (before commit `7c676f4c`).
 
-Jarvis checks the selected Markets source first. Add “on Bloomberg”, “from Twelve Data” or “from F M P” to
-override it for that lookup. Jarvis tells you if the named source needs setup. If another configured source finds
-a ticker, Jarvis checks the preferred source for the same listing and opens it there if available. Otherwise
-Jarvis names both sources and asks before opening the alternative. For a single proposed alternative, you can
-also say “yes”. The saved source stays as set.
+## What the glasses show (since 2026-12-16)
 
-Jarvis tries a decoded ticker and market when Whisper glues them together, such as “googus” → “GOOG US”.
-The split needs a listing in the inferred market. “Google” searches for Alphabet. An unqualified ticker favors its
-US composite or primary listing. The watchlist and recently opened securities help rank close matches. Phonetic
-candidates such as “arrow environment” for AeroVironment and “A V A” for AVAV are checked on the preferred source
-and shown for confirmation. The directory is cached on the phone, with a 30-day refresh on demand. The keyless
-Twelve Data reference feed receives exchange names for the download. The phonetic comparison runs on the phone.
-Demo uses invented securities. The combined phone source checks FMP before Twelve Data. FMP can debit a second
-search for a name fallback, and Twelve Data debits one credit per symbol search.
+Idle, the wake detector is waiting: **Standby · say Hey Jarvis**, or **Jarvis standby** where that does not fit. After
+the wake word: **Jarvis: say a command**. In the follow-up window, when no wake word is needed: **Next command? 8s**.
+The idle label never says "listening": people read "Jarvis listening" as "speak now" and said a navigation word
+without the wake word (Eugene, 2026-12-16). Details: [jarvis-navigation.md](jarvis-navigation.md), "One display on
+every surface".
 
-A sentence whose company name was cut off, such as “Open the stock chart for” or “Open the stock chart”, asks
-“Which company?”. Jarvis does not search command words (open, stock, chart, page, for, me). Tickers that are also
-words, such as ON or OPEN, stay searchable when spoken alone after “for”.
+## Capture since 2026-12-16 (navigation only)
 
-On Bloomberg (since 2026-12-16) a lookup reads 100 search rows of every asset class: shares, ETFs, currencies,
-cryptocurrencies, indices, commodities and bonds. Reference requests then tell what each row is: its security type,
-its company and primary listing, and a pair's two currencies. Each row gets one asset class from that metadata, never
-from a list of names ([markets.md](markets.md#asset-classes-2026-12-16)): “bitcoin” opens XBTUSD Curncy because
-Bloomberg's search ranks it and its reference data says CRYPTO. ETFs and funds found only by name rank below the
-instrument itself (“S&P 500” → SPX Index, not SPY); futures rank below spot; one pair per currency, the one quoted in
-USD (XBTUSD, not XBTEUR). Jarvis drops warrants, options, preferreds and private companies unless you name such a
-product (“Facebook 3x ETP”). It keeps one listing per company. With no market spoken, that is the
-primary listing, or the company's line in your default market when it trades there. Your default market is the
-market most of the watchlist trades in, and US when there is no watchlist. With a spoken market, Jarvis searches
-“name + market” and keeps the company's line in that market: “Google Swiss” → GOOGL SW. Bloomberg's own first
-rows decide when a name is a former or brand name. “Facebook” finds META US. That kind of match is marked
-inferred and never opens unasked: the glasses ask “yes” first, unless Understanding chooses it. The field names were
-checked on the live Terminal with a field search; they are listed in [markets.md](markets.md#spoken-lookup).
+Commands are one to three words, so capture is short (`bridge/wake-word.mjs` createEndpoint, `app/src/wake-word.ts`):
 
-For close or inferred listings, the configured Understanding provider receives one request with up to four questions
-on the same transcript (TypeSafe System One evaluates them in parallel; Ollama and OpenRouter answer them as fields of
-one JSON object):
+- **End of speech:** 440 ms of silence (22 VAD frames of 20 ms), for every command.
+- **Longest command:** 2.5 s from the wake word (`COMMAND_MS`, bridge `MAX_CAPTURE_FRAMES` 125).
+- **No hold:** the unfinished-phrase hold (`WAKE_HOLD_MS`, `wakeNeedsMore`) and the bridge's `resume` flag were
+  removed; no navigation command has a pause inside it. An end that an older bridge still marks `resume` runs at once.
+- **Follow-up reply:** keeps 400 ms before the detected onset, as before.
 
-- `security`: a choice over every collapsed candidate (up to 30, each with name, ticker, asset class, market or “no
-  venue”, and whether it is on the watchlist or opened recently) plus NONE_OF_THE_ABOVE. The ids stay `STOCK_n`.
-- `market`: the market, country or exchange the speaker named (14 markets, or UNSPECIFIED).
-- `names_company`: whether the transcript names an instrument at all: a company, ticker, currency, cryptocurrency,
-  commodity, index, fund or bond (TypeSafe Noul, 0 to 100). The key keeps its first name, so a phone app and a bridge
-  of different versions still understand each other.
-- `asset_class`: the kind of instrument meant, a choice over the classes present among the candidates (ids such as
-  CRYPTO, COMMODITY, EQUITY) plus UNSPECIFIED. Asked only when the candidates hold two or more classes. A bridge
-  without asset classes ignores it and answers the other three.
+The phone and the bridge log still get one timing line per command (`wakeTimingLine`); the `hold`, `lookup`,
+`stockUnderstand` and `open` stages are gone:
 
-If `names_company` is below 50, Jarvis asks “Which company?”. A named class keeps only the candidates of that class:
-one named instrument of the class opens, several are offered as the numbered list. A venue-less pick (a pair, an
-index) is never treated as a foreign listing, and a named market applies only when listed securities remain: “US 10
-year treasury” names the bond's country (live Jev: class bond, market US), so it does not start a search in the US. A named market that the candidates do not cover
-starts one more search in that market. A named market that the candidates cover narrows the list to that market.
-A high-confidence `security` choice opens the listing. A rejection, low score or unavailable provider leaves the
-numbered list. The stock → market → company prompts stay as the fallback when one phrase is not enough. With
-Understanding off, Jarvis uses the local ranking. Stock calls are counted in the lookup diagnostics and Jev stock
-calls also count in the existing Jev counter. The `Stock decision` lines carry `market=`, `names=`, `class=` and
-`candidates=`. A switch to another data source still requires your confirmation.
+```
+Hey Jarvis next-module total=2102ms cue=310ms capture=1400ms speechEnd=900ms endpoint=500ms
+  audio=1300ms transcribe=402ms match=0ms page=300ms understand=420ms heard=[Next module.]
+```
 
-A spoken lookup opens the same view as a pick from the watchlist: on a source with company data, all company
-pages, whichever word you use. Only the starting page differs. “Chart” starts on the watchlist's first
-page, the price chart; “page”, or no such word, starts at the company overview. A source without company data opens the quote and
-chart pages, as before.
-The lookup and opening leave the watchlist alone. The security's **Add to watchlist** menu action saves it
-explicitly when the listing belongs to the selected watchlist. The sources searched see the lookup text and
-symbol. On a paired connection the bridge logs the original stock transcript, repaired query, source order, decision
-and listing, plus each provider's result count and error code. The logs contain no provider credentials.
-Normal detail and chart calls still apply.
-
-On 2026-12-15, the running bridge returned zero results for AVAV and ORCL despite receiving valid Bloomberg
-instrument responses. A read-only run through the corrected bridge returned AVAV US Equity for AVAV and
-AeroVironment, and ORCL US Equity for ORCL and Oracle. Bloomberg lookup and FMP directory request shapes are
-described by the providers. [Bloomberg API guide](https://data.bloomberglp.com/professional/sites/4/blpapi-developers-guide-2.54.pdf#page=101) ·
-[FMP Search](https://site.financialmodelingprep.com/developer/docs#search)
+Not measured yet: the 440 ms end and the 2.5 s cap are reasoned from the command lengths, not measured on Eugene's
+G2 recordings (phase 4 of [jarvis-navigation.md](jarvis-navigation.md)).
 
 ## Long commands (2026-12-16)
+
+*History: beta 1.0.388. Replaced the same day by navigation only; see "Capture since 2026-12-16" above. The exit
+words and the 3 s wait for a back that loads its page still apply.*
 
 Eugene (2026-12-16, beta 1.0.386): "simple commands like coding markets reader, 1, 2, 3 etc works. but 'stock chart for
 google on bloomberg' sometimes it takes 5-6 tries" and "when i enter the voice commands menu with jarvis, there doesn't
@@ -247,9 +206,8 @@ security). The phone's transcript is at most 120 characters; there are no keys o
 
 ## Spoken number corrections
 
-Command capture supplies the transcriber with the visible number words and valid command phrases. Hints can also
-include stock names and tickers from the watchlist, opening history and current stock choices. Document and mail
-labels stay out of the prompt. On a miss, a whole-utterance alias
+Command capture supplies the transcriber with the visible number words and valid command phrases (since
+2026-12-16 no stock names, tickers or "stock chart" words). Document and mail labels stay out of the prompt. On a miss, a whole-utterance alias
 like “end” or “number end” can suggest 10 only when target 10 is visible. The prompt requires an explicit ring
 or voice selection. “Stop listening” still ends the session. The same alias can annotate a visible choice in the
 intent provider's candidate list. The transcriber hint reaches Whisper, the bridge's cloud audio chat models (Gemini and OpenRouter — OpenRouter voice uses its own audio-capable model setting under **Settings → Local or cloud AI → Voice to text**, defaulting to `google/gemini-3.5-flash-lite` at $0.30/M audio input, $0.30/M text input, $2.50/M output checked 2026-12-16 UTC, independent of AI Chat's chat model, while reusing AI Chat's OpenRouter key on the PC) and OpenRouter transcription endpoints that support provider-specific prompts.
@@ -303,9 +261,9 @@ Decision: **K** keyboard-only, **J** Hey Jarvis (built in this change unless mar
 | Compose | c | K | Needs typed text; dictation follows the hold, not the wake word. |
 | Reply, reply all | r · a | K | As compose: a draft needs text. |
 | Forward | f | K | As compose. |
-| Archive, delete | e · # · Del | J (archive), K (delete) | **"archive mail"**, "archive" (new) on an open mail only; undo is z. Delete stays on keys: harder to reverse. |
+| Archive, delete | e · # · Del | K | "archive mail" was a Jarvis command from 2026-12-15 to 2026-12-16; removed with navigation only: the ring archives. Delete stays on keys: harder to reverse. |
 | Unread, read | Shift+U · Shift+I | K | Opening a mail marks it read; "mark unread" is a rare correction and a two-word phrase near others. Candidate if asked. |
-| Star, undo | s · z | J (star), K (undo) | **"star this mail"**, "star" (new) on an open mail toggles the star. Undo stays on keys: it is timed (MAIL_UNDO_MS) and context-bound. |
+| Star, undo | s · z | K | "star this mail" was a Jarvis command from 2026-12-15 to 2026-12-16; removed with navigation only: the ring stars. Undo stays on keys: it is timed (MAIL_UNDO_MS) and context-bound. |
 | Next box | Tab | K | Draft editing. |
 | Review mail | Ctrl+Enter | K | Draft editing; review precedes a send. |
 | Review reply | Enter | K | Draft editing. |
@@ -322,11 +280,14 @@ Decision: **K** keyboard-only, **J** Hey Jarvis (built in this change unless mar
 | Find, next | Ctrl+F · F3 | K | The query is free text. |
 | Previous match | Shift+F3 · Shift+Enter | K | Follows a typed find. |
 | Search content | Ctrl+F, Enter | K | The query is free text. |
-| Refresh, new | Ctrl+R · Ctrl+N | J (had) | "refresh page", "refresh"; "new chat" for AI Chat. A new Coding session or mail draft needs more input. |
+| Refresh, new | Ctrl+R · Ctrl+N | J (refresh), K (new) | "refresh page", "refresh". "new chat" was removed on 2026-12-16: it starts work rather than moving between screens; say "ai chat" and start one there. |
 | Back, forward | Alt+Left · Alt+Right | K | History steps are rare; "back" covers the common case. |
 | This page | ? | J | **"voice commands"**, "commands", "help" (new): opens page 2. |
 
 ## Short or longer phrases (measured 2026-12-15)
+
+*History: the archive, star and new chat rows below were measured while those were commands; they were removed on
+2026-12-16. The other rows still decide the shown forms.*
 
 Eugene (2026-12-15): "sometimes voice recognition recognizes two three-word commands better than single word
 commands; if I just say next sometimes it doesn't pick it up as well as next page". Checked against published work and
@@ -420,14 +381,16 @@ Limits: generated voices, not Eugene's voice or the G2 microphone; one recognise
 model may differ); no endpoint timing from the live wake capture. Repeat on a real recording before drawing more from
 small differences (one or two clips).
 
-## Hey Jarvis commands after this change
+## Hey Jarvis commands (since 2026-12-16)
 
-The eight additions of 2026-12-15 are **back**, **next module**, **previous module**, **open menu**, **recent**,
-**voice commands**, **archive mail** and **star this mail** (shown forms; the one-word forms work too). Since 2026-12-16 back also answers to exit, close and cancel
-([Long commands](#long-commands-2026-12-16)). `tests/wake-word.test.mjs` checks their aliases and near misses ("start",
-"stars", "the menu", "archive this email" and "help me" match nothing). **archive** and **star** act only on an open
-mail in Email, never on a list row: a spoken command must not act on a row the user did not open. Where a command does
-not apply (archive outside an open mail, back on the HUD), Jarvis answers **Could not run command** and nothing changes.
+The command set is the "Command set" table of [jarvis-navigation.md](jarvis-navigation.md): modules (coding, email,
+messaging, markets, open reader, ai chat, go home), moving (next, previous, back, next module, previous module),
+numbered rows (number &lt;N&gt;), reader position (page &lt;N&gt;, &lt;N&gt; percent), refresh page, open menu,
+recent, voice commands and stop listening. Back also answers to exit, close and cancel
+([Long commands](#long-commands-2026-12-16)). The hidden power level answers "detect power level", "detect power" and
+"detect level" (and the other forms in `WAKE_SECRET_COMMANDS`). `tests/wake-word.test.mjs` checks the aliases and near
+misses ("start", "stars", "the menu", "archive mail", "new chat" and "help me" match nothing). Where a command does not
+apply (back on the HUD), Jarvis answers **Could not run command** and nothing changes.
 
 ## Hey Even: today, and proposals
 

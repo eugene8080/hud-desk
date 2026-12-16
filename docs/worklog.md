@@ -16,6 +16,58 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-16 UTC worker jarvis-strip (Claude Opus 5.5, task `task_37e87b15d81b`), branch `eugene8080/jarvis-strip`,
+not released. Phase 2 of [jarvis-navigation.md](jarvis-navigation.md): Hey Jarvis is navigation only.
+Removed from the Jarvis path (app and bridge): the `{ stock }` wake command and `parseMarketLookup` in the grammar,
+`WAKE_STOCK_PHRASES`, the "Which company?" follow-up and `runSpokenStock`, stock Understanding (`understandStock`, the
+market, names_company and asset_class questions in `voice-intent.ts`, `bridge/voice-intent.mjs` and
+`bridge/jev-intent.mjs`), securities in the transcription prompt, archive / star mail, new chat, `explicitAiRequest`
+("ask Claude …"), FALLBACK_CHAT, MARKETS_LOOKUP, the "Send to AI Chat?" confirm, the setting "Send unmatched questions to
+AI Chat" (phone control removed; a stored `wake-chat-fallback` value is ignored), `marketLookupFromSentence`, and 12
+dead i18n keys (wakeStock*, wakeIntentChat*, wakeIntentFallback, wakeUnknown, wakeIntentRetry) in nine languages.
+Understanding offers the commands that apply on the screen plus `NOT_NAVIGATION`; NOT_NAVIGATION, a low score, an
+invalid answer or any error shows **Not a navigation command** (`wakeNotNavigation`, nine languages). Measured in the
+glasses font: "Jarvis: Not a navigation command" is 292 px, wider than the 280 px list home, so a status that fits
+only without the "Jarvis: " prefix drops it, and this answer carries no score badge (the phone's Last result keeps the
+scores); es, fr, it and ja were shortened to fit (largest 274 px). The bridge accepts `NOT_NAVIGATION`, and `UNKNOWN`
+from older apps; a stock listing request is refused before any call. Capture: `COMMAND_MS` and bridge
+`MAX_CAPTURE_FRAMES` 2.5 s (were 7 s), end of speech 440 ms for every command (was 480 ms, 640 ms after 1.2 s of
+speech), `WAKE_HOLD_MS`, `wakeNeedsMore`, `holdForMore` and the bridge `resume` flag removed: no command in the
+"Command set" table has a pause inside it. The timing line has no `hold`, `lookup`, `stockUnderstand` or `open`
+stage. Coordinator request: power level also answers "detect power" and "detect level" (`WAKE_SECRET_COMMANDS`;
+tests: each matches, "detect" alone and near misses match nothing, every navigation alias still matches itself).
+Tests: 7 sentences ("what's happening with NVIDIA", "why is nvidia share price dropping", "look up nvidia", "what
+is the price of bitcoin", "ask Claude what time it is", "archive mail", "new chat") end at Not a navigation command in
+`tests/ui.test.mjs` with Understanding off and local, with zero AI Chat creates or sends, zero phone AI requests and
+zero Markets lookups; unit forms in `tests/jarvis-long-commands.test.mjs`. Removed tests of the removed features
+(voice stock lookups in ui, stock Understanding, asset_class questions, long-command hold). Fixture
+`tests/fixtures/voice-intent.json`: archive, star, FALLBACK_CHAT and UNKNOWN rows relabelled NOT_NAVIGATION; the
+benchmark figures in docs/voice-commands.md predate that and were not re-run. Docs: docs/voice-commands.md (Hey Jarvis
+parts rewritten; Long commands and Short or longer phrases marked history), docs/markets.md, store/privacy-and-terms.md,
+phase 2 ticked. Checks: `npx --prefix app tsc -p app --noEmit` clean; `npm --prefix app run build` passed; full suite
+2,331 pass, 2 skipped, 1 fail (first run): "HUD power level reaches its final hold once (late foreground)" (41 !== 68 frames)
+under `--test-concurrency=4`; it passed 3 of 3 runs alone and touches no changed code path (timing under load).
+NOT done: the simulator voice-exit check (`scripts/check-voice-exit-simulator.mjs`): a second simulator joined the
+WebView2 browser of the simulator already running (pid 169996, another worker's) and exposed no CDP port; that
+simulator was left running, mine was closed. NOT removed: the voice-only Markets helpers that are now unreachable
+from the app (`markets-desk.ts` lookupSpoken, spokenPreferredProvider, stockSourceConfigured, stockVocabulary,
+recordStockOpen; `markets-voice-directory.ts`; `openMarketSecurity`'s `lookup` parameter in `main.ts`): Markets files
+and tests (stock-lookup-primary, markets-lookup) still exercise them, so their removal belongs to a Markets task.
+Open for Eugene: decision 1 says Jarvis never calls an LLM or a paid AI, but the Understanding choices still include
+Ollama (local LLM), OpenRouter `openai/gpt-4.1-nano` and Jev Router (paid); all are constrained to the closed list and
+return no free text. The 440 ms end and 2.5 s cap are reasoned, not measured (phase 4). Bridge code changed; the
+coordinator owns beta, push and bridge restart.
+Second coordinator request, same worker (Eugene: an idle label reading like "Jarvis listening" made people say a
+navigation word without the wake word): idle shows **Standby · say Hey Jarvis** (`wakeStandby`), else **Jarvis
+standby** (`wakeStandbyShort`), never "[Hey Jarvis]" or "Jarvis" alone (`standbyForRoom` in
+`app/src/wake-targets.ts`, HUD panels, Prism, band); awake **Jarvis: say a command** (`wakeAwake`; HUD panels keep
+"JARVIS Say a command"); follow-up **Next command? 8s** (`wakeFollowNext`); `wakeListening` removed; nine languages
+(ko full form shortened to fit 280 px). Native text-page slot widened to 144 px (x 216-360, was 230-346) and the
+pixel slot to 17 cells, so the short label fits in every language. Six HUD goldens regenerated (`npm run
+golden:update`; prism-chassis and rain-archive actuals viewed before). Tests: no idle or follow-up label in any
+language matches that language's word for listening; full then short fallback; widths. Full suite after: 2,333
+pass, 2 skipped, 0 fail; tsc clean; app build passed.
+
 2026-12-16 UTC worker jarvis-popup-spike (Codex GPT-6.2 Sol). [Popup spike](jarvis-popup-spike.md)
 records 20 official G2 simulator screenshots and a standalone developer-QR hardware test. A premounted
 native border is visible while empty and underlying text shows through. An unwritten image and empty

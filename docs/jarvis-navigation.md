@@ -39,7 +39,7 @@ carries every question, evaluated in parallel.
 | Screen | refresh page |
 | Menus | open menu, recent, voice commands |
 | Control | stop listening |
-| Hidden | power level (local easter egg, unchanged) |
+| Hidden | power level; also detect power level, detect power, detect level (local easter egg; not on the voice commands page) |
 
 Removed besides the lookup, price, mail and AI paths: **new chat** (it starts work in AI Chat rather than
 moving between screens; open AI Chat and start a chat there).
@@ -58,7 +58,8 @@ A command that does not apply on the current screen answers **Could not run comm
 ## Capture and speed
 
 - Commands are 1 to 3 words: maximum capture about 2.5 s, end on 400-500 ms of silence, no hold for unfinished phrases
-  (the 1.2 s hold and 7 s cap of 1.0.388 were for long lookups and go away).
+  (the 1.2 s hold and 7 s cap of 1.0.388 were for long lookups and go away). Phase 2 set 2.5 s and 440 ms (reasoned,
+  not yet measured).
 - Constrained recognition, compared by measurement: Whisper with an initial prompt of the command phrases, against a
   grammar-only recogniser (for example Vosk with a phrase list), on the 816-clip set
   (`scripts/benchmark-voice-command-forms.mjs`) and on recordings of Eugene's voice through the G2 microphone.
@@ -70,6 +71,16 @@ A command that does not apply on the current screen answers **Could not run comm
   menus, Markets, Coding, AI Chat), never over content.
 - States: `Jarvis ...` while listening; the live words heard, updated while speaking; then the result or
   **Not a navigation command**.
+- Labels (Eugene, 2026-12-16: an idle label that read like "Jarvis listening" made people say a navigation word
+  without the wake word), on every surface and the phone's wake indicator, nine languages:
+  - Idle (wake detector running): **Standby · say Hey Jarvis** (`wakeStandby`); where it does not fit,
+    **Jarvis standby** (`wakeStandbyShort`); never "[Hey Jarvis]" or "Jarvis" alone (`standbyForRoom` in
+    `app/src/wake-targets.ts`, the HUD panels, Prism and the band renderer).
+  - Awake, waiting for the command: **Jarvis: say a command** (`wakeAwake`; HUD panels keep their own JARVIS prefix).
+  - Follow-up window (no wake word needed): **Next command? 8s** (`wakeFollowNext`). "Listening" (`wakeListening`)
+    was removed.
+  - The text-page slot is 144 px native (x 216-360) and 17 cells in the pixel fonts, so the short label fits in every
+    language.
 - One shared render routine used by all surfaces; a golden image per surface guards against overlap.
 
 ## Display decision (Eugene, 2026-12-16, after the audit and popup spike)
@@ -93,7 +104,7 @@ A command that does not apply on the current screen answers **Could not run comm
 | Phase | Work | Status |
 | --- | --- | --- |
 | 1 | Audit every surface in the simulator: what Jarvis shows, where it overlaps; screenshots | dispatched 2026-12-16 |
-| 2 | Strip Jarvis to navigation; remove lookup, price, mail and AI paths; Not a navigation command; voice commands page and docs | dispatched 2026-12-16 |
+| 2 | Strip Jarvis to navigation; remove lookup, price, mail and AI paths; Not a navigation command; voice commands page and docs | done 2026-12-16 (branch jarvis-strip, commit 7c676f4c; docs/worklog.md) |
 | 3 | Centred popup on all surfaces except the HUD; reworked HUD panel in place; golden images (after 2) | open |
 | 4 | Speed: short capture, constrained recognition, measured | open |
 | 5 | Jev fan-out for paraphrases ("take me to my emails") over the navigation list | open |

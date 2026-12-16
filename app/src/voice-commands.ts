@@ -9,17 +9,18 @@
 //
 // Both recognisers are English only (the wake word matcher reads English words; the Even agent's patterns are
 // English), so the spoken phrases stay English in every language.
-import { WAKE_COMMANDS, WAKE_NUMBER_PHRASES, WAKE_STOCK_PHRASES, type WakeCommandName } from './wake-word';
+import { WAKE_COMMANDS, WAKE_NUMBER_PHRASES, type WakeCommandName } from './wake-word';
 import { t } from './i18n';
 
 export type VoiceJarvisId = WakeCommandName | keyof typeof WAKE_NUMBER_PHRASES;
 
 // Row order on the page: the numbered forms first (they work on every screen), then movement, the modules, the
-// page actions, the open-mail actions and the window's end. Every WAKE_COMMANDS key appears exactly once.
+// page actions and the window's end. Every WAKE_COMMANDS key appears exactly once. Navigation only since 2026-12-16
+// (docs/jarvis-navigation.md): no stock lookups, mail actions or new chat.
 export const VOICE_JARVIS_ORDER: readonly VoiceJarvisId[] = [
   'select', 'page', 'percent', 'next', 'previous', 'back', 'hud',
   'coding', 'email', 'chat', 'reader', 'ai', 'markets', 'nextModule', 'previousModule',
-  'newChat', 'refresh', 'menu', 'recent', 'archive', 'star', 'commands', 'stop',
+  'refresh', 'menu', 'recent', 'commands', 'stop',
 ];
 
 // Hey Even (the private Even AI custom-agent pilot, bridge/even-agent.mjs, docs/even-agent.md). Each phrase is one
@@ -55,7 +56,6 @@ export function voiceCommandRows(even: boolean): string[] {
     throw new Error(`voiceJarvisRows has ${labels.length} lines; the page needs ${VOICE_JARVIS_ORDER.length}.`);
   }
   const rows = ['# Hey Jarvis', ...VOICE_JARVIS_ORDER.map((id, i) => `${labels[i]}\t${jarvisPhrase(id)}`)];
-  rows.push(`# ${t('wakeStock')}`, ...WAKE_STOCK_PHRASES);
   if (even) rows.push('# Hey Even', ...EVEN_PHRASES);
   return rows;
 }

@@ -31,7 +31,9 @@ test('stock phrases keep the lookup and destination separate from ordinary pagin
     ['stock chart for alpha victor alpha victor', 'AVAV', true, undefined, 'chart'],
     ['stock chart for Tencent in Hong Kong', 'Tencent', false, 'HK', 'chart'],
   ]) {
-    const command = matchWakeCommand(utterance)?.stock;
+    // Typed search parses these; Hey Jarvis no longer does (navigation only, docs/jarvis-navigation.md).
+    assert.equal(matchWakeCommand(utterance), undefined, utterance);
+    const command = parseMarketLookup(utterance);
     assert.ok(command, utterance);
     assert.equal(command.query, query);
     assert.equal(command.ticker, ticker);
@@ -228,8 +230,9 @@ test('phonetic names and clipped tickers are verified on the preferred provider 
     assert.equal(result.matches[0].symbol, 'AVAV US Equity', phrase);
     assert.equal(result.phonetic, true);
   }
-  const hint = wakeVocabulary(new Set(['markets']), 4, ['AVAV US AeroVironment', '700 HK Tencent']);
-  assert.match(hint, /AVAV US AeroVironment, 700 HK Tencent/);
+  // The Jarvis transcription prompt names commands and row numbers only, never securities or lookup words.
+  const hint = wakeVocabulary(new Set(['markets']), 4);
+  assert.doesNotMatch(hint, /Stocks:|stock chart|stock page/);
   assert.match(hint, /Numbered choices: one, two, three, four/);
 });
 

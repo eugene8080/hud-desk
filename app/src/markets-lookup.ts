@@ -134,21 +134,6 @@ function askedMarket(text: string): RegExpExecArray | null {
   return Object.assign([asked[0], 'price', name], { index: 0, input: text, groups: undefined }) as unknown as RegExpExecArray;
 }
 
-// The lookup for a sentence that Understanding classed as a Markets question (voice-intent.ts MARKETS_LOOKUP): the
-// grammar first, else the words left after question and command words. An empty query asks "Which company?".
-const QUESTION_WORDS = new Set(("what what's whats is are was the a an how how's hows much many doing trading performing "
-  + "looking worth at today now right current latest live please tell me show give get see can could would you i "
-  + "like want to of for on in about and its it's price prices quote quotes chart charts stock stocks share shares "
-  + "page pages ticker symbol value level market markets").split(' '));
-export function marketLookupFromSentence(text: string): MarketLookup {
-  const parsed = parseMarketLookup(text);
-  if (parsed) return parsed;
-  const clean = text.normalize('NFKC').replace(/[’]/g, "'").replace(/[^\p{L}\p{N}' .&-]+/gu, ' ').replace(/[.]+(?=\s|$)/g, ' ');
-  const words = clean.split(/\s+/).filter(word => word && !QUESTION_WORDS.has(word.toLowerCase()));
-  const view = /\bcharts?\b/i.test(text) ? 'chart' : 'page';
-  return parseMarketLookup(words.slice(0, 4).join(' '), true) ?? { query: '', ticker: false, view };
-}
-
 export function parseMarketLookup(input: string, guided = false): MarketLookup | undefined {
   let text = input.normalize('NFKC').trim().replace(/^(?:hey jarvis[, ]+|please +)+/i, '')
     .replace(/\s+/g, ' ').replace(/[.!?]+$/, '').replace(/(?:,? please| for me)+$/i, '').trim();

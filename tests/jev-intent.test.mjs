@@ -38,19 +38,16 @@ async function fixture(t, { timeoutMs, keyFile } = {}) {
       return;
     }
     const probabilities = Object.fromEntries(Object.keys(body.questions.command.criteria).map(id => [id, 0]));
-    Object.assign(probabilities, preset === 'stock' ? { STOCK_1: .98, STOCK_2: .01, NONE_OF_THE_ABOVE: .01 }
-      : preset === 'close' ? { markets: .52, reader: .46, UNKNOWN: .02 }
-      : { markets: .98, reader: .01, UNKNOWN: .01 });
-    const answer = { type: 'choice', choice: preset === 'stock' ? 'STOCK_1' : preset === 'wrong-id' ? 'delete' : 'markets',
+    // The catch-all: NOT_NAVIGATION from this app, UNKNOWN from an app older than 2026-12-16.
+    const none = Object.hasOwn(probabilities, 'NOT_NAVIGATION') ? 'NOT_NAVIGATION' : 'UNKNOWN';
+    Object.assign(probabilities, preset === 'close' ? { markets: .52, reader: .46, [none]: .02 }
+      : preset === 'none' ? { markets: .01, reader: .01, [none]: .98 }
+      : { markets: .98, reader: .01, [none]: .01 });
+    const answer = { type: 'choice', choice: preset === 'none' ? none : preset === 'wrong-id' ? 'delete' : 'markets',
       probabilities, confidence: preset === 'close' ? .31 : .95 };
     if (preset === 'invalid-distribution') answer.probabilities.reader = .8;
     res.setHeader('content-type', 'application/json');
-    const companions = body.questions.market ? {
-      market: { type: 'choice', choice: 'UNSPECIFIED', confidence: .9,
-        probabilities: Object.fromEntries(Object.keys(body.questions.market.criteria).map(id => [id, id === 'UNSPECIFIED' ? 1 : 0])) },
-      names_company: { type: 'noul', noul: .97 },
-    } : {};
-    res.end(JSON.stringify({ answers: { command: answer, ...companions } }));
+    res.end(JSON.stringify({ answers: { command: answer } }));
   }));
   const file = keyFile ?? join(dir, 'key');
   const options = { keyFile: file, timeoutMs, transport: (url, init) => {
@@ -71,7 +68,7 @@ test('Jev sends one authenticated Choice and keeps the key and call count on the
   const { understandVoice } = appLoader()('voice-intent');
   const screen = { module: 'hud', page: 'HUD home', commands: new Set(['markets', 'reader']), targets: [] };
   const provider = async input => (await jev.decide(input)).result;
-  const run = await understandVoice(request.transcript, screen, provider, false);
+  const run = await understandVoice(request.transcript, screen, provider);
   assert.equal(run.kind, 'run');
   assert.equal(run.choice.action, 'markets');
   const [sent] = requests;
@@ -81,12 +78,15 @@ test('Jev sends one authenticated Choice and keeps the key and call count on the
   assert.equal(sent.body.model, 'jev-latest');
   assert.deepEqual(sent.body.state, { transcript: request.transcript, module: request.module, page: request.page });
   assert.equal(sent.body.questions.command.type, 'choice');
-  // MARKETS_LOOKUP (2026-12-16): a price question about one instrument, offered whenever Markets is a module.
-  assert.deepEqual(Object.keys(sent.body.questions.command.criteria).sort(), ['MARKETS_LOOKUP', 'UNKNOWN', 'markets', 'reader']);
+  // Navigation only (docs/jarvis-navigation.md): the commands on this screen plus NOT_NAVIGATION, one question.
+  assert.deepEqual(Object.keys(sent.body.questions.command.criteria).sort(), ['NOT_NAVIGATION', 'markets', 'reader']);
+  assert.deepEqual(Object.keys(sent.body.questions), ['command']);
+  assert.match(sent.body.questions.command.instructions, /NOT_NAVIGATION/);
+  assert.doesNotMatch(sent.body.questions.command.instructions, /FALLBACK_CHAT|UNKNOWN/);
   assert.ok(!JSON.stringify(sent.body).includes(key));
 
   choosePreset('close');
-  assert.equal((await understandVoice(request.transcript, screen, provider, false)).kind, 'confirm');
+  assert.equal((await understandVoice(request.transcript, screen, provider)).kind, 'confirm');
   assert.deepEqual(await jev.save({ key: replacement }), { saved: true, calls: 2 });
   const restarted = createJevIntent(options);
   assert.deepEqual(await restarted.settings(), { saved: true, calls: 0 });
@@ -99,36 +99,26 @@ test('Jev sends one authenticated Choice and keeps the key and call count on the
   await assert.rejects(readFile(file), { code: 'ENOENT' });
 });
 
-test('Jev counts a stock listing Choice with the same saved key and its own none option', async t => {
+test('Jev answers NOT_NAVIGATION as a retry, keeps legacy UNKNOWN requests, and refuses stock listing requests', async t => {
   const { jev, requests, choosePreset } = await fixture(t);
   await jev.save({ key });
-  choosePreset('stock');
-  const { understandStock } = appLoader()('voice-intent');
-  const alphabet = { symbol: 'GOOG US Equity', name: 'Alphabet Class C' };
-  const verdict = await understandStock('Alphabet class C', [alphabet, { symbol: 'GOOGL US Equity', name: 'Alphabet Class A' }],
-    { watchlist: [alphabet.symbol] }, async input => (await jev.decide(input)).result);
-  assert.equal(verdict.match, alphabet);
-  assert.equal(verdict.market, 'UNSPECIFIED');
-  assert.equal(verdict.namesCompany, 97);
-  // One System One call carries all three questions on the same state.
-  assert.deepEqual(await jev.settings(), { saved: true, calls: 1 });
-  const { state, questions } = requests[0].body;
-  assert.equal(state.transcript, 'Alphabet class C');
-  assert.deepEqual(Object.keys(questions), ['command', 'market', 'names_company']);
-  assert.equal(questions.command.type, 'choice');
-  assert.match(questions.command.instructions, /NONE_OF_THE_ABOVE/);
-  assert.match(questions.command.criteria.STOCK_1, /GOOG US Equity.*watchlist yes/);
-  assert.equal(Object.keys(questions.command.criteria).length, 3);
-  assert.equal(questions.market.type, 'choice');
-  assert.match(questions.market.criteria.SW, /Swiss/);
-  assert.ok(Object.hasOwn(questions.market.criteria, 'UNSPECIFIED'));
-  assert.equal(questions.names_company.type, 'noul');
-  assert.match(questions.names_company.instructions, /company/);
-  // Market options only travel with a stock request, and a bad market list is refused before any call.
-  assert.equal((await jev.decide({ ...request, markets: [{ id: 'US', label: 'US' }, { id: 'UNSPECIFIED', label: 'none' }] })).reason, 'invalid');
-  assert.equal((await jev.decide({ ...requests[0].body.state, choices: Object.entries(questions.command.criteria)
-    .map(([id, label]) => ({ id, label })), markets: [{ id: 'us', label: 'lower case' }] })).reason, 'invalid');
-  assert.deepEqual(await jev.settings(), { saved: true, calls: 1 });
+  const { understandVoice } = appLoader()('voice-intent');
+  const screen = { module: 'hud', page: 'HUD home', commands: new Set(['markets', 'reader']), targets: [] };
+  choosePreset('none');
+  const verdict = await understandVoice('why is nvidia share price dropping', screen, async input => (await jev.decide(input)).result);
+  assert.equal(verdict.kind, 'retry');
+  assert.equal(verdict.ranking[0].id, 'NOT_NAVIGATION');
+  // An older app's request (catch-all UNKNOWN) still works, with the same rule worded for UNKNOWN.
+  choosePreset('run');
+  assert.equal((await jev.decide(request)).result.first, 'markets');
+  assert.match(requests.at(-1).body.questions.command.instructions, /Choose UNKNOWN/);
+  // The stock listing Choice and its market / asset class questions were removed: refused before any call.
+  const before = requests.length;
+  assert.equal((await jev.decide({ transcript: 'Alphabet class C', module: 'markets', page: 'stock lookup',
+    choices: [{ id: 'STOCK_1', label: 'GOOG' }, { id: 'STOCK_2', label: 'GOOGL' }, { id: 'NONE_OF_THE_ABOVE', label: 'none' }],
+    markets: [{ id: 'US', label: 'US' }, { id: 'UNSPECIFIED', label: 'none' }] })).reason, 'invalid');
+  assert.equal(requests.length, before);
+  assert.deepEqual(await jev.settings(), { saved: true, calls: 2 });
 });
 
 test('Jev rejects requests outside the Choice limit and falls back on malformed replies, denial or timeout', async t => {
