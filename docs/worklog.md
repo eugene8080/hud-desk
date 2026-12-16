@@ -16,6 +16,25 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-15 UTC worker stock-lookup-3 (Claude Opus 5.5, task `task_1c93b8b20401`), branch `eugene8080/stock-lookup-3`,
+not released. Cause, from the live Terminal (read-only, one lookup at a time): the search already ranks GOOGL US first for
+"Alphabet" and META US first for "Facebook". The app's name ranking lost them. "Alphabet Inc (Tradegate)" scored as an
+exact issuer match, and "Meta Platforms" does not contain "facebook", so only the leveraged ETPs were left. Speech to text
+was not the break. Fix: the Bloomberg worker reads 50 rows and describes them with one BDP (SECURITY_TYP, SECURITY_TYP2,
+ID_BB_COMPANY, EQY_PRIM_SECURITY_TICKER, EQY_PRIM_SECURITY_COMP_EXCH, COMPOSITE_EXCH_CODE; each checked with
+FieldInfoRequest). The app keeps shares only and keeps one listing per company: the primary listing, or the line in the
+watchlist's dominant market (else US). A spoken market searches "name + code" ("Google Swiss" → [Alphabet SW] → GOOGL
+SW). A provider-ranked name mismatch is marked inferred and never opens unasked. A command-words-only query ("Open the
+stock chart for") asks "Which company?". Understanding sends one request with three questions: `security` over up to 30
+collapsed candidates, `market` (14 markets + UNSPECIFIED) and `names_company` (Jev Noul). Ollama and OpenRouter get the
+same questions as three JSON fields. Stock decision lines add market=, names= and candidates=. Live replay through the
+worktree worker and ranking: Google → GOOGL US, Facebook → META US (inferred, asks yes), Alphabet → GOOGL US, "for me"
+→ asks with no lookup, Google Swiss → GOOGL SW, Alphabet US → GOOGL US; 1.3 to 2.8 s per lookup. Checks: tsc, app build,
+full suite 2,315 pass / 2 skipped / 0 fail; new tests/stock-lookup-primary.test.mjs and a UI test. bridge/ changed
+(markets-bloomberg.py and .mjs, jev-intent.mjs, voice-intent.mjs), so the release needs BRIDGE_VERSION and a bridge
+restart. Not done: no beta, push or bridge restart (brief); FMP and Twelve Data not collapsed because their search rows
+carry no company id; live Jev not called (no TypeSafe key used).
+
 2026-12-15 UTC beta 1.0.384 (bridge 1.0.384): merged worker jev-openrouter (Codex GPT-6.2 Sol, f6cd2118: Understanding provider TypeSafe Jev via the AI Chat OpenRouter key, typesafe/jev-router since jev-latest returned 404; provider and score on the glasses; Last result line; bridge returns failure reasons) and worker lookup-full (Claude Opus, 82d7803c: spoken lookups open the full company view; chart starts on page 1, page on the overview). Open: his G2 checks; live phone Jev unverified (no key in the test env).
 
 2026-12-15 UTC beta 1.0.383 (app only, bridge 1.0.381): worker power-menu (Codex GPT-6.2 Sol, 0c33d3e9) merged: Detect power level from the HUD long-press menu starts after the foreground repaint (400 ms fallback), so the menu return no longer wipes it. Open: his G2 check.
