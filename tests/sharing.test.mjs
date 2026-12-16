@@ -2,8 +2,7 @@
 // share): a Reader document through the phone's share sheet, else a copy, else a text box, and 'Save on the
 // PC' (bridge/reader-export.mjs); a picture of the glasses' screen (app/src/glasses-shot.ts); the optional
 // mail signature is tested with the compose flow in tests/ui.test.mjs. Synthetic documents and pictures; the
-// export folder lives in a temporary sandbox next to the checkout (the OS temp folder is inside AppData,
-// which the folder checks refuse); the phone page is the real app/index.html in linkedom with stub
+// export folder lives in the OS temp directory; the phone page is the real app/index.html in linkedom with stub
 // navigator and deps. Nothing is sent anywhere.
 import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
@@ -11,7 +10,8 @@ import vm from 'node:vm';
 import { existsSync, readFileSync } from 'node:fs';
 import { mkdir, mkdtemp, readdir, readFile, realpath, rm, symlink, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { dirname, join, resolve } from 'node:path';
+import { tmpdir } from 'node:os';
+import { dirname, join } from 'node:path';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { createReader } from '../bridge/reader.mjs';
 import { EXPORT_FOLDER_NAME, exportFileName, MAX_EXPORT_IMAGE_BYTES } from '../bridge/reader-export.mjs';
@@ -19,7 +19,7 @@ import { loadI18n } from './load-i18n.mjs';
 // The shared web-article text module (2026-12-02): chat-share.ts imports it, as the bridge does.
 import * as chatArticle from '../app/src/chat-article.mjs';
 import * as chatLang from '../app/src/chat-lang.mjs';
-import { noEngines, serve } from './reader-helpers.mjs';
+import { noEngines, serve, validateTempReaderFolder } from './reader-helpers.mjs';
 
 const require = createRequire(import.meta.url);
 const { parseHTML } = require('linkedom');
@@ -30,24 +30,19 @@ const transpile = name => ts.transpileModule(readFileSync(new URL(`../app/src/${
 }).outputText;
 const load = (name, context = {}) => { const exports = {}; vm.runInNewContext(transpile(name), { exports, ...context }); return exports; };
 
-// A sandbox beside the checkout: outside AppData, the profile root and the repo, as a real folder would be.
-// Removed twice (2026-12-03: 57 'hud-export-test-*' folders had piled up beside the checkout). A test's own
-// t.after hooks run in the order they were added, so the sandbox's removal ran before the Reader's close(),
-// and close() saved library/index.json into the folder again. The file-level after() below runs once every
-// test and its hooks are done and removes whatever came back.
+// Wait for the Reader to close before removing its library alongside the exports.
 const sandboxes = new Set();
-const removeSandbox = root => rm(root, { recursive: true, force: true, maxRetries: 5 });
-after(() => Promise.all([...sandboxes].map(removeSandbox)));
-async function sandbox(t) {
-  const root = await mkdtemp(join(await realpath(dirname(resolve('.'))), 'hud-export-test-'));
+after(() => Promise.all([...sandboxes].map(root => rm(root, { recursive: true, force: true, maxRetries: 5 }))));
+async function sandbox() {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'hud-export-test-')));
   sandboxes.add(root);
-  t.after(() => removeSandbox(root));
   return root;
 }
+const validateExport = (path, create) => validateTempReaderFolder(path, { create });
 async function readerIn(t, root, options = {}) {
   const folder = join(root, 'HUD Desk Reader');
   await mkdir(folder, { recursive: true });
-  const reader = createReader({ folder }, { dir: join(root, 'library'), engines: noEngines, log: () => {}, ...options });
+  const reader = createReader({ folder }, { dir: join(root, 'library'), engines: noEngines, log: () => {}, validateExport, ...options });
   t.after(() => reader.close());
   return { reader, folder, routes: reader.routes };
 }
@@ -70,7 +65,7 @@ test('export file names: one line, no characters Windows or macOS refuse, no hid
 });
 
 test('Save on the PC: the default folder sits next to the Reader folder, made on the first save; a title never overwrites', async t => {
-  const root = await sandbox(t);
+  const root = await sandbox();
   const { routes, folder } = await readerIn(t, root);
   const expected = join(await realpath(dirname(folder)), EXPORT_FOLDER_NAME);
   const before = await routes['GET /api/reader/exports'](q(), {});
@@ -91,7 +86,7 @@ test('Save on the PC: the default folder sits next to the Reader folder, made on
 });
 
 test('the export folder is never the Reader folder or inside it: refused before anything is made', async t => {
-  const root = await sandbox(t);
+  const root = await sandbox();
   const { routes, folder } = await readerIn(t, root);
   for (const path of [folder, join(folder, 'Exports'), join(folder, 'deep', 'Exports')]) {
     await assert.rejects(routes['POST /api/reader/exports'](q(), { folder: path, create: true }), { status: 400, folderIssue: 'reader' }, path);
@@ -105,27 +100,29 @@ test('the export folder is never the Reader folder or inside it: refused before 
 });
 
 test('a folder chosen on the phone is used and remembered; null goes back to the default; a Reader folder moved over it is refused at write', async t => {
-  const root = await sandbox(t);
+  const root = await sandbox();
   const chosen = join(root, 'Shared copies');
-  const { routes, folder } = await readerIn(t, root);
+  const { reader, routes, folder } = await readerIn(t, root);
   const saved = await routes['POST /api/reader/exports'](q(), { folder: chosen, create: true });
   assert.deepEqual(saved.folder, { path: await realpath(chosen), source: 'phone', exists: true });
   const file = await routes['POST /api/reader/export'](q(), { name: 'Packing list', text: 'Notebook\n' });
   assert.equal(file.path, join(await realpath(chosen), 'Packing list.md'));
   // A new Reader with the same library reads the choice again.
+  await reader.close();
   const again = await readerIn(t, root);
   assert.equal((await again.routes['GET /api/reader/exports'](q(), {})).folder.source, 'phone');
-  const reset = await routes['POST /api/reader/exports'](q(), { folder: null });
+  const reset = await again.routes['POST /api/reader/exports'](q(), { folder: null });
   assert.equal(reset.folder.source, 'default');
   assert.equal(reset.folder.path, join(dirname(folder), EXPORT_FOLDER_NAME));
   // The Reader folder now watches the chosen folder's parent: an export there would be imported. Refused.
-  await routes['POST /api/reader/exports'](q(), { folder: chosen });
-  await routes['POST /api/reader/settings'](q(), { folder: root });
-  await assert.rejects(routes['POST /api/reader/export'](q(), { name: 'x', text: 'x' }), { status: 409, folderIssue: 'reader' });
+  await again.routes['POST /api/reader/exports'](q(), { folder: chosen });
+  await again.reader.close();
+  const moved = await readerIn(t, root, { folder: root });
+  await assert.rejects(moved.routes['POST /api/reader/export'](q(), { name: 'x', text: 'x' }), { status: 409, folderIssue: 'reader' });
 });
 
 test('a configured export folder is used and made on first use; a junction in its path is refused', async t => {
-  const root = await sandbox(t);
+  const root = await sandbox();
   const configured = join(root, 'Configured exports');
   const { routes } = await readerIn(t, root, { exportFolder: configured });
   assert.equal((await routes['GET /api/reader/exports'](q(), {})).folder.source, 'config');
@@ -141,11 +138,11 @@ test('a configured export folder is used and made on first use; a junction in it
 });
 
 test('the glasses picture: PNG only, up to 8 MB, through the bridge with its token; the capability and a link\'s address', async t => {
-  const root = await sandbox(t);
+  const root = await sandbox();
   const folder = join(root, 'HUD Desk Reader');
   await mkdir(folder);
   const library = join(root, 'library');
-  const { call, get, post, reader } = await serve(t, { readerConfig: { folder }, readerOptions: { dir: library, engines: noEngines, log: () => {} } });
+  const { call, get, post, reader } = await serve(t, { readerConfig: { folder }, readerOptions: { dir: library, engines: noEngines, log: () => {}, validateExport } });
   const caps = await get('/api/capabilities');
   assert.equal(caps.data.readerExport, true);
   const image = (body, name = 'HUD Desk glasses 2026-12-01 14-05', extra = {}) => call(`/api/reader/export-image?name=${encodeURIComponent(name)}`,
@@ -174,10 +171,10 @@ test('the glasses picture: PNG only, up to 8 MB, through the bridge with its tok
 });
 
 test('the picture route reads raw bytes through bridge/server.mjs (octet-stream only)', async t => {
-  const root = await sandbox(t);
+  const root = await sandbox();
   const folder = join(root, 'HUD Desk Reader');
   await mkdir(folder);
-  const { server } = await serve(t, { readerConfig: { folder }, readerOptions: { dir: join(root, 'library'), engines: noEngines, log: () => {} } });
+  const { server } = await serve(t, { readerConfig: { folder }, readerOptions: { dir: join(root, 'library'), engines: noEngines, log: () => {}, validateExport } });
   const { request } = await import('node:http');
   const { port } = server.address();
   const send = (body, type) => new Promise((done, fail) => {
@@ -195,7 +192,7 @@ test('the picture route reads raw bytes through bridge/server.mjs (octet-stream 
 });
 
 test('a link document\'s text comes with its web address', async t => {
-  const root = await sandbox(t);
+  const root = await sandbox();
   const library = join(root, 'library');
   await mkdir(library, { recursive: true });
   // A link record as the bridge keeps it (index.json and its text), read by a new Reader.

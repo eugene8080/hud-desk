@@ -6582,9 +6582,7 @@ test('Jarvis puts both Understanding scores in the picker and shows the top scor
 });
 
 function jevSettingsFixture() {
-  const { document, window } = parseHTML('<select id="wake-understanding"><option value="local">Local</option>'
-    + '<option value="openrouter">OpenRouter</option><option value="jev-openrouter">Jev Router</option>'
-    + '<option value="off">Off</option></select><div id="wake-jev-key"></div>');
+  const { document, window } = parseHTML(readFileSync(new URL('../app/index.html', import.meta.url), 'utf8'));
   const mount = document.getElementById('wake-jev-key');
   const select = document.getElementById('wake-understanding');
   Object.defineProperty(select, 'value', { value: 'local', writable: true });
@@ -6659,7 +6657,7 @@ test('Jarvis hides Jev on an unpaired phone and leaves the saved preference avai
   assert.equal(h.storage.get('wake-understanding'), 'jev');
 });
 
-test('Jarvis offers Jev Router without a PC and shares the OpenRouter key hint', async () => {
+test('Jarvis offers Jev Router without a PC and shows the OpenRouter key hint', async () => {
   const { select, elements, window } = jevSettingsFixture();
   const requests = [];
   const h = await harness(4, true, 'tap', '', 0, false, '', '', '', {
@@ -6672,14 +6670,38 @@ test('Jarvis offers Jev Router without a PC and shares the OpenRouter key hint',
   assert.equal(h.elements.get('wake-jev-router-price').hidden, false);
   assert.equal(h.elements.get('wake-jev-unavailable').hidden, true);
   assert.equal(h.elements.get('wake-phone-talk').hidden, true);
-  const missingKey = h.elements.get('wake-understanding-hint').textContent;
-  assert.match(missingKey, /Save an OpenRouter key under AI Chat/);
-  select.value = 'openrouter';
+  assert.match(h.elements.get('wake-understanding-hint').textContent, /Save an OpenRouter key under AI Chat/);
+  select.value = 'off';
   select.dispatchEvent(new window.Event('change'));
   await h.flush();
   assert.equal(h.elements.get('wake-jev-router-price').hidden, true);
-  assert.equal(h.elements.get('wake-understanding-hint').textContent, missingKey);
+  assert.doesNotMatch(h.elements.get('wake-understanding-hint').textContent, /Save an OpenRouter key/);
   assert.equal(requests.length, 0);
+});
+
+test('Jarvis migrates the removed phone Understanding setting to Off even with a saved key', async () => {
+  const { select, elements } = jevSettingsFixture();
+  const requests = [];
+  const h = await harness(25, true, 'tap', '', 0, false, '', '', '', {
+    ...wakePaging, paired: true, capabilities: { wakeWord: true, wakeIntent: true, wakeJev: true }, elements,
+    storage: { ...wakePaging.storage, code: 'eho1.fixture.code', 'wake-understanding': 'openrouter',
+      'ai-openrouter-phone-key': 'fixture-phone-understanding-key' },
+    phoneAiBackend: new Map(),
+    phoneAiFetch: async (_url, init) => {
+      if (init?.body) requests.push('phone');
+      return Response.json({ data: [] });
+    },
+    wakeIntent: async () => { requests.push('local'); },
+    wakeJev: async () => { requests.push('jev'); },
+  });
+  assert.deepEqual([...select.options].map(option => option.value), ['local', 'jev', 'jev-openrouter', 'off']);
+  assert.equal(select.value, 'off');
+  assert.equal(h.storage.get('wake-understanding'), 'off');
+  await sayWake(h, 'Next page.');
+  await sayWake(h, 'Turn back one sheet.');
+  assert.match(container(h, 'jarvis-caption').content, /Not a navigation command/);
+  assert.equal(h.elements.get('wake-intent-last').hidden, true);
+  assert.deepEqual(requests, []);
 });
 
 test('Jarvis Jev Router uses the AI Chat key and falls back on a timeout, invalid response, or missing key', async () => {
