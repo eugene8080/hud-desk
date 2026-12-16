@@ -86,6 +86,43 @@ After merging beta 1.0.397, TypeScript and the app build passed again. The focus
 and language checks reported 134 passed, 1 skipped and no failures.
 Bridge files did not change. Physical G2 verification and beta are with the coordinator.
 
+2026-12-16 UTC worker overlay (Claude Opus 5.5, task `task_016a07fc53bc`), branch `eugene8080/overlay`. Not
+released, not pushed, no bridge restart (as the brief says); bridge/ unchanged. The phone camera behind the HUD
+([overlay.md](overlay.md)). Settings > Glasses preview has a fifth backdrop, Camera: the live rear camera behind the
+preview's HUD. Open Overlay shows the full-screen view: the camera and the frame described below. The setting "Open Overlay when power level starts" opens the view by
+itself only when an earlier tap allowed the camera, the page is visible, and the Permissions API does not say
+prompt or denied. When the sequence ends, the tracks stop and the view keeps the last frame. Page hide, leaving
+Settings, another scene or Close also stop every track. The shutter composes one PNG at the camera's resolution
+(at most 2048 px wide), named `hud-desk-overlay-YYYYMMDD-HHMMSS.png`. The tray offers Share… (files), Download
+and Save on the PC (the bridge's existing export, sent at 1600 px when over 8 MB), in that order. Camera errors
+map to unavailable (no getUserMedia, or a NotAllowedError under 350 ms, so no prompt), denied, nocamera, busy and
+error, each with its own line. Each failure writes one `[overlay]` diagnostic line with the error name only.
+main.ts has only small hooks: power start, each frame's reading, the explosion phases, and the end. The mount is
+wrapped so that a failure cannot stop startup. 41 labels in nine languages.
+Frame design. Eugene's choices, in order:
+1. Mockups 01, 03 and 04.
+2. The mockup images themselves, not a frame drawn in code.
+3. The globe centred over the target about 42% down, the reading under it, one readout only (the composited glasses
+   screen is removed).
+4. The app's own geodesic sphere, following the glasses.
+Built: `scripts/overlay-layers.py` cuts five layers out of 01 and 03 (two frames, two reticle rings, the OVERLOAD
+banner). It removes the scene, the status bar and controls, all baked text and the mockup globe. The layers were
+upscaled 2x with FlashVSR Base from Eugene's video-pipeline, run read-only; FlashVSR beat Topaz Proteus and Lanczos
+on thin lines and glow (`docs/overlay-mockups/README.md`, `docs/overlay/upscale-compare.png`). The view screens them
+over the camera (frame as a 3-slice, reticle centred over the sphere). Drawn live in code: a public icosphere f=2 with
+the glasses' tilt, turning with their power level frame (the private Sodium Band code is not copied), the clock,
+camera state, lock meter, module tabs, the reading block, the telemetry values and the scan line. LOCK is the glasses'
+scan progress. Screenshots went to Eugene's Telegram after each step (frame previews were held until he picked). `tests/ui.test.mjs` ran out of heap on this branch
+(520 of 521 tests passed before the crash, and all 561 passed with an 8 GB heap). Cause: its harness had no
+`./overlay` import, so each app instance threw in the mount and logged a warning. The harness now stubs `./overlay`;
+the file passes 561/561 at the default heap.
+Checks: `tests/overlay.test.mjs` (29 tests). `tests/glasses-mirror.test.mjs` now picks the four photo scenes by `[data-scene]` and checks the Camera choice. Phone fixture `scripts/overlay-fixture.mjs`
+(fake camera through `canvas.captureStream`, synthetic HUD) in desktop Chrome: the Camera backdrop went live, the
+view counted and froze with the reading, the view held 94% lock and the overload ran, the photo was 1280 x 960,
+and the tray showed all three ways; the fake bridge save reported its path. Screenshots are in `docs/overlay/`.
+Open, waiting on Eugene: in the real Even app, check whether getUserMedia exists, whether the camera prompt appears,
+whether the share sheet takes the PNG, and whether Download works.
+
 2026-12-16 UTC beta 1.0.397 (bridge unchanged, 1.0.395): merged worker changelog (Claude Opus, 1e33cdae): CHANGELOG.md as the one source (163 versions backfilled from 1.0.233), README What's new, site/changelog.html, Settings > Help > What's new and a one-time update note on the phone; release step npm run changelog:add, and beta:update refuses a version without an entry. Open: Even app check of the Help section.
 
 2026-12-16 UTC worker image-readout (Codex GPT-6.2 Sol, task `task_09b9c43ab679`). Messaging Fit and
