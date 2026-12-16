@@ -2,7 +2,7 @@
 // Against the wake-word fixture (scripts/simulator-fixture.mjs: demo data, no bridge, a fake wake word and transcriber,
 // nothing sent anywhere). The reading is random (1 in 10 is 200M), so the script makes Math.random return 0.05 for the
 // moment the command runs.
-//   1. HUD: a full run (build-up in the HUD's Jarvis panel, explosion, static), captured every ~250 ms; the page after
+//   1. HUD: a full run (build-up in the HUD's Jarvis panel, then the explosion), captured every ~250 ms; the page after
 //      the run is compared with the page before (0.00 = restored exactly).
 //   2. Coding list (native): the takeover's own build-up, cancelled by voice ('stop', no wake word) in the explosion.
 //   3. HUD: cancelled by a ring double-click during the build-up.
@@ -126,8 +126,7 @@ try {
     const seen = await logs(since);
     ended = seen.find(entry => entry.message.startsWith('Power level explosion ended'));
     if (ended) break;
-    phase = seen.some(e => e.message === 'Power level explosion: static') ? 'static'
-      : seen.some(e => e.message === 'Power level explosion: explosion') ? 'explosion' : 'buildup';
+    phase = seen.some(e => e.message === 'Power level explosion: explosion') ? 'explosion' : 'buildup';
     await wait(150);
   }
   assert.ok(ended, 'the run ended');
@@ -138,18 +137,24 @@ try {
     log: phaseTimes(entries, since) });
   for (const [i, f] of frames.entries()) await writeFile(join(out, `hud-run-${String(i).padStart(3, '0')}-${f.ms}.png`), f.png);
 
-  // The strip: build-up, explosion and static moments from the HUD run, two columns at half size.
+  // The strip: build-up and explosion moments from the HUD run, two columns at half size.
   const explodeLine = entries.find(e => e.message === 'Power level explosion: explosion');
-  const staticLine = entries.find(e => e.message === 'Power level explosion: static');
   // A frame a given time after the first capture of a phase (the build-up starts at the first capture).
   const phaseFrame = (phase, ms) => {
     const first = frames.find(f => f.phase === phase) ?? frames[0];
     const pool = frames.filter(f => f.phase === phase);
     return pool.reduce((best, f) => Math.abs(f.ms - first.ms - ms) < Math.abs(best.ms - first.ms - ms) ? f : best, pool[0] ?? first);
   };
-  const picks = [phaseFrame('buildup', 3_000), phaseFrame('buildup', 9_000), phaseFrame('explosion', 300), phaseFrame('explosion', 1_200),
-    phaseFrame('explosion', 2_500), phaseFrame('explosion', 5_000), phaseFrame('explosion', 7_500), phaseFrame('static', 1_500)];
-  report.strip = picks.map(f => `${f.phase} ${f.ms} ms`);
+  // A capture is tagged with the phase seen in the log BEFORE it was taken, so the first 'explosion' capture is up to one
+  // capture late: the bloom is picked as the brightest of the first four explosion captures (the most lit pixels).
+  const lit = async png => { const raw = await sharp(png).removeAlpha().raw().toBuffer(); let n = 0; for (let i = 1; i < raw.length; i += 3) if (raw[i] > 40) n++; return n; };
+  const early = [...frames.filter(f => f.phase === 'buildup').slice(-1), ...frames.filter(f => f.phase === 'explosion').slice(0, 4)];
+  const litCounts = await Promise.all(early.map(f => lit(f.png)));
+  const bloom = early[litCounts.indexOf(Math.max(...litCounts))];
+  const at = ms => frames.filter(f => f.phase !== 'buildup').reduce((best, f) => Math.abs(f.ms - bloom.ms - ms) < Math.abs(best.ms - bloom.ms - ms) ? f : best, bloom);
+  const picks = [phaseFrame('buildup', 3_000), phaseFrame('buildup', 9_000), bloom, at(1_000),
+    at(3_000), at(5_500), at(7_000), at(8_300)];
+  report.strip = picks.map(f => `${f.phase} ${f.ms} ms (${f.ms - bloom.ms} ms after the bloom capture)`);
   const half = await Promise.all(picks.map(f => sharp(f.png).resize(288, 144, { kernel: 'nearest' }).png().toBuffer()));
   const meta = await sharp(half[0]).metadata();
   const strip = await sharp({ create: { width: meta.width * 2 + 8, height: (meta.height + 8) * 4, channels: 3, background: '#111' } })
@@ -162,7 +167,14 @@ try {
   const gif = await sharp(Buffer.concat(gifFrames), { raw: { width: 288, height: 144 * gifFrames.length, channels: 3, pageHeight: 144 } })
     .gif({ delay: Array(gifFrames.length).fill(500), loop: 0, colours: 16, effort: 10 }).toBuffer();
   await writeFile(join(out, 'boom.gif'), gif);
-  report.explodeLogged = !!explodeLine && !!staticLine;
+  report.explodeLogged = !!explodeLine;
+  // Frames a second on the glasses during the explosion, from the controller's own log line ("N passes, M tile writes
+  // in T ms"): a pass is one render plus writing every tile that changed.
+  const pumpLine = entries.find(e => /^Power explosion explosion: \d+ passes/.test(e.message));
+  if (pumpLine) {
+    const [, passes, writes, ms] = pumpLine.message.match(/(\d+) passes, (\d+) tile writes in (\d+) ms/).map(Number);
+    report.explosionRate = { passes, writes, ms, passesPerSecond: Number((passes / ms * 1000).toFixed(2)), tileWritesPerSecond: Number((writes / ms * 1000).toFixed(1)) };
+  }
 
   // 2. Coding list: the takeover's own build-up, cancelled by voice in the explosion.
   await navigate('open coding');
