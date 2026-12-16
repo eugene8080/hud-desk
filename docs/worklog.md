@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-15 UTC beta 1.0.386 (bridge 1.0.386): merged worker stock-lookup-3 (Claude Opus, 325c9c63): Bloomberg lookup reads 50 rows plus one BDP, keeps shares only, one listing per company (primary, or the watchlist market, else US); Understanding asks security, market and names_company in one request; command words alone ask Which company. Root cause: the app ranking (exact-issuer preference picked Tradegate lines; Meta dropped for not containing facebook), not speech-to-text or Jev. Open: his G2 check.
+
 2026-12-15 UTC worker stock-lookup-3 (Claude Opus 5.5, task `task_1c93b8b20401`), branch `eugene8080/stock-lookup-3`,
 not released. Cause, from the live Terminal (read-only, one lookup at a time): the search already ranks GOOGL US first for
 "Alphabet" and META US first for "Facebook". The app's name ranking lost them. "Alphabet Inc (Tradegate)" scored as an
