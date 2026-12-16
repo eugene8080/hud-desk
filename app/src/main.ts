@@ -420,9 +420,9 @@ type ImageView = ProcessingModel & { n: number; count: number; numbers: number[]
   withoutReadout?: boolean;
   mode: ImageMode; region: number; regions: number; image?: GlassImage; text?: string; textPage: number; invert?: boolean; note: string;
   style?: string; labelled?: number; noText?: number; engine?: PictureEngine; loadId?: symbol };
-// Read is offered when the bridge has a vision model (bridges before 1.0.83 do not say: offered).
+// Read is offered when the bridge supports the view (bridges before 1.0.83 do not say: offered).
 let imageReadOffered = true;
-// AI Labels only when the bridge says it has it and the model answers (older bridges: not offered).
+// AI Labels only when the bridge says it supports the view (older bridges: not offered).
 let imageLabelsOffered = false;
 // The views a click cycles through for this picture. AI Labels for every picture with printed text
 // (2026-11-28; it was charts only, by the flat-tone test, and Eugene's text-heavy infographic on a grey
@@ -2181,6 +2181,9 @@ async function loadImage(s: TextScreen) {
     if (!ownsView()) return;
     const code = (e as Error).message;
     view.note = code === 'images-unavailable' ? tr('imageNeedsFfmpeg') : code === 'read-unavailable' ? tr('imageReadUnavailable')
+      : code === 'ollama-no-vision' ? tr('imageReadNoVision')
+      : code === 'ollama-unavailable' ? tr('imageReadOllamaUnavailable')
+      : code === 'ollama-timeout' ? tr('imageReadOllamaTimeout')
       : tr('imageFailed', view.numbers.indexOf(n) + 1, view.count, code);
   }
   await repaintImage(s);

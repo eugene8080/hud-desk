@@ -12056,6 +12056,36 @@ test('images: Chat photos are numbered rows and open from the page; Coding scree
   assert.deepEqual(asked, [{ handle: 'terminal-0', n: 1, view: 'fit' }]);
 });
 
+test('images: Messaging displays Ollama setup and timeout errors in AI Readout', async () => {
+  const { chat } = chatFixture();
+  chat.messages = async () => ({ messages: [
+    { id: 'm1', own: false, from: 'Fixture sender', date: 2, text: 'Look', media: 'Photo', image: true },
+  ] });
+  let failure;
+  chat.image = async (_chatId, _messageId, request) => {
+    if (request.view === 'read') throw new Error(failure);
+    return { ...glassImage(10), view: request.view, engine: 'local', model: 'fixture-vision' };
+  };
+  const h = await moduleHarness({ capabilities: { modules: ['coding', 'chat'], imageRead: true },
+    storage: { module: 'chat' }, chat });
+  await h.pickRow(2);
+  await h.tap(); // Fit.
+  const { textWidth, rows } = fineExports.fineLayout('terminus');
+  for (const [code, key] of [
+    ['ollama-no-vision', 'imageReadNoVision'],
+    ['ollama-unavailable', 'imageReadOllamaUnavailable'],
+    ['ollama-timeout', 'imageReadOllamaTimeout'],
+  ]) {
+    failure = code;
+    await h.tap(); // Zoom.
+    await h.tap(); // AI Readout.
+    const [page] = textExports.readerPages(i18nExports.t(key), fineExports.fineMeasure('terminus'), textWidth, rows, Infinity);
+    const expected = fineExports.captionTiles(fineExports.renderTextPage(page, 'terminus', 15), 'AI Readout', 'terminus', 15);
+    assert.equal(JSON.stringify(shownTiles(h)), JSON.stringify(expected), code);
+    await h.tap(); // Fit again.
+  }
+});
+
 test('Compare fonts: every sample sentence starts at one x, where the glasses start Native text\'s', () => {
   // Eugene, 2026-11-28: "make the quick brown fox sentence a line on its left side so the quick all
   // lines up". Each pixel row's first ink right of its label is the Q of "Quick", at the given x.

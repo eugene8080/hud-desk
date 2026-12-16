@@ -208,6 +208,7 @@ export function createPhoneLocalCloudAi(deps: PhoneLocalCloudDeps) {
       box.append(sub);
     }
     const notes: string[] = [];
+    if (row.task === 'image' && row.value === 'local' && chosen?.modelId) notes.push(chosen.modelId);
     if (chosen?.leaves) notes.push(chosen.leaves);
     if (chosen?.latency) notes.push(chosen.latency);
     if (chosen && !chosen.available && chosen.why) notes.push(chosen.why);

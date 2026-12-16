@@ -734,15 +734,17 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
       return answer(await pending);
     },
     // A photo or sticker for the glasses (2026-11-27): the asset from Beeper, dithered by imaging.
-    'POST /api/chat/image': async (_params, input) => {
-      const extra = Object.keys(input ?? {}).filter(key => !['chatId', 'messageId', 'view', 'region', 'negative'].includes(key));
+    'POST /api/chat/image': async (_params, input, { onImageTarget } = {}) => {
+      const extra = Object.keys(input ?? {}).filter(key =>
+        !['chatId', 'messageId', 'view', 'region', 'negative', 'expectedEngine', 'expectedModel'].includes(key));
       if (!input || extra.length || !validId(input.chatId) || !validId(input.messageId)) throw badRequest();
       if (!imaging) throw new BeeperError('images-unavailable', 503);
       const { chatId, messageId } = input;
       const view = readView(key => input[key]);
       const row = (await messages(chatId)).find(row => row.message.id === messageId);
       if (!row?.imageUrl) throw new BeeperError('image-unavailable', 404);
-      return imaging.render(`chat:${messageKey(chatId, messageId)}`, () => request('GET', assetPath, { query: { url: row.imageUrl } }), view);
+      return imaging.render(`chat:${messageKey(chatId, messageId)}`,
+        () => request('GET', assetPath, { query: { url: row.imageUrl } }), { ...view, onTarget: onImageTarget });
     },
     // Message text is translated line by line (Eugene, 2026-11-27: a translated list "lost all its
     // formatting"): lines are sent without their bullet or number, and the answer is textLines, one
