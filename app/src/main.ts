@@ -29,8 +29,9 @@ import type { AiEngineChoice, NewsOverview, PictureEngine, ProcessingModel } fro
 import { calendarError, eventReviewLines, pendingEvent } from './ai-calendar';
 import { applyPage, extraDimmingLabel, getLang, LANG_AUTO, LANG_NAMES, parseLangPref, resolveLang, setLang, t as tr, type Key, type Lang, type LangPref } from './i18n';
 import { buildPowerLevelTimeline, createWakeWord, parseWakeFollowUp, pickWakeAck, POWER_LEVEL_HOLD_MS, POWER_LEVEL_OVERLOAD, randomPowerLevel, wakeCommandLabel, wakeNumberCorrection, wakeVocabulary, WAKE_COMMAND_PHRASES, WAKE_NUMBER_PHRASES, type WakeCommand, type WakePhase, wakeTimingLine } from './wake-word';
-import { intentFailureFromError, intentMessages, isPhoneUnderstanding, parseUnderstanding, readIntentFailure,
-  understandVoice, type IntentAction, type IntentFailure, type IntentProvider, type IntentRanking, type IntentScreen, type Understanding } from './voice-intent';
+import { createPowerLevelSound } from './power-level-sound';
+import { intentFailureFromError, intentMessages, parseUnderstanding, readIntentFailure, understandVoice, voiceIntentAutoRunScore,
+  type ActiveUnderstanding, type IntentAction, type IntentFailure, type IntentProvider, type IntentRanking, type IntentScreen, type Understanding } from './voice-intent';
 import { createKeyField, type KeyFieldHandle } from './phone-key-field';
 import { VOICE_JARVIS_ORDER, voiceCommandRows, type VoiceJarvisId } from './voice-commands';
 import type { MarketLookup } from './markets-lookup';
@@ -60,8 +61,9 @@ import {
   PREMIUM_BUY_URL, PREMIUM_PACK_PRICES, parseLicencePicks, premiumStylePrice,
   serializeLicencePicks, togglePackPick, verifyLicence, type LicenceResult,
 } from './licence';
-import { applyPage as applyMirrorPage, emptyMirror, isBlank, mirrorBridge, NATIVE_LINE, REDDIT_CONTINUATION_NAME, type MirrorState } from './glasses-mirror';
+import { applyPage as applyMirrorPage, emptyMirror, isBlank, NATIVE_LINE, REDDIT_CONTINUATION_NAME, type MirrorState } from './glasses-mirror';
 import { createGlassesTransport } from './glasses-transport';
+import { createScreenTimeout } from './screen-timeout';
 import type { GlassesPoint, PreviewAnswer, PreviewGesture, SwipeDirection } from './preview-gestures';
 import { createGlassesStrip, type Scene } from './glasses-strip';
 import { sceneUrl } from './scene-assets';
@@ -722,6 +724,7 @@ function pickFromPhone(run: () => void) {
   })();
 }
 async function enterReaderFromPhone() {
+  void screenTimeout.activity();
   cancelCapture?.();
   holding = false;
   if (current?.kind === 'text' && current.reader instanceof DocReader) await current.reader.flush();
@@ -1451,7 +1454,8 @@ async function show(s: Screen, reloadText = false, repaint = false) {
   if (s.kind === 'list') {
     s.fine = listText !== 'native' && !s.nativeOnly && pixelListScreen(s) ? listText : undefined;
     // Firmware list items have no text colour field. At reduced ink the app draws those choices itself.
-    if (plainList(s)) s.compat = inkLevel < INK_MAX || wakeHomeOn();
+    // The SDK's native list cursor cannot be positioned on rebuild after waking.
+    if (plainList(s)) s.compat = inkLevel < INK_MAX || wakeHomeOn() || screenTimeout.enabled();
     snapListCursor(s);
   }
   const previous = current;
@@ -2846,14 +2850,15 @@ async function loadModuleSwitch(owner: Screen | null, revision: number) {
 async function choosePhoneModule(next: GlassModule) {
   const owner = current;
   // On the HUD: open the module, also the one last open (a list switch would see no change and stay on the HUD).
-  if (owner?.kind === 'text' && owner.hud) return openFromHud(next);
+  if (owner?.kind === 'text' && owner.hud) { void screenTimeout.activity(); return openFromHud(next); }
   const strip = owner?.kind === 'list' && owner.strip !== undefined;
   if (owner?.kind === 'list') owner.strip = undefined;
   if (!modules.includes(next) || (next === activeModule && !modulePending)) {
     // The module already on screen: no switch; an open strip closes and row 0 is as before.
-    if (strip && owner?.kind === 'list') paintModuleHeading(owner, moduleRevision, true);
+    if (strip && owner?.kind === 'list') { void screenTimeout.activity(); paintModuleHeading(owner, moduleRevision, true); }
     return;
   }
+  void screenTimeout.activity();
   cancelCapture?.();
   holding = false;
   const revision = selectModule(next);
@@ -4606,6 +4611,7 @@ let twinIrisFrame = 0;
 let twinLoopMode: 'idle' | 'active' | undefined;
 
 function cancelHudJarvisAnimations() {
+  powerLevelSound.stopCommand();
   singleTileJarvisOwner = undefined;
   jarvisLoopMode = undefined;
   jarvisIrisFrame = 0;
@@ -5804,6 +5810,7 @@ function marketLookupActions(screen: TextScreen, symbol: string, provider?: stri
 let marketPhoneOpening = 0;
 async function openMarketFromPhone(symbol: string, request?: Promise<MarketSecurity>) {
   if (!modules.includes('markets')) return;
+  void screenTimeout.activity();
   const opening = ++marketPhoneOpening;
   if (activeModule !== 'markets') await choosePhoneModule('markets');
   if (opening !== marketPhoneOpening || activeModule !== 'markets') return;
@@ -8272,6 +8279,7 @@ async function openWhenOpened(id: string, back: () => void, progress?: (note: st
 async function openLibraryFromPhone(root: string, path: string, progress?: (note: string) => void) {
   if (!modules.includes('reader')) throw new Error(tr('readerUnavailable'));
   const opened = await api.reader.open(root, path);
+  void screenTimeout.activity();
   cancelCapture?.();
   holding = false;
   if (current?.kind === 'text' && current.reader instanceof DocReader) await current.reader.flush();
@@ -8301,6 +8309,7 @@ async function uploadFile(file: { name: string; size: number; arrayBuffer(): Pro
 // A document open on the glasses saves its place first.
 async function openFromPhone(item: ReaderItem) {
   if (!modules.includes('reader')) throw new Error(tr('readerUnavailable'));
+  void screenTimeout.activity();
   cancelCapture?.();
   holding = false;
   if (current?.kind === 'text' && current.reader instanceof DocReader) await current.reader.flush();
@@ -8314,6 +8323,7 @@ async function openFromPhone(item: ReaderItem) {
 // AI Chat module, as a document tapped in the Reader card does.
 async function openAiFromPhone(id: string) {
   if (!modules.includes('ai')) return;
+  void screenTimeout.activity();
   cancelCapture?.();
   holding = false;
   if (current?.kind === 'text' && current.reader instanceof DocReader) await current.reader.flush();
@@ -8352,6 +8362,7 @@ async function openRowFromPhone(module: ListModule, key: string) {
   const list = lastLists[module];
   const index = list?.rowKeys?.indexOf(key) ?? -1;
   if (!list || index < 0 || module !== activeModule || !modules.includes(module)) throw new Error(tr('listRowGone'));
+  void screenTimeout.activity();
   cancelCapture?.();
   holding = false;
   if (current?.kind === 'text' && current.reader instanceof DocReader) await current.reader.flush();
@@ -9335,6 +9346,7 @@ function previewGesture(g: PreviewGesture): PreviewAnswer | Promise<PreviewAnswe
   }
   const s = current;
   if (!s || isBlank(glassesState)) return;
+  void screenTimeout.activity();
   if (wakePrompt?.owner === s && !wakePrompt.closing) {
     if (g.kind === 'double') glassEvent(OsEventTypeList.DOUBLE_CLICK_EVENT);
     if (g.kind === 'hold') { previewHold = 'ring'; glassEvent(OsEventTypeList.LONG_PRESS_EVENT); }
@@ -10823,6 +10835,11 @@ const MAX_REC_SEC = 60;
 const WAKE_WORD_KEY = 'wake-word-enabled';
 const WAKE_FOLLOW_UP_KEY = 'wake-follow-up';
 const WAKE_IDLE_ANIM_KEY = 'wake-idle-anim';
+const POWER_LEVEL_SOUND_KEY = 'power-level-sound';
+const powerLevelSound = createPowerLevelSound(
+  () => typeof window.AudioContext === 'function' ? new window.AudioContext() : undefined,
+  line => diag(line, true, POWER_LEVEL_SOUND_KEY),
+);
 const WAKE_UNDERSTANDING_KEY = 'wake-understanding';
 let wakeUnderstanding: Understanding = 'local';
 let wakeIntentReady = false;
@@ -10869,13 +10886,12 @@ let wakePrompt: { owner: Screen; module: GlassModule; page: typeof glassesState.
 type WakeChoice = { picker?: Screen; prompt: NonNullable<typeof wakePrompt>; timer?: ReturnType<typeof setTimeout>;
   run: (index: number, active: () => boolean) => Promise<boolean | void>; labels: string[] };
 let wakeChoice: WakeChoice | undefined;
-const understandingName = { local: 'Ollama', jev: 'Jev', openrouter: 'OpenRouter', 'jev-openrouter': 'Jev Router' };
-type ActiveUnderstanding = Exclude<Understanding, 'off'>;
+const understandingName = { local: 'Ollama', jev: 'Jev', 'jev-openrouter': 'Jev Router' };
 let lastUnderstanding: { mode: ActiveUnderstanding; when: number; heard: string; ranking?: IntentRanking; failure?: IntentFailure } | undefined;
 
 function wakeIntentProvider(mode: Understanding): IntentProvider | undefined {
   if (mode === 'local' && wakeIntentReady) return request => api.wakeIntent(intentMessages(request), request.choices.map(choice => choice.id));
-  if (isPhoneUnderstanding(mode) && phoneAiAvailable()) return request => phoneAi.voiceIntent(request, mode);
+  if (mode === 'jev-openrouter' && phoneAiAvailable()) return request => phoneAi.voiceIntent(request);
   if (mode === 'jev' && wakeJevReady && wakeJevKey?.saved) {
     const revision = connectionRevision;
     return async request => {
@@ -10889,7 +10905,7 @@ function wakeIntentProvider(mode: Understanding): IntentProvider | undefined {
   }
 }
 
-const phoneWakeAvailable = () => isPhoneUnderstanding(wakeUnderstanding) && !wakeReady && phoneAiAvailable()
+const phoneWakeAvailable = () => wakeUnderstanding === 'jev-openrouter' && !wakeReady && phoneAiAvailable()
   && !['off', 'bridge'].includes(phoneAi.transcriber ?? '');
 
 function renderVoiceUnderstanding() {
@@ -10913,8 +10929,8 @@ function renderVoiceUnderstanding() {
   const hint = $('wake-understanding-hint');
   if (hint) hint.textContent = tr(wakeUnderstanding === 'local'
     ? wakeIntentReady ? 'wakeIntentLocalHint' : 'wakeIntentLocalUnavailable'
-    : isPhoneUnderstanding(wakeUnderstanding)
-      ? phoneAiAvailable() ? 'wakeIntentRouterHint' : 'wakeIntentRouterKey'
+    : wakeUnderstanding === 'jev-openrouter'
+      ? phoneAiAvailable() ? 'wakeIntentJevRouterHint' : 'wakeIntentJevRouterKey'
       : wakeUnderstanding === 'jev' && wakeJevReady ? 'wakeIntentJevHint' : 'wakeIntentOffHint');
   const routerPrice = $('wake-jev-router-price');
   if (routerPrice) routerPrice.hidden = wakeUnderstanding !== 'jev-openrouter';
@@ -11591,6 +11607,7 @@ function formatWakeHomeText(heard: string, result: string | undefined, maxPx: nu
 }
 
 function clearWakeCaption(restoreSteady = true, immediate = false) {
+  powerLevelSound.stopCommand();
   clearTimeout(wakeCaptionTimer);
   clearTimeout(wakeChatterTimer);
   return queueWakeCaption(async () => {
@@ -12004,6 +12021,7 @@ function runPowerLevelEasterEgg(owner: TextScreen, value: number, menuPowerFallb
     };
     const finalState = stateAt(timeline.length - 1);
     const scheduleAutoHide = (caption: WakeCaption) => {
+      powerLevelSound.stopCommand();
       if (wakeCaption === caption && current === owner && glassesState.items === page) {
         clearTimeout(wakeCaptionTimer);
         wakeCaptionTimer = setTimeout(() => { if (wakeCaption === caption) void clearWakeCaption(); }, POWER_LEVEL_HOLD_MS);
@@ -12022,9 +12040,12 @@ function runPowerLevelEasterEgg(owner: TextScreen, value: number, menuPowerFallb
       animator.stopLoop();
       twinLoopMode = undefined;
       animator.noteExternalTile(Array.from(fastImg.data));
+      const frameMs = hudBands().frameMs;
+      const soundFrame = powerLevelSound.start(value, frameMs);
       animator.animate({
         length: timeline.length,
         at: index => {
+          soundFrame?.(index);
           owner.twinJarvisBeat = (owner.twinJarvisBeat ?? 0) + 1;
           const tile = hudHome.renderFastBox({
             jarvis: twinJarvisFrameOf(owner, stateAt(index), 1, true),
@@ -12034,7 +12055,7 @@ function runPowerLevelEasterEgg(owner: TextScreen, value: number, menuPowerFallb
           if (caption.tiles?.[0]) caption.tiles[0].painted = tile;
           return tile;
         },
-      }, { frameMs: hudBands().frameMs, onComplete: () => scheduleAutoHide(caption) });
+      }, { frameMs, onComplete: () => scheduleAutoHide(caption) });
       return;
     }
 
@@ -12070,10 +12091,12 @@ function runPowerLevelEasterEgg(owner: TextScreen, value: number, menuPowerFallb
     let lastPrismRight: number[] | undefined;
     const expandCurve = [0.28, 0.58, 0.85];
     const standbyLabel = tr('wakeStandby');
+    const soundFrame = powerLevelSound.start(value, frameMs);
     // Lazy frame rendering: skips dropped intermediate frames without paying render cost or lagging behind ~10 s.
     animator.animate({
       length: timeline.length,
       at: index => {
+        soundFrame?.(index);
         const progress = !wasOpen && index < expandCurve.length ? expandCurve[index] : 1;
         const painted = hudHome.paintJarvis(cleanFull, stateAt(index), progress, inkLevel, false, ++jarvisIrisFrame, true, standbyLabel, tr('wakeStandbyShort'));
         const tile = pickTile(painted);
@@ -12184,6 +12207,8 @@ async function clearWakeMarks(prompt: NonNullable<typeof wakePrompt>) {
 
 function wakePhaseChanged(phase: WakePhase) {
   const openingCue = phase === 'command' || phase === 'followup';
+  // Restore before Jarvis targets and the transcribed command use the mounted page.
+  const restored = phase === 'command' ? screenTimeout.activity() : undefined;
   if (phase !== 'followup') {
     clearTimeout(wakeFollowCaptionTimer);
     clearTimeout(wakeChatterTimer);
@@ -12208,6 +12233,7 @@ function wakePhaseChanged(phase: WakePhase) {
     const pending = Promise.allSettled([...wakePageLoads, pageBuilds, sessionCursorWrites, readerWrites, listTileWrites]);
     const revision = ++wakeCueRevision;
     const opening = (async () => {
+      if (restored) await restored;
       if (wakeCaption && phase === 'command') await clearWakeCaption(false);
       await wakeDeadline(pending, 12_000, 'Previous page load timed out');
       if (revision !== wakeCueRevision || !current) return;
@@ -12396,7 +12422,7 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
   const badgeFor = (score: number) => mode === 'off' ? '' : `${understandingName[mode]} ${score}%`;
   const withBadge = (label: string) => intentBadge ? `${intentBadge} · ${label}` : label;
   if (attempted && !understand) {
-    const missing = isPhoneUnderstanding(mode) && !demoConnection || mode === 'jev' && wakeJevReady && wakeJevKey?.saved === false;
+    const missing = mode === 'jev-openrouter' && !demoConnection || mode === 'jev' && wakeJevReady && wakeJevKey?.saved === false;
     recordUnderstanding(mode, heard, { failure: { reason: missing ? 'missing-key' : 'unavailable' } });
   }
   // Understanding runs only for a paraphrase of a navigation command (docs/jarvis-navigation.md): its choices are the
@@ -12410,7 +12436,7 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
     // A slow provider must not look like a missed command: the transcript and "Understanding…" until it answers.
     void showWakeCaption(heard, tr('wakeIntentThinking'));
     try {
-      const verdict = await timeWakeWork('understand', understandVoice(heard, wakeIntentScreen(prompt), understand, inFollowUp));
+      const verdict = await timeWakeWork('understand', understandVoice(heard, wakeIntentScreen(prompt), understand, inFollowUp, voiceIntentAutoRunScore[mode]));
       if (!stillCurrent()) return;
       recordUnderstanding(mode, heard, { ranking: verdict.ranking, failure: verdict.kind === 'retry' ? verdict.failure : undefined });
       if (verdict.ranking) intentBadge = badgeFor(verdict.ranking[0].score);
@@ -13202,6 +13228,15 @@ function onEvent(e: EvenHubEvent, fromGlasses = true) {
     }
     return;
   }
+  // Press/release are system events even when another envelope accompanies them.
+  const ev = [e.sysEvent, e.textEvent, e.listEvent].find(event =>
+    event && [OsEventTypeList.LONG_PRESS_EVENT, OsEventTypeList.LONG_PRESS_RELEASE_EVENT].includes(event.eventType as OsEventTypeList))
+    ?? e.listEvent ?? e.textEvent ?? e.sysEvent;
+  // CLICK_EVENT(0) may be omitted from the event JSON.
+  const type = ev?.eventType ?? OsEventTypeList.CLICK_EVENT;
+  const physicalInput = !!e.menuItemClickEvent || (!!ev && (
+    type <= OsEventTypeList.DOUBLE_CLICK_EVENT || type === OsEventTypeList.LONG_PRESS_EVENT || type === OsEventTypeList.LONG_PRESS_RELEASE_EVENT));
+  if (fromGlasses && !e.audioEvent && physicalInput && screenTimeout.consumeInput()) return;
   if (headMotionSession) {
     if (systemType === OsEventTypeList.SYSTEM_EXIT_EVENT || systemType === OsEventTypeList.ABNORMAL_EXIT_EVENT
       || systemType === OsEventTypeList.FOREGROUND_EXIT_EVENT) {
@@ -13224,6 +13259,7 @@ function onEvent(e: EvenHubEvent, fromGlasses = true) {
     }
   }
   if (systemType === OsEventTypeList.SYSTEM_EXIT_EVENT || systemType === OsEventTypeList.ABNORMAL_EXIT_EVENT) {
+    screenTimeout.stop();
     wakeForegroundRevision++;
     setWakeGlassesForeground('exited', systemType === OsEventTypeList.SYSTEM_EXIT_EVENT ? 'SYSTEM_EXIT' : 'ABNORMAL_EXIT');
     wakeHoldPending = false;
@@ -13314,13 +13350,7 @@ function onEvent(e: EvenHubEvent, fromGlasses = true) {
     else wakeWord.audio(e.audioEvent.audioPcm);
     return;
   }
-  // Press/release are system events even when another envelope accompanies them.
-  const ev = [e.sysEvent, e.textEvent, e.listEvent].find(event =>
-    event && [OsEventTypeList.LONG_PRESS_EVENT, OsEventTypeList.LONG_PRESS_RELEASE_EVENT].includes(event.eventType as OsEventTypeList))
-    ?? e.listEvent ?? e.textEvent ?? e.sysEvent;
   if (!ev) return;
-  // CLICK_EVENT(0) は既定値のため JSON から省かれて届くことがある
-  const type = ev.eventType ?? OsEventTypeList.CLICK_EVENT;
   if (fromGlasses && (e.listEvent || e.textEvent || type === OsEventTypeList.CLICK_EVENT
     || type === OsEventTypeList.DOUBLE_CLICK_EVENT || type === OsEventTypeList.SCROLL_TOP_EVENT
     || type === OsEventTypeList.SCROLL_BOTTOM_EVENT || type === OsEventTypeList.LONG_PRESS_EVENT
@@ -13919,6 +13949,7 @@ let prefs = realPrefs;
 let demoBusy = false;
 // The live copy of the glasses' screen for the phone page, and the strip that draws it.
 const glassesState = emptyMirror();
+const screenTimeout = createScreenTimeout(glassesState, () => strip?.changed(), error => diag(String(error)));
 let strip: ReturnType<typeof createGlassesStrip> | undefined;
 // Phone-only choices the phone page reads synchronously (loaded once at start).
 // 'phone-closed' (2026-12-01): the collapsible module-page cards closed on this phone.
@@ -14413,6 +14444,7 @@ async function loadPreferences() {
   turnBackground = parseTurnBackground(await prefs.get('reader-turn-bg'));
   turnHalo = await prefs.get(HALO_KEY) !== 'off'; // no saved choice = on
   inkLevel = parseInk(await prefs.get('reader-ink'));
+  await screenTimeout.load(prefs, document.getElementById('glasses-screen-timeout') as HTMLSelectElement | null);
   mailSignatureOn = await prefs.get(MAIL_SIGNATURE_KEY) === 'on';
   const resetMode = await prefs.get('usage-reset-mode');
   usageResetMode = RESET_MODES.includes(resetMode as ResetMode) ? resetMode as ResetMode : 'computer';
@@ -14429,9 +14461,11 @@ async function loadPreferences() {
   wakeEnabled = (await prefs.get(WAKE_WORD_KEY)) === 'on';
   const understanding = await prefs.get(WAKE_UNDERSTANDING_KEY);
   wakeUnderstanding = parseUnderstanding(understanding);
+  if (understanding === 'openrouter') await prefs.set(WAKE_UNDERSTANDING_KEY, wakeUnderstanding).catch(() => {});
   const wakeUnderstandingSelect = document.getElementById('wake-understanding') as HTMLSelectElement | null;
   if (wakeUnderstandingSelect) wakeUnderstandingSelect.value = wakeUnderstanding;
   wakeIdleAnimOn = (await prefs.get(WAKE_IDLE_ANIM_KEY)) !== 'off';
+  setPowerLevelSound((await prefs.get(POWER_LEVEL_SOUND_KEY)) !== 'off');
   bootAnimOn = bootAnimEnabled(await prefs.get(BOOT_ANIM_KEY));
   setBatteryLog((await prefs.get(BATTERY_LOG_KEY)) === 'on');
   wakeFollowUpSeconds = parseWakeFollowUp(await prefs.get(WAKE_FOLLOW_UP_KEY));
@@ -14481,7 +14515,20 @@ async function loadPreferences() {
   $('lang').value = langPref;
 }
 
+function setPowerLevelSound(enabled: boolean) {
+  powerLevelSound.setEnabled(enabled);
+  const toggle = $('power-level-sound');
+  const test = $('power-level-test');
+  if (toggle) toggle.checked = enabled;
+  if (test) test.disabled = !enabled;
+}
+
 async function main() {
+  // A trusted tap can unlock Web Audio even when it lands outside the Jarvis settings.
+  document.addEventListener('click', event => {
+    // The switch's change handler sees the new value before deciding whether to unlock.
+    if (event.isTrusted && !(event.target as Element | null)?.closest?.('#power-level-sound-row')) void powerLevelSound.unlock();
+  }, true);
   showHeading();
   layoutHeader(); // the title and its version; English until the saved language loads
   window.addEventListener('resize', layoutHeader); // rotation, or a WebView that changes width
@@ -14489,8 +14536,26 @@ async function main() {
   if (typeof document.fonts?.ready?.then === 'function') void document.fonts.ready.then(layoutHeader);
   // Every page, text and image the glasses accept is copied for the phone's 'On your glasses' strip
   // (glasses-mirror.ts, 2026-12-01).
-  bridge = mirrorBridge(await waitForEvenAppBridge(), glassesState, () => strip?.changed());
+  bridge = screenTimeout.attach(await waitForEvenAppBridge());
   glassesTransport = createGlassesTransport(bridge, glassesState);
+  const timeoutSelect = document.getElementById('glasses-screen-timeout') as HTMLSelectElement | null;
+  timeoutSelect?.addEventListener('change', async () => {
+    const store = prefs;
+    const choice = timeoutSelect.value;
+    try {
+      await screenTimeout.save(store, choice);
+      if (store !== prefs || timeoutSelect.value !== choice) return;
+      screenTimeout.use(choice);
+      const screen = current;
+      if (screenTimeout.enabled() && screen?.kind === 'list' && !appListCursor(screen)) await show(screen, false, true);
+    } catch (error) {
+      diag(String(error));
+      if (store === prefs && timeoutSelect.value === choice) {
+        await screenTimeout.load(store, timeoutSelect).catch(e => diag(String(e)));
+        syncPickRows();
+      }
+    }
+  });
   const wakeCommands = $('wake-command-list');
   if (wakeCommands) wakeCommands.textContent = [...WAKE_COMMAND_PHRASES, ...Object.values(WAKE_NUMBER_PHRASES)].join(' · ');
   $('battery-log-enabled')?.addEventListener('change', () => {
@@ -14525,6 +14590,13 @@ async function main() {
   $('wake-phone-talk')?.addEventListener('click', () => {
     if (phoneWakeAvailable() && !wakePauseReason()) void wakeWord.activate();
   });
+  $('power-level-sound')?.addEventListener('change', () => {
+    const enabled = $('power-level-sound').checked;
+    setPowerLevelSound(enabled);
+    if (enabled) void powerLevelSound.unlock();
+    void prefs.set(POWER_LEVEL_SOUND_KEY, enabled ? 'on' : 'off').catch(error => diag((error as Error).message));
+  });
+  $('power-level-test')?.addEventListener('click', () => void powerLevelSound.preview());
   $('wake-idle-anim')?.addEventListener('change', () => {
     const enabled = $('wake-idle-anim').checked;
     if (wakeIdleAnimOn === enabled) return;
@@ -14670,6 +14742,7 @@ async function main() {
   });
   void strip.start().catch(e => diag((e as Error).message));
   phone = createPhone({
+    onPageChange: () => powerLevelSound.stop(),
     phonePref: key => phonePrefs.get(key) ?? '',
     setPhonePref: async (key, value) => { phonePrefs.set(key, value); await prefs.set(key, value); },
     mailAccounts: () => mail?.accounts() ?? Promise.resolve([]),
@@ -14693,7 +14766,10 @@ async function main() {
     setPhoneAiPreset: (model, effort, transcriber) => phoneAi.setPreset(model, effort, transcriber),
     setPhoneAiWeb: enabled => phoneAi.setWeb(enabled),
     setPhoneAiKey: updatePhoneAiKey,
-    newAiChat: () => startDefaultAiChat(() => { void aiHome(); }),
+    newAiChat: () => {
+      void screenTimeout.activity();
+      return startDefaultAiChat(() => { void aiHome(); });
+    },
     changeAiChatEngine: saveAiEngine,
     openAiChat: id => openAiFromPhone(id),
     deleteAiChat: id => deleteAiFromPhone(id),
@@ -14757,7 +14833,10 @@ async function main() {
     codingSort: () => codingSort,
     codingSortOffered: () => codingSortBridge,
     codingBoardOffered: () => codingBoardOffered,
-    openBoardCard: card => showBoardSessions(card, () => openCodingBoard()),
+    openBoardCard: card => {
+      void screenTimeout.activity();
+      return showBoardSessions(card, () => openCodingBoard());
+    },
     setCodingSort: sort => changeCodingSort(sort, true).then(() => {}),
     setProvider: async id => {
       const store = prefs;
@@ -15051,6 +15130,19 @@ async function main() {
   // An arrow whose keydown never reached the page (the host app may take it for its own focus)
   // acts on its keyup instead; one that had a keydown does not act twice.
   const arrowsDown = new Set<string>();
+  const wakeKeys = new Set<string>();
+  const wakeOnKey = (ev: KeyboardEvent) => {
+    const key = ev.code || keyName(ev);
+    const swallowed = ev.type === 'keyup' ? wakeKeys.delete(key) : wakeKeys.has(key);
+    if (!swallowed && !screenTimeout.consumeInput()) return;
+    if (ev.type === 'keydown') wakeKeys.add(key);
+    keyArrived();
+    ev.preventDefault();
+    ev.stopImmediatePropagation();
+  };
+  // Capture the wake key ahead of both the glasses shortcuts and the phone's own controls.
+  window.addEventListener('keydown', wakeOnKey, true);
+  window.addEventListener('keyup', wakeOnKey, true);
   window.addEventListener('keyup', (ev: KeyboardEvent) => {
     keyArrived(); // a key reached the page: the phone button turns green and the screen stays on
     const key = keyName(ev);
@@ -15251,7 +15343,7 @@ async function main() {
   window.addEventListener('pageshow', ensureKeyFocus);
   // A focus event alone does not prove that keys arrive (1.0.83 on G2), so it leaves the label as is.
   window.addEventListener('focus', ensureKeyFocus);
-  window.addEventListener('blur', loseKeys);
+  window.addEventListener('blur', () => { wakeKeys.clear(); loseKeys(); });
   // Capture: runs before the tapped control's own click (reconnectTap).
   document.addEventListener?.('click', reconnectTap, true);
   document.addEventListener?.('visibilitychange', () => {
@@ -15281,6 +15373,7 @@ async function main() {
     awake.visibilityChanged(visible);
   });
   window.addEventListener('pagehide', () => {
+    powerLevelSound.stop();
     bootPhoneEvents?.add('pagehide');
     setWakePageActive(false, 'pagehide');
     wakeHoldPending = false;

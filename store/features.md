@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-15. Current beta: **1.0.389**. Finance publication uses the approved 1.0.300 build and its `store/screenshots/portal-1298/` set. The copy below describes the seven released styles.
+Updated: 2026-12-15. Current beta: **1.0.390**. Finance publication uses the approved 1.0.300 build and its `store/screenshots/portal-1298/` set. The copy below describes the seven released styles.
 
 Open this file when you update a release in Even Hub:
 
@@ -118,6 +118,7 @@ Rule for every agent: each beta release updates this file in the release commit:
   AI Chat 8/20/22 items a page in Native/Terminus/Scientifica (the bridge serves 1-40). A cursor move
   redraws one picture tile (two across the middle), so it is slower than Native text (simulator
   about 11 ms against 3 ms; on G2 estimated about 2x); the busy dot steps every second in pixel lists.
+- Glasses screen timeout in phone Settings > Glasses display. Choose 30 s, 1 min, 10 min, 30 min, 1 hr or Never (default). Ring, temple or keyboard input restores the same page, and Hey Jarvis can wake the display and run a command.
 - Menus in English, 简体中文, 繁體中文, Français, Deutsch, Italiano, 日本語, 한국어 and Español, the
   languages of Even's own app (1.0.118). The phone's Settings > Language starts with Automatic
   (follows the phone's language); a saved English or Japanese stays. Chat days and Usage times
@@ -827,5 +828,5 @@ Novedades desde 1.0.233: la pantalla HUD ofrece siete estilos y muestra la hora,
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.389: Hey Jarvis is now for navigation only: modules, next, back, numbers, menus. Anything else shows Not a navigation command and nothing is sent to any AI. Shorter capture for faster commands, and idle shows Standby, say Hey Jarvis.
+1.0.390: Hey Jarvis understands looser wording (command list, keyboard shortcuts, take me to my emails) with TypeSafe Jev or the local model; the plain OpenRouter option is gone. Power level now plays sound on the phone (switch and Test sound in the Hey Jarvis card).
 <!-- whatsnew:end -->

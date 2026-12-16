@@ -21,9 +21,10 @@ carries every question, evaluated in parallel.
 ## Decisions (Eugene, 2026-12-16)
 
 1. Jarvis does navigation only. No stock lookup, no price questions, no mail actions (archive, star), no "ask
-   Claude ...", no AI Chat fallback, no "Send to AI Chat?" confirm. Jarvis never calls an LLM or a paid AI.
-2. Anything that is not a navigation command shows **Not a navigation command** on one line; nothing else happens and
-   nothing is sent anywhere.
+   Claude ...", no AI Chat fallback, no "Send to AI Chat?" confirm. Understanding offers Local model (PC), TypeSafe
+   Jev (through your PC), TypeSafe Jev (OpenRouter, phone), and Off. The former OpenRouter (phone) setting migrates to Off.
+2. If the grammar and selected Understanding provider find no navigation command, Jarvis shows **Not a navigation
+   command** and ends the command.
 3. Markets gets no voice search for now (ring and phone only). The Markets lookup code stays for typed search.
 4. Archive mail and star this mail leave Jarvis; the ring does them.
 5. Hey Even is unchanged by this design.

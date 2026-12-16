@@ -32,8 +32,9 @@ const voiceCommandsExports = appLoader({ stubs: { i18n: i18nExports } })('voice-
 const voiceIntentExports = appLoader({ stubs: { i18n: i18nExports } })('voice-intent');
 const glassesTransport = appLoader()('glasses-transport');
 const bootJarvisExports = appLoader()('boot-jarvis');
+const powerLevelSoundExports = appLoader()('power-level-sound');
 const imu = appLoader()('imu');
-const wakeModules = ['wake-word', 'wake-word-battery', 'battery-log'].map(name => [name,
+const timedModules = ['wake-word', 'wake-word-battery', 'battery-log', 'screen-timeout'].map(name => [name,
   ts.transpileModule(readFileSync(new URL(`../app/src/${name}.ts`, import.meta.url), 'utf8'),
     { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText]);
 const marketModules = Object.create(null);
@@ -260,10 +261,14 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
   let exited = 0;
   let timerId = 0, event, phoneDeps, deviceStatus, statusSubscriptions = 0;
   const windowListeners = new Map();
+  const captureListeners = new Map();
   // The stub page: elements by id, and the document's own listeners (visibilitychange, selectionchange) so a
   // test can hide and show the page (h.visibility).
   const documentListeners = new Map();
-  const pageDocument = { getElementById: element, visibilityState: 'visible', addEventListener(name, fn) { documentListeners.set(name, fn); } };
+  const pageDocument = { getElementById: element, visibilityState: 'visible', addEventListener(name, fn) {
+    const previous = documentListeners.get(name);
+    documentListeners.set(name, previous ? event => { previous(event); fn(event); } : fn);
+  } };
   if (options.hudPhone) pageDocument.createElement = () => ({ getContext: () => null });
   const phoneCalls = [];
   const bridgeUpdates = [];
@@ -358,10 +363,11 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
       FOREGROUND_ENTER_EVENT: 4, FOREGROUND_EXIT_EVENT: 5, SYSTEM_EXIT_EVENT: 7, ABNORMAL_EXIT_EVENT: 6, IMU_DATA_REPORT: 8,
       LONG_PRESS_EVENT: 9, LONG_PRESS_RELEASE_EVENT: 10 },
   }, { get: (target, key) => target[key] ?? Property });
-  const wakeImports = Object.fromEntries(wakeModules.map(([name, source]) => {
+  const timedImports = Object.fromEntries(timedModules.map(([name, source]) => {
     const exports = {};
     vm.runInNewContext(source, {
-      exports, Uint8Array, crypto: globalThis.crypto, performance, require: key => marketModules[key],
+      exports, Uint8Array, TextEncoder, crypto: globalThis.crypto, performance,
+      require: key => ({ '@evenrealities/even_hub_sdk': sdk, './glasses-mirror': mirrorExports })[key] ?? marketModules[key],
       setTimeout: (fn, delay) => { timeouts.set(++timerId, { fn, delay }); return timerId; },
       clearTimeout: id => timeouts.delete(id),
       setInterval: (fn, delay) => { timers.set(++timerId, fn); intervalDelays.set(timerId, delay); return timerId; },
@@ -370,7 +376,8 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     return ['./' + name, exports];
   }));
   const imports = {
-    ...wakeImports,
+    ...timedImports,
+    './power-level-sound': options.powerLevelSound ?? powerLevelSoundExports,
     ...hudModules,
     ...(!options.storeHud && { './hud-home/hud-home': {
       ...hudModules['./hud-home/hud-home'],
@@ -477,7 +484,10 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
   const source = ts.transpileModule(readFileSync(new URL('../app/src/main.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   vm.runInNewContext(source, {
     exports: {}, require: name => imports[name], document: pageDocument, Event, performance, Date: options.Date ?? Date,
-    location: { search: '' }, window: { addEventListener(name, fn) { windowListeners.set(name, fn); } }, URLSearchParams, Uint8Array, TextEncoder, atob,
+    location: { search: '' }, window: {
+      AudioContext: options.AudioContext,
+      addEventListener(name, fn, capture) { (capture === true ? captureListeners : windowListeners).set(name, fn); },
+    }, URLSearchParams, Uint8Array, TextEncoder, atob,
     navigator: options.navigator,
     setInterval: (fn, delay) => { (delay === 200 ? animations : timers).set(++timerId, fn); intervalDelays.set(timerId, delay); return timerId; },
     clearInterval: id => { timers.delete(id); animations.delete(id); },
@@ -485,6 +495,14 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     clearTimeout: id => timeouts.delete(id),
   });
   const flush = () => new Promise(resolve => setImmediate(resolve));
+  const keyEvent = async (type, key, extra) => {
+    let stopped = false;
+    const event = { type, key, target: { tagName: 'BODY' }, preventDefault() {},
+      stopImmediatePropagation() { stopped = true; }, ...extra };
+    captureListeners.get(type)?.(event);
+    if (!stopped) windowListeners.get(type)?.(event);
+    await flush();
+  };
   await flush();
   const pickRow = async i => { event({ listEvent: { currentSelectItemIndex: i, eventType: 0 } }); await flush(); };
   return { api, diagPages, bootDiagnostics, bridge, elements, pages, sends, choices, threads, timers, animations, intervalDelays, mic, upgrades, images, transcriptions, imageIdles, flush, phone: () => phoneDeps, phoneCalls, bridgeUpdates, storage: stored, timeouts, exited: () => exited, pickRow,
@@ -508,12 +526,37 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     visibility: async state => { pageDocument.visibilityState = state; documentListeners.get('visibilitychange')?.(); await flush(); },
     blur: () => { windowListeners.get('blur')?.(); },
     // A tap on the phone page: the document's click listener (main.ts listens in the capture phase), target a stub.
-    tapPage: async (target = { tagName: 'DIV' }) => { documentListeners.get('click')?.({ type: 'click', target }); await flush(); },
+    tapPage: async (target = { tagName: 'DIV' }) => { documentListeners.get('click')?.({ type: 'click', isTrusted: true, target }); await flush(); },
     // Bluetooth keyboard on the phone: target defaults to the page body (no text box focused).
-    key: async (key, extra = {}) => { windowListeners.get('keydown')?.({ key, target: { tagName: 'BODY' }, preventDefault() {}, ...extra }); await flush(); },
-    keyup: async (key, extra = {}) => { windowListeners.get('keyup')?.({ key, target: { tagName: 'BODY' }, preventDefault() {}, ...extra }); await flush(); },
+    key: (key, extra) => keyEvent('keydown', key, extra),
+    keyup: (key, extra) => keyEvent('keyup', key, extra),
   };
 }
+
+test('the Glasses display setting persists and a wake key cannot move the Coding selection', async () => {
+  const h = await harness();
+  const setting = h.elements.get('glasses-screen-timeout');
+  assert.equal(setting.value, 'never');
+  setting.value = '30s';
+  await setting.listeners.change();
+  assert.equal(h.storage.get('glasses-screen-timeout'), '30s');
+  await h.scroll('down');
+  const selected = h.upgrades.findLast(update => update.containerName === 'menu-cursor')?.content;
+  assert.ok(selected?.includes('>'));
+  const timer = [...h.timeouts.values()].find(timer => timer.delay === 30_000);
+  assert.ok(timer);
+  timer.fn();
+  await h.flush();
+  assert.equal(h.pages.at(-1).textObject[0].containerName, 'sleep-input');
+  const writes = h.upgrades.length;
+  await h.key('ArrowDown', { code: 'ArrowDown' });
+  await h.key('ArrowDown', { code: 'ArrowDown', repeat: true });
+  await h.keyup('ArrowDown', { code: 'ArrowDown' });
+  assert.equal(h.pages.at(-1).textObject.find(text => text.containerName === 'menu-cursor')?.content, selected);
+  assert.equal(h.upgrades.length, writes, 'the wake press, repeat, and release perform no navigation');
+  await h.scroll('down');
+  assert.notEqual(h.upgrades.findLast(update => update.containerName === 'menu-cursor')?.content, selected);
+});
 
 // The module strip (2026-12-10): a click on row 0 opens it, `steps` swipes move along it (forward = right, wrapping),
 // a click picks. The list's cursor must be on row 0, as on the glasses.
@@ -6630,9 +6673,7 @@ test('Jarvis puts both Understanding scores in the picker and shows the top scor
 });
 
 function jevSettingsFixture() {
-  const { document, window } = parseHTML('<select id="wake-understanding"><option value="local">Local</option>'
-    + '<option value="openrouter">OpenRouter</option><option value="jev-openrouter">Jev Router</option>'
-    + '<option value="off">Off</option></select><div id="wake-jev-key"></div>');
+  const { document, window } = parseHTML(readFileSync(new URL('../app/index.html', import.meta.url), 'utf8'));
   const mount = document.getElementById('wake-jev-key');
   const select = document.getElementById('wake-understanding');
   Object.defineProperty(select, 'value', { value: 'local', writable: true });
@@ -6707,7 +6748,7 @@ test('Jarvis hides Jev on an unpaired phone and leaves the saved preference avai
   assert.equal(h.storage.get('wake-understanding'), 'jev');
 });
 
-test('Jarvis offers Jev Router without a PC and shares the OpenRouter key hint', async () => {
+test('Jarvis offers Jev Router without a PC and shows the OpenRouter key hint', async () => {
   const { select, elements, window } = jevSettingsFixture();
   const requests = [];
   const h = await harness(4, true, 'tap', '', 0, false, '', '', '', {
@@ -6720,14 +6761,38 @@ test('Jarvis offers Jev Router without a PC and shares the OpenRouter key hint',
   assert.equal(h.elements.get('wake-jev-router-price').hidden, false);
   assert.equal(h.elements.get('wake-jev-unavailable').hidden, true);
   assert.equal(h.elements.get('wake-phone-talk').hidden, true);
-  const missingKey = h.elements.get('wake-understanding-hint').textContent;
-  assert.match(missingKey, /Save an OpenRouter key under AI Chat/);
-  select.value = 'openrouter';
+  assert.match(h.elements.get('wake-understanding-hint').textContent, /Save an OpenRouter key under AI Chat/);
+  select.value = 'off';
   select.dispatchEvent(new window.Event('change'));
   await h.flush();
   assert.equal(h.elements.get('wake-jev-router-price').hidden, true);
-  assert.equal(h.elements.get('wake-understanding-hint').textContent, missingKey);
+  assert.doesNotMatch(h.elements.get('wake-understanding-hint').textContent, /Save an OpenRouter key/);
   assert.equal(requests.length, 0);
+});
+
+test('Jarvis migrates the removed phone Understanding setting to Off even with a saved key', async () => {
+  const { select, elements } = jevSettingsFixture();
+  const requests = [];
+  const h = await harness(25, true, 'tap', '', 0, false, '', '', '', {
+    ...wakePaging, paired: true, capabilities: { wakeWord: true, wakeIntent: true, wakeJev: true }, elements,
+    storage: { ...wakePaging.storage, code: 'eho1.fixture.code', 'wake-understanding': 'openrouter',
+      'ai-openrouter-phone-key': 'fixture-phone-understanding-key' },
+    phoneAiBackend: new Map(),
+    phoneAiFetch: async (_url, init) => {
+      if (init?.body) requests.push('phone');
+      return Response.json({ data: [] });
+    },
+    wakeIntent: async () => { requests.push('local'); },
+    wakeJev: async () => { requests.push('jev'); },
+  });
+  assert.deepEqual([...select.options].map(option => option.value), ['local', 'jev', 'jev-openrouter', 'off']);
+  assert.equal(select.value, 'off');
+  assert.equal(h.storage.get('wake-understanding'), 'off');
+  await sayWake(h, 'Next page.');
+  await sayWake(h, 'Turn back one sheet.');
+  assert.match(container(h, 'jarvis-caption').content, /Not a navigation command/);
+  assert.equal(h.elements.get('wake-intent-last').hidden, true);
+  assert.deepEqual(requests, []);
 });
 
 test('Jarvis Jev Router uses the AI Chat key and falls back on a timeout, invalid response, or missing key', async () => {
@@ -16443,19 +16508,32 @@ test('HUD long-press menu puts Detect power level first (G2 Row 2 after Display 
   for (const lang of i18nExports.LANGS) {
     const dict = i18nExports.dictionaryFor(lang);
     assert.ok(dict.hudDetectPowerLevel?.trim(), `${lang}.hudDetectPowerLevel present`);
+    assert.ok(dict.powerLevelSound?.trim() && dict.powerLevelTest?.trim(), `${lang}: sound controls translated`);
     assert.ok(new TextEncoder().encode(dict.hudDetectPowerLevel).length <= 30, `${lang}.hudDetectPowerLevel fits G2 menu bytes`);
     assert.ok(dict.wakeStandby?.includes('Hey Jarvis'), `${lang}.wakeStandby names the untranslated wake word`);
   }
   for (const styleId of ['vector-ledger', 'prism-chassis']) {
+    const sound = [];
+    let playing = false;
     const h = await moduleHarness({
       storage: { 'hud-start': 'on', 'hud-style': styleId },
       capabilities: { modules: ['coding', 'email'] },
+      powerLevelSound: { createPowerLevelSound: () => ({
+        setEnabled() {}, stop() {}, unlock() {},
+        start(_value, frameMs) {
+          playing = true;
+          sound.push(['start', frameMs]);
+          return index => sound.push(['frame', index]);
+        },
+        stopCommand() { if (playing) sound.push(['stop']); playing = false; },
+      }) },
     });
     const items = h.pages.at(-1).menuObject.menuItems;
     assert.equal(items[0].itemName, 'Detect power level', `${styleId}: menuItems[0] is Row 2 right after OS Display off`);
     const beforeImgs = h.images.length;
     await h.menu(items[0].itemID);
     assert.ok(await fireHudPowerTimer(h, 400), 'a host without a foreground enter uses the fallback');
+    assert.deepEqual(sound.slice(0, 2), [['start', 145], ['frame', 0]]);
     let ticks = 0;
     for (let i = 0; i < 80; i++) {
       const tick = [...h.timeouts.entries()].find(([, t]) => t.delay <= 160);
@@ -16464,13 +16542,41 @@ test('HUD long-press menu puts Detect power level first (G2 Row 2 after Display 
       h.timeouts.delete(tick[0]);
       tick[1].fn();
       await h.flush();
+      if (ticks === 12) break; // Dismiss while the scan is still playing.
     }
     assert.ok(ticks >= 10 && h.images.length > beforeImgs + 5, `${styleId}: ran multi-second power-level readout (ticks=${ticks})`);
     const pagesBefore = h.pages.length;
     await h.tap();
     await h.flush();
     assert.equal(h.pages.length, pagesBefore, `${styleId}: tap dismisses power-level without opening a module`);
+    assert.deepEqual(sound.at(-1), ['stop']);
   }
+});
+
+test('the saved Power level sound switch gates audio context creation on phone taps', async () => {
+  let contexts = 0;
+  const h = await moduleHarness({
+    storage: { 'power-level-sound': 'off' },
+    AudioContext: class {
+      constructor() { contexts++; }
+      state = 'running';
+    },
+  });
+  const toggle = h.elements.get('power-level-sound');
+  const preview = h.elements.get('power-level-test');
+  assert.equal(toggle.checked, false);
+  assert.equal(preview.disabled, true);
+  await h.tapPage();
+  preview.listeners.click();
+  await h.flush();
+  assert.equal(contexts, 0);
+  toggle.checked = true;
+  toggle.listeners.change();
+  assert.equal(contexts, 1, 'turning the switch on unlocks audio on that gesture');
+  await h.tapPage();
+  assert.equal(contexts, 1);
+  assert.equal(preview.disabled, false);
+  assert.equal(h.storage.get('power-level-sound'), 'on');
 });
 
 for (const order of ['menu first', 'foreground first', 'late foreground', 'action list', 'voice']) {
