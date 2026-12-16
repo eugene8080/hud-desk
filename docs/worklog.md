@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-16 UTC beta 1.0.388 (bridge 1.0.388): merged workers jarvis-speed (Claude Opus, 59d6687f) and watch-hello (Codex GPT-6.2 Sol, 9e2f36dd). jarvis-speed: end-of-speech 640 ms after 1.2 s of speech, 7 s cap, resumable end; spoken source parsed; back/exit/close/cancel everywhere; root cause of 'what is the price of Bitcoin' opening a Claude workspace session: no question form in the grammar, no Markets choice in Understanding, and FALLBACK_CHAT sent at once; now MARKETS_LOOKUP and AI Chat only on 'ask Claude' or a glasses confirm. Per-command timing line in the bridge log. watch-hello: hello flags publicPhotos, inlinePhotos, voiceNotes; Garmin watch docs. Open: 640 ms and 1.2 s are reasoned, not measured; his G2 check; his Voice to text was Local CPU, not GPU.
+
 2026-12-16 UTC worker watch-hello (Codex GPT-6.2-sol, `task_373300bae909`). Watch hello now reports `publicPhotos`,
 `inlinePhotos` and `voiceNotes` using Beeper access, FFmpeg, the running public image listener and FunASR setup as
 applicable. The private host gate and watch key handling retain their existing behavior. `README.md` and
