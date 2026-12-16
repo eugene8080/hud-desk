@@ -16,6 +16,44 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-16 UTC worker asset-classes (Claude Opus 5.5, task `task_8094ccd8dc56`), branch `eugene8080/asset-classes`, not
+released. Eugene (2026-12-15) asked how to find Bitcoin or Ether in Markets and ruled out hand-made name → symbol tables.
+Every lookup row now carries one asset class (equity, etf, fund, index, fx, crypto, commodity, bond, other) taken only
+from provider metadata (`app/src/markets-asset-class.ts`): Bloomberg yellow key + SECURITY_TYP/TYP2 + CRNCY/BASE_CRNCY
+(values read live on the Terminal: XBTUSD Curncy CROSS/CRYPTO base XBT; XAU Curncy SPOT, crncy XAU; SPX Index Equity
+Index; CT10 Govt US GOVERNMENT/Note; SPY ETP/Mutual Fund), Twelve Data `instrument_type`, FMP's `exchange` (CRYPTO,
+FOREX, COMMODITY, INDEX); ISO 4217 metal codes make a pair a commodity. Bloomberg search: no yellow-key filter, 100
+rows (unfiltered, Facebook kept 75 equity rows of 100 against 25 of 50), two BDPs of 50, custom `.` indices and
+`<corp>` aggregate rows dropped. Twelve Data and FMP keep every instrument type. Ranking rules in one place
+(`markets-lookup.ts` `scoredMarketMatches` / `collapseByClass`): issuer collapse for listed classes only (Bloomberg
+gives all crosses company 305221), one pair per base (USD quote, spot before futures), trackers found by name below
+the instrument and out of the candidates, pair base name ("Bitcoin / …") an exact match, ordered spoken words above
+run-together substrings, guessed lowercase tickers ("gold") compete with names; FMP/Twelve rows collapse per issuer
+name when the issuer trades in the home market (the lookup-full open item). Understanding: an `asset_class` choice
+(classes present + UNSPECIFIED) in the same request as security/market/names_company for Jev, Ollama and OpenRouter;
+labels carry the class; ids stay STOCK_n; `names_company` keeps its key, broadened to any instrument. The answer
+narrows the candidates; a market answer applies only to listed securities. Display: company view for equity only;
+price digits by class (Bitcoin 44,281.53, EURUSD 1.0842, index 2 dp); the app remembers each opened or added
+symbol's class (localStorage, 400). Spoken forms: "price of X", "quote for X", "open X" (verb open, one or two words,
+not an app screen). Phone Add runs the same lookup for anything not in a provider's symbol form (one match added,
+several as up to 3 buttons, none adds the text; new i18n key `marketsAddPick`, nine languages). Live, read-only,
+sequential through the worktree worker (1.4 to 4.4 s each): bitcoin → XBTUSD Curncy; ether → XETUSD Curncy; gold →
+XAUUSD Curncy (Gold.com and Goldman Sachs stay candidates); euro dollar → EURUSD Curncy; S&P 500 → SPX Index; SPY →
+SPY US Equity; Google → GOOGL US; Facebook → META US (inferred, asks); Google Swiss → GOOGL SW; US 10 year treasury
+→ two treasury-spread indices shortlisted, CT10 Govt among the candidates. Live Jev (the bridge's TypeSafe key, the
+worktree's `bridge/jev-intent.mjs` called directly because the running bridge lacks asset_class; 4 calls): price of
+bitcoin → XBTUSD crypto 99; chart for gold → XAUUSD commodity 80; Google → GOOGL US 88 (one class, no class
+question); US 10 year treasury → CT10 Govt 38, class bond, market US, which exposed and fixed a market re-search for a
+venue-less bond (UI test added). Bloomberg intraday charts opened live for XBTUSD, XETUSD, XAU, EURUSD, SPX, CT10.
+Checks: tsc, app build, full suite 2,331 tests, 2,329 pass, 2 skipped, 0 fail; new tests/markets-asset-classes.test.mjs
+(12) with tests/fixtures/bloomberg-lookup-asset-classes.json (recorded live, public instruments). bridge/ changed
+(markets-bloomberg.py and .mjs, jev-intent.mjs, voice-intent.mjs): the release needs BRIDGE_VERSION and a bridge restart.
+Not done: no beta, push or bridge restart (brief); Twelve Data and FMP paths fixture-tested only (keys on the phone);
+FMP and Twelve Data intraday charts for crypto not checked live; FMP search does not tell ETFs apart (they rank as
+equity); `XAU Curncy` shows "XAU" as its currency because Bloomberg's SPOT rows put the priced asset in CRNCY (open);
+the phone Add choice buttons have no Gemini UI design pass; "US 10 year treasury" without Understanding offers the
+spread indices, not CT10 Govt.
+
 2026-12-15 UTC beta 1.0.386 (bridge 1.0.386): merged worker stock-lookup-3 (Claude Opus, 325c9c63): Bloomberg lookup reads 50 rows plus one BDP, keeps shares only, one listing per company (primary, or the watchlist market, else US); Understanding asks security, market and names_company in one request; command words alone ask Which company. Root cause: the app ranking (exact-issuer preference picked Tradegate lines; Meta dropped for not containing facebook), not speech-to-text or Jev. Open: his G2 check.
 
 2026-12-15 UTC worker stock-lookup-3 (Claude Opus 5.5, task `task_1c93b8b20401`), branch `eugene8080/stock-lookup-3`,

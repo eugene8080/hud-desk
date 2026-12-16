@@ -96,24 +96,91 @@ local name matching. The directory refreshes on demand after 30 days. [Twelve Da
 
 ### Spoken lookup
 
-On Bloomberg the bridge worker (`bridge/markets-bloomberg.py`, op `lookup`) sends one `instrumentListRequest` (equity
-yellow key, 50 results). It then sends one `ReferenceDataRequest` for those rows with the fields below. It also adds up
-to 10 primary listings that the search did not return. A failed reference request leaves the plain rows, ranked by name.
-The fields were checked with `FieldInfoRequest` on the live Terminal on 2026-12-15:
+On Bloomberg the bridge worker (`bridge/markets-bloomberg.py`, op `lookup`) sends one `instrumentListRequest` with no
+yellow-key filter (every asset class, 100 results; since 2026-12-16). It turns each parse key into a security string
+(`XBTUSD<crncy>` → `XBTUSD Curncy`) and drops custom indices (tickers that start with `.`) and ticker-level aggregate
+rows (`GOOGL<corp>`, "Multiple Matches"). It then sends `ReferenceDataRequest`s (at most 50 securities each, so two for
+100 rows, one after the other) with the fields below, and adds up to 10 primary listings that the search did not
+return. A non-equity row that the reference request could not describe is dropped; a failed reference request leaves
+the plain equity rows, ranked by name. The fields were checked with `FieldInfoRequest` / BDP on the live Terminal on
+2026-12-15:
 
 | Field | Description (FLDS) | Use |
 |---|---|---|
-| `SECURITY_TYP` | Security Type (`Common Stock`, `ETP`, `Equity WRT`, `ADR`, `Private Comp`) | keep shares only |
-| `SECURITY_TYP2` | Security Type 2 (`Common Stock`, `Mutual Fund`, `Warrant`, `Option`, `Depositary Receipt`, `REIT`, `Unit`) | keep shares only |
-| `ID_BB_COMPANY` | Bloomberg Company Identifier (Int32) | one listing per company |
+| `SECURITY_TYP` | Security Type (`Common Stock`, `ETP`, `Equity WRT`, `CROSS`, `SPOT`, `Equity Index`, `Physical commodity future.`) | asset class |
+| `SECURITY_TYP2` | Security Type 2 (`Common Stock`, `Mutual Fund`, `Warrant`, `CRYPTO`, `CROSS`, `Index`, `Future`, `Note`) | asset class |
+| `ID_BB_COMPANY` | Bloomberg Company Identifier (Int32) | one listing per company (listed classes only) |
 | `EQY_PRIM_SECURITY_TICKER` | Primary Security Ticker | the primary listing |
 | `EQY_PRIM_SECURITY_COMP_EXCH` | Primary Security Composite Exchange Code | the primary listing |
 | `COMPOSITE_EXCH_CODE` | Composite Exchange Code (ABEA GY → GR, GOOGL UW → US) | the line in a market |
+| `CRNCY` | Currency (XBTUSD → USD; a SPOT row such as `XAU Curncy` → XAU) | the pair's sides |
+| `BASE_CRNCY` | Base Currency (XBTUSD → XBT; `XAU Curncy` → USD) | the pair's sides |
 
 A live check of the old top-12 explained the problem. For “Alphabet” the search ranked GOOGL US first, but the
 ranking preferred “Alphabet Inc (Tradegate)”, whose name was an exact issuer match. For “Facebook” META US came
 first and leveraged ETPs followed; META's name did not contain the spoken word, so only the ETPs remained. A
-lookup now takes about 1.3 to 2.8 s on the Terminal (live, 2026-12-15), one search and one reference request.
+lookup took about 1.3 to 2.8 s on the Terminal with the equity filter (live, 2026-12-15); without it, 100 rows and two
+reference requests take about 1.4 to 4.2 s (live, 2026-12-16).
+
+### Asset classes (2026-12-16)
+
+Eugene asked how to find Bitcoin or Ether in Markets (2026-12-15). All three sources quote crypto when the symbol is
+typed, but every search was equity-only. His ruling: "I don't want to create custom mappings for every random security
+and cryptocurrency that I discover doesn't work it needs to be much more systematic." So there is no name → symbol table.
+Every lookup row and every opened or added entry carries one normalised class, derived only from the provider's own
+metadata (`app/src/markets-asset-class.ts`):
+
+| Class | Bloomberg | Twelve Data `instrument_type` | FMP search `exchange` |
+|---|---|---|---|
+| equity | `Equity` key, shares (`Common Stock`, `ADR`, `REIT`, …) | Common Stock, ADR, GDR, REIT, … | any listing venue |
+| etf | `Equity` key, `ETP` / group `Mutual Fund` | ETF | (not told apart in search) |
+| fund | `Equity` key, other `Mutual Fund` | Mutual Fund | – |
+| index | `Index` key | Index | `INDEX`, or a `^` symbol |
+| fx | `Curncy` key | Physical Currency | `FOREX` |
+| crypto | `Curncy` key, group `CRYPTO` | Digital Currency | `CRYPTO` |
+| commodity | `Comdty` key; a pair with an ISO 4217 metal code (XAU, XAG, XPT, XPD) | a metal pair | `COMMODITY`; a metal pair |
+| bond | `Govt`, `Corp`, `Mtge`, `Muni` keys | Bond | – |
+| other | options, warrants, rights, preferreds, private companies, swaps, CDS | Preferred, Warrant, Right | – |
+
+Futures, forwards, swaps and options are marked `derivative`. A pair keeps its two sides: a CROSS row's base is
+`BASE_CRNCY` and its quote `CRNCY`; a SPOT row is the other way round. An entry saved before classes falls back to its
+symbol form (yellow key, `^`, `EUR/USD`, `EURUSD=X`); plain tickers count as equity. The app remembers the class a
+provider reported for each opened or added symbol (localStorage `hud-desk:markets-asset-class:v1`, 400 symbols), so a
+watchlist row keeps it (FMP's `BTCUSD` has no suffix that says crypto). The watchlist itself stays a list of symbols.
+
+Ranking and collapsing by class (`app/src/markets-lookup.ts` `scoredMarketMatches`, `collapseByClass`; one place):
+
+- **equity, etf, fund**: one line per issuer. Bloomberg rows collapse by `ID_BB_COMPANY` to the primary listing
+  (stock-lookup-3, unchanged). Rows without a company id (FMP, Twelve Data) collapse by issuer name: when the issuer has
+  a non-receipt line in the home market, its other-market lines drop out, unless a market was spoken.
+- **fx, crypto, commodity pairs**: one pair per base asset (XBT, EUR, XAU): the best score, then the pair quoted in USD,
+  then spot before a future, then the provider's order. Bloomberg gives every cross the same `ID_BB_COMPANY` (305221),
+  so pairs never collapse by company.
+- **index**: the index itself. Trackers (ETF, fund) found only by name score below any instrument named by the words,
+  and leave the candidates when anything else matched; futures score 20 below the spot instrument.
+- A pair is named by its base before ` / ` ("Bitcoin / United States Dollar Cross" is an exact name match for bitcoin);
+  trailing class nouns (`INDEX`, `Spot`, `Cross`) are ignored in exact matches; spoken words found as words in the same
+  order from the name's start ("euro dollar" → "Euro / United States Dollar Cross") outrank the words run together in a
+  longer name ("Eurodollar Rates"). An instrument without a venue counts as being in the home market.
+- A short lowercase word ("gold", "ether") is a guessed ticker: its exact-ticker lines compete with instruments named
+  by the word (Bloomberg's order breaks a tie), and FMP also searches names for it (one more call).
+- A described row the provider ranked high is inferred when no name matches (Facebook → META US; "US 10 year
+  treasury" → CT10 Govt): it never opens unasked. Trackers and derivatives are never inferred.
+
+Display by class: the company view opens for equity only (`markets-company.ts` `companyCandidate`). Prices show 2
+digits for shares, ETFs, funds, indices and bonds; a currency pair 4 below 100 and 2 above (EURUSD 1.0842, USDJPY
+155.23); a cryptocurrency 2 from 1 up (Bitcoin 44,281.53), more below 1 (`markets.ts` `instrumentPrice`). Before
+classes every `Curncy` showed 4 digits (Bitcoin 44281.5300). The combined Twelve Data + FMP source asks FMP for
+consensus only for listed classes.
+
+Charts by class and provider: on Bloomberg the intraday chart opened live for XBTUSD Curncy, XETUSD Curncy, XAU Curncy,
+EURUSD Curncy, SPX Index and CT10 Govt (86 or 82 five-minute bars each, 2026-12-16). Twelve Data (`BTC/USD`) and FMP
+(`BTCUSD`) charts were not checked live: their keys live on the phone. Open: Bloomberg's SPOT rows report the priced
+asset in `CRNCY`, so `XAU Curncy` shows "XAU" as its currency (the price is USD per ounce).
+
+The phone watchlist's Add runs the same lookup for anything not already in a provider's symbol form (a yellow key, `^`,
+`:`, `.`, `/` or `=` is added as typed): one clear match is added, several are offered as up to three buttons, no match
+adds the text as typed.
 
 ## Intraday price
 

@@ -12453,8 +12453,10 @@ async function runSpokenStock(lookup: MarketLookup, prompt: NonNullable<typeof w
           // stay, when there are any (docs/markets.md, "Asset classes").
           const ofClass = verdict?.assetClass ? candidates.filter(match => matchFacts(match).assetClass === verdict.assetClass) : [];
           const pool = ofClass.length ? ofClass : candidates;
+          // A market applies to listed securities only: "US 10 year treasury" names the bond's country, and a bond,
+          // pair or index has no venue to filter or re-search by (live Jev answered market=US, class=bond).
           const spokenMarket = verdict?.market && verdict.market !== STOCK_MARKET_NONE && !result.lookup.exchange
-            ? verdict.market : undefined;
+            && pool.some(match => listedClass(matchFacts(match).assetClass)) ? verdict.market : undefined;
           if (spokenMarket) {
             const local = pool.filter(match => sameStockMarket(marketMatchExchange(match), spokenMarket));
             // The search returned no line in the market named: search again in that market (once: the new

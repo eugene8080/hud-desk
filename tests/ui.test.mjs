@@ -6813,6 +6813,24 @@ test('Jarvis stock lookup asks for a cut-off name, confirms an inferred listing,
     assert.deepEqual(searched, ['Alphabet', 'Alphabet SW']);
     assert.ok(decisions().some(line => /^Stock decision market-search .*market=SW/.test(line)));
     assert.match(decisions().at(-1), /^Stock decision chosen .*listing=\[GOOGL SW Equity\]/);
+    await h.debounce();
+    // Asset classes (2026-12-16): live Jev answered "US 10 year treasury" with class=bond and market=US. The class
+    // keeps the bond candidates; the market does not re-search, because a bond has no venue.
+    rows['US 10 year treasury'] = [
+      described('MARDJU1T Index', 'US-Japan 10 Year Treasury Spread', undefined, undefined, undefined, 'Index', 'Index'),
+      described('MARDCU1T Index', 'US-Canada 10 Year Treasury Spread', undefined, undefined, undefined, 'Index', 'Index'),
+      described('CT10 Govt', 'Current United States 10 Year Government Note', '349063', undefined, undefined, 'US GOVERNMENT', 'Note'),
+      described('GT10 Govt', 'Generic United States 10 Year Government Note', undefined, undefined, undefined, 'US GOVERNMENT', 'Note'),
+    ];
+    answer = request => ({ first: request.choices.find(choice => /CT10 Govt/.test(choice.label)).id, second: 'STOCK_1',
+      confidence: 38, alternative: 20, market: 'US', names_company: 97, asset_class: 'BOND' });
+    searched.length = 0;
+    await say('Open the stock chart for US 10 year treasury.');
+    assert.deepEqual(searched, ['US 10 year treasury']);
+    assert.ok(asked.at(-1).assetClasses.some(row => row.id === 'BOND'));
+    assert.ok(decisions().some(line => /^Stock decision understanding-jev-\d+ .*class=bond/.test(line)));
+    assert.ok(!decisions().some(line => /market-search .*market=US/.test(line)));
+    assert.match(decisions().at(-1), /^Stock decision ask-listing .*listing=\[CT10 Govt,GT10 Govt\]/);
   }
 });
 
