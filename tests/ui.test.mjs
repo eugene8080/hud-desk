@@ -473,8 +473,6 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
       timers: { setTimeout: options.previewContext ? setImmediate : () => {} },
     }) },
     './glasses-shot': shotExports,
-    // Overlay (2026-12-16, app/src/overlay.ts): the phone camera view needs a real DOM; these stub pages get none.
-    './overlay': { mountOverlay: () => null },
     './share': shareExports,
     './chat-share': chatShareExports,
     // The phone's chat picker is DOM-only (tests/sharing.test.mjs); main.ts reads its page size.

@@ -1,5 +1,6 @@
 import type { ImuHudStreamFactory } from '../../imu';
 import type { Lang } from '../../i18n';
+import type { PhoneExtra } from '../../phone-extras';
 import type { HudContext, HudDesign, HudField, HudRenderer } from '../hud-pure.mjs';
 import type { HudOverrides } from '../hud-catalog';
 import type { HudCanvas } from '../hud-render';
@@ -83,10 +84,14 @@ export type PrivateHudStyle = {
   };
 };
 
-// Only entry modules are loaded. Helpers can use any filename that does not end in .style.ts.
+// Only entry modules are loaded. Helpers can use any filename that does not end in .style.ts or .extra.ts.
 const modules = import.meta.glob<PrivateHudStyle>('./private/*.style.ts', { eager: true, import: 'default' });
 export const privateHudStyles = Object.values(modules);
 export const privateHudStyle = (id: string) => privateHudStyles.find(style => style.id === id);
+
+// Phone extras (app/src/phone-extras.ts): private phone-side features, one top-level *.extra.ts entry each.
+const extraModules = import.meta.glob<PhoneExtra>('./private/*.extra.ts', { eager: true, import: 'default' });
+export const privatePhoneExtras: readonly PhoneExtra[] = Object.values(extraModules);
 
 export function privateHudText(lang: Lang, key: string, ...args: (string | number)[]): string {
   for (const { strings } of privateHudStyles) {

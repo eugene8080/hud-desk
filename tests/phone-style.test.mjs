@@ -561,9 +561,7 @@ test('the previews take the touches on their canvases only, and the control hint
   assert.match(css, /#glasses-canvas, #glasses-settings-canvas \{ touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none;/);
   assert.match(css, /\.lens-touch \{[^}]*pointer-events: none;/, 'the feedback layer takes no touch');
   const takers = [...css.matchAll(/([^{}]+)\{[^}]*touch-action: none/g)].map(m => m[1].trim().split('\n').pop().trim());
-  // The Overlay's photo game drags the globe on its overlay, only while the globe is being placed (2026-12-16).
-  assert.deepEqual(takers.filter(rule => rule !== '.overlay.placing #overlay-overlay'), ['.black-cover', '#glasses-canvas, #glasses-settings-canvas']);
-  assert.ok(takers.includes('.overlay.placing #overlay-overlay'), 'the Overlay globe drag');
+  assert.deepEqual(takers, ['.black-cover', '#glasses-canvas, #glasses-settings-canvas']);
   // The swipe arrow is each canvas's next element (glasses-strip.ts); the touch layer comes after it.
   assert.match(body, /<canvas id="glasses-canvas"[^>]*><\/canvas><span class="lens-swipe-cue" aria-hidden="true"><\/span><span class="lens-touch" id="glasses-touch" aria-hidden="true"><\/span><\/div>/);
   assert.match(body, /<canvas id="glasses-settings-canvas"[^>]*><\/canvas>\s*<span class="lens-swipe-cue" aria-hidden="true"><\/span>\s*<span class="lens-touch" id="glasses-settings-touch" aria-hidden="true"><\/span>\s*<\/div>/);

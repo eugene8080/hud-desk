@@ -52,23 +52,41 @@ Read-only search of user's logged-in Even Realities Discord on2026-11-03:
   durable tracking, cross-linked in Discord. This is a recommendation based on the
   observed precedent, not an official submission rule. No message/issue was sent.
 
-## Camera for Even Hub plugins (drafted 2026-12-16, not submitted)
+## Camera for Even Hub plugins (drafted 2026-12-16, updated 2026-12-16, not submitted)
 
-Request: grant WebView `getUserMedia` video to Even Hub plugins, with the Android / iOS permission prompt, per plugin
-and revocable in the Even app (audio only when a plugin asks for it, under the same rules). Today the WebView answers a
-plugin's camera request with a refusal and no prompt.
+Request, three parts, all inside the Even app's WebView:
 
-What HUD Desk would use it for: the Overlay view (`docs/overlay.md`). The phone's rear camera fills the phone screen
-behind the glasses' HUD while a power level runs, and the shutter makes one PNG of the camera with the HUD over it,
-which the user shares or saves. The camera starts only after a tap, every track stops when the page hides, and nothing
-is recorded or uploaded.
+1. Grant `getUserMedia` video to Even Hub plugins, with the Android / iOS permission prompt, per plugin and revocable
+   in the Even app (audio only when a plugin asks for it, under the same rules). Today the WebView answers a plugin's
+   camera request with a refusal and no prompt.
+2. Return the photo from a camera capture file input (`<input type="file" accept="image/*" capture="environment">`).
+   Today the camera opens, the user takes and confirms a photo, and nothing comes back to the page.
+3. Support the Web Share API with files (`navigator.share({ files })`), or offer an equivalent "share / save image"
+   bridge call. Today no share sheet opens for a PNG.
+
+What HUD Desk would use it for: a camera overlay feature. The phone's rear camera fills the phone screen behind the
+glasses' HUD while a power level runs, and the shutter makes one PNG of the camera with the HUD over it, which the
+user shares or saves. The camera starts only after a tap, every track stops when the page hides, and nothing is
+recorded or uploaded.
 
 Observed 2026-12-16 (Eugene's Android phone, Even app with the Android camera permission granted, last used
 2026-12-11; HUD Desk beta 1.0.400): `navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' },
 audio: false })` exists and rejects with `NotAllowedError` at once (under 350 ms), with no prompt. The bridge log has
-`Overlay camera: NotAllowedError -> unavailable` three times (the time was not logged then; the line now carries it).
-This looks like the WebView's `WebChromeClient.onPermissionRequest` not granting `RESOURCE_VIDEO_CAPTURE`. HUD Desk
-now falls back to `<input type="file" accept="image/*" capture="environment">` (a still photo, no live view).
+the camera line `NotAllowedError -> unavailable` three times (the time was not logged then; the line now carries it).
+This looks like the WebView's `WebChromeClient.onPermissionRequest` not granting `RESOURCE_VIDEO_CAPTURE`.
+
+Observed 2026-12-16 (same phone, HUD Desk beta 1.0.402), camera capture dropped: the file input with
+`capture="environment"` opened the camera; after the photo was taken and confirmed, the bridge log shows only
+`picker opened (shutter, camera)` and no `change` event, no file on the input when the page returned, and no reload.
+The same input without `capture` (the gallery chooser) worked end to end: the picked photo arrived, decoded and was
+composed. This looks like the WebView's `WebChromeClient.onShowFileChooser` launching the camera intent without an
+output URI, or dropping its result. HUD Desk now opens the gallery chooser by default with the hint "Take the photo
+with your camera first, then pick it here", and uses `capture` only on a phone where it has returned a photo before.
+
+Observed 2026-12-16 (same phone, beta 1.0.402), no Web Share with files: every share of the PNG fell back; no share
+sheet opened. A download link (`<a download>` on a blob URL) gave no file the user could find. Saving through the HUD
+Desk bridge to the PC worked. HUD Desk now offers Save on the PC first and Download second when the share sheet is not
+available, and says where the file went.
 
 Draft message for Eugene to post (Even Realities developer Discord, even-hub-help forum, or support). Not posted:
 
@@ -82,9 +100,18 @@ Draft message for Eugene to post (Even Realities developer Discord, even-hub-hel
 > like the WebView's `onPermissionRequest` does not grant `RESOURCE_VIDEO_CAPTURE` (iOS: `WKUIDelegate`'s media capture
 > decision).
 >
+> Two related gaps on Android (Even app with the camera permission granted):
+>
+> - A file input with `capture="environment"` opens the camera, but after the photo is taken and confirmed nothing
+>   comes back to the page (no `change` event, no file). Without `capture` (the gallery chooser) the picked photo does
+>   come back. It looks like `onShowFileChooser` drops the camera intent's result.
+> - `navigator.share({ files: [png] })` opens no share sheet. Could the WebView support the Web Share API with files,
+>   or could the SDK offer a "share / save image" call?
+>
 > Use case: HUD Desk shows the phone's rear camera behind a HUD that mirrors the glasses, and lets the user take a
 > photo of it to share. The camera starts only after a tap and stops when the page hides; nothing is recorded or
-> uploaded. For now we fall back to a file input with `capture`, which gives a still photo but no live view.
+> uploaded. For now we ask the user to take the photo with the camera app and pick it from the gallery, and we save
+> the picture through our PC bridge.
 >
 > Thanks!
 

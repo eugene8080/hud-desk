@@ -47,11 +47,11 @@ export function appLoader({ stubs = {}, globals = {} } = {}) {
     let source = readFileSync(new URL(file, src), 'utf8');
     if (file === 'hud-home/styles/private-registry.ts') {
       const folder = new URL('./hud-home/styles/private/', src);
-      const entries = process.env.HUD_PRIVATE_STYLES === '1' && existsSync(folder)
-        ? readdirSync(folder).filter(name => name.endsWith('.style.ts')).sort() : [];
-      // Match Vite's eager default imports in the CommonJS test VM.
-      const modules = entries.map(name => 'require(' + JSON.stringify('./private/' + name) + ').default');
-      source = source.replace(/import\.meta\.glob<PrivateHudStyle>\([^\n]+\)/, '[' + modules.join(', ') + ']');
+      // Match Vite's eager default imports in the CommonJS test VM: the styles (*.style.ts) and the phone extras
+      // (*.extra.ts, app/src/phone-extras.ts), each glob by the suffix in its pattern.
+      const names = process.env.HUD_PRIVATE_STYLES === '1' && existsSync(folder) ? readdirSync(folder).sort() : [];
+      source = source.replace(/import\.meta\.glob<\w+>\('\.\/private\/\*(\.\w+\.ts)'[^\n]*\)/g, (_, suffix) =>
+        '[' + names.filter(name => name.endsWith(suffix)).map(name => 'require(' + JSON.stringify('./private/' + name) + ').default').join(', ') + ']');
     }
     const { outputText } = ts.transpileModule(source, {
       compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },

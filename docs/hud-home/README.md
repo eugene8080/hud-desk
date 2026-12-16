@@ -636,6 +636,18 @@ The same contract supplies optional Jarvis rendering, separate image bands, and
 HUD motion support. The generic calibration probe remains available in Diagnostics
 in builds without a private motion style.
 
+### Phone extras
+
+The same ignored folder can hold phone extras: top-level `*.extra.ts` files whose default
+export satisfies `PhoneExtra` from `app/src/phone-extras.ts` (2026-12-16). The public app
+has no extra and no markup for one. `main.ts` calls `entitled(unlockedPremiumIds)` with
+the premium style IDs the licence unlocks (empty without a licence), mounts an extra the
+first time it is entitled, and then switches it on or off with each licence change. A
+mounted extra adds its own markup, styles and strings (never the public `data-i18n`),
+hides all of it when switched off, and receives the power level hooks (`powerStart`,
+`powerFrame`, `powerPhase`, `powerEnd`) only while on. Each call is guarded, so a failing
+extra logs one line and the app goes on. `HUD_PRIVATE_STYLES=0` removes this glob too.
+
 `npm run beta:update -- "What changed"` uses the installed style library by default.
 For a store package from a checkout with the library linked, set
 `HUD_PRIVATE_STYLES=0`. For example, in PowerShell:
