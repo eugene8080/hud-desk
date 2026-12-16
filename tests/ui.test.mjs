@@ -16389,6 +16389,15 @@ if (process.env.HUD_PRIVATE_STYLES === '1') {
   register({ test, assert, harness, moduleHarness, isHudPage, menuItems, container, previewGestures });
 }
 
+async function fireHudPowerTimer(h, delay) {
+  const timer = [...h.timeouts].find(([, entry]) => entry.delay === delay);
+  if (!timer) return false;
+  h.timeouts.delete(timer[0]);
+  timer[1].fn();
+  await h.flush();
+  return true;
+}
+
 test('HUD long-press menu puts Detect power level first (G2 Row 2 after Display off) in 9 languages and runs on non-globe HUD styles with tap-to-dismiss', async () => {
   for (const lang of i18nExports.LANGS) {
     const dict = i18nExports.dictionaryFor(lang);
@@ -16405,6 +16414,7 @@ test('HUD long-press menu puts Detect power level first (G2 Row 2 after Display 
     assert.equal(items[0].itemName, 'Detect power level', `${styleId}: menuItems[0] is Row 2 right after OS Display off`);
     const beforeImgs = h.images.length;
     await h.menu(items[0].itemID);
+    assert.ok(await fireHudPowerTimer(h, 400), 'a host without a foreground enter uses the fallback');
     let ticks = 0;
     for (let i = 0; i < 80; i++) {
       const tick = [...h.timeouts.entries()].find(([, t]) => t.delay <= 160);
@@ -16421,6 +16431,99 @@ test('HUD long-press menu puts Detect power level first (G2 Row 2 after Display 
     assert.equal(h.pages.length, pagesBefore, `${styleId}: tap dismisses power-level without opening a module`);
   }
 });
+
+for (const order of ['menu first', 'foreground first', 'late foreground', 'action list', 'voice']) {
+  test(`HUD power level reaches its final hold once (${order})`, async () => {
+    const { createHudJarvisAnimator } = appLoader()('hud-home/hud-jarvis-anim');
+    let starts = 0;
+    let now = 0;
+    const rendered = [];
+    const h = await moduleHarness({
+      storage: { 'hud-start': 'on', 'hud-style': 'vector-ledger', 'wake-word-enabled': order === 'voice' ? 'on' : 'off' },
+      capabilities: { modules: ['coding', 'email'], voice: true, wakeWord: true },
+      wakeWord: async (_id, action) => ({ detected: action === 'score', capture: true }),
+      wakeText: 'Detect power level.',
+      hudJarvisAnimator: {
+        createHudJarvisAnimator: deps => {
+          const animator = createHudJarvisAnimator({ ...deps, now: () => now });
+          return {
+            ...animator,
+            animate(frames, options) {
+              if (frames.length !== 69) return animator.animate(frames, options);
+              starts++;
+              return animator.animate({
+                length: frames.length,
+                at(index) { rendered.push(index); return frames.at(index); },
+              }, options);
+            },
+          };
+        },
+      },
+    });
+    const pickPower = () => h.menu(h.pages.at(-1).menuObject.menuItems[0].itemID);
+    if (order === 'voice') {
+      h.audio(10240);
+      await h.flush();
+      h.audio(128000);
+      await h.flush();
+      for (let i = 0; !starts && i < 12; i++) {
+        const tick = [...h.timeouts.values()].find(t => t.delay <= 160);
+        if (!tick) break;
+        now += tick.delay;
+        await fireHudPowerTimer(h, tick.delay);
+      }
+      assert.equal(await fireHudPowerTimer(h, 400), false, 'voice does not wait for a menu timeout');
+      assert.equal(h.transcriptions.length, 1);
+    } else if (order === 'action list') {
+      await h.key(',', { ctrlKey: true });
+      await h.pickRow(0);
+      assert.ok(isHudPage(h.pages.at(-1)), 'the list action remounts the HUD before starting');
+      assert.ok(await fireHudPowerTimer(h, 400));
+    } else if (order === 'late foreground') {
+      await pickPower();
+      assert.ok(await fireHudPowerTimer(h, 400));
+      const pages = h.pages.length;
+      await h.system(4);
+      assert.equal(h.pages.length, pages, 'late enter keeps the acknowledged page playing');
+    } else {
+      const rebuild = h.bridge.rebuildPageContainer;
+      const painted = Promise.withResolvers();
+      h.bridge.rebuildPageContainer = async page => {
+        await painted.promise;
+        return rebuild(page);
+      };
+      await h.system(5);
+      if (order === 'menu first') {
+        await pickPower();
+        const pages = h.pages.length;
+        await h.tap();
+        assert.equal(h.pages.length, pages, 'a click during menu return cannot open a module');
+      }
+      await h.system(4);
+      if (order === 'foreground first') await pickPower();
+      assert.equal(starts, 0, 'the old page must not start an animation');
+      if (order === 'foreground first') {
+        assert.ok(await fireHudPowerTimer(h, 400), 'simulate a repaint taking longer than the fallback');
+        assert.equal(starts, 0, 'the fallback must also wait for the repaint');
+      }
+      painted.resolve();
+      await h.flush();
+      assert.equal(await fireHudPowerTimer(h, 400), false, 'a completed return leaves no fallback timer');
+    }
+    assert.equal(starts, 1);
+    for (const elapsed of [2000, 4000, 4000]) {
+      now += elapsed;
+      const tick = [...h.timeouts.values()].find(t => t.delay <= 160);
+      assert.ok(tick, 'the mounted scan still has an animation timer');
+      await fireHudPowerTimer(h, tick.delay);
+    }
+    assert.equal(rendered[0], 0, 'the first frame begins the scan');
+    assert.ok(rendered.some(index => index > 0 && index < 68), 'the scan renders intermediate frames');
+    assert.equal(rendered.at(-1), 68, 'the final frame locks the reading');
+    assert.ok(await fireHudPowerTimer(h, 3000), 'the final reading is held for three seconds');
+    assert.equal(starts, 1, 'the same selection never starts twice');
+  });
+}
 
 // Keys and voice commands in every long-press menu (Eugene, 2026-12-15: "can you make the ? menu appear in the
 // context menu too?"): the row ends the HUD's, a module list's and a reader's menu; it opens the '?' page, a swipe
