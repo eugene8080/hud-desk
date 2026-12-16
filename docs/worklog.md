@@ -55,6 +55,17 @@ the right of the footer (`tickerTiles`, a longer label would cover the source li
 loses its left end under the standby label (audit finding 5): both left for a follow-up. No beta, push or bridge
 restart (brief).
 
+2026-12-16 UTC beta 1.0.393 (bridge unchanged, 1.0.392): merged worker wake-visible (Codex GPT-6.2 Sol, 73b22797): the phone-visible flag was read once at load and changed only on visibilitychange, which the Even WebView can skip after an update; now a live check, refresh on interaction, a status tap re-check, and a diagnostics line naming the fallback. Open: real Even app update-and-reopen check.
+
+2026-12-16 UTC worker wake-visible (`task_023194291cd3`). Hey Jarvis now reads phone visibility live and rechecks on phone focus,
+pageshow, pointer/touch/click (including a tap on the paused status), glasses foreground events, and every two
+seconds during a phone foreground pause. A stale pagehide clears on a new visible reading or a visible phone
+event. Phone recovery keeps the glasses foreground gate in place, and fallback transitions record their source
+in Diagnostics. Simulated Even bridge tests cover hidden startup, missed visibilitychange and pageshow, and the
+background and exit gates. TypeScript and the production build passed. The full suite had 2,375 passes, two skips,
+and zero failures. Reproducing the update and reopen sequence on the real Even app and G2 remains open. App-only
+change. Beta release and bridge restart were outside this dispatch.
+
 2026-12-16 UTC beta 1.0.392 (bridge 1.0.392): merged worker jarvis-capture (Claude Opus, 4178b141). Cause: the bridge noise floor learned only from quiet frames, so a G2 room level of 90 RMS or more froze it and end of speech never fired (0 of 90 timing lines in 1.0.389 had speechEnd); all 39 empty transcripts were follow-up windows opened by room noise. Now an adaptive floor (20th percentile of 2 s), no-speech wake ends at 1.5 s, wake-word-only transcript answers with a random reply and re-arms. Open: G2 check; read the [wake-word] capture lines in the bridge log.
 
 2026-12-16 UTC worker jarvis-capture (Claude Opus 5.5, task `task_9623ec15d78b`), branch `eugene8080/jarvis-capture`,

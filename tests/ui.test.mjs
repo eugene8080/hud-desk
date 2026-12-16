@@ -267,7 +267,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
   // The stub page: elements by id, and the document's own listeners (visibilitychange, selectionchange) so a
   // test can hide and show the page (h.visibility).
   const documentListeners = new Map();
-  const pageDocument = { getElementById: element, visibilityState: 'visible', addEventListener(name, fn) {
+  const pageDocument = { getElementById: element, visibilityState: options.initialVisibility ?? 'visible', addEventListener(name, fn) {
     const previous = documentListeners.get(name);
     documentListeners.set(name, previous ? event => { previous(event); fn(event); } : fn);
   } };
@@ -527,9 +527,11 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     pageshow: () => { windowListeners.get('pageshow')?.(); },
     // The page hidden (screen off, phone locked, Even app in the background) or shown again.
     visibility: async state => { pageDocument.visibilityState = state; documentListeners.get('visibilitychange')?.(); await flush(); },
+    setVisibility: state => { pageDocument.visibilityState = state; },
+    focus: () => { windowListeners.get('focus')?.(); },
     blur: () => { windowListeners.get('blur')?.(); },
-    // A tap on the phone page: the document's click listener (main.ts listens in the capture phase), target a stub.
-    tapPage: async (target = { tagName: 'DIV' }) => { documentListeners.get('click')?.({ type: 'click', isTrusted: true, target }); await flush(); },
+    // Phone input reaches the document's capture listeners before the tapped control.
+    tapPage: async (target = { tagName: 'DIV' }, type = 'click') => { documentListeners.get(type)?.({ type, isTrusted: true, target }); await flush(); },
     // Bluetooth keyboard on the phone: target defaults to the page body (no text box focused).
     key: (key, extra) => keyEvent('keydown', key, extra),
     keyup: (key, extra) => keyEvent('keyup', key, extra),
@@ -6422,6 +6424,96 @@ test('Hey Jarvis defaults off, pauses for wear and foreground changes, and yield
   h.pagehide();
   await h.visibility('visible');
   assert.equal(status.textContent, 'Standby · say Hey Jarvis', 'unlock can deliver visibilitychange without pageshow');
+});
+
+function hiddenWakeHarness(initialVisibility = 'hidden') {
+  return harness(2, true, 'tap', '', 0, false, '', '', '', {
+    initialVisibility,
+    capabilities: { wakeWord: true }, storage: { 'wake-word-enabled': 'on' },
+    wakeWord: async () => ({ detected: false }),
+  });
+}
+
+function wakePhoneTimers(h) {
+  return [...h.timers].filter(([id]) => h.intervalDelays.get(id) === 2000).map(([, fn]) => fn);
+}
+
+const phoneResumeChecks = {
+  pageshow: h => h.pageshow(),
+  focus: h => h.focus(),
+  pointerdown: h => h.tapPage(undefined, 'pointerdown'),
+  touchstart: h => h.tapPage(undefined, 'touchstart'),
+  click: h => h.tapPage(),
+  'status tap': h => h.tapPage(h.elements.get('wake-status')),
+  FOREGROUND_ENTER: h => h.system(4),
+  'paused timer': h => {
+    const checks = wakePhoneTimers(h);
+    assert.equal(checks.length, 1);
+    checks[0]();
+  },
+};
+
+for (const [cause, check] of Object.entries(phoneResumeChecks)) {
+  test(`Hey Jarvis rechecks live phone visibility on ${cause} when visibilitychange is missing`, async () => {
+    const h = await hiddenWakeHarness();
+    const status = h.elements.get('wake-status');
+    assert.equal(status.textContent, 'Listening paused: the Even app is hidden on the phone');
+    await check(h);
+    await h.flush();
+    assert.equal(status.textContent, 'Listening paused: the Even app is hidden on the phone');
+    assert.deepEqual(h.mic, [], 'the fallback cannot open the mic while the phone is hidden');
+
+    h.setVisibility('visible');
+    await check(h);
+    await h.flush();
+    assert.equal(status.textContent, 'Standby · say Hey Jarvis');
+    assert.deepEqual(h.mic, [true]);
+    assert.equal(wakePhoneTimers(h).length, 0);
+    const log = `Hey Jarvis foreground: phone visible (${cause})`;
+    assert.equal(h.elements.get('diag').textContent.split('\n').filter(line => line === log).length, 1);
+  });
+}
+
+test('Hey Jarvis recovers from a missed pageshow with a visible edge or a visible phone interaction', async () => {
+  const h = await hiddenWakeHarness('visible');
+  const status = h.elements.get('wake-status');
+  h.pagehide();
+  await h.system(4);
+  phoneResumeChecks['paused timer'](h);
+  assert.equal(status.textContent, 'Listening paused: the HUD Desk page is hidden');
+  assert.deepEqual(h.mic, [true, false], 'a steady visible reading or glasses entry does not undo pagehide');
+
+  h.setVisibility('hidden');
+  phoneResumeChecks['paused timer'](h);
+  h.setVisibility('visible');
+  phoneResumeChecks['paused timer'](h);
+  await h.flush();
+  assert.equal(status.textContent, 'Standby · say Hey Jarvis');
+
+  h.pagehide();
+  await h.tapPage(status);
+  assert.equal(status.textContent, 'Standby · say Hey Jarvis');
+  assert.match(h.elements.get('diag').textContent, /Hey Jarvis foreground: page shown \(status tap\)/);
+});
+
+test('Hey Jarvis phone recovery leaves backgrounded and exited glasses paused', async () => {
+  const h = await hiddenWakeHarness();
+  const status = h.elements.get('wake-status');
+  await h.system(5);
+  h.setVisibility('visible');
+  await h.tapPage(status);
+  assert.equal(status.textContent, 'Listening paused: glasses are showing another screen');
+  assert.deepEqual(h.mic, []);
+  await h.tap();
+  assert.equal(status.textContent, 'Standby · say Hey Jarvis');
+
+  await h.system(7);
+  h.pagehide();
+  await h.tapPage(status);
+  h.focus();
+  await h.flush();
+  assert.equal(status.textContent, 'Listening paused: HUD Desk closed on the glasses');
+  assert.deepEqual(h.mic, [true, false]);
 });
 
 test('Hey Jarvis stays armed until the glasses actually exit the HUD', async () => {
