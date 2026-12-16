@@ -1,5 +1,9 @@
 # Voice commands: Hey Jarvis, Hey Even, and the keyboard-to-voice review
 
+> **2026-12-16: Hey Jarvis becomes navigation only.** Stock lookup, price questions, mail actions and every AI Chat
+> path leave Jarvis. Design and phases: [jarvis-navigation.md](jarvis-navigation.md). Sections below describe 1.0.388
+> until the phase 2 worker updates them.
+
 Generated: 2026-12-16
 
 The glasses' **?** page has two pages. Page 1 lists the keys (`keysAll` in `app/src/i18n/*.ts`). Page 2 lists the

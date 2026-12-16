@@ -1,0 +1,83 @@
+# Hey Jarvis: navigation only (design, 2026-12-16)
+
+Updated: 2026-12-16
+
+This replaces the earlier direction in [voice-commands.md](voice-commands.md) where Jarvis also looked up stocks,
+answered price questions, acted on mail and handed sentences to AI Chat. Those parts are removed by this design.
+
+## Why
+
+Eugene (2026-12-16): HUD Desk is a desktop companion with many tools. An analyst researching a company picks a tool
+(articles, Bloomberg, AI chat, mail, code, a model in Excel) and works in it; one assistant does not do all of them.
+Jarvis was confused by sentences such as "what's happening with NVIDIA", "why is nvidia share price dropping" and
+"look up nvidia", because each fits several of its jobs (lookup, AI question, navigation). It was also slow for long
+sentences, its text overlapped other text on some screens, and the words it heard were not visible while he spoke.
+His decision: "strip it down to the bare bones and use JARVIS only for navigation. not even to open stock pages."
+
+Model: the TypeSafe smart-home demo (https://docs.typesafe.ai/demos/smart-home), where Jev is a fast gatekeeper
+over a closed set of actions, and the fan-out pattern (https://docs.typesafe.ai/patterns/fan-out): one request
+carries every question, evaluated in parallel.
+
+## Decisions (Eugene, 2026-12-16)
+
+1. Jarvis does navigation only. No stock lookup, no price questions, no mail actions (archive, star), no "ask
+   Claude ...", no AI Chat fallback, no "Send to AI Chat?" confirm. Jarvis never calls an LLM or a paid AI.
+2. Anything that is not a navigation command shows **Not a navigation command** on one line; nothing else happens and
+   nothing is sent anywhere.
+3. Markets gets no voice search for now (ring and phone only). The Markets lookup code stays for typed search.
+4. Archive mail and star this mail leave Jarvis; the ring does them.
+5. Hey Even is unchanged by this design.
+
+## Command set
+
+| Kind | Shown phrase (short forms still accepted) |
+| --- | --- |
+| Modules | coding, email, messaging, markets, open reader, ai chat, go home |
+| Move | next, previous, back (exit, close, cancel, go back), next module, previous module |
+| Select | number &lt;N&gt; (visible numbered rows only) |
+| Reader position | page &lt;N&gt;, &lt;N&gt; percent (in a reader) |
+| Screen | refresh page |
+| Menus | open menu, recent, voice commands |
+| Control | stop listening |
+| Hidden | power level (local easter egg, unchanged) |
+
+Removed besides the lookup, price, mail and AI paths: **new chat** (it starts work in AI Chat rather than
+moving between screens; open AI Chat and start a chat there).
+
+A command that does not apply on the current screen answers **Could not run command** and changes nothing.
+
+## Recognition path
+
+1. **Exact grammar on the phone** (`app/src/wake-word.ts` WAKE_COMMANDS). Most commands end here.
+2. **On a miss, one Understanding request** with the fan-out shape: a Choice over the navigation commands that apply on
+   this screen plus `NOT_NAVIGATION`, with scores. Run only above the existing score and margin thresholds; otherwise
+   **Not a navigation command**. Providers: TypeSafe Jev (through the PC, or Jev Router on OpenRouter) or local Ollama.
+   These are small classifiers over a closed list, not chat models; no free text is generated.
+3. Nothing else. No lookup, no LLM answer, no AI Chat.
+
+## Capture and speed
+
+- Commands are 1 to 3 words: maximum capture about 2.5 s, end on 400-500 ms of silence, no hold for unfinished phrases
+  (the 1.2 s hold and 7 s cap of 1.0.388 were for long lookups and go away).
+- Constrained recognition, compared by measurement: Whisper with an initial prompt of the command phrases, against a
+  grammar-only recogniser (for example Vosk with a phrase list), on the 816-clip set
+  (`scripts/benchmark-voice-command-forms.mjs`) and on recordings of Eugene's voice through the G2 microphone.
+- Target: about 1 s from end of speech to the screen changing. The per-command timing line (1.0.388) is the measure.
+
+## One display on every surface
+
+- Jarvis draws only in one reserved line on each surface (HUD, module lists, Reader list, open article, long-press
+  menus, Markets, Coding, AI Chat), never over content.
+- States: `Jarvis ...` while listening; the live words heard, updated while speaking; then the result or
+  **Not a navigation command**.
+- One shared render routine used by all surfaces; a golden image per surface guards against overlap.
+
+## Phases
+
+| Phase | Work | Status |
+| --- | --- | --- |
+| 1 | Audit every surface in the simulator: what Jarvis shows, where it overlaps; screenshots | dispatched 2026-12-16 |
+| 2 | Strip Jarvis to navigation; remove lookup, price, mail and AI paths; Not a navigation command; voice commands page and docs | dispatched 2026-12-16 |
+| 3 | One display layer and live transcript on all surfaces, golden images (after 1 and 2) | open |
+| 4 | Speed: short capture, constrained recognition, measured | open |
+| 5 | Jev fan-out for paraphrases ("take me to my emails") over the navigation list | open |
