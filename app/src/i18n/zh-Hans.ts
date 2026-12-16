@@ -1682,6 +1682,8 @@ export const zhHans: Record<Key, string> = {
   wakePausedBusy: "监听已暂停：正在执行其他操作",
   wakeIdleAnim: "待机时旋转 Jarvis 图标",
   wakeIdleAnimHint: "待机时在 HUD 上旋转 Jarvis 图标。关闭以节省眼镜电量。",
+  powerLevelSound: "战斗力测量音效",
+  powerLevelTest: "试听音效",
   batteryLogTitle: "电池日志",
   batteryLogHint: "读数在此手机上保留 14 天。可在诊断中比较眼镜耗电量。",
   batteryLogOn: "日志已开启。",

@@ -1674,6 +1674,8 @@ export const ja: Record<Key, string> = {
   wakePausedBusy: "聞き取りを一時停止中：別の操作を実行中です",
   wakeIdleAnim: "待機中の Jarvis マークをアニメーション",
   wakeIdleAnimHint: "待機中、HUD 上の Jarvis マークを回転させます。グラスのバッテリーを節約するにはオフにしてください。",
+  powerLevelSound: "戦闘力測定の効果音",
+  powerLevelTest: "効果音を試す",
   batteryLogTitle: "バッテリーログ",
   batteryLogHint: "このスマートフォンに測定値を14日間保存します。診断でグラスのバッテリー消費を比較できます。",
   batteryLogOn: "記録中です。",

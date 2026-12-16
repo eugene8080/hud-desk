@@ -1683,6 +1683,8 @@ export const zhHant: Record<Key, string> = {
   wakePausedBusy: "暫停聆聽：正在執行其他操作",
   wakeIdleAnim: "待機時旋轉 Jarvis 圖示",
   wakeIdleAnimHint: "待機時在 HUD 上旋轉 Jarvis 圖示。關閉以節省眼鏡電量。",
+  powerLevelSound: "戰鬥力測量音效",
+  powerLevelTest: "試聽音效",
   batteryLogTitle: "電池記錄",
   batteryLogHint: "讀數在此手機上保留 14 天。可在診斷中比較眼鏡耗電量。",
   batteryLogOn: "記錄已開啟。",

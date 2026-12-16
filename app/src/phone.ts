@@ -61,6 +61,7 @@ export type GlassesList = { rows: GlassesRow[]; count: string };
 export type PhonePrefKey = 'phone-ai-open' | 'phone-closed' | 'phone-open' | 'phone-settings-open' | typeof SHARE_FOOTER_KEY;
 
 export type PhoneDeps = {
+  onPageChange?(): void;
   phonePref(key: PhonePrefKey): string;
   setPhonePref(key: PhonePrefKey, value: string): Promise<void>;
   // Settings > Email accounts: every mailbox the bridge has, with its state.
@@ -525,6 +526,7 @@ export function createPhone(deps: PhoneDeps) {
     byId('page-home').hidden = next !== 'home';
     byId('page-settings').hidden = next !== 'settings';
     if (changed) {
+      deps.onPageChange?.();
       byId('page-home').style.paddingBottom = '';
       byId('page-settings').style.paddingBottom = '';
       collapseHome();

@@ -29,6 +29,7 @@ import type { AiEngineChoice, NewsOverview, PictureEngine, ProcessingModel } fro
 import { calendarError, eventReviewLines, pendingEvent } from './ai-calendar';
 import { applyPage, extraDimmingLabel, getLang, LANG_AUTO, LANG_NAMES, parseLangPref, resolveLang, setLang, t as tr, type Key, type Lang, type LangPref } from './i18n';
 import { buildPowerLevelTimeline, createWakeWord, parseWakeFollowUp, POWER_LEVEL_HOLD_MS, POWER_LEVEL_OVERLOAD, randomPowerLevel, wakeCommandLabel, wakeNumberCorrection, wakeVocabulary, WAKE_COMMAND_PHRASES, WAKE_NUMBER_PHRASES, type WakeCommand, type WakePhase, wakeTimingLine } from './wake-word';
+import { createPowerLevelSound } from './power-level-sound';
 import { intentFailureFromError, intentMessages, isPhoneUnderstanding, parseUnderstanding, readIntentFailure,
   understandVoice, type IntentAction, type IntentFailure, type IntentProvider, type IntentRanking, type IntentScreen, type Understanding } from './voice-intent';
 import { createKeyField, type KeyFieldHandle } from './phone-key-field';
@@ -4606,6 +4607,7 @@ let twinIrisFrame = 0;
 let twinLoopMode: 'idle' | 'active' | undefined;
 
 function cancelHudJarvisAnimations() {
+  powerLevelSound.stopCommand();
   singleTileJarvisOwner = undefined;
   jarvisLoopMode = undefined;
   jarvisIrisFrame = 0;
@@ -10823,6 +10825,11 @@ const MAX_REC_SEC = 60;
 const WAKE_WORD_KEY = 'wake-word-enabled';
 const WAKE_FOLLOW_UP_KEY = 'wake-follow-up';
 const WAKE_IDLE_ANIM_KEY = 'wake-idle-anim';
+const POWER_LEVEL_SOUND_KEY = 'power-level-sound';
+const powerLevelSound = createPowerLevelSound(
+  () => typeof window.AudioContext === 'function' ? new window.AudioContext() : undefined,
+  line => diag(line, true, POWER_LEVEL_SOUND_KEY),
+);
 const WAKE_UNDERSTANDING_KEY = 'wake-understanding';
 let wakeUnderstanding: Understanding = 'local';
 let wakeIntentReady = false;
@@ -11591,6 +11598,7 @@ function formatWakeHomeText(heard: string, result: string | undefined, maxPx: nu
 }
 
 function clearWakeCaption(restoreSteady = true, immediate = false) {
+  powerLevelSound.stopCommand();
   clearTimeout(wakeCaptionTimer);
   clearTimeout(wakeChatterTimer);
   return queueWakeCaption(async () => {
@@ -12004,6 +12012,7 @@ function runPowerLevelEasterEgg(owner: TextScreen, value: number, menuPowerFallb
     };
     const finalState = stateAt(timeline.length - 1);
     const scheduleAutoHide = (caption: WakeCaption) => {
+      powerLevelSound.stopCommand();
       if (wakeCaption === caption && current === owner && glassesState.items === page) {
         clearTimeout(wakeCaptionTimer);
         wakeCaptionTimer = setTimeout(() => { if (wakeCaption === caption) void clearWakeCaption(); }, POWER_LEVEL_HOLD_MS);
@@ -12022,9 +12031,12 @@ function runPowerLevelEasterEgg(owner: TextScreen, value: number, menuPowerFallb
       animator.stopLoop();
       twinLoopMode = undefined;
       animator.noteExternalTile(Array.from(fastImg.data));
+      const frameMs = hudBands().frameMs;
+      const soundFrame = powerLevelSound.start(value, frameMs);
       animator.animate({
         length: timeline.length,
         at: index => {
+          soundFrame?.(index);
           owner.twinJarvisBeat = (owner.twinJarvisBeat ?? 0) + 1;
           const tile = hudHome.renderFastBox({
             jarvis: twinJarvisFrameOf(owner, stateAt(index), 1, true),
@@ -12034,7 +12046,7 @@ function runPowerLevelEasterEgg(owner: TextScreen, value: number, menuPowerFallb
           if (caption.tiles?.[0]) caption.tiles[0].painted = tile;
           return tile;
         },
-      }, { frameMs: hudBands().frameMs, onComplete: () => scheduleAutoHide(caption) });
+      }, { frameMs, onComplete: () => scheduleAutoHide(caption) });
       return;
     }
 
@@ -12070,10 +12082,12 @@ function runPowerLevelEasterEgg(owner: TextScreen, value: number, menuPowerFallb
     let lastPrismRight: number[] | undefined;
     const expandCurve = [0.28, 0.58, 0.85];
     const standbyLabel = tr('wakeStandby');
+    const soundFrame = powerLevelSound.start(value, frameMs);
     // Lazy frame rendering: skips dropped intermediate frames without paying render cost or lagging behind ~10 s.
     animator.animate({
       length: timeline.length,
       at: index => {
+        soundFrame?.(index);
         const progress = !wasOpen && index < expandCurve.length ? expandCurve[index] : 1;
         const painted = hudHome.paintJarvis(cleanFull, stateAt(index), progress, inkLevel, false, ++jarvisIrisFrame, true, standbyLabel, tr('wakeStandbyShort'));
         const tile = pickTile(painted);
@@ -14410,6 +14424,7 @@ async function loadPreferences() {
   const wakeUnderstandingSelect = document.getElementById('wake-understanding') as HTMLSelectElement | null;
   if (wakeUnderstandingSelect) wakeUnderstandingSelect.value = wakeUnderstanding;
   wakeIdleAnimOn = (await prefs.get(WAKE_IDLE_ANIM_KEY)) !== 'off';
+  setPowerLevelSound((await prefs.get(POWER_LEVEL_SOUND_KEY)) !== 'off');
   bootAnimOn = bootAnimEnabled(await prefs.get(BOOT_ANIM_KEY));
   setBatteryLog((await prefs.get(BATTERY_LOG_KEY)) === 'on');
   wakeFollowUpSeconds = parseWakeFollowUp(await prefs.get(WAKE_FOLLOW_UP_KEY));
@@ -14459,7 +14474,20 @@ async function loadPreferences() {
   $('lang').value = langPref;
 }
 
+function setPowerLevelSound(enabled: boolean) {
+  powerLevelSound.setEnabled(enabled);
+  const toggle = $('power-level-sound');
+  const test = $('power-level-test');
+  if (toggle) toggle.checked = enabled;
+  if (test) test.disabled = !enabled;
+}
+
 async function main() {
+  // A trusted tap can unlock Web Audio even when it lands outside the Jarvis settings.
+  document.addEventListener('click', event => {
+    // The switch's change handler sees the new value before deciding whether to unlock.
+    if (event.isTrusted && !(event.target as Element | null)?.closest?.('#power-level-sound-row')) void powerLevelSound.unlock();
+  }, true);
   showHeading();
   layoutHeader(); // the title and its version; English until the saved language loads
   window.addEventListener('resize', layoutHeader); // rotation, or a WebView that changes width
@@ -14503,6 +14531,13 @@ async function main() {
   $('wake-phone-talk')?.addEventListener('click', () => {
     if (phoneWakeAvailable() && !wakePauseReason()) void wakeWord.activate();
   });
+  $('power-level-sound')?.addEventListener('change', () => {
+    const enabled = $('power-level-sound').checked;
+    setPowerLevelSound(enabled);
+    if (enabled) void powerLevelSound.unlock();
+    void prefs.set(POWER_LEVEL_SOUND_KEY, enabled ? 'on' : 'off').catch(error => diag((error as Error).message));
+  });
+  $('power-level-test')?.addEventListener('click', () => void powerLevelSound.preview());
   $('wake-idle-anim')?.addEventListener('change', () => {
     const enabled = $('wake-idle-anim').checked;
     if (wakeIdleAnimOn === enabled) return;
@@ -14648,6 +14683,7 @@ async function main() {
   });
   void strip.start().catch(e => diag((e as Error).message));
   phone = createPhone({
+    onPageChange: () => powerLevelSound.stop(),
     phonePref: key => phonePrefs.get(key) ?? '',
     setPhonePref: async (key, value) => { phonePrefs.set(key, value); await prefs.set(key, value); },
     mailAccounts: () => mail?.accounts() ?? Promise.resolve([]),
@@ -15259,6 +15295,7 @@ async function main() {
     awake.visibilityChanged(visible);
   });
   window.addEventListener('pagehide', () => {
+    powerLevelSound.stop();
     bootPhoneEvents?.add('pagehide');
     setWakePageActive(false, 'pagehide');
     wakeHoldPending = false;

@@ -1680,6 +1680,8 @@ export const de: Record<Key, string> = {
   wakePausedBusy: "Zuhören pausiert: Ein anderer Vorgang läuft",
   wakeIdleAnim: "Inaktives Jarvis-Symbol animieren",
   wakeIdleAnimHint: "Dreht das Jarvis-Symbol auf dem HUD im Standby. Zum Sparen des Brillenakkus ausschalten.",
+  powerLevelSound: "Ton für Kraftmessung",
+  powerLevelTest: "Ton testen",
   batteryLogTitle: "Akkuprotokoll",
   batteryLogHint: "Speichert Messwerte 14 Tage auf diesem Handy. Den Akkuverbrauch der Brille findest du unter Diagnose.",
   batteryLogOn: "Protokollierung ist an.",
