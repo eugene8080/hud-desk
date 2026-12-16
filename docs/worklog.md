@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-16 UTC beta 1.0.403 (bridge unchanged, 1.0.397): merged premium-overlay (Claude Opus, 80dbb2b7): a premium phone feature moved to the private library behind the name-neutral app/src/phone-extras.ts hook (entitled with any sodium- style licence); built with the private library. Also merged ci-green (main CI green, run 49909411733).
+
 2026-12-16 UTC worker premium-overlay (Claude Opus 5.5, task `task_8055bc47edb6`), branch
 `eugene8080/premium-overlay`, not released, no push, no bridge restart (brief); bridge/ unchanged. Eugene (2026-12-16):
 the camera photo feature of betas 1.0.400-1.0.402 is for buyers of the premium Sodium styles only, so it must not be in
