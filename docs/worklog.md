@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-16 UTC beta 1.0.392 (bridge 1.0.392): merged worker jarvis-capture (Claude Opus, 4178b141). Cause: the bridge noise floor learned only from quiet frames, so a G2 room level of 90 RMS or more froze it and end of speech never fired (0 of 90 timing lines in 1.0.389 had speechEnd); all 39 empty transcripts were follow-up windows opened by room noise. Now an adaptive floor (20th percentile of 2 s), no-speech wake ends at 1.5 s, wake-word-only transcript answers with a random reply and re-arms. Open: G2 check; read the [wake-word] capture lines in the bridge log.
+
 2026-12-16 UTC worker jarvis-capture (Claude Opus 5.5, task `task_9623ec15d78b`), branch `eugene8080/jarvis-capture`,
 not released, no bridge restart. Brief: every Hey Jarvis command on Eugene's G2 (beta 1.0.389) ran the full 2.5 s and
 many transcribed to nothing. Evidence, the 90 `[app] Hey Jarvis` lines in the main checkout's bridge log
