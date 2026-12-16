@@ -35,6 +35,11 @@ your own once an hour during long sessions") and send new workers to the agents 
 `orca account list --json` -> `result.rateLimits` (Claude 5-hour and weekly, Codex weekly, Cursor monthly; never
 print the account email) and `agy usage` (Antigravity, percent remaining). 2026-12-10 21:40 UTC: Claude 12% 5-hour /
 39% weekly, Codex 3% weekly, Cursor 31% monthly, Antigravity 0%.
+Gemini is for photos and video ONLY (Eugene, 2026-12-16: "gemini for photos and video later. gemini work in
+phases and monitor the usage limit. but stop using gemini for all other coding tasks"). This overrides the graphics
+and UI-design rules below for anything that is code (HUD styles, phone UI): those go to Claude, Codex or Cursor.
+Gemini workers run media work in phases (stills, then capture/render) and check `agy usage` between phases, stopping
+when the weekly Gemini bucket is low. Claude writes storyboards and narration.
 Video production also goes to Gemini (Eugene, 2026-12-15: "video goes to gemini"). Graphics go to Gemini (Eugene, 2026-12-11, after an A/B of two Rain Archive HUD builds: "Keep the gemini one, discard the
 opus one. And use Gemini for graphics from now on, it's much much better"): visual and art work (HUD styles, concept
 art, screenshots, rendering) goes to Antigravity on Gemini 4 Neon (`worker-start --agent antigravity --model
