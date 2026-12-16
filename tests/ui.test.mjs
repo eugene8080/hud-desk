@@ -34,7 +34,7 @@ const glassesTransport = appLoader()('glasses-transport');
 const bootJarvisExports = appLoader()('boot-jarvis');
 const powerLevelSoundExports = appLoader()('power-level-sound');
 const imu = appLoader()('imu');
-const wakeModules = ['wake-word', 'wake-word-battery', 'battery-log'].map(name => [name,
+const timedModules = ['wake-word', 'wake-word-battery', 'battery-log', 'screen-timeout'].map(name => [name,
   ts.transpileModule(readFileSync(new URL(`../app/src/${name}.ts`, import.meta.url), 'utf8'),
     { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText]);
 const marketModules = Object.create(null);
@@ -261,6 +261,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
   let exited = 0;
   let timerId = 0, event, phoneDeps, deviceStatus, statusSubscriptions = 0;
   const windowListeners = new Map();
+  const captureListeners = new Map();
   // The stub page: elements by id, and the document's own listeners (visibilitychange, selectionchange) so a
   // test can hide and show the page (h.visibility).
   const documentListeners = new Map();
@@ -362,10 +363,11 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
       FOREGROUND_ENTER_EVENT: 4, FOREGROUND_EXIT_EVENT: 5, SYSTEM_EXIT_EVENT: 7, ABNORMAL_EXIT_EVENT: 6, IMU_DATA_REPORT: 8,
       LONG_PRESS_EVENT: 9, LONG_PRESS_RELEASE_EVENT: 10 },
   }, { get: (target, key) => target[key] ?? Property });
-  const wakeImports = Object.fromEntries(wakeModules.map(([name, source]) => {
+  const timedImports = Object.fromEntries(timedModules.map(([name, source]) => {
     const exports = {};
     vm.runInNewContext(source, {
-      exports, Uint8Array, crypto: globalThis.crypto, performance, require: key => marketModules[key],
+      exports, Uint8Array, TextEncoder, crypto: globalThis.crypto, performance,
+      require: key => ({ '@evenrealities/even_hub_sdk': sdk, './glasses-mirror': mirrorExports })[key] ?? marketModules[key],
       setTimeout: (fn, delay) => { timeouts.set(++timerId, { fn, delay }); return timerId; },
       clearTimeout: id => timeouts.delete(id),
       setInterval: (fn, delay) => { timers.set(++timerId, fn); intervalDelays.set(timerId, delay); return timerId; },
@@ -374,7 +376,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     return ['./' + name, exports];
   }));
   const imports = {
-    ...wakeImports,
+    ...timedImports,
     './power-level-sound': options.powerLevelSound ?? powerLevelSoundExports,
     ...hudModules,
     ...(!options.storeHud && { './hud-home/hud-home': {
@@ -482,7 +484,10 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
   const source = ts.transpileModule(readFileSync(new URL('../app/src/main.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   vm.runInNewContext(source, {
     exports: {}, require: name => imports[name], document: pageDocument, Event, performance, Date: options.Date ?? Date,
-    location: { search: '' }, window: { AudioContext: options.AudioContext, addEventListener(name, fn) { windowListeners.set(name, fn); } }, URLSearchParams, Uint8Array, TextEncoder, atob,
+    location: { search: '' }, window: {
+      AudioContext: options.AudioContext,
+      addEventListener(name, fn, capture) { (capture === true ? captureListeners : windowListeners).set(name, fn); },
+    }, URLSearchParams, Uint8Array, TextEncoder, atob,
     navigator: options.navigator,
     setInterval: (fn, delay) => { (delay === 200 ? animations : timers).set(++timerId, fn); intervalDelays.set(timerId, delay); return timerId; },
     clearInterval: id => { timers.delete(id); animations.delete(id); },
@@ -490,6 +495,14 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     clearTimeout: id => timeouts.delete(id),
   });
   const flush = () => new Promise(resolve => setImmediate(resolve));
+  const keyEvent = async (type, key, extra) => {
+    let stopped = false;
+    const event = { type, key, target: { tagName: 'BODY' }, preventDefault() {},
+      stopImmediatePropagation() { stopped = true; }, ...extra };
+    captureListeners.get(type)?.(event);
+    if (!stopped) windowListeners.get(type)?.(event);
+    await flush();
+  };
   await flush();
   const pickRow = async i => { event({ listEvent: { currentSelectItemIndex: i, eventType: 0 } }); await flush(); };
   return { api, diagPages, bootDiagnostics, bridge, elements, pages, sends, choices, threads, timers, animations, intervalDelays, mic, upgrades, images, transcriptions, imageIdles, flush, phone: () => phoneDeps, phoneCalls, bridgeUpdates, storage: stored, timeouts, exited: () => exited, pickRow,
@@ -515,10 +528,35 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     // A tap on the phone page: the document's click listener (main.ts listens in the capture phase), target a stub.
     tapPage: async (target = { tagName: 'DIV' }) => { documentListeners.get('click')?.({ type: 'click', isTrusted: true, target }); await flush(); },
     // Bluetooth keyboard on the phone: target defaults to the page body (no text box focused).
-    key: async (key, extra = {}) => { windowListeners.get('keydown')?.({ key, target: { tagName: 'BODY' }, preventDefault() {}, ...extra }); await flush(); },
-    keyup: async (key, extra = {}) => { windowListeners.get('keyup')?.({ key, target: { tagName: 'BODY' }, preventDefault() {}, ...extra }); await flush(); },
+    key: (key, extra) => keyEvent('keydown', key, extra),
+    keyup: (key, extra) => keyEvent('keyup', key, extra),
   };
 }
+
+test('the Glasses display setting persists and a wake key cannot move the Coding selection', async () => {
+  const h = await harness();
+  const setting = h.elements.get('glasses-screen-timeout');
+  assert.equal(setting.value, 'never');
+  setting.value = '30s';
+  await setting.listeners.change();
+  assert.equal(h.storage.get('glasses-screen-timeout'), '30s');
+  await h.scroll('down');
+  const selected = h.upgrades.findLast(update => update.containerName === 'menu-cursor')?.content;
+  assert.ok(selected?.includes('>'));
+  const timer = [...h.timeouts.values()].find(timer => timer.delay === 30_000);
+  assert.ok(timer);
+  timer.fn();
+  await h.flush();
+  assert.equal(h.pages.at(-1).textObject[0].containerName, 'sleep-input');
+  const writes = h.upgrades.length;
+  await h.key('ArrowDown', { code: 'ArrowDown' });
+  await h.key('ArrowDown', { code: 'ArrowDown', repeat: true });
+  await h.keyup('ArrowDown', { code: 'ArrowDown' });
+  assert.equal(h.pages.at(-1).textObject.find(text => text.containerName === 'menu-cursor')?.content, selected);
+  assert.equal(h.upgrades.length, writes, 'the wake press, repeat, and release perform no navigation');
+  await h.scroll('down');
+  assert.notEqual(h.upgrades.findLast(update => update.containerName === 'menu-cursor')?.content, selected);
+});
 
 // The module strip (2026-12-10): a click on row 0 opens it, `steps` swipes move along it (forward = right, wrapping),
 // a click picks. The list's cursor must be on row 0, as on the glasses.

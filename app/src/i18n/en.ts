@@ -377,6 +377,13 @@ export const en = {
   extraDimming: 'Extra dimming',
   // Phone Settings, the glasses reader card (2026-11-29).
   readerSettingsTitle: 'Glasses display',
+  screenTimeout: 'Glasses screen timeout',
+  screenTimeout30s: '30 s',
+  screenTimeout1m: '1 min',
+  screenTimeout10m: '10 min',
+  screenTimeout30m: '30 min',
+  screenTimeout1h: '1 hr',
+  screenTimeoutNever: 'Never',
   readerFontLabel: 'Reader font',
   // The phone's Menu font select (2026-11-30): the module lists' font.
   menuFontLabel: 'Menu font',

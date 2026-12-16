@@ -371,6 +371,13 @@ export const zhHans: Record<Key, string> = {
   extraDimming: '额外调暗',
   // Phone Settings, the glasses reader card.
   readerSettingsTitle: '眼镜显示',
+  screenTimeout: '眼镜自动息屏',
+  screenTimeout30s: '30 秒',
+  screenTimeout1m: '1 分钟',
+  screenTimeout10m: '10 分钟',
+  screenTimeout30m: '30 分钟',
+  screenTimeout1h: '1 小时',
+  screenTimeoutNever: '从不',
   readerFontLabel: '阅读字体',
   // The phone's Menu font select (2026-11-30): the module lists' font.
   menuFontLabel: '菜单字体',

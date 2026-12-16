@@ -16,6 +16,19 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-16 UTC worker screen-timeout (Codex GPT-6.2 Sol, task `task_ffc083785fcd`). Settings > Glasses display
+offers 30 s, 1 min, 10 min, 30 min, 1 hr and Never (default) in nine languages. The timeout rebuilds a blank
+input-capturing page. The app continues polling and holds updated text and tiles in memory while glasses writes
+pause. Wake restores the same page, selection and scroll state. Ring, temple and keyboard input that wakes the
+screen is consumed. Explicit phone navigation still runs, and Jarvis restores the page before running the command.
+Glasses lists use the app cursor where the SDK cannot set a native list's cursor on rebuild. The official simulator
+with an isolated WebView2 profile confirmed all-black pixels at 30 seconds, pixel-identical restore on double-click
+and immediate command execution after Hey Jarvis wakes the display. [Simulator check](screen-timeout/README.md).
+TypeScript and the app build passed. The full suite on the merged code passed 2,352 tests and skipped 2.
+Main's subsequent 1.0.390 merge updated release metadata and documentation only.
+Physical G2 verification, head-tilt wake and opt-in wake for background events are open. Bridge code is unchanged.
+Beta, push and bridge restart remain with the coordinator.
+
 2026-12-16 UTC beta 1.0.390 (bridge unchanged, 1.0.389): merged workers power-sound (Codex GPT-6.2 Sol, 1f9f5f10) and jarvis-classifiers (Codex GPT-6.2 Sol, df7e863f). power-sound: Web Audio synthesis synced to the power level frames, default-on switch and Test sound; preview WAV sent to Telegram; open: phone check with the Even app in the background or locked, and whether the first voice start needs a tap. jarvis-classifiers: OpenRouter gpt-4.1-nano Understanding removed (stored choice becomes Off), every navigation command described, 160-utterance fixture measured: PC Jev 79 correct / 0 wrong at score 87 with a unit check, Ollama 94 / 0 at 88; test temp folders now in the OS temp folder.
 
 2026-12-16 UTC worker power-sound added synthesized phone audio to the existing HUD power-level animation.

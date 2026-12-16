@@ -8,6 +8,9 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
 
 ## Open work
 
+- [ ] **Glasses screen timeout wake sources (2026-12-16).** Consider opt-in wake for selected background events
+  such as Coding approvals or new messages. Head-tilt wake via the IMU is also open.
+
 ### High priority
 
 - [ ] **Hey Jarvis Understanding and stock lookup (2026-12-15).** Check loose commands, numbered confirmation and

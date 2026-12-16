@@ -1347,6 +1347,14 @@
       <section class="card" id="reader-card" aria-labelledby="reader-title">
         <h4 class="card-t"><button type="button" class="card-toggle" id="set-display-toggle" aria-expanded="false" aria-controls="set-display-fold"><span class="card-tt" id="reader-title" data-i18n="readerSettingsTitle">Glasses display</span><span class="chev" aria-hidden="true"></span></button></h4>
         <div id="set-display-fold" hidden>
+        <label class="row pick-row"><span class="row-l" data-i18n="screenTimeout">Glasses screen timeout</span><span class="row-v" aria-hidden="true"></span><span class="chev" aria-hidden="true"></span><select id="glasses-screen-timeout" aria-label="Glasses screen timeout" data-i18n-aria="screenTimeout">
+          <option value="30s" data-i18n="screenTimeout30s">30 s</option>
+          <option value="1m" data-i18n="screenTimeout1m">1 min</option>
+          <option value="10m" data-i18n="screenTimeout10m">10 min</option>
+          <option value="30m" data-i18n="screenTimeout30m">30 min</option>
+          <option value="1h" data-i18n="screenTimeout1h">1 hr</option>
+          <option value="never" data-i18n="screenTimeoutNever" selected>Never</option>
+        </select></label>
         <label class="row pick-row"><span class="row-l" data-i18n="menuFontLabel">Menu font</span><span class="row-v mirror" aria-hidden="true"></span><span class="chev" aria-hidden="true"></span><select id="menu-font" aria-label="Menu font" data-i18n-aria="menuFontLabel"></select></label>
         <label class="row pick-row"><span class="row-l" data-i18n="readerFontLabel">Reader font</span><span class="row-v mirror" aria-hidden="true"></span><span class="chev" aria-hidden="true"></span><select id="reader-font" aria-label="Reader font" data-i18n-aria="readerFontLabel"></select></label>
         <div class="row"><span class="row-l" id="reader-ink-label" data-i18n="extraDimming">Extra dimming</span>
