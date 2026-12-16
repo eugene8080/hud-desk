@@ -91,6 +91,7 @@ async function serve(t, options = {}) {
   };
   const speech = {
     available: () => true,
+    transcribe: async () => assert.fail('Unexpected fixture voice-note transcription'),
     async transcribePcm(pcm, lang, timing) {
       audio.push({ pcm, lang });
       timing.workerStart = lang === 'auto' ? 29 : 0;
@@ -181,7 +182,7 @@ test('watch key stores only a hash and rotation and revocation take effect on a 
   const { get, request, key, keyFile, keys, logs } = await serve(t, { watch: { ffmpeg: () => 'fixture-decoder' } });
   assert.deepEqual((await get('hello')).data, {
     ok: true, v: 1, bridge: BRIDGE_VERSION, coding: true, chat: true, chatReply: true, chatReact: true,
-    transcribe: true, langs: ['en', 'yue', 'auto'],
+    publicPhotos: false, inlinePhotos: true, voiceNotes: true, transcribe: true, langs: ['en', 'yue', 'auto'],
   });
   assert.equal((await get('hello', { bearer: PAIR })).status, 200);
   assert.equal((await get('hello', { bearer: '' })).status, 401);
@@ -205,7 +206,10 @@ test('watch key stores only a hash and rotation and revocation take effect on a 
 
 test('watch gate applies to preflights and unknown routes and rejects forwarded public requests', async t => {
   const { get, logs } = await serve(t, { watch: { ffmpeg: () => null } });
-  assert.deepEqual((await get('hello')).data.langs, []);
+  const hello = (await get('hello')).data;
+  assert.deepEqual(hello.langs, []);
+  assert.equal(hello.inlinePhotos, false);
+  assert.equal(hello.voiceNotes, true);
   for (const method of ['GET', 'OPTIONS']) {
     for (const opts of [{ host: 'public.example.test' }, { headers: { 'cf-ray': '' } }]) {
       const response = await get('hello', { method, bearer: method === 'OPTIONS' ? '' : PAIR, ...opts });
@@ -218,6 +222,17 @@ test('watch gate applies to preflights and unknown routes and rejects forwarded 
   assert.deepEqual(unknown.data, error('not-found'));
   assert(!logs.join('\n').includes('sensitive-path'));
   assert(logs.every(line => /^\[watch\] \/api\/watch\/\S+ \d{3} count=\d+ \d+ms$/.test(line)));
+});
+
+test('hello separates Beeper voice-note transcription from watch dictation', async t => {
+  const { get } = await serve(t, {
+    speech: { available: () => false }, watch: { ffmpeg: () => 'fixture-ffmpeg' },
+  });
+  const hello = (await get('hello')).data;
+  assert.deepEqual(hello.langs, ['en']);
+  assert.equal(hello.transcribe, true);
+  assert.equal(hello.voiceNotes, false);
+  assert.equal(hello.inlinePhotos, true);
 });
 
 test('authorized watch use warms speech in the background, excluding public photo links', { timeout: 5000 }, async t => {
@@ -1497,6 +1512,7 @@ test('public image listener is off by default and binds 127.0.0.1 only when conf
     watch: { ffmpeg: () => 'fixture-ffmpeg', async photoConvert() { return { jpeg: FAKE_JPEG, w: 2, h: 2, src: { w: 2, h: 2 } }; } },
   });
   assert.equal(off.server.watchPublicImages, null);
+  assert.equal((await off.get('hello')).data.publicPhotos, false);
   const pathAnswer = await off.post('chat/photo', { id: 'chat-2', msg: 'msg-14' });
   assert.equal(pathAnswer.status, 200);
   assert.match(pathAnswer.data.url, LINK);
@@ -1513,10 +1529,30 @@ test('public image listener is off by default and binds 127.0.0.1 only when conf
   assert(listener);
   assert.equal(listener.server.address().address, '127.0.0.1');
   assert.equal(listener.origin, PUBLIC_ORIGIN);
+  assert.equal((await on.get('hello')).data.publicPhotos, true);
   const absolute = await on.post('chat/photo', { id: 'chat-2', msg: 'msg-14' });
   assert.equal(absolute.status, 200);
   assert.equal(absolute.data.url.startsWith(PUBLIC_ORIGIN + PHOTO_PATH), true);
   assert.match(absolute.data.url.slice(PUBLIC_ORIGIN.length), LINK);
+
+  const blocked = await serve(t, { watch: {
+    ffmpeg: () => 'fixture-ffmpeg',
+    publicImages: { port: listener.server.address().port, origin: PUBLIC_ORIGIN },
+  } });
+  assert.equal(blocked.server.watchPublicImages, null);
+  const blockedHello = (await blocked.get('hello')).data;
+  assert.equal(blockedHello.publicPhotos, false);
+  assert.equal(blockedHello.inlinePhotos, true);
+});
+
+test('hello does not advertise photo delivery with a public listener but no FFmpeg', async t => {
+  const { get, server } = await serve(t, {
+    watch: { ffmpeg: () => null, publicImages: { port: 0, origin: PUBLIC_ORIGIN } },
+  });
+  assert(server.watchPublicImages);
+  const hello = (await get('hello')).data;
+  assert.equal(hello.publicPhotos, false);
+  assert.equal(hello.inlinePhotos, false);
 });
 
 test('public image listener serves GET and HEAD, rate-limits, and 404s every other path', async t => {
