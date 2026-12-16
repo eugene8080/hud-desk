@@ -54,6 +54,7 @@ test('defaults match today; choices persist; unavailable refused; prefer sets al
   const pdfOptions = ['local', 'text', 'ask', 'claude', 'codex'];
   const ai = createLocalCloudAi({
     dir,
+    voiceDir: dir, // the temp dir: the real .local/voice may hold the larger model
     nvidiaSmi: async () => null,
     whisperHelp: async () => ' -ng, --no-gpu\n',
     credentials: async () => ({ gemini: 'fake-gemini', openrouter: '' }),
