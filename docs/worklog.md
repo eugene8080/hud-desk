@@ -25,8 +25,8 @@ phone preview from the merged worktree was sent to Telegram. The expanded scope 
 glasses result, scores to confirmation rows, and a session-only **Last result** with heard text and the top two
 choices or a failure reason. The bridge now returns safe Jev and Ollama failure codes and HTTP statuses. TypeScript,
 the production build, 13 focused app and bridge tests, and doctor with the existing Whisper assets passed. The full
-suite before the confidence display passed 2,305 tests with two skipped and zero failures on the merged worktree.
-Live phone and model checks remain open because the benchmark environment has no OpenRouter key. The confidence
+suite on `68c85ed0`, incorporating `main` at `a3880dc7`, passed 2,306 tests with two skipped and zero failures.
+Live phone Jev checks remain open because the benchmark environment has no OpenRouter key. The confidence
 diagnostics change the bridge. Release and deployment stay with the coordinator.
 
 2026-12-16 UTC worker power-menu (Codex GPT-6.2 Sol, task `task_58d7258327fc`). Detect power level now waits
