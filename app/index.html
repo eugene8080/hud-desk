@@ -822,7 +822,16 @@
          sits under a light scrim and the canvas; the scene choice that is saved stops looking chosen while it runs. */
       #glasses-scene { grid-template-columns: repeat(5, minmax(0, 1fr)); }
       @media (max-width: 360px) { #glasses-scene { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
-      .scene-camera-sample { background: #0b1418 radial-gradient(circle at 50% 50%, #6fe3ff 0 9%, transparent 10% 17%, #6fe3ff 18% 20%, transparent 21%); }
+      .scene-camera-sample { display: grid; place-items: center; background: #0d1a14; color: #46ff9b; }
+      .scene-camera-sample svg { width: 46%; height: auto; }
+      /* Mockup 4 (2026-12-16): a LIVE pill top-left and a full-screen button bottom-right while the camera is on. */
+      .lens-live { position: absolute; top: 6px; left: 6px; z-index: 4; padding: 1px 7px 1px 16px; border: 1px solid #46ff9b;
+        border-radius: 999px; background: rgba(2, 14, 8, .7); color: #46ff9b; font-size: var(--s1); text-transform: uppercase; }
+      .lens-live::before { content: ""; position: absolute; left: 6px; top: 50%; width: 6px; height: 6px; margin-top: -3px;
+        border-radius: 50%; background: #46ff9b; }
+      .lens-expand { position: absolute; right: 6px; bottom: 6px; z-index: 4; display: grid; place-items: center; width: 32px; height: 32px;
+        min-height: 0; padding: 0; border: 1px solid rgba(70, 255, 155, .6); border-radius: 6px; background: rgba(2, 14, 8, .7); color: #46ff9b; }
+      .lens-expand svg { width: 18px; height: 18px; }
       .lens-camera { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; z-index: 0; }
       .lens-view.camera-on { background-image: none; }
       .lens-view.camera-on::before { z-index: 1; background: rgba(0, 0, 0, .3); }
@@ -838,10 +847,18 @@
       .overlay-msg { position: absolute; left: 8%; right: 8%; top: max(16px, env(safe-area-inset-top)); margin: 0; padding: 12px; text-align: center;
         background: rgba(4, 12, 18, .8); border: 1px solid #6fe3ff; border-radius: 8px; }
       .overlay-bar { position: absolute; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: 1fr auto 1fr;
-        align-items: center; padding: 12px 16px calc(12px + env(safe-area-inset-bottom)); background: linear-gradient(transparent, rgba(0, 0, 0, .55)); }
+        align-items: center; padding: 12px 20px calc(12px + env(safe-area-inset-bottom)); background: #0b0f0d; }
       .overlay-bar #overlay-close { justify-self: start; }
-      .overlay-shutter { width: 68px; height: 68px; padding: 0; border-radius: 50%; border: 3px solid #6fe3ff; background: rgba(111, 227, 255, .12); }
-      .overlay-shutter span { display: block; width: 50px; height: 50px; margin: auto; border-radius: 50%; background: #ffb238; }
+      .overlay-bar #overlay-last { justify-self: end; }
+      .overlay-icon { display: grid; place-items: center; width: 48px; height: 48px; min-height: 0; padding: 0; border: 0; border-radius: 50%;
+        background: transparent; color: #e8f5ee; }
+      .overlay-icon svg { width: 26px; height: 26px; }
+      /* Mockup 1: a white disc in a neon green ring; mockup 3: the ring turns red at overload. */
+      .overlay-shutter { width: 72px; height: 72px; min-height: 0; padding: 0; border-radius: 50%; border: 3px solid #46ff9b;
+        background: rgba(2, 14, 8, .4); box-shadow: 0 0 14px rgba(70, 255, 155, .6); }
+      .overlay-shutter span { display: block; width: 54px; height: 54px; margin: auto; border-radius: 50%; background: #e6ece8; }
+      .overlay.overload .overlay-shutter { border-color: #ff3b3b; box-shadow: 0 0 16px rgba(255, 59, 59, .7); }
+      .overlay.overload .overlay-shutter span { background: transparent; border: 3px solid #ff3b3b; box-sizing: border-box; }
       .overlay-shutter:active span { transform: scale(.9); }
       .overlay-tray { position: absolute; left: 0; right: 0; bottom: 0; max-height: 80%; overflow: auto; padding: 12px 16px
         calc(16px + env(safe-area-inset-bottom)); background: var(--surface); color: var(--text); border-radius: var(--r) var(--r) 0 0; }
@@ -1289,12 +1306,15 @@
             </button>
             <!-- Overlay (2026-12-16, app/src/overlay.ts): the live rear camera behind the preview; starts only on this tap. -->
             <button type="button" class="scene-choice" id="scene-camera" aria-pressed="false">
-              <span class="lens-view scene-sample scene-camera-sample" aria-hidden="true"></span><span data-i18n="sceneCamera">Camera</span>
+              <span class="lens-view scene-camera-sample" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 8h3l2-2.5h6L17 8h3v11H4z"/><circle cx="12" cy="13.2" r="3.6"/></svg></span><span data-i18n="sceneCamera">Camera</span>
             </button>
           </div>
         </div>
         <div class="lens-view" id="glasses-settings-lens">
           <video id="glasses-settings-video" class="lens-camera" muted playsinline aria-hidden="true" hidden></video>
+          <!-- Mockup 4: LIVE and a full-screen button while the camera runs; before the canvas, whose next element is the swipe cue. -->
+          <span class="lens-live" id="glasses-settings-live" data-i18n="overlayLive" hidden>Live</span>
+          <button type="button" class="lens-expand" id="overlay-expand" aria-label="Full screen" data-i18n-aria="overlayFullScreen" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
           <canvas id="glasses-settings-canvas" width="576" height="288" role="img" aria-label="What the glasses show now"></canvas>
           <span class="lens-swipe-cue" aria-hidden="true"></span>
           <span class="lens-touch" id="glasses-settings-touch" aria-hidden="true"></span>
@@ -1885,9 +1905,9 @@
       <canvas id="overlay-overlay" aria-hidden="true"></canvas>
       <p id="overlay-msg" class="overlay-msg" role="status" hidden></p>
       <div class="overlay-bar">
-        <button type="button" class="sec" id="overlay-close" data-i18n="overlayClose">Close</button>
+        <button type="button" class="overlay-icon" id="overlay-close" aria-label="Close" data-i18n-aria="overlayClose"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true" focusable="false"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
         <button type="button" id="overlay-shutter" class="overlay-shutter" aria-label="Take a photo" data-i18n-aria="overlayShutter"><span aria-hidden="true"></span></button>
-        <span class="overlay-bar-pad" aria-hidden="true"></span>
+        <button type="button" class="overlay-icon" id="overlay-last" aria-label="Last photo" data-i18n-aria="overlayLastPhoto" hidden><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true" focusable="false"><path d="M12 3v12M7 8l5-5 5 5"/><path d="M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6"/></svg></button>
       </div>
       <div id="overlay-tray" class="overlay-tray" hidden>
         <img id="overlay-photo" alt="">
