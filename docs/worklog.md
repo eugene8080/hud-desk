@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-16 UTC beta 1.0.389 (bridge 1.0.389): merged workers jarvis-strip (Claude Opus, 8d18910e), jarvis-audit (Codex GPT-6.2 Sol, 325582a6, docs only) and jarvis-popup-spike (Codex GPT-6.2 Sol, 7817adc7, docs and fixture only). Design: docs/jarvis-navigation.md (Eugene: Jarvis navigation only). jarvis-strip removed stock lookup, price questions, archive/star, new chat, ask-Claude, FALLBACK_CHAT, MARKETS_LOOKUP and the Send to AI Chat confirm and setting; Understanding offers navigation commands plus NOT_NAVIGATION; capture 2.5 s cap, 440 ms end, no hold; standby labels; detect power / detect level. Not done: simulator voice-exit check; voice-only Markets helpers left for a Markets task; phase 3 display (centred popup, HUD panel rework) open.
+
 2026-12-16 UTC worker jarvis-strip (Claude Opus 5.5, task `task_37e87b15d81b`), branch `eugene8080/jarvis-strip`,
 not released. Phase 2 of [jarvis-navigation.md](jarvis-navigation.md): Hey Jarvis is navigation only.
 Removed from the Jarvis path (app and bridge): the `{ stock }` wake command and `parseMarketLookup` in the grammar,
