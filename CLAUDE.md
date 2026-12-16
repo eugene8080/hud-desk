@@ -40,6 +40,7 @@ phases and monitor the usage limit. but stop using gemini for all other coding t
 and UI-design rules below for anything that is code (HUD styles, phone UI): those go to Claude, Codex or Cursor.
 Gemini workers run media work in phases (stills, then capture/render) and check `agy usage` between phases, stopping
 when the weekly Gemini bucket is low. Claude writes storyboards and narration.
+Gemini app for art when the CLI bucket is low (Eugene, 2026-12-16: "my Gemini app usage is separate from Gemini code cli ... in the future you can ask me to generate art there as long as you provide me prompts. in fact that's how we made our first lifestyle video"): his Gemini app (Ultra) has its own limits, separate from the Antigravity CLI's Gemini bucket. When `agy usage` is low, or for one-off stills, write ready-to-paste prompts (size, background, what must NOT be in the image, e.g. no text or scene for overlay layers) and ask Eugene to run them in the Gemini app and drop the results in the exports folder (real path in CLAUDE.local.md); a worker then picks them up.
 Video production also goes to Gemini (Eugene, 2026-12-15: "video goes to gemini"). Graphics go to Gemini (Eugene, 2026-12-11, after an A/B of two Rain Archive HUD builds: "Keep the gemini one, discard the
 opus one. And use Gemini for graphics from now on, it's much much better"): visual and art work (HUD styles, concept
 art, screenshots, rendering) goes to Antigravity on Gemini 4 Neon (`worker-start --agent antigravity --model
