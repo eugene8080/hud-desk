@@ -9,9 +9,9 @@
 export const POWER_EXPLOSION_SOUND_SECONDS = 10;
 export const POWER_STATIC_SOUND_SECONDS = 5;
 // The same master level as the build-up (POWER_LEVEL_SOUND_VOLUME 0.24) would make the boom quieter than the beeps,
-// because the boom's energy sits in bass a phone speaker cannot play. 0.5 keeps it the loudest part of the sequence.
-export const POWER_EXPLOSION_VOLUME = 0.5;
-export const POWER_STATIC_VOLUME = 0.18;
+// because the boom's energy sits in bass a phone speaker cannot play. 0.6 keeps it the loudest part of the sequence.
+export const POWER_EXPLOSION_VOLUME = 0.6;
+export const POWER_STATIC_VOLUME = 0.07;
 
 // mulberry32: a small seeded PRNG, so a seed gives the same sound every time (tests and the WAV preview).
 export function seededRandom(seed: number): () => number {

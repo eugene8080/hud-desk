@@ -35,6 +35,8 @@ const voiceIntentExports = appLoader({ stubs: { i18n: i18nExports } })('voice-in
 const glassesTransport = appLoader()('glasses-transport');
 const bootJarvisExports = appLoader()('boot-jarvis');
 const powerLevelSoundExports = appLoader()('power-level-sound');
+const powerExplosionExports = appLoader()('power-level-explosion');
+const powerExplosionSoundExports = appLoader()('power-level-explosion-sound');
 const imu = appLoader()('imu');
 const timedModules = ['wake-word', 'wake-word-battery', 'battery-log', 'screen-timeout'].map(name => [name,
   ts.transpileModule(readFileSync(new URL(`../app/src/${name}.ts`, import.meta.url), 'utf8'),
@@ -377,9 +379,17 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     });
     return ['./' + name, exports];
   }));
+  // Power level readings: 1 in 10 is exactly 200,000,000 and starts the explosion (power-level-explosion.ts). A test that
+  // wants it passes options.powerRandom; otherwise the first draw stays above the 200M share, so no reading explodes
+  // and the power level tests stay deterministic in that respect.
+  const timedWake = timedImports['./wake-word'];
+  timedImports['./wake-word'] = { ...timedWake, randomPowerLevel: rand => timedWake.randomPowerLevel(rand ?? options.powerRandom
+    ?? (() => { let draws = 0; return () => (draws++ === 0 ? 0.1 + 0.9 * Math.random() : Math.random()); })()) };
   const imports = {
     ...timedImports,
     './power-level-sound': options.powerLevelSound ?? powerLevelSoundExports,
+    './power-level-explosion': powerExplosionExports,
+    './power-level-explosion-sound': powerExplosionSoundExports,
     ...hudModules,
     ...(!options.storeHud && { './hud-home/hud-home': {
       ...hudModules['./hud-home/hud-home'],
@@ -7496,6 +7506,40 @@ test('Jarvis numbers the Action Menu and selects its first command', async () =>
   assert.equal(h.pages.length, pages + 1);
   assert.match(h.pages.at(-1).textObject[0].content, /Coding/);
   assert.doesNotMatch(h.pages.at(-1).textObject[4].content, /1\. Refresh sessions/);
+});
+
+test('power level 200,000,000 on a list covers the glasses with the band, keeps listening, and a double-click puts the list back', async () => {
+  const h = await harness(4, true, 'tap', '', 0, false, '', '', '', {
+    capabilities: { wakeWord: true }, storage: { 'wake-word-enabled': 'on' },
+    wakeWord: async (_id, action) => ({ detected: action === 'score', ...(action === 'follow' && { capture: true }) }),
+    wakeText: 'Detect power level.', powerRandom: () => 0.05,
+  });
+  const list = h.pages.at(-1);
+  const shape = page => JSON.stringify({ texts: page.textObject?.map(t => [t.containerName, t.xPosition, t.yPosition, t.width, t.height]),
+    lists: page.listObject?.map(l => [l.containerName, l.itemContainer?.itemName]), images: page.imageObject?.map(i => i.containerName) });
+  h.audio(5120); await h.flush();
+  h.audio(224000 /* COMMAND_MS 7 s of 16 kHz PCM16 fills the command buffer */); await h.flush();
+  await h.flush();
+  const cover = h.pages.at(-1);
+  assert.equal(cover.textObject[0].containerName, 'boom-input', 'the takeover page keeps a full-screen event capture');
+  assert.equal(JSON.stringify(cover.imageObject.map(i => [i.containerName, i.xPosition, i.yPosition, i.width, i.height])),
+    '[["band-0",0,72,288,144],["band-1",288,72,288,144]]', 'the build-up draws in the two Sodium band rectangles');
+  await h.flush();
+  assert.ok(h.images.some(image => image.containerName === 'band-0' && image.imageData.length === 288 * 144), 'a band tile was written');
+  // The wake word restarts its listening session (a zero-delay timer) and turns it into the held cancel window.
+  for (const [id, { fn, delay }] of [...h.timeouts]) if (delay === 0) { h.timeouts.delete(id); fn(); }
+  await h.flush();
+  assert.ok(h.mic.at(-1), 'the microphone is open again for the cancel words');
+  assert.ok(h.elements.get('wake-status')?.textContent, 'the phone status still renders');
+  const pages = h.pages.length;
+  await h.back(); // the ring double-click
+  await h.flush();
+  assert.equal(h.pages.length, pages + 1, 'one rebuild puts the page back');
+  assert.equal(shape(h.pages.at(-1)), shape(list), 'the list comes back with its containers');
+  assert.equal(h.pages.at(-1).listObject?.[0]?.itemContainer?.itemName?.join('|'), list.listObject?.[0]?.itemContainer?.itemName?.join('|'));
+  const after = h.pages.length;
+  await h.back();
+  assert.ok(h.pages.length >= after, 'a later double-click acts on the list again (not swallowed)');
 });
 
 test('Jarvis numbers a Terminus list without rebuilding it and clears only the changed tiles', async () => {

@@ -10878,8 +10878,15 @@ const powerExplosion = createPowerExplosion({
     cancelHudJarvisAnimations();
     void clearWakeCaption(true, true);
   },
-  log: line => diag(line, true, 'power-explosion'),
+  log: powerExplosionLog,
 });
+// Phase lines go to the phone diagnostics, the console and the bridge log, so a G2 run can be lined up with the
+// bridge's [wake-word] capture lines (did the explosion sound reach the glasses microphone?).
+function powerExplosionLog(line: string) {
+  diag(line, true, 'power-explosion');
+  console.info(line);
+  if (!demoConnection) void api.diagPage(`[power-explosion] ${line}`).catch(() => {});
+}
 let powerExplosionBuildupSound: ((index: number) => void) | undefined;
 
 function powerTakeoverPage(layout: TakeoverLayout) {
@@ -10892,12 +10899,13 @@ function powerTakeoverPage(layout: TakeoverLayout) {
 }
 
 function powerExplosionPhase(phase: 'buildup' | 'explosion' | 'static' | 'end', detail: { own: boolean; end?: string }) {
-  diag(`Power level explosion: ${phase}${detail.end ? ` (${detail.end})` : ''}`, true, 'power-explosion');
+  powerExplosionLog(`Power level explosion: ${phase}${detail.end ? ` (${detail.end})` : ''}`);
   if (phase === 'buildup') {
     // One cancel-only window for the whole run, with no wake word (wake-word.ts openWindow).
     wakeWord.openWindow(performance.now() + POWER_BUILDUP_MS + (detail.own ? 0 : POWER_EXTERNAL_BUILDUP_GRACE_MS)
       + POWER_EXPLOSION_MS + POWER_STATIC_MS + 1000);
-    powerExplosionSound.prepare();
+    // Computing the 10 s of explosion samples takes a moment: after the first build-up frames are on their way.
+    setTimeout(() => { if (powerExplosion.active()) powerExplosionSound.prepare(); }, 400);
     if (detail.own) powerExplosionBuildupSound = powerLevelSound.start(POWER_LEVEL_MAX, POWER_BUILDUP_FRAME_MS);
     return;
   }
@@ -10919,7 +10927,7 @@ function powerExplosionPhase(phase: 'buildup' | 'explosion' | 'static' | 'end', 
 // Start the 200,000,000 sequence. ownBuildup false: the HUD's Jarvis panel animates the build-up and calls explode().
 function beginPowerExplosion(ownBuildup: boolean) {
   if (powerExplosion.active()) return;
-  void powerExplosion.begin(ownBuildup)?.then(end => diag(`Power level explosion ended: ${end}`, true, 'power-explosion'));
+  void powerExplosion.begin(ownBuildup)?.then(end => powerExplosionLog(`Power level explosion ended: ${end}`));
 }
 const WAKE_UNDERSTANDING_KEY = 'wake-understanding';
 let wakeUnderstanding: Understanding = 'local';
@@ -12571,9 +12579,9 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
   // glasses microphone picks it up) is ignored and the cancel window stays open.
   if (powerExplosion.active()) {
     if (isPowerExplosionCancel(heard)) {
-      diag(`Power level explosion: cancelled by voice ("${heard.trim()}")`, true, 'power-explosion');
+      powerExplosionLog(`Power level explosion: cancelled by voice ("${heard.trim()}")`);
       void powerExplosion.cancel();
-    }
+    } else powerExplosionLog(`Power level explosion: heard "${heard.trim()}" (ignored, ${powerExplosion.phase() ?? 'ending'})`);
     return false;
   }
   await wakeCue;
@@ -13444,7 +13452,7 @@ function onEvent(e: EvenHubEvent, fromGlasses = true) {
     type <= OsEventTypeList.DOUBLE_CLICK_EVENT || type === OsEventTypeList.LONG_PRESS_EVENT || type === OsEventTypeList.LONG_PRESS_RELEASE_EVENT));
   if (fromGlasses && !e.audioEvent && physicalInput && powerExplosion.active()) {
     if ([e.sysEvent, e.textEvent, e.listEvent].some(event => event?.eventType === OsEventTypeList.DOUBLE_CLICK_EVENT)) {
-      diag('Power level explosion: cancelled by double-click', true, 'power-explosion');
+      powerExplosionLog('Power level explosion: cancelled by double-click');
       void powerExplosion.cancel();
     }
     return;

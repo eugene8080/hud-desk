@@ -35,7 +35,7 @@ export function buildPowerLevelSoundSchedule(value: number, frameMs = POWER_LEVE
       frequency: 420 + 960 * progress, level: 0.44, attack: 0.006, release: max && progress > 0.6 ? 0.02 : 0.035,
     });
     const gap = 0.13 + 0.67 * (1 - progress) ** 1.5;
-    at += max ? Math.max(0.045, gap - 0.11 * progress ** 2) : gap;
+    at += max ? Math.max(0.045, gap - 0.16 * progress ** 2) : gap;
   }
   if (max) {
     scan.push({

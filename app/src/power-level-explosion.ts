@@ -236,28 +236,41 @@ export function renderBuildupFrame(frame: PowerLevelFrame): number[][] {
 // ---- Explosion ------------------------------------------------------------------------------------------------------
 
 type Debris = { angle: number; speed: number; launch: number; life: number; size: number; drag: number; spark: boolean };
-export type ExplosionScene = { seed: number; debris: Debris[]; ember: Array<{ x: number; y: number; at: number; life: number }> };
+// A puff is one round lobe of the fireball and, later, of the smoke cloud: the cloud is the union of the puffs.
+type Puff = { angle: number; reach: number; size: number; drift: number; phase: number };
+export type ExplosionScene = { seed: number; debris: Debris[]; puffs: Puff[];
+  ember: Array<{ x: number; y: number; at: number; life: number; fall: number }> };
 
 // The random parts of one explosion, fixed by the seed so a frame is a pure function of (scene, time).
 export function explosionScene(seed = 7): ExplosionScene {
   const rand = seededRandom(seed);
-  const debris: Debris[] = Array.from({ length: 90 }, () => ({
+  const debris: Debris[] = Array.from({ length: 140 }, () => ({
     angle: rand() * Math.PI * 2,
-    speed: 90 + rand() * 260,
+    speed: 90 + rand() * 280,
     launch: rand() * 0.35,
-    life: 2.2 + rand() * 4.5,
+    life: 2.5 + rand() * 5,
     size: rand() < 0.2 ? 3 : 2,
     drag: 0.35 + rand() * 0.5,
-    spark: rand() < 0.35,
+    spark: rand() < 0.4,
   }));
-  const ember = Array.from({ length: 160 }, () => ({
-    x: rand() * SCREEN_W, y: rand() * SCREEN_H, at: 2.5 + rand() * 6.5, life: 0.4 + rand() * 1.4,
+  const puffs: Puff[] = Array.from({ length: 16 }, (_, i) => ({
+    angle: (i / 16) * Math.PI * 2 + (rand() - 0.5) * 0.5,
+    reach: 0.25 + rand() * 0.45,
+    size: 0.42 + rand() * 0.25,
+    drift: 0.6 + rand() * 0.8,
+    phase: rand() * Math.PI * 2,
   }));
-  return { seed, debris, ember };
+  const ember = Array.from({ length: 260 }, () => ({
+    x: rand() * SCREEN_W, y: rand() * SCREEN_H, at: 1.5 + rand() * 7.5, life: 0.5 + rand() * 1.6, fall: 6 + rand() * 20,
+  }));
+  return { seed, debris, puffs, ember };
 }
 
+const smooth = (a: number, b: number, x: number) => { const k = Math.max(0, Math.min(1, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
+
 // One explosion frame at `ms` (0 .. POWER_EXPLOSION_MS), full screen, 576 x 288, cut into the four 'full' tiles.
-// White flash -> fireball with a turbulent edge -> three shockwave rings -> debris streaks -> fading embers -> black.
+// White flash -> a billowing fireball -> three shockwave rings and debris -> the fireball cools into a rising, thinning
+// smoke cloud with falling embers -> black.
 export function renderExplosionFrame(scene: ExplosionScene, ms: number): number[][] {
   const g = gray(SCREEN_W, SCREEN_H);
   const t = Math.max(0, Math.min(POWER_EXPLOSION_MS, ms)) / 1000;
@@ -265,27 +278,43 @@ export function renderExplosionFrame(scene: ExplosionScene, ms: number): number[
   // Each frame's grain comes from (seed, frame time), so the same time draws the same frame.
   const grain = seededRandom(scene.seed * 7919 + Math.round(ms));
 
-  // 1. Flash: the whole screen white, then gone by 0.6 s.
-  const flash = t < 0.6 ? 255 * (1 - t / 0.6) ** 2 : 0;
+  // 1. Flash: the whole screen white for 0.4 s, then gone by 1.1 s. It holds long enough for all four tiles to be
+  // written on the G2 (about 150 ms each), so the whole screen flashes, not one tile after another.
+  const flash = t < 0.4 ? 255 : t < 1.1 ? 255 * (1 - (t - 0.4) / 0.7) ** 2 : 0;
   if (flash > 0) g.px.fill(Math.round(flash));
 
-  // 2. Fireball: a disc that swells fast and fades over 4.5 s; the edge is ragged and the inside boils.
-  const fireR = 22 + 120 * (1 - Math.exp(-t / 0.55));
-  const fireLevel = t < 4.5 ? 255 * Math.exp(-t / 1.4) : 0;
-  if (fireLevel > 8) {
-    const x0 = Math.max(0, Math.floor(cx - fireR * 1.3)), x1 = Math.min(SCREEN_W - 1, Math.ceil(cx + fireR * 1.3));
-    const y0 = Math.max(0, Math.floor(cy - fireR * 1.3)), y1 = Math.min(SCREEN_H - 1, Math.ceil(cy + fireR * 1.3));
+  // 2. Fireball, then smoke: puffs around a swelling core. Hot (bright, solid) for the first second or two, then it
+  // cools (dimmer, dithered like smoke), rises and spreads, and thins out by 9.5 s.
+  const radius = 24 + 92 * (1 - Math.exp(-t / 0.55)) + 4 * Math.max(0, t - 2);
+  const hot = 255 * Math.exp(-t / 1.3);
+  const smoke = 85 * smooth(0.8, 2.5, t) * (1 - smooth(5.5, 9.5, t));
+  const lift = 9 * Math.max(0, t - 1.5) ** 1.15; // the cloud rises
+  const level = Math.max(hot, smoke);
+  if (level > 8) {
+    const centres = scene.puffs.map(puff => {
+      const wob = 1 + 0.08 * Math.sin(t * puff.drift * 3 + puff.phase);
+      const reach = radius * puff.reach * (1 + 0.15 * Math.min(1, t / 3) * puff.drift);
+      return { x: cx + Math.cos(puff.angle) * reach * 1.25, y: cy - lift + Math.sin(puff.angle) * reach * 0.8,
+        r: radius * puff.size * wob, r2: (radius * puff.size * wob) ** 2 };
+    });
+    centres.push({ x: cx, y: cy - lift, r: radius * 0.62, r2: (radius * 0.62) ** 2 });
+    const x0 = Math.max(0, Math.floor(Math.min(...centres.map(c => c.x - c.r)))), x1 = Math.min(SCREEN_W - 1, Math.ceil(Math.max(...centres.map(c => c.x + c.r))));
+    const y0 = Math.max(0, Math.floor(Math.min(...centres.map(c => c.y - c.r)))), y1 = Math.min(SCREEN_H - 1, Math.ceil(Math.max(...centres.map(c => c.y + c.r))));
+    const smoky = smooth(1.2, 3, t); // 0 = solid fire, 1 = dithered smoke
     for (let y = y0; y <= y1; y++) {
       for (let x = x0; x <= x1; x++) {
-        const dx = x - cx, dy = (y - cy) * 1.15; // a little flattened, like a blast near the ground
-        const d = Math.sqrt(dx * dx + dy * dy);
-        const a = Math.atan2(dy, dx);
-        const edge = fireR * (1 + 0.16 * Math.sin(a * 7 + t * 3.1) + 0.09 * Math.sin(a * 13 - t * 5.3) + 0.05 * Math.sin(a * 23 + t * 9));
-        if (d > edge) continue;
-        const depth = d / edge;
-        const boil = 0.55 + 0.45 * Math.sin(dx * 0.11 + t * 6) * Math.sin(dy * 0.13 - t * 4.7) + (grain() - 0.5) * 0.3;
-        // Hot core, darker boiling shell, a bright rim.
-        const v = fireLevel * (depth < 0.35 ? 1 : depth > 0.88 ? 0.95 : 0.45 + 0.4 * boil);
+        // Depth into the cloud: 1 at a puff's centre, 0 at its edge; the brightest puff wins.
+        let depth = 0;
+        for (const c of centres) {
+          const dx = x - c.x, dy = y - c.y;
+          const d2 = dx * dx + dy * dy;
+          if (d2 < c.r2) depth = Math.max(depth, 1 - d2 / c.r2);
+        }
+        if (depth <= 0) continue;
+        // Hot: a bright core and rim with a darker boiling band; smoke: shaded by depth and broken up by grain.
+        const fire = depth > 0.55 ? 1 : depth < 0.08 ? 0.9 : 0.5 + 0.35 * Math.sin(x * 0.09 + y * 0.07 + t * 5) ** 2;
+        const puffy = 0.35 + 0.65 * depth;
+        const v = hot * fire + smoke * puffy * (grain() < 0.15 + 0.7 * depth ? 1 : 0.15) * smoky;
         plot(g, x, y, v);
       }
     }
@@ -320,12 +349,12 @@ export function renderExplosionFrame(scene: ExplosionScene, ms: number): number[
     fillRect(g, x - d.size / 2, y - d.size / 2, d.size, d.size, v);
   }
 
-  // 5. Embers: dim specks that blink on and off as the smoke clears, none after 9.5 s.
+  // 5. Embers: specks that glow and fall as the smoke clears, none after 9.6 s.
   for (const e of scene.ember) {
     const age = t - e.at;
     if (age < 0 || age > e.life) continue;
-    const v = 136 * Math.sin(Math.PI * age / e.life) * Math.max(0, 1 - t / 9.5);
-    fillRect(g, e.x, e.y, 2, 2, v);
+    const v = 187 * Math.sin(Math.PI * age / e.life) * Math.max(0, 1 - t / 9.6);
+    fillRect(g, e.x, e.y + e.fall * age, 2, 2, v);
   }
 
   // The last 1.2 s fade to black.
