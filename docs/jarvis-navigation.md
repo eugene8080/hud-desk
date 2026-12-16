@@ -40,7 +40,7 @@ carries every question, evaluated in parallel.
 | Screen | refresh page |
 | Menus | open menu, recent, voice commands |
 | Control | stop listening |
-| Hidden | power level; also detect power level, detect power, detect level (local easter egg; not on the voice commands page) |
+| Hidden | power level; also detect power level, detect power, detect level (local easter egg; not on the voice commands page; 200,000,000 explodes, [power-explosion.md](power-explosion.md)) |
 
 Removed besides the lookup, price, mail and AI paths: **new chat** (it starts work in AI Chat rather than
 moving between screens; open AI Chat and start a chat there).

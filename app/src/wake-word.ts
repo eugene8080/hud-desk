@@ -83,6 +83,10 @@ export function createWakeWord(deps: WakeDeps) {
   let session: Session | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let detectorWrites = Promise.resolve();
+  // A held command window with no wake word (openWindow): the power level explosion keeps one open for its whole run
+  // so 'stop' or 'exit' can cancel it (docs/power-explosion.md). 0 = none. It survives listenAgain/retire, so a window
+  // asked for while the session restarts opens as soon as the detector listens again.
+  let windowUntil = 0;
   const buffer = new Uint8Array(BUFFER_BYTES);
   // The last measured cue delay (wake to the cue painted), used when a cue paint is skipped.
   let lastCueDelay = 500;
@@ -207,7 +211,8 @@ export function createWakeWord(deps: WakeDeps) {
       if (!capturing(owner) || owner.followUntil !== deadline) return;
       owner.pending = false;
       owner.captureOnBridge = result.capture;
-      if (!result.capture) { listenAgain(); return; }
+      // A bridge without follow-up capture cannot hold a window: drop it, or listenAgain would reopen it in a loop.
+      if (!result.capture) { windowUntil = 0; listenAgain(); return; }
       void capture(owner);
     }).catch(error => {
       if (capturing(owner) && owner.followUntil === deadline) retry(owner, error);
@@ -230,7 +235,16 @@ export function createWakeWord(deps: WakeDeps) {
       setPhase('listening');
       owner.lastAudio = performance.now();
       watchAudio(owner);
+      if (windowUntil > performance.now()) openHeldWindow(owner);
     } catch (error) { retry(owner, error); }
+  }
+
+  // Turn a listening session into a follow-up window that ends at windowUntil.
+  function openHeldWindow(owner: Session) {
+    if (session !== owner || phase !== 'listening' || !owner.detector) return;
+    clearTimeout(owner.audioTimer);
+    owner.filled = 0;
+    beginFollowing(owner, windowUntil);
   }
 
   async function finishCommand(owner: Session, endpoint?: WakePacket) {
@@ -288,7 +302,8 @@ export function createWakeWord(deps: WakeDeps) {
         // set to Off: the speaker is about to say the command (Eugene, 2026-12-16).
         const window = command === 'ack' && completed ? Math.max(duration, WAKE_ACK_WINDOW_MS) : duration;
         const deadline = completed ? now + window : owner.followUntil ?? 0;
-        if (command !== 'stop' && command !== 'powerLevel' && window > 0 && deadline > now) beginFollowing(owner, deadline);
+        if (windowUntil > now) beginFollowing(owner, windowUntil);
+        else if (command !== 'stop' && command !== 'powerLevel' && window > 0 && deadline > now) beginFollowing(owner, deadline);
         else listenAgain();
       }
     }
@@ -403,6 +418,32 @@ export function createWakeWord(deps: WakeDeps) {
         watchCommandCue(owner, 'command');
       } catch (error) { retry(owner, error); }
     },
+    // Hold a command window with no wake word until `until` (performance.now() time). Each utterance in it goes to
+    // deps.command with inFollowUp true; the window stays open to its end whatever the command returns.
+    openWindow(until: number) {
+      windowUntil = until;
+      const owner = session;
+      if (owner && windowUntil > performance.now()) {
+        if (phase === 'listening') openHeldWindow(owner);
+        else if (owner.followUntil !== undefined && owner.startBytes === undefined && capturing(owner)) {
+          // Already in a follow-up window and not mid-utterance: move its deadline.
+          clearTimeout(owner.followTimer);
+          owner.followUntil = windowUntil;
+          followCountdown(owner, windowUntil);
+        }
+      }
+    },
+    // End a held window. An open follow-up window closes now and the detector listens for the wake word again.
+    closeWindow() {
+      const held = windowUntil > 0;
+      windowUntil = 0;
+      if (held && session && (phase === 'followup' || phase === 'transcribing') && session.followUntil !== undefined) {
+        retire();
+        setPhase('idle');
+        resume(350);
+      }
+    },
+    holdingWindow: () => windowUntil > performance.now(),
     update(next: boolean) {
       if (next === allowed) return;
       allowed = next;
@@ -490,15 +531,21 @@ export type PowerLevelFrame = {
   flash: boolean;
 };
 
+// Share of scans that land exactly on POWER_LEVEL_MAX and end in the explosion (Eugene, 2026-12-16: "detect power level
+// should go from 1 to 200,000,000. and if it hits 200 million ... jarvis explodes"; the coordinator set 1 in 10).
+export const POWER_LEVEL_EXPLOSION_SHARE = 0.1;
+
 export function randomPowerLevel(rand: () => number = Math.random): number {
   const clampUnit = (v: number) => Math.max(0, Math.min(1 - 1e-12, Number.isFinite(v) ? v : 0));
-  const tier = clampUnit(rand());
+  const first = clampUnit(rand());
+  if (first < POWER_LEVEL_EXPLOSION_SHARE) return POWER_LEVEL_MAX;
+  // The rest keep the earlier skew over 1 .. 199,999,999: ~85% low/normal readings, ~15% overload (>= 9,000,000).
+  const tier = (first - POWER_LEVEL_EXPLOSION_SHARE) / (1 - POWER_LEVEL_EXPLOSION_SHARE);
   const u = clampUnit(rand());
-  // Skewed distribution: ~85% low/normal readings, ~15% rare high/overload readings (>= 9,000,000).
-  if (tier < 0.25) return Math.floor(u * 5_001);
+  if (tier < 0.25) return 1 + Math.floor(u * 5_000);
   if (tier < 0.55) return 5_001 + Math.floor(u * (90_000 - 5_001 + 1));
   if (tier < 0.85) return 90_001 + Math.floor(u * (POWER_LEVEL_OVERLOAD - 90_001));
-  return Math.min(POWER_LEVEL_MAX, POWER_LEVEL_OVERLOAD + Math.floor(u * (POWER_LEVEL_MAX - POWER_LEVEL_OVERLOAD + 1)));
+  return Math.min(POWER_LEVEL_MAX - 1, POWER_LEVEL_OVERLOAD + Math.floor(u * (POWER_LEVEL_MAX - POWER_LEVEL_OVERLOAD)));
 }
 
 export function buildPowerLevelTimeline(
@@ -571,13 +618,24 @@ export function buildPowerLevelTimeline(
     if (i === buildFrames - 1) {
       val = finalVal <= 10 ? finalVal : Math.max(0, Math.round(finalVal * (0.985 + unit() * 0.012)));
     }
+    // 200,000,000 pegs: the reading hits the maximum over the last 10% of the scan and stays there.
+    const pegged = finalVal >= POWER_LEVEL_MAX && p >= 0.9;
+    if (pegged) val = POWER_LEVEL_MAX;
     const maxCap = Math.min(POWER_LEVEL_MAX, Math.max(finalVal, Math.round(finalVal * 1.04) + 5));
     val = Math.max(0, Math.min(maxCap, val));
     // Keep the climb visually advancing over time without collapsing far backwards.
     if (i > 0 && p < 0.80 && val < Math.round(lastVal * 0.88)) val = Math.round(lastVal * (0.92 + unit() * 0.08));
     lastVal = val;
 
-    out.push({
+    out.push(pegged ? {
+      // Pegged frames already read OVERLOAD and flash slowly (every third frame); the lock frames speed it up.
+      phase: 'overload',
+      value: val,
+      progress: p,
+      spin,
+      triangles: true,
+      flash: i % 3 === 0,
+    } : {
       phase: 'scan',
       value: val,
       progress: p,
@@ -587,16 +645,26 @@ export function buildPowerLevelTimeline(
     });
   }
 
+  // At 200M the flash period shrinks from 4 frames to 1 (every frame toggles at the end): faster and faster.
+  let toggleAt = 0, lit = true;
   for (let j = 0; j < lockFrames; j++) {
-    spin += high ? 0.36 : 0.06;
+    spin += high ? 0.36 + (finalVal >= POWER_LEVEL_MAX ? 0.5 * j / lockFrames : 0) : 0.06;
     const isLast = j === lockFrames - 1;
+    let flash: boolean;
+    if (finalVal >= POWER_LEVEL_MAX) {
+      if (j >= toggleAt) {
+        lit = !lit;
+        toggleAt = j + Math.max(1, Math.round(4 - 3 * j / Math.max(1, lockFrames - 1)));
+      }
+      flash = isLast || lit;
+    } else flash = high ? (isLast || j % 2 === 0) : j === 0;
     out.push({
       phase: high ? 'overload' : 'lock',
       value: finalVal,
       progress: 1,
       spin,
       triangles: high,
-      flash: high ? (isLast || j % 2 === 0) : j === 0,
+      flash,
     });
   }
 
