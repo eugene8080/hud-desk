@@ -13,6 +13,16 @@ export const CHANGELOG_URL = "https://eugene8080.github.io/hud-desk/changelog.ht
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "1.0.398",
+    "anchor": "v1-0-398",
+    "date": "2026-12-16",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "Fixes and polish."
+    ]
+  },
+  {
     "version": "1.0.397",
     "anchor": "v1-0-397",
     "date": "2026-12-16",
@@ -107,17 +117,6 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
       "Hey Jarvis is now for navigation only: open modules, pages and rows by voice. Anything else gets 'Not a navigation command'.",
       "Removed: stock lookup and price questions by voice, and sending a spoken question to AI Chat.",
       "Shorter listening window, and clearer labels while Jarvis waits."
-    ]
-  },
-  {
-    "version": "1.0.388",
-    "anchor": "v1-0-388",
-    "date": "2026-12-16",
-    "publicRelease": false,
-    "paragraphs": [],
-    "items": [
-      "Hey Jarvis accepts longer commands, tells you which source answered, and stops with a spoken exit word.",
-      "AI Chat starts from a voice command only when you ask for it or confirm."
     ]
   }
 ];

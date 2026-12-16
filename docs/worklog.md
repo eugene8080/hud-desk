@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-16 UTC beta 1.0.398 (bridge unchanged, 1.0.397): merged worker power-secret (Codex GPT-6.2 Sol, 1e6ac68d): hidden triggers for the 200,000,000 power level (seven taps on the version in Settings > Help primes the next scan; phrases maximum / max / full power level; Ctrl+9 and Ctrl+Shift+9). Deliberately not in CHANGELOG.md, README, store/ or the voice commands page (changelog says Fixes and polish). Open: G2 check.
+
 2026-12-16 UTC worker power-secret (Codex GPT-6.2 Sol, task `task_ff8d9432eebf`). Seven taps on the
 HUD Desk version in Settings > Help, at most 1.5 seconds apart, prime one 200,000,000 scan. The
 countdown starts at tap four and all feedback is available in nine languages. The prime is shared
