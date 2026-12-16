@@ -366,6 +366,13 @@ export const ja: Record<Key, string> = {
   extraDimmingMenu: '追加減光: {0}',
   extraDimming: '追加減光',
   readerSettingsTitle: 'グラスの表示',
+  screenTimeout: 'グラス画面のタイムアウト',
+  screenTimeout30s: '30秒',
+  screenTimeout1m: '1分',
+  screenTimeout10m: '10分',
+  screenTimeout30m: '30分',
+  screenTimeout1h: '1時間',
+  screenTimeoutNever: 'なし',
   readerFontLabel: 'リーダーのフォント',
   // The phone's Menu font select (2026-11-30): the module lists' font.
   menuFontLabel: 'メニューのフォント',

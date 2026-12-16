@@ -369,6 +369,13 @@ export const de: Record<Key, string> = {
   extraDimming: 'Zusatzdimmung',
   // Phone Settings, the glasses reader card.
   readerSettingsTitle: 'Brillenanzeige',
+  screenTimeout: 'Bildschirm-Timeout der Brille',
+  screenTimeout30s: '30 Sek.',
+  screenTimeout1m: '1 Min.',
+  screenTimeout10m: '10 Min.',
+  screenTimeout30m: '30 Min.',
+  screenTimeout1h: '1 Std.',
+  screenTimeoutNever: 'Nie',
   readerFontLabel: 'Lese-Font',
   // The phone's Menu font select (2026-11-30): the module lists' font.
   menuFontLabel: 'Menü-Font',

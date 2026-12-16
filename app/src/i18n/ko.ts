@@ -370,6 +370,13 @@ export const ko: Record<Key, string> = {
   extraDimming: '추가 밝기 감소',
   // Phone Settings, the glasses reader card.
   readerSettingsTitle: '글래스 화면',
+  screenTimeout: '글래스 화면 자동 꺼짐',
+  screenTimeout30s: '30초',
+  screenTimeout1m: '1분',
+  screenTimeout10m: '10분',
+  screenTimeout30m: '30분',
+  screenTimeout1h: '1시간',
+  screenTimeoutNever: '사용 안 함',
   readerFontLabel: '리더 글꼴',
   // The phone's Menu font select (2026-11-30): the module lists' font.
   menuFontLabel: '메뉴 글꼴',
