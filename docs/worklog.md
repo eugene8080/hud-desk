@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-16 UTC beta 1.0.394 (bridge unchanged, 1.0.392): merged worker jarvis-display (Claude Opus, a63500d0): phase 3. Centred popup 276x96 at (150,96) on every surface except the HUD (pixel pages restore tiles exactly; native pages pre-mount IDs 10/11 and rebuild on close); HUD panel two rows (state, newest words). 83 goldens. Open: G2 check (native close flicker, four-tile latency); Large/Larger HUD sizes; private two-band renderers; Prism dock shows 2-3 words; Markets standby reads 'Jarvis' alone; wide pixel-list count loses its left end at standby.
+
 2026-12-16 UTC worker jarvis-display (Claude Opus 5.5, task `task_ec66f601b1e7`), branch `eugene8080/jarvis-display`,
 not released. Phase 3 of [jarvis-navigation.md](jarvis-navigation.md) (Display decision): a centred popup on every
 surface except the HUD, and the HUD panel reworked in place. One state formatter and one popup renderer:
