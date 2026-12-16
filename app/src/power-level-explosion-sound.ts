@@ -143,10 +143,11 @@ export function createPowerExplosionSound(getContext: () => AudioContext | undef
   let playing: { source: AudioBufferSourceNode; gain: GainNode } | undefined;
   const cache = new Map<string, AudioBuffer>();
 
-  function stop() {
+  function stop(reason = 'stopped') {
     const was = playing;
     playing = undefined;
     if (!was) return;
+    diagnostic(`Power explosion sound stopped: ${reason}.`);
     try { was.source.stop(); } catch { /* already stopped */ }
     was.source.disconnect();
     was.gain.disconnect();
@@ -172,7 +173,7 @@ export function createPowerExplosionSound(getContext: () => AudioContext | undef
       try { buffer(audio, 'explosion'); } catch (error) { diagnostic(`Power explosion sound: ${(error as Error).message}`); }
     },
     play(kind: SoundKind) {
-      stop();
+      stop('replaced by a new play');
       const audio = getContext();
       if (audio?.state !== 'running') {
         diagnostic('Power explosion sound skipped: phone audio is off, unavailable or suspended.');
@@ -186,7 +187,7 @@ export function createPowerExplosionSound(getContext: () => AudioContext | undef
         source.connect(gain);
         gain.connect(audio.destination);
         const own = { source, gain };
-        source.onended = () => { if (playing === own) stop(); };
+        source.onended = () => { if (playing === own) { playing = undefined; source.disconnect(); gain.disconnect(); } };
         playing = own;
         source.start(audio.currentTime + 0.01);
       } catch (error) {
@@ -194,5 +195,59 @@ export function createPowerExplosionSound(getContext: () => AudioContext | undef
       }
     },
     stop,
+  };
+}
+
+// ---- Sound timing for the sequence ----------------------------------------------------------------------------------
+
+// Which sound plays when, driven by what the glasses SHOW (Eugene, 2026-12-16, beta 1.0.399: "explosion is smooth now.
+// But the audio always cuts out just before the 200m number refreshes onto the screen"). The build-up sound steps by
+// the acknowledged build-up frames and its rising tone holds at the top; the boom starts when the explosion's first
+// frame is acknowledged and fades the held tone out at that moment, so there is no silent gap however late the
+// glasses write. The explosion's own clock starts at the same moment (power-level-explosion.ts, deps.shown), which
+// keeps the cross-fade into hiss and the end in step with the cloud. Pure wiring, so a test can drive it with a fake
+// display and a fake AudioContext.
+export type PowerExplosionBuildupSound = {
+  // Start the build-up sound; returns the frame callback (index shown on the glasses), or undefined when it is off.
+  start(): ((index: number) => void) | undefined;
+  stopCommand(fadeSeconds?: number, reason?: string): void;
+};
+export type PowerExplosionBoomSound = { prepare(): void; play(kind: 'explosion'): void; stop(reason?: string): void };
+// The held build-up tone fades out over this while the boom starts (the boom's crack covers it).
+export const POWER_EXPLOSION_HANDOVER_SECONDS = 0.03;
+
+export function createPowerExplosionAudio(buildup: PowerExplosionBuildupSound, boom: PowerExplosionBoomSound) {
+  let frame: ((index: number) => void) | undefined;
+  let boomed = false;
+  return {
+    // The controller's phase changes. With the HUD's own build-up (own false) the HUD starts the build-up sound
+    // itself (main.ts runPowerLevelEasterEgg) and drives it from its animator's acknowledged frames.
+    phase(phase: 'buildup' | 'explosion' | 'end', detail: { own: boolean; end?: string }) {
+      if (phase === 'buildup') {
+        boomed = false;
+        frame = detail.own ? buildup.start() : undefined;
+        return;
+      }
+      if (phase === 'explosion') {
+        // The build-up's frames are over; its held tone keeps sounding until the explosion is on the glasses.
+        frame = undefined;
+        return;
+      }
+      frame = undefined;
+      buildup.stopCommand(0, `sequence ${detail.end ?? 'ended'}`);
+      boom.stop(`sequence ${detail.end ?? 'ended'}`);
+    },
+    // The takeover's build-up frame now on the glasses.
+    buildupShown(index: number) { frame?.(index); },
+    // The first frame of a phase is on the glasses.
+    shown(phase: 'buildup' | 'explosion') {
+      if (phase !== 'explosion' || boomed) return;
+      boomed = true;
+      // Hand over by scheduling on the one shared AudioContext: the boom starts and the held tone fades in the same
+      // instant. Nothing is closed or suspended.
+      boom.play('explosion');
+      buildup.stopCommand(POWER_EXPLOSION_HANDOVER_SECONDS, 'handover to the boom (first explosion frame shown)');
+    },
+    prepare() { boom.prepare(); },
   };
 }

@@ -16,6 +16,30 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-16 UTC worker explosion-2 (Claude Opus 5.5, task `task_1ec5864def14`), branch `eugene8080/explosion-2`, not
+released, no push, no bridge restart (brief); bridge/ unchanged. Eugene on beta 1.0.399 (G2): "the audio always cuts
+out just before the 200m number refreshes onto the screen"; then (via the coordinator) "the software is causing the
+sound glitch, not the sound". Sound content unchanged: explosion samples and both build-up cue schedules hash the same
+as main (checked). Playback causes found, in the order asked: (a) one AudioContext already, but the handover was a
+hard stop; (b) on the HUD, the explosion phase called `clearWakeCaption`, which always called
+`powerLevelSound.stopCommand()`: a stop before the explosion was on the glasses (now skipped while the sequence runs;
+the new ui test fails without that guard); (c) the build-up sound ran on the
+nominal 145 ms clock (its phase step came from the frame being DRAWN, and each phase's tones ended at their nominal
+time), the G2 shows frames later, and the boom started at the explosion phase, before the cover page and its first tile
+were on the glasses. Fix: the HUD animator reports acknowledged frames (`onShown`, `app/src/hud-home/hud-jarvis-anim.ts`)
+and the takeover reports the frame of each pass after its first acknowledged tile; the sound steps on those; the scan
+and lock tones hold at their end pitch until the next phase or the boom (`hold`, `app/src/power-level-sound.ts`); the
+boom starts at the explosion's first acknowledged tile (grace 1.5 s), fading the held tone over 30 ms, and the
+explosion's 10 s are counted from that moment, so the hiss cross-fade and the end follow the sound; a pass stops
+between tiles once the 10 s are up. Wiring in `createPowerExplosionAudio` (`app/src/power-level-explosion-sound.ts`);
+main.ts uses it. The Settings sound test keeps the nominal clock. New `tests/power-explosion-sound-sync.test.mjs` (6
+tests: fake AudioContext, fake glasses acknowledging 300-900 ms late): longest silence from the build-up into the boom
+under 100 ms and boom within 50 ms of the first explosion acknowledgement, for the takeover and the HUD animator; the
+boom plays its full 10 s; cancel before the boom; grace start; preview unchanged; the handover is the only stop.
+Every stop of either player now logs its reason, and during the sequence to the bridge log. Checks: tsc clean, app
+build OK. Not done: no G2 or simulator run of the new timing (the simulator acknowledges fast, so it cannot show the
+old gap); no Telegram preview (the sound content did not change).
+
 2026-12-16 UTC beta 1.0.399 (bridge unchanged, 1.0.397): merged worker explosion-2 (Claude Opus, 4d2db7a9): Eugene found the explosion cloud too cartoon-like and the static screen too slow; now a centre glow, a 4-octave noise cloud that rises and erodes into particles, no static phase, hiss cross-faded into the fade. Simulator 8.1 passes/s; open: G2 frame rate and level curve.
 
 2026-12-16 UTC worker explosion-2 (Claude Opus 5.5, task `task_56177bceaaa6`), branch `eugene8080/explosion-2`, not

@@ -92,15 +92,19 @@ test('a voice start skips locked audio once, then a tap unlocks frame-driven sou
 test('preview unlocks and schedules the full effect, and disabling sound stops it', async () => {
   const audio = fakeAudio();
   let contexts = 0;
-  const sound = createPowerLevelSound(() => { contexts++; return audio; }, assert.fail);
+  const lines = [];
+  const sound = createPowerLevelSound(() => { contexts++; return audio; }, line => lines.push(line));
   await sound.preview();
   assert.equal(contexts, 0);
   sound.setEnabled(true);
   await sound.preview();
   assert.equal(contexts, 1);
   assert.ok(audio.nodes.some(node => node.startAt > 9));
+  assert.deepEqual(lines, []);
   sound.setEnabled(false);
   assert.ok(audio.gains[0].disconnected);
+  // Every stop of a playing sound names its reason in the diagnostics (2026-12-16, the G2 sound cut-out).
+  assert.deepEqual(lines, ['Power level sound stopped (preview): power level sound turned off.']);
   assert.equal(sound.start(40_000, 145), undefined);
 });
 

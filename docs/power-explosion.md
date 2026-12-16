@@ -123,6 +123,39 @@ starts to dissipate. It plays through the phone's Web Audio context shared with 
 power level sound is on (Settings, "Power level sound"). The build-up uses the oscillator schedule in
 `app/src/power-level-sound.ts`. `scripts/render-power-explosion-preview.mjs` writes the whole 20 s sound to a WAV.
 
+### Sound timing: from what the glasses show
+
+Eugene (2026-12-16, beta 1.0.399 on the G2): "explosion is smooth now. But the audio always cuts out just before the
+200m number refreshes onto the screen". The build-up sound ran on the nominal 145 ms frame clock, the G2 showed the
+frames later (one image write takes 145-900 ms), and the boom started at the explosion phase, before the cover page and
+its first tile were on the glasses: the tone ended, then silence, then the boom. On the HUD, the explosion phase also
+closed the Jarvis panel with `clearWakeCaption`, which stopped the build-up sound outright. The sound itself is
+unchanged (samples and cue schedule identical to 1.0.399); only the playback changed. Since then
+(`createPowerExplosionAudio` in `app/src/power-level-explosion-sound.ts`):
+
+- One AudioContext for the whole sequence (the build-up player's, shared with the explosion player); nothing closes or
+  suspends it. `clearWakeCaption` no longer stops the power level sound while the sequence runs.
+- Every stop of either player logs its reason (`Power level sound stopped (command): <reason>`, `Power explosion sound
+  stopped: <reason>`); during the sequence these lines also go to the bridge log next to the phase lines.
+
+- The build-up sound steps by the frames the glasses have SHOWN: the HUD animator reports each acknowledged frame
+  (`onShown` in `app/src/hud-home/hud-jarvis-anim.ts`), the takeover's build-up reports the frame of each pass after
+  its first acknowledged tile. The lock phase starts when a lock frame is shown, from that frame's offset.
+- The continuous tones (the scan's spin and tone, the lock's rising tone; cues with `hold`) reach their end pitch and
+  HOLD there until the next phase starts or the boom takes over, so a late frame never leaves a gap.
+- The boom starts when the explosion's first tile write is acknowledged (`deps.shown`), and the held tone fades out
+  over 30 ms at that moment. If no explosion write is acknowledged within 1.5 s (`POWER_FIRST_FRAME_GRACE_MS`), the
+  boom starts anyway.
+- The explosion's 10 s are counted from that same moment, so the cloud's dissipation, the cross-fade into hiss and the
+  end stay with the sound. A pass stops between tiles once the 10 s are up, so the end is at most one tile write late.
+- The Settings sound test (`preview`) has no glasses and still plays on the nominal clock, with no holds.
+
+`tests/power-explosion-sound-sync.test.mjs` drives the real sound code through a fake AudioContext against fake
+glasses that acknowledge each write 300-900 ms late: no silence over 100 ms from the build-up into the boom, the boom
+within 50 ms of the first explosion acknowledgement, for both the takeover and the HUD animator, and the handover is
+the only stop. `tests/ui.test.mjs` ("the HUD 200M build-up sound is not stopped before the explosion is shown") runs
+the real app on the HUD: no stop between the sound's start and the handover (it fails with the old `clearWakeCaption`).
+
 The sound plays on the phone and the microphone is on the glasses, so the explosion should not reach the wake word.
 Every utterance heard during the sequence and every phase change are logged to the bridge log (`[power-explosion]`)
 to check that on the G2 against the `[wake-word]` capture lines.
@@ -135,13 +168,15 @@ file                                         what
 app/src/power-level-explosion.ts             layouts, renderers, cancel words, the
                                              sequence controller
 app/src/power-level-explosion-sound.ts       explosion samples (hiss in the fade),
-                                             player
-app/src/power-level-sound.ts                 200M build-up schedule
+                                             player, sound timing (shown frames)
+app/src/power-level-sound.ts                 200M build-up schedule, held tones
+app/src/hud-home/hud-jarvis-anim.ts          onShown: frame acknowledged
 app/src/wake-word.ts                         readings, 200M timeline, held window
 app/src/screen-timeout.ts                    cover / coverImage / uncover
 app/src/main.ts                              hooks: start, voice and ring cancel,
                                              wake captions off during the sequence
 tests/power-explosion.test.mjs               unit tests
+tests/power-explosion-sound-sync.test.mjs    sound against late glasses
 tests/ui.test.mjs                            the list takeover and double-click
 scripts/check-power-explosion-simulator.mjs  simulator run and captures
 scripts/render-power-explosion-preview.mjs   WAV preview
