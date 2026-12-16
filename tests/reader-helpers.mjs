@@ -22,8 +22,10 @@ export const ARTICLE_VARIANTS_HTML = ARTICLE_HTML.replace(/<title>.*?<\/title>/,
   .replace('</h1>', `</h1>${`<p>${ARTICLE_INTRO}</p>`.repeat(3)}<p>The walk starts at the harbour.</p><p>${ARTICLE_INTRO}</p>`)
   .replace('</article>', `<p>${ARTICLE_INTRO}</p></article>`);
 
+// Match fs/promises.realpath() used by Reader fixtures, including Windows 8.3 temp aliases.
+const temp = realpathSync.native(tmpdir());
 // Wait for each test's Reader and server to close before removing their files.
-const fixtureRoot = mkdtempSync(join(tmpdir(), 'hud-reader-suite-'));
+const fixtureRoot = mkdtempSync(join(temp, 'hud-reader-suite-'));
 after(() => rm(fixtureRoot, { recursive: true, force: true, maxRetries: 5 }));
 // Claude Code's settings (the cloud runs' proxy, 2026-11-30) come from an empty folder in these tests,
 // never from the user's ~/.claude: no test depends on, or connects to, the PC's real proxy.
@@ -35,7 +37,6 @@ export function tempDir(_t, name = 'hud-reader-test-') {
 // Present OS temp fixtures to the real folder validator under a synthetic top-level path.
 // This keeps the checks on fixture descendants without requiring a writable folder outside AppData
 // on Windows or /private on macOS. Filesystem operations still use the real temp folder.
-const temp = realpathSync(tmpdir());
 const tempPrefix = temp.endsWith(sep) ? temp : temp + sep;
 const virtualTemp = join(parse(temp).root, 'HudReaderTest');
 const tempPath = path => join(temp, relative(virtualTemp, path));
