@@ -8,7 +8,7 @@ This is Eugene's Windows/Android fork of [2ero20ne's Orca Glass](https://github.
 
 ## Availability
 
-As of 2026-12-15 the Even Hub **public build is 1.0.300** ( install it from [Even Hub](https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass)) and the **beta is 1.0.389**. Each public version is also on [GitHub Releases](https://github.com/eugene8080/hud-desk/releases) with its notes and the exact package Even Hub serves.
+As of 2026-12-15 the Even Hub **public build is 1.0.300** ( install it from [Even Hub](https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass)) and the **beta is 1.0.392**. Each public version is also on [GitHub Releases](https://github.com/eugene8080/hud-desk/releases) with its notes and the exact package Even Hub serves.
 
 **Newer builds:** betas come out often and go to Even Hub's Testing group. To join, email quietsignal.apps@gmail.com with the email address of your Even Realities account; the beta then appears in the Even app under Me > Beta tester. Even Hub's "Upload a build" adds versions to an app in your own developer account, so to run your own copy, build it from source under your own package ID.
 
@@ -68,6 +68,7 @@ On the bridge PC, run `npm run watch:key -- new` from the folder that runs HUD D
 
 **Display**
 - Native text or pixel fonts (Departure, Misc Fixed, Terminus, GohuFont, Scientifica 5x11 at 114 columns) with Hong Kong Chinese and Japanese glyphs; aligned Markdown tables; dim replies by default, or backgrounds for your turns (lines, dots, Tube scanlines, 1px frame, left bar, underline). Choose fonts and backgrounds on their comparison pages. Set the glasses' brightness in the Even app. Extra dimming (Off or 1–14) darkens HUD Desk's text further.
+- **Settings > Glasses display > Glasses screen timeout** blanks the G2 after 30 s, 1 min, 10 min, 30 min or 1 hr without input. The default is Never. A ring gesture, temple touch or keyboard key restores the same page without acting on that input. Hey Jarvis stays available and runs the spoken command after the display wakes. Background data continues to refresh while glasses writes pause.
 - Interface in the nine languages of Even's own app: English, 简体中文, 繁體中文, Français, Deutsch, Italiano, 日本語, 한국어, Español. It follows the phone's language until you pick one in the phone app's Settings. The translations other than English are agent-made and wait for native review.
 
 Other agents may appear in the session list and filters, but discovery does not guarantee full reader support. Tool output, internal reasoning and terminal chrome are filtered. New-session creation remains Codex-only.

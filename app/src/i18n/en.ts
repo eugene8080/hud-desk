@@ -377,6 +377,13 @@ export const en = {
   extraDimming: 'Extra dimming',
   // Phone Settings, the glasses reader card (2026-11-29).
   readerSettingsTitle: 'Glasses display',
+  screenTimeout: 'Glasses screen timeout',
+  screenTimeout30s: '30 s',
+  screenTimeout1m: '1 min',
+  screenTimeout10m: '10 min',
+  screenTimeout30m: '30 min',
+  screenTimeout1h: '1 hr',
+  screenTimeoutNever: 'Never',
   readerFontLabel: 'Reader font',
   // The phone's Menu font select (2026-11-30): the module lists' font.
   menuFontLabel: 'Menu font',
@@ -1687,8 +1694,8 @@ export const en = {
   wakeIntentLocal: "Local model (PC)",
   wakeIntentLocalHint: "Your PC’s Ollama processes unmatched transcripts.",
   wakeIntentLocalUnavailable: "Requires a direct pairing with a bridge that supports Understanding.",
-  wakeIntentRouterHint: "OpenRouter and its model provider receive unmatched transcripts. Without a PC, Speak a command also sends audio for transcription.",
-  wakeIntentRouterKey: "Save an OpenRouter key under AI Chat → On this phone.",
+  wakeIntentJevRouterHint: "OpenRouter and its model provider receive unmatched transcripts. Without a PC, Speak a command also sends audio for transcription.",
+  wakeIntentJevRouterKey: "Save an OpenRouter key under AI Chat → On this phone.",
   wakeIntentOffHint: "Uses the built-in phrases.",
   wakeIntentTalk: "Speak a command",
   wakeIntentConfirm: "Did you mean…?",
@@ -1703,6 +1710,9 @@ export const en = {
   wakeIntentThinking: "Understanding…",
   wakeFailed: "Could not run command",
   wakeNotNavigation: "Not a navigation command",
+  // Answers to a repeated "Hey Jarvis" (Eugene, 2026-12-16): one picked at random, never the same twice in a row;
+  // entries separated by '|', any count per language, each short enough for one line of the 280 px list home.
+  wakeAcks: "Yes?|I'm here|Ready and waiting|At your service|More work, master?|Still here|Go ahead|All ears|Listening, sir|Standing by",
   wakeFollowUp: "Follow-up window",
   wakeLastPage: "Page {0} (last page)",
   wakeUnavailable: "Wake word unavailable. Check the direct PC bridge, its wake-word models, and transcription.",
@@ -1717,6 +1727,8 @@ export const en = {
   wakePausedBusy: "Listening paused: another action is in progress",
   wakeIdleAnim: "Animate idle Jarvis mark",
   wakeIdleAnimHint: "Spins the Jarvis mark on the HUD while in standby. Turn off to save glasses battery.",
+  powerLevelSound: "Power level sound",
+  powerLevelTest: "Test sound",
   batteryLogTitle: "Battery log",
   batteryLogHint: "Keeps 14 days of readings on this phone. Compare glasses drain in Diagnostics.",
   batteryLogOn: "Logging is on.",

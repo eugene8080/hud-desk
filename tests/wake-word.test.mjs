@@ -159,7 +159,11 @@ test('the bridge detector checks packet sizes and ownership and closes a lease',
     await assert.rejects(detector.request(other, 'capture', speech), { status: 409 });
     detector.close();
     assert.deepEqual(log, [
-      '[wake-word] start session=1 warm=false', '[wake-word] wake session=1', '[wake-word] stop session=1 reason=requested',
+      '[wake-word] start session=1 warm=false', '[wake-word] wake session=1',
+      // One level line per capture (2026-12-16): levels only, never audio or words.
+      '[wake-word] capture session=1 kind=wake end=silence floor=0>0 peak=1500 onset=80ms speech=80ms heard=640ms',
+      '[wake-word] capture session=1 kind=follow end=silence floor=0>0 peak=1500 onset=5600ms speech=80ms heard=6160ms',
+      '[wake-word] stop session=1 reason=requested',
       '[wake-word] start session=2 warm=true', '[wake-word] stop session=2 reason=shutdown',
     ]);
   } finally {

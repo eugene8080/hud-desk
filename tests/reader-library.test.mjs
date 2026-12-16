@@ -1,28 +1,30 @@
 // Library folders (Eugene, 2026-12-05: "add a folder on the PC or in a cloud location such as onedrive Dropbox,
 // Google drive ... navigate around this directory before selecting the PDF or document you want to read"):
-// bridge/reader-library.mjs. Temporary folders only (a sandbox next to the checkout, so the real folder rules apply:
-// the OS temp folder sits in AppData on Windows, which the rules refuse); stub engines; no sync client is used.
-import test from 'node:test';
+// bridge/reader-library.mjs. Temporary folders and stub engines. No sync client is used.
+import test, { after } from 'node:test';
 import assert from 'node:assert/strict';
 import { mkdtemp, mkdir, readFile, realpath, rm, stat, symlink, utimes, writeFile } from 'node:fs/promises';
 import { readFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { createReader } from '../bridge/reader.mjs';
 import { clientOf, isOnlineOnly, libraryRel, MAX_BROWSE_DEPTH, parseVolumes, readLibraryRoots, syncFolders } from '../bridge/reader-library.mjs';
 import { validateReaderFolder } from '../bridge/reader-folder-settings.mjs';
 import { makePdf, scannedPdf } from './pdf-fixture.mjs';
 import { deflateRawSync } from 'node:zlib';
-import { noEngines, tempDir, until } from './reader-helpers.mjs';
+import { noEngines, tempDir, until, validateTempReaderFolder } from './reader-helpers.mjs';
 
 const q = text => new URLSearchParams(text);
 const pdfWith = words => makePdf([[{ text: words, y: 700 }]]);
 
-// A folder next to the checkout (not under AppData, not inside the repo), removed after the test.
-async function sandbox(t) {
-  const root = await mkdtemp(join(await realpath(dirname(resolve('.'))), 'hud-reader-library-'));
-  t.after(() => rm(root, { recursive: true, force: true, maxRetries: 5 }));
+const sandboxes = new Set();
+after(() => Promise.all([...sandboxes].map(root => rm(root, { recursive: true, force: true, maxRetries: 5 }))));
+async function sandbox() {
+  const root = await realpath(await mkdtemp(join(tmpdir(), 'hud-reader-library-')));
+  sandboxes.add(root);
   return root;
 }
+const validate = path => validateTempReaderFolder(path, { library: true });
 
 // Engines with a Marker that waits for `release()` (the background upgrade), or none.
 function engines({ marker = false } = {}) {
@@ -45,7 +47,7 @@ function engines({ marker = false } = {}) {
 
 async function library(t, { dir = tempDir(t), engine = noEngines, lines = [], options = {} } = {}) {
   const reader = createReader({ folder: false, scanSeconds: 3600 }, { dir, engines: engine, log: line => lines.push(line),
-    library: { syncFolders: async () => [], openWaitMs: 2000, ...options } });
+    library: { syncFolders: async () => [], openWaitMs: 2000, validate, ...options } });
   t.after(() => reader.close());
   const route = async (key, query = '', body) => reader.routes[key](q(query), body);
   const fails = async (promise, status, code) => {
@@ -104,7 +106,7 @@ test('online-only by lstat alone: a file of 1 KB or more with no space on disk (
 });
 
 test('sync folders: OneDrive from its variables, Dropbox from info.json, Google Drive by its drive label', async t => {
-  const box = await sandbox(t);
+  const box = await sandbox();
   const oneDrive = join(box, 'OneDrive - Example');
   const dropbox = join(box, 'Dropbox');
   const drive = join(box, 'G');
@@ -134,7 +136,7 @@ test('macOS: a folder below ~/Library/CloudStorage passes as a library folder on
 });
 
 test('library folders: add (refusals, duplicates), rename, remove; kept in settings.json across a restart', async t => {
-  const box = await sandbox(t);
+  const box = await sandbox();
   const books = join(box, 'Books');
   const papers = join(box, 'Papers');
   await Promise.all([mkdir(books), mkdir(papers)]);
@@ -173,7 +175,7 @@ test('library folders: add (refusals, duplicates), rename, remove; kept in setti
 });
 
 test('browse: folders first, supported files only, paging, both sorts, no links, a path outside the root refused', async t => {
-  const box = await sandbox(t);
+  const box = await sandbox();
   const top = join(box, 'Shelf');
   const outside = join(box, 'Outside');
   await mkdir(join(top, 'Vol 10'), { recursive: true });
@@ -224,7 +226,7 @@ test('browse: folders first, supported files only, paging, both sorts, no links,
 });
 
 test('open: a text file converts once and opens again as the same document; a changed file converts again in place', async t => {
-  const box = await sandbox(t);
+  const box = await sandbox();
   await writeFile(join(box, 'Story.md'), '# Story\n\nOnce upon a time there was a long story with many words in it.');
   const lib = await library(t);
   const { id: root } = (await lib.add(box)).roots[0];
@@ -256,7 +258,7 @@ test('open: a text file converts once and opens again as the same document; a ch
 });
 
 test('a PDF opens on its text layer, then Marker replaces the text in the background and the place stays', async t => {
-  const box = await sandbox(t);
+  const box = await sandbox();
   const bytes = makePdf([[{ text: 'First page words of the handbook.', y: 700 }], [{ text: 'Second page words of the handbook.', y: 700 }]]);
   await writeFile(join(box, 'Handbook.pdf'), bytes);
   const engine = engines({ marker: true });
@@ -294,7 +296,7 @@ test('a PDF opens on its text layer, then Marker replaces the text in the backgr
 });
 
 test('PDF settings: text and ask keep the text layer; a scan with Marker gets Marker as its first conversion', async t => {
-  const box = await sandbox(t);
+  const box = await sandbox();
   await writeFile(join(box, 'Scan.pdf'), scannedPdf());
   await writeFile(join(box, 'Plain.pdf'), pdfWith('Plain words for the text layer only.'));
   const engine = engines({ marker: true });
@@ -315,7 +317,7 @@ test('PDF settings: text and ask keep the text layer; a scan with Marker gets Ma
 });
 
 test('an online-only file says downloading from its client, is read again after a failure, then opens', async t => {
-  const box = await sandbox(t);
+  const box = await sandbox();
   const books = join(box, 'OneDrive', 'Books');
   await mkdir(books, { recursive: true });
   await writeFile(join(books, 'Remote.txt'), 'Text that came down from the cloud.');
@@ -326,7 +328,7 @@ test('an online-only file says downloading from its client, is read again after 
       if (path.endsWith('Remote.txt') && ++attempts === 1) throw Object.assign(new Error('provider busy'), { code: 'EBUSY' });
       return readFile(path);
     },
-    library: { syncFolders: async () => [], onlineOnly: info => info.size > 0, openWaitMs: 500, retryMs: [50], attemptMs: 200, noticeMs: 20 } });
+    library: { syncFolders: async () => [], validate, onlineOnly: info => info.size > 0, openWaitMs: 500, retryMs: [50], attemptMs: 200, noticeMs: 20 } });
   t.after(() => reader.close());
   const route = (key, query = '', body) => reader.routes[key](q(query), body);
   const { id: root, client } = (await route('POST /api/reader/library', '', { add: { path: books } })).roots[0];
@@ -344,11 +346,11 @@ test('an online-only file says downloading from its client, is read again after 
 });
 
 test('a file that never comes down fails with "file not downloaded" after the wait', async t => {
-  const box = await sandbox(t);
+  const box = await sandbox();
   await writeFile(join(box, 'Never.txt'), 'never read');
   const reader = createReader({ folder: false, scanSeconds: 3600 }, { dir: tempDir(t), engines: noEngines, log: () => {},
     readFile: async () => { throw Object.assign(new Error('provider not running'), { code: 'EIO' }); },
-    library: { syncFolders: async () => [], openWaitMs: 50, retryMs: [20], attemptMs: 50, noticeMs: 10, limitMs: 150 } });
+    library: { syncFolders: async () => [], validate, openWaitMs: 50, retryMs: [20], attemptMs: 50, noticeMs: 10, limitMs: 150 } });
   t.after(() => reader.close());
   const route = (key, query = '', body) => reader.routes[key](q(query), body);
   const { id: root } = (await route('POST /api/reader/library', '', { add: { path: box } })).roots[0];
@@ -359,13 +361,13 @@ test('a file that never comes down fails with "file not downloaded" after the wa
 });
 
 test('Delete takes the library copy only: the file stays; opening it again makes a new document; Recent orders by last opened', async t => {
-  const box = await sandbox(t);
+  const box = await sandbox();
   await writeFile(join(box, 'Keep.txt'), 'Keep this file on the PC.');
   await writeFile(join(box, 'Other.txt'), 'Another file.');
   const before = await stat(join(box, 'Keep.txt'));
   let trashed = 0;
   const reader = createReader({ folder: false, scanSeconds: 3600 }, { dir: tempDir(t), engines: noEngines, log: () => {},
-    trash: async () => { trashed++; }, library: { syncFolders: async () => [] } });
+    trash: async () => { trashed++; }, library: { syncFolders: async () => [], validate } });
   t.after(() => reader.close());
   const route = (key, query = '', body) => reader.routes[key](q(query), body);
   const { id: root } = (await route('POST /api/reader/library', '', { add: { path: box } })).roots[0];
@@ -398,7 +400,7 @@ test('the routes answer through the bridge with ok:false shapes, and the capabil
 });
 
 test('a library conversion cut off by a bridge stop: the document keeps its text and the next open converts the file again', async t => {
-  const box = await sandbox(t);
+  const box = await sandbox();
   await writeFile(join(box, 'Book.txt'), 'First edition text.');
   await utimes(join(box, 'Book.txt'), 5_000_000, 5_000_000);
   const dir = tempDir(t);
@@ -475,7 +477,7 @@ const harbourBook = () => makeZip([
 ]);
 
 test('an EPUB found while browsing is listed as EPUB and opens through the EPUB conversion, with its contents', async t => {
-  const box = await sandbox(t);
+  const box = await sandbox();
   await mkdir(join(box, 'Books'));
   const bytes = harbourBook();
   await writeFile(join(box, 'Books', 'harbour.epub'), bytes);
