@@ -162,7 +162,7 @@ test('stock understanding sends the full candidate list and preserves the picker
     assert.equal(request.choices.length, 31);
     assert.equal(request.markets.at(-1).id, 'UNSPECIFIED');
     assert.match(request.namesCompany, /company/);
-    assert.match(request.choices[0].label, /TEST0 US Equity \| US \| watchlist yes \| recent no/);
+    assert.match(request.choices[0].label, /TEST0 US Equity \| equity \| US \| watchlist yes \| recent no/);
     assert.match(request.choices[1].label, /watchlist no \| recent yes/);
     assert.equal(request.choices.at(-1).id, 'NONE_OF_THE_ABOVE');
     return answer;

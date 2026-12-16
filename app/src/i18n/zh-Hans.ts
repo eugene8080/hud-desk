@@ -1497,6 +1497,7 @@ export const zhHans: Record<Key, string> = {
   marketsRemoved: "已删除 {0}",
   marketsEmptyPhone: "还没有代码。在下面添加。",
   marketsFull: "最多 {0} 个代码",
+  marketsAddPick: "找到多个结果。轻点一个即可添加：",
   marketsPhoneChoice: "Twelve Data（手机，使用自己的密钥）",
   marketsBloombergChoice: "Bloomberg（通过你的电脑）",
   marketsDemoChoice: "演示数据（演示模式）",

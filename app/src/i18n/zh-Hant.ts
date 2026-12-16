@@ -1498,6 +1498,7 @@ export const zhHant: Record<Key, string> = {
   marketsRemoved: "已移除 {0}",
   marketsEmptyPhone: "還沒有代號。在下面新增。",
   marketsFull: "最多 {0} 個代號",
+  marketsAddPick: "找到多個結果。輕點一個即可新增：",
   marketsPhoneChoice: "Twelve Data（手機，使用自己的金鑰）",
   marketsBloombergChoice: "Bloomberg（透過你的電腦）",
   marketsDemoChoice: "示範資料（示範模式）",

@@ -1489,6 +1489,7 @@ export const ja: Record<Key, string> = {
   marketsRemoved: "{0} を削除しました",
   marketsEmptyPhone: "ティッカーはまだありません。下で追加してください。",
   marketsFull: "ティッカーは最大 {0} 件",
+  marketsAddPick: "複数見つかりました。追加するものをタップ:",
   marketsPhoneChoice: "Twelve Data（スマホ、自分のキー）",
   marketsBloombergChoice: "Bloomberg（お使いのPC経由）",
   marketsDemoChoice: "デモデータ（デモモード）",

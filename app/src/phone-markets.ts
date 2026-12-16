@@ -8,7 +8,7 @@
 // when the source has them (Bloomberg, FMP, Twelve Data + FMP, Demo data), else the quote detail the glasses show
 // (Eugene, 2026-12-10: "we don't need the consensus data screens when ppl don't have bbg": no placeholder about what is missing).
 import { getLang, t as tr } from './i18n';
-import { dailyLimitText, detailLines, marketChoiceLabel, marketQuotaLine, marketSourceChoices, displaySymbol, fixed, formatPct, formatPrice, intradayMissingLine, marketQuoteStatus, marketReadError, marketsErrorText, quoteTimeText, sourceLine, standInHeader,
+import { dailyLimitText, detailLines, marketChoiceLabel, marketQuotaLine, marketSourceChoices, displaySymbol, fixed, formatPct, instrumentPrice, intradayMissingLine, marketQuoteStatus, marketReadError, marketsErrorText, quoteTimeText, sourceLine, standInHeader,
   type MarketQuotaInfo, type MarketQuote, type MarketQuotes, type MarketSecurity, type MarketWatchlist, type MarketsChange, type MarketsSettings, type MarketsSource } from './markets';
 import { companyCandidate, mayOfferCompany, readMarketSecurity } from './markets-company';
 import { TWELVE_DATA, TWELVE_DATA_SIGNUP_URL, TWELVE_DATA_SOURCE } from './markets-twelve-data';
@@ -17,6 +17,8 @@ import { COMBINED, COMBINED_NAME, COMBINED_SOURCE } from './markets-combined';
 import { renderCompanyPanel, renderDailyPanel, renderIntradayPanel } from './phone-company';
 import { DEFAULT_MARKET_THRESHOLD, MARKET_THRESHOLDS, marketMarker, type MarketThreshold } from './markets-read';
 import { createKeyField, type KeyFieldHandle } from './phone-key-field';
+import { matchFacts, parseMarketLookup, resolveMarketLookup, type MarketMatch } from './markets-lookup';
+import { rememberAssetClass } from './markets-asset-class';
 
 // Twelve Data's terms (Eugene, 2026-12-10): the key is the user's own account, under the provider's terms.
 export const TWELVE_DATA_TERMS = 'https://twelvedata.com/terms';
@@ -395,7 +397,7 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
     const value = el(doc, 'div', 'mkt-px');
     const hasPrice = !!quote && typeof quote.last === 'number' && (!quote.error || !!quote.cached);
     if (hasPrice) {
-      value.append(el(doc, 'span', '', formatPrice(quote.last!)));
+      value.append(el(doc, 'span', '', instrumentPrice(symbol, quote.last!)));
       if (typeof quote.changePct === 'number') {
         const direction = quote.changePct > 0 ? ' up' : quote.changePct < 0 ? ' down' : '';
         value.append(el(doc, 'span', `mkt-chg${direction}`, formatPct(quote.changePct)));
@@ -655,12 +657,53 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
     }
   }
 
+  // Add: the typed text goes through the same lookup as a spoken one (markets-lookup.ts resolveMarketLookup), so
+  // "bitcoin" adds XBTUSD Curncy on Bloomberg and BTCUSD on FMP. One clear match is added; several are offered as
+  // buttons (at most 3); no lookup, a failed one or no match adds the text as typed, the behaviour before asset classes.
+  const addChoices = el(doc, 'div', 'mkt-add-choices');
+  addChoices.id = 'markets-add-choices';
+  addChoices.hidden = true;
+  form.after(addChoices);
+  let adding = 0;
+  const clearChoices = () => { addChoices.replaceChildren(); addChoices.hidden = true; };
+  const addSymbol = (symbol: string, match?: MarketMatch) => {
+    if (!settings) return;
+    if (settings.watchlist.length >= settings.max) { status.textContent = tr('marketsFull', settings.max); return; }
+    if (match) rememberAssetClass(match.symbol, matchFacts(match).assetClass);
+    clearChoices();
+    void change({ watchlist: [...settings.watchlist, symbol] }).then(() => { if (!status.textContent || status.textContent === tr('marketsSaved')) input.value = ''; });
+  };
+  async function findForAdd(text: string): Promise<MarketMatch[]> {
+    const api = choiceApi(), provider = settings?.provider;
+    // A symbol written in a provider's own form is added as typed: a Bloomberg yellow key (SPX Index, EURUSD Curncy),
+    // an FMP or Twelve Data qualifier (^GSPC, 0700.HK, 700:HKEX, EUR/USD, EURUSD=X).
+    if (/ (?:Equity|Index|Curncy|Comdty|Govt|Corp|Mtge|Muni|Pfd|M-Mkt)$/i.test(text) || /[\^:=/.]/.test(text)) return [];
+    const lookup = parseMarketLookup(text, true);
+    if (!api.lookup || !provider || provider === 'demo' || !lookup?.query) return [];
+    const result = await resolveMarketLookup(lookup, [{ id: provider, search: request => api.lookup!(request, provider) }],
+      () => {}, () => true, { preferences: () => ({ watchlist: settings?.watchlist ?? [] }) }).catch(() => undefined);
+    return result?.matches ?? [];
+  }
   form.addEventListener('submit', event => {
     event.preventDefault();
     const text = input.value.trim();
     if (!text || !settings || busy) return;
     if (settings.watchlist.length >= settings.max) { status.textContent = tr('marketsFull', settings.max); return; }
-    void change({ watchlist: [...settings.watchlist, text] }).then(() => { if (!status.textContent || status.textContent === tr('marketsSaved')) input.value = ''; });
+    const run = ++adding;
+    clearChoices();
+    void findForAdd(text).then(matches => {
+      if (run !== adding || !settings) return;
+      if (!matches.length) return addSymbol(text);
+      if (matches.length === 1 && !matches[0].inferred) return addSymbol(matches[0].symbol, matches[0]);
+      addChoices.append(el(doc, 'p', 'note', tr('marketsAddPick')));
+      for (const match of matches.slice(0, 3)) {
+        const pick = el(doc, 'button', 'mkt-add-choice', `${match.name.slice(0, 40)} · ${displaySymbol(match.symbol)}`);
+        pick.type = 'button';
+        pick.addEventListener('click', () => addSymbol(match.symbol, match));
+        addChoices.append(pick);
+      }
+      addChoices.hidden = false;
+    });
   });
   thresholdSelect.addEventListener('change', async () => {
     if (!deps.setThreshold || savingThreshold) return;

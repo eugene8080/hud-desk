@@ -1526,6 +1526,7 @@ export const en = {
   marketsRemoved: "Removed {0}",
   marketsEmptyPhone: "No tickers yet. Add one below.",
   marketsFull: "At most {0} tickers",
+  marketsAddPick: "Several match. Tap one to add:",
   marketsPhoneChoice: "Twelve Data (phone, your own key)",
   marketsBloombergChoice: "Bloomberg (through your PC)",
   marketsDemoChoice: "Demo data (Demo mode)",

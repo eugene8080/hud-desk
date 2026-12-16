@@ -40,7 +40,7 @@ const marketModules = Object.create(null);
 marketModules['./markets-lookup'] = appLoader()('markets-lookup');
 marketModules['./markets-voice-directory'] = appLoader()('markets-voice-directory');
 marketModules['./markets-synthetic.mjs'] = synthetic;
-for (const name of ['coding-read', 'phone-key-field', 'markets-cache', 'markets-read', 'markets-chart-axes', 'markets-intraday', 'markets-twelve-data', 'markets-fmp', 'markets-combined', 'markets-desk', 'markets']) {
+for (const name of ['markets-asset-class', 'coding-read', 'phone-key-field', 'markets-cache', 'markets-read', 'markets-chart-axes', 'markets-intraday', 'markets-twelve-data', 'markets-fmp', 'markets-combined', 'markets-desk', 'markets']) {
   const exports = {};
   const source = ts.transpileModule(readFileSync(new URL(`../app/src/${name}.ts`, import.meta.url), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -6797,7 +6797,7 @@ test('Jarvis stock lookup asks for a cut-off name, confirms an inferred listing,
     assert.deepEqual([...asked[0].choices].map(choice => choice.id), ['STOCK_1', 'NONE_OF_THE_ABOVE']);
     assert.ok(asked[0].markets.some(row => row.id === 'SW') && asked[0].markets.at(-1).id === 'UNSPECIFIED');
     assert.match(asked[0].namesCompany, /company/);
-    assert.ok(decisions().some(line => /^Stock decision understanding-jev-1 .*listing=\[META US Equity\].*market=UNSPECIFIED names=98 candidates=1$/.test(line)));
+    assert.ok(decisions().some(line => /^Stock decision understanding-jev-1 .*listing=\[META US Equity\].*market=UNSPECIFIED names=98 class=- candidates=1$/.test(line)));
     assert.match(decisions().at(-1), /^Stock decision chosen .*listing=\[META US Equity\]/);
     await h.debounce();
     // Jev says no company is named: ask instead of opening Bloomberg's guess.
@@ -6813,6 +6813,24 @@ test('Jarvis stock lookup asks for a cut-off name, confirms an inferred listing,
     assert.deepEqual(searched, ['Alphabet', 'Alphabet SW']);
     assert.ok(decisions().some(line => /^Stock decision market-search .*market=SW/.test(line)));
     assert.match(decisions().at(-1), /^Stock decision chosen .*listing=\[GOOGL SW Equity\]/);
+    await h.debounce();
+    // Asset classes (2026-12-16): live Jev answered "US 10 year treasury" with class=bond and market=US. The class
+    // keeps the bond candidates; the market does not re-search, because a bond has no venue.
+    rows['US 10 year treasury'] = [
+      described('MARDJU1T Index', 'US-Japan 10 Year Treasury Spread', undefined, undefined, undefined, 'Index', 'Index'),
+      described('MARDCU1T Index', 'US-Canada 10 Year Treasury Spread', undefined, undefined, undefined, 'Index', 'Index'),
+      described('CT10 Govt', 'Current United States 10 Year Government Note', '349063', undefined, undefined, 'US GOVERNMENT', 'Note'),
+      described('GT10 Govt', 'Generic United States 10 Year Government Note', undefined, undefined, undefined, 'US GOVERNMENT', 'Note'),
+    ];
+    answer = request => ({ first: request.choices.find(choice => /CT10 Govt/.test(choice.label)).id, second: 'STOCK_1',
+      confidence: 38, alternative: 20, market: 'US', names_company: 97, asset_class: 'BOND' });
+    searched.length = 0;
+    await say('Open the stock chart for US 10 year treasury.');
+    assert.deepEqual(searched, ['US 10 year treasury']);
+    assert.ok(asked.at(-1).assetClasses.some(row => row.id === 'BOND'));
+    assert.ok(decisions().some(line => /^Stock decision understanding-jev-\d+ .*class=bond/.test(line)));
+    assert.ok(!decisions().some(line => /market-search .*market=US/.test(line)));
+    assert.match(decisions().at(-1), /^Stock decision ask-listing .*listing=\[CT10 Govt,GT10 Govt\]/);
   }
 });
 

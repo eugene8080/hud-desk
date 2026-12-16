@@ -15,7 +15,7 @@ export function createVoiceIntent({ transport = fetch, model = process.env.HUD_D
   }
 
   return async input => {
-    const { messages, ids, markets } = input ?? {};
+    const { messages, ids, markets, assetClasses } = input ?? {};
     const stock = Array.isArray(ids) && ids.includes('NONE_OF_THE_ABOVE')
       && ids.every(id => id === 'NONE_OF_THE_ABOVE' || typeof id === 'string' && /^STOCK_[1-9]\d{0,2}$/.test(id));
     // The stock lookup's companion answers (app/src/voice-intent.ts understandStock): the market named and whether
@@ -23,7 +23,12 @@ export function createVoiceIntent({ transport = fetch, model = process.env.HUD_D
     const marketIds = markets === undefined ? undefined : Array.isArray(markets) && stock && markets.length >= 2
       && markets.length <= 40 && new Set(markets).size === markets.length && markets.includes('UNSPECIFIED')
       && markets.every(id => typeof id === 'string' && /^(?:[A-Z]{2}|UNSPECIFIED)$/.test(id)) ? markets : null;
-    if (marketIds === null || !Array.isArray(messages) || messages.length !== 2 || !Array.isArray(ids) || ids.length < 2 || ids.length > 255
+    // The kind of instrument meant (app/src/voice-intent.ts stockAssetClasses): class ids in capitals + UNSPECIFIED,
+    // only next to the market question.
+    const classIds = assetClasses === undefined ? undefined : marketIds && Array.isArray(assetClasses) && assetClasses.length >= 2
+      && assetClasses.length <= 12 && new Set(assetClasses).size === assetClasses.length && assetClasses.includes('UNSPECIFIED')
+      && assetClasses.every(id => typeof id === 'string' && /^[A-Z][A-Z_]{1,15}$/.test(id)) ? assetClasses : null;
+    if (marketIds === null || classIds === null || !Array.isArray(messages) || messages.length !== 2 || !Array.isArray(ids) || ids.length < 2 || ids.length > 255
       || new Set(ids).size !== ids.length || !stock && !ids.includes('UNKNOWN')
       || ids.some(id => typeof id !== 'string' || !/^[a-zA-Z][a-zA-Z0-9_]{0,31}$/.test(id))
       || messages.some((m, i) => m?.role !== (i === 0 ? 'system' : 'user') || typeof m.content !== 'string'
@@ -35,7 +40,8 @@ export function createVoiceIntent({ transport = fetch, model = process.env.HUD_D
       if (!catalog.model) return { error: 'local intent model unavailable', reason: 'unavailable' };
       const choice = { type: 'string', enum: ids };
       const score = { type: 'integer' };
-      const extra = marketIds ? { market: { type: 'string', enum: marketIds }, names_company: score } : {};
+      const extra = marketIds ? { market: { type: 'string', enum: marketIds }, names_company: score,
+        ...(classIds && { asset_class: { type: 'string', enum: classIds } }) } : {};
       const result = await ollamaJson('/api/chat', {
         model: catalog.model, stream: false, think: false, messages: messages.map(({ role, content }) => ({ role, content })),
         // A stock request lists up to 30 candidates and the market list: 4096 tokens holds both.

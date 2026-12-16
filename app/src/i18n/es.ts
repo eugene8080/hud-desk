@@ -1496,6 +1496,7 @@ export const es: Record<Key, string> = {
   marketsRemoved: "{0} quitado",
   marketsEmptyPhone: "Aún no hay tickers. Añade uno abajo.",
   marketsFull: "Como máximo {0} tickers",
+  marketsAddPick: "Varias coincidencias. Toca una para añadirla:",
   marketsPhoneChoice: "Twelve Data (teléfono, clave propia)",
   marketsBloombergChoice: "Bloomberg (a través de tu PC)",
   marketsDemoChoice: "Datos de demostración (modo demo)",

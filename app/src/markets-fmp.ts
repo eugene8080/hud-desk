@@ -12,6 +12,7 @@ import type {
 import type { MarketsCache } from './markets-cache';
 import { isMarketIndex, thinIntradayPoints } from './markets-intraday';
 import { marketSearchTerm, rankedMarketMatches, type MarketLookup, type MarketMatch } from './markets-lookup';
+import { fmpClass } from './markets-asset-class';
 
 export const FMP = 'fmp';
 export const FMP_NAME = 'Financial Modeling Prep';
@@ -1526,11 +1527,20 @@ export function createFmpReader(request: typeof fetch = fetch, now = Date.now, s
             const name = cleanName(row?.name, '', key);
             const exchange = cleanName(row?.exchangeShortName, '', key) || cleanName(row?.exchange, '', key)
               || cleanName(row?.exchangeFullName, '', key);
-            return symbol && name ? [{ symbol, name, exchange }] : [];
+            if (!symbol || !name) return [];
+            // The class from FMP's own venue field (CRYPTO, FOREX, COMMODITY, INDEX; markets-asset-class.ts fmpClass).
+            const facts = fmpClass(exchange, symbol, row?.currency);
+            return [{ symbol, name, exchange, assetClass: facts.assetClass,
+              ...(facts.base && { pairBase: facts.base }), ...(facts.quote && { pairQuote: facts.quote }) }];
           });
         };
         if (!lookup.ticker) return search('name', term);
         const result = await search('symbol', term);
+        // A guessed ticker ("gold") also searches names (GCUSD "Gold Futures"), one more call: both lists, symbols first.
+        if (lookup.guessed && !lookup.exchange) {
+          const named = await search('name', lookup.query);
+          return [...result, ...named.filter(row => !result.some(item => item.symbol === row.symbol))];
+        }
         return lookup.exchange || /^[0-9]/.test(term) || rankedMarketMatches(lookup, result).length
           ? result : search('name', term);
       });

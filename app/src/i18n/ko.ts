@@ -1496,6 +1496,7 @@ export const ko: Record<Key, string> = {
   marketsRemoved: "{0} 삭제됨",
   marketsEmptyPhone: "아직 티커가 없습니다. 아래에서 추가하세요.",
   marketsFull: "티커는 최대 {0}개",
+  marketsAddPick: "여러 항목이 일치합니다. 추가할 항목을 탭하세요:",
   marketsPhoneChoice: "Twelve Data(휴대폰, 내 키 사용)",
   marketsBloombergChoice: "Bloomberg(내 PC를 통해)",
   marketsDemoChoice: "데모 데이터(데모 모드)",

@@ -40,6 +40,7 @@ imports['./coding-read'] = load('coding-read.ts');
 const cacheMod = imports['./markets-cache'] = load('markets-cache.ts');
 imports['./markets-chart-axes'] = load('markets-chart-axes.ts');
 imports['./markets-intraday'] = load('markets-intraday.ts');
+imports['./markets-asset-class'] = load('markets-asset-class.ts');
 imports['./markets-lookup'] = load('markets-lookup.ts');
 imports['./markets-voice-directory'] = load('markets-voice-directory.ts');
 const twelveMod = imports['./markets-twelve-data'] = load('markets-twelve-data.ts');

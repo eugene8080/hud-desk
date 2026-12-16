@@ -684,9 +684,11 @@ export const api = {
     call<WakePacket>('POST', `/api/wake-word?id=${encodeURIComponent(id)}&action=${action}`,
       pcm, action === 'start' ? 7500 : 2500, action === 'stop'),
   // markets: the stock lookup's companion market question (voice-intent.ts understandStock); bridge/voice-intent.mjs
-  // adds `market` and `names_company` to the Ollama JSON format when it is present.
-  wakeIntent: (messages: { role: string; content: string }[], ids: string[], markets?: string[]) =>
-    call<unknown>('POST', '/api/wake-intent', { messages, ids, ...(markets?.length && { markets }) }, 16_000),
+  // adds `market` and `names_company` to the Ollama JSON format when it is present, and `asset_class` when assetClasses
+  // is (a bridge older than the asset classes ignores assetClasses and answers without it).
+  wakeIntent: (messages: { role: string; content: string }[], ids: string[], markets?: string[], assetClasses?: string[]) =>
+    call<unknown>('POST', '/api/wake-intent', { messages, ids, ...(markets?.length && { markets }),
+      ...(markets?.length && assetClasses?.length && { assetClasses }) }, 16_000),
   wakeJev: (request: IntentRequest) =>
     call<{ result: unknown; calls: number; reason?: string; status?: number }>('POST', '/api/wake-intent/jev', request, 10_000),
   wakeJevKey: (key?: string | null) => call<{ saved?: boolean; calls?: number; error?: string }>(
