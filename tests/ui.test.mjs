@@ -16822,6 +16822,46 @@ for (const entry of ['ordinary voice on a list', 'ordinary voice on the HUD', 's
   });
 }
 
+// Eugene, 2026-12-16 (beta 1.0.399, G2): "the audio always cuts out just before the 200m number refreshes onto the
+// screen". Closing the HUD's Jarvis panel at the explosion (clearWakeCaption) stopped the build-up sound before the
+// explosion was on the glasses. Now nothing stops it until the first explosion tile is acknowledged, and then only
+// the scheduled handover to the boom does.
+test('the HUD 200M build-up sound is not stopped before the explosion is shown, then hands over to the boom', async () => {
+  const calls = [];
+  const h = await harness(4, true, 'tap', '', 0, false, '', '', '', {
+    capabilities: { wakeWord: true },
+    storage: { 'wake-word-enabled': 'off', 'hud-start': 'on', 'hud-style': 'vector-ledger' },
+    wakeWord: async () => ({ detected: false }),
+    powerRandom: () => 0.25,
+    powerLevelSound: { createPowerLevelSound: () => ({
+      setEnabled() {}, unlock() {}, context() {},
+      stop(reason) { calls.push(['stop', reason]); },
+      stopCommand(fade, reason) { calls.push(['stopCommand', reason, fade]); },
+      start(value) { calls.push(['start', value]); return index => calls.push(['frame', index]); },
+    }) },
+  });
+  await h.key('(', { code: 'Digit9', ctrlKey: true, shiftKey: true });
+  assert.deepEqual(calls.filter(c => c[0] === 'start'), [['start', 200_000_000]]);
+  const handover = () => calls.findIndex(c => c[0] === 'stopCommand' && /handover/.test(c[1] ?? ''));
+  // Run the HUD animator and the explosion controller on the harness's timers, shortest delay first.
+  for (let i = 0; i < 4000 && handover() < 0; i++) {
+    const next = [...h.timeouts].sort((a, b) => a[1].delay - b[1].delay)[0];
+    if (!next) { await h.flush(); continue; }
+    h.timeouts.delete(next[0]);
+    next[1].fn();
+    await h.flush();
+  }
+  const at = handover();
+  assert.ok(at >= 0, `the boom handover happened (${JSON.stringify(calls.filter(c => c[0] !== 'frame'))})`);
+  // (The app's start-up showHud cancels HUD animations before any sound runs; only stops after the start count.)
+  const before = calls.slice(calls.findIndex(c => c[0] === 'start'), at);
+  assert.deepEqual(before.filter(c => c[0] === 'stop' || c[0] === 'stopCommand'), [], 'no stop between the start and the handover');
+  const frames = before.filter(c => c[0] === 'frame').map(c => c[1]);
+  assert.ok(frames.includes(68) || Math.max(...frames) >= 50, `the sound reached the lock frames (${Math.max(...frames)})`);
+  assert.ok(calls[at][2] > 0, 'the handover fades rather than cuts');
+  assert.ok(h.pages.at(-1).imageObject?.some(i => i.containerName === 'boom-0'), 'the explosion cover is up');
+});
+
 test('Ctrl+9 uses normal odds and both shortcuts leave text fields and open drafts alone', async () => {
   const readings = [];
   const h = await moduleHarness({

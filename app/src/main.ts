@@ -30,10 +30,10 @@ import { calendarError, eventReviewLines, pendingEvent } from './ai-calendar';
 import { applyPage, extraDimmingLabel, getLang, LANG_AUTO, LANG_NAMES, parseLangPref, resolveLang, setLang, t as tr, type Key, type Lang, type LangPref } from './i18n';
 import { buildPowerLevelTimeline, createWakeWord, parseWakeFollowUp, parseWakeWait, pickWakeAck, POWER_LEVEL_HOLD_MS, POWER_LEVEL_MAX, POWER_LEVEL_OVERLOAD, randomPowerLevel, wakeCommandLabel, wakeNumberCorrection, wakeVocabulary, WAKE_COMMAND_PHRASES, WAKE_NUMBER_PHRASES, type WakeCommand, type WakePhase, wakeTimingLine } from './wake-word';
 import { createPowerLevelSound } from './power-level-sound';
-import { createPowerExplosionSound } from './power-level-explosion-sound';
+import { createPowerExplosionAudio, createPowerExplosionSound } from './power-level-explosion-sound';
 import { createPowerLevelSecret, POWER_LEVEL_TAP_WINDOW_MS } from './power-level-secret';
 import { createPowerExplosion, isPowerExplosionCancel, POWER_BUILDUP_FRAME_MS, POWER_BUILDUP_MS, POWER_EXPLOSION_MS, POWER_EXTERNAL_BUILDUP_GRACE_MS,
-  TAKEOVER_CAPTURE, TAKEOVER_TILES, type TakeoverLayout } from './power-level-explosion';
+  POWER_FIRST_FRAME_GRACE_MS, TAKEOVER_CAPTURE, TAKEOVER_TILES, type TakeoverLayout } from './power-level-explosion';
 import { intentFailureFromError, intentMessages, parseUnderstanding, readIntentFailure, understandVoice, voiceIntentAutoRunScore,
   type ActiveUnderstanding, type IntentAction, type IntentFailure, type IntentProvider, type IntentRanking, type IntentScreen, type Understanding } from './voice-intent';
 import { createKeyField, type KeyFieldHandle } from './phone-key-field';
@@ -4635,7 +4635,7 @@ let twinIrisFrame = 0;
 let twinLoopMode: 'idle' | 'active' | undefined;
 
 function cancelHudJarvisAnimations() {
-  powerLevelSound.stopCommand();
+  powerLevelSound.stopCommand(0, 'HUD Jarvis animations cancelled');
   singleTileJarvisOwner = undefined;
   jarvisLoopMode = undefined;
   jarvisIrisFrame = 0;
@@ -10864,12 +10864,25 @@ const WAKE_IDLE_ANIM_KEY = 'wake-idle-anim';
 const POWER_LEVEL_SOUND_KEY = 'power-level-sound';
 const powerLevelSound = createPowerLevelSound(
   () => typeof window.AudioContext === 'function' ? new window.AudioContext() : undefined,
-  line => diag(line, true, POWER_LEVEL_SOUND_KEY),
+  line => powerSoundDiagnostic(line),
 );
+// Sound lines go to the phone diagnostics; during the 200M sequence also to the explosion log (and so the bridge log),
+// so a G2 run shows when and why the sound stopped next to the phase lines.
+function powerSoundDiagnostic(line: string) {
+  diag(line, true, POWER_LEVEL_SOUND_KEY);
+  if (powerSoundInExplosionLog) powerExplosionLog(line);
+}
+// From the sequence's build-up through its end phase (inclusive, so the final stop's reason is logged too).
+let powerSoundInExplosionLog = false;
 // Power level 200,000,000 (docs/power-explosion.md): overload, then the explosion, cancelled by 'exit', 'stop', 'back' or
 // 'cancel' without the wake word, or a ring double-click. The sequence covers the glasses through the screen timeout's
 // cover (screen-timeout.ts), so the app keeps painting its page underneath and that page comes back exactly.
-const powerExplosionSound = createPowerExplosionSound(() => powerLevelSound.context(), line => diag(line, true, POWER_LEVEL_SOUND_KEY));
+const powerExplosionSound = createPowerExplosionSound(() => powerLevelSound.context(), powerSoundDiagnostic);
+// Which sound plays when, from what the glasses have shown (power-level-explosion-sound.ts createPowerExplosionAudio).
+const powerExplosionAudio = createPowerExplosionAudio(
+  { start: () => powerLevelSound.start(POWER_LEVEL_MAX, POWER_BUILDUP_FRAME_MS), stopCommand: (fade, reason) => powerLevelSound.stopCommand(fade, reason) },
+  powerExplosionSound,
+);
 const powerExplosion = createPowerExplosion({
   now: () => performance.now(),
   sleep: ms => new Promise(resolve => setTimeout(resolve, ms)),
@@ -10882,7 +10895,8 @@ const powerExplosion = createPowerExplosion({
   },
   uncover: restore => screenTimeout.uncover(restore),
   phase: powerExplosionPhase,
-  buildupFrame: index => powerExplosionBuildupSound?.(index),
+  buildupFrame: index => powerExplosionAudio.buildupShown(index),
+  shown: phase => powerExplosionAudio.shown(phase),
   cancelExternal() {
     cancelHudJarvisAnimations();
     void clearWakeCaption(true, true);
@@ -10896,7 +10910,6 @@ function powerExplosionLog(line: string) {
   console.info(line);
   if (!demoConnection) void api.diagPage(`[power-explosion] ${line}`).catch(() => {});
 }
-let powerExplosionBuildupSound: ((index: number) => void) | undefined;
 
 function powerTakeoverPage(layout: TakeoverLayout) {
   const tiles = TAKEOVER_TILES[layout];
@@ -10911,24 +10924,24 @@ function powerExplosionPhase(phase: 'buildup' | 'explosion' | 'end', detail: { o
   powerExplosionLog(`Power level explosion: ${phase}${detail.end ? ` (${detail.end})` : ''}`);
   if (phase === 'buildup') {
     // One cancel-only window for the whole run, with no wake word (wake-word.ts openWindow).
+    // The explosion's 10 s start when its first frame is on the glasses (up to POWER_FIRST_FRAME_GRACE_MS late).
     wakeWord.openWindow(performance.now() + POWER_BUILDUP_MS + (detail.own ? 0 : POWER_EXTERNAL_BUILDUP_GRACE_MS)
-      + POWER_EXPLOSION_MS + 1000);
+      + POWER_FIRST_FRAME_GRACE_MS + POWER_EXPLOSION_MS + 1000);
+    powerSoundInExplosionLog = true;
     // Computing the 10 s of explosion samples takes a moment: after the first build-up frames are on their way.
-    setTimeout(() => { if (powerExplosion.active()) powerExplosionSound.prepare(); }, 400);
-    if (detail.own) powerExplosionBuildupSound = powerLevelSound.start(POWER_LEVEL_MAX, POWER_BUILDUP_FRAME_MS);
+    setTimeout(() => { if (powerExplosion.active()) powerExplosionAudio.prepare(); }, 400);
+    powerExplosionAudio.phase(phase, detail);
     return;
   }
   if (phase === 'explosion') {
-    powerExplosionBuildupSound = undefined;
-    powerLevelSound.stopCommand();
+    // The build-up tone holds until the explosion's first frame is shown; then the boom starts (shown above).
+    powerExplosionAudio.phase(phase, detail);
     // The HUD drew the build-up in its Jarvis panel: close it under the cover, so the restored page is the plain HUD.
     if (!detail.own) void clearWakeCaption(true, true);
-    powerExplosionSound.play('explosion');
     return;
   }
-  powerExplosionBuildupSound = undefined;
-  powerLevelSound.stopCommand();
-  powerExplosionSound.stop();
+  powerExplosionAudio.phase(phase, detail);
+  powerSoundInExplosionLog = false;
   wakeWord.closeWindow();
 }
 
@@ -11744,7 +11757,10 @@ async function closeNativeJarvisPopup(owner: Screen) {
 }
 
 function clearWakeCaption(restoreSteady = true, immediate = false) {
-  powerLevelSound.stopCommand();
+  // During the power level explosion the sound belongs to the sequence (powerExplosionAudio): closing the HUD's Jarvis
+  // panel under the explosion cover must not stop it. Before 2026-12-16 this cut the 200M build-up tone at the start of
+  // the explosion phase, before the explosion was on the glasses.
+  if (!powerExplosion.active()) powerLevelSound.stopCommand(0, 'wake caption cleared');
   clearTimeout(wakeCaptionTimer);
   clearTimeout(wakeChatterTimer);
   wakeCaptionPending = undefined;
@@ -12226,7 +12242,7 @@ function runPowerLevelEasterEgg(owner: TextScreen, value: number, menuPowerFallb
     const explodes = value >= POWER_LEVEL_MAX;
     const scheduleAutoHide = (caption: WakeCaption) => {
       if (explodes) { powerExplosion.explode(); return; }
-      powerLevelSound.stopCommand();
+      powerLevelSound.stopCommand(0, 'power level scan finished');
       if (wakeCaption === caption && current === owner && glassesState.items === page) {
         clearTimeout(wakeCaptionTimer);
         wakeCaptionTimer = setTimeout(() => { if (wakeCaption === caption) void clearWakeCaption(); }, POWER_LEVEL_HOLD_MS);
@@ -12251,7 +12267,6 @@ function runPowerLevelEasterEgg(owner: TextScreen, value: number, menuPowerFallb
       animator.animate({
         length: timeline.length,
         at: index => {
-          soundFrame?.(index);
           owner.twinJarvisBeat = (owner.twinJarvisBeat ?? 0) + 1;
           const tile = hudHome.renderFastBox({
             jarvis: twinJarvisFrameOf(owner, stateAt(index), 1, true),
@@ -12261,7 +12276,7 @@ function runPowerLevelEasterEgg(owner: TextScreen, value: number, menuPowerFallb
           if (caption.tiles?.[0]) caption.tiles[0].painted = tile;
           return tile;
         },
-      }, { frameMs, onComplete: () => scheduleAutoHide(caption) });
+      }, { frameMs, onComplete: () => scheduleAutoHide(caption), onShown: index => soundFrame?.(index) });
       return;
     }
 
@@ -12304,7 +12319,6 @@ function runPowerLevelEasterEgg(owner: TextScreen, value: number, menuPowerFallb
     animator.animate({
       length: timeline.length,
       at: index => {
-        soundFrame?.(index);
         const progress = !wasOpen && index < expandCurve.length ? expandCurve[index] : 1;
         const painted = hudHome.paintJarvis(cleanFull, stateAt(index), progress, inkLevel, false, ++jarvisIrisFrame, true, standbyLabel, tr('wakeStandbyShort'));
         const tile = pickTile(painted);
@@ -12321,7 +12335,8 @@ function runPowerLevelEasterEgg(owner: TextScreen, value: number, menuPowerFallb
         }
         return tile;
       },
-    }, { frameMs, onComplete: () => scheduleAutoHide(caption) });
+    // The sound steps with the frames the glasses have shown (write acknowledged), not the ones being drawn.
+    }, { frameMs, onComplete: () => scheduleAutoHide(caption), onShown: index => soundFrame?.(index) });
   });
 }
 
@@ -15029,7 +15044,7 @@ async function main() {
   });
   void strip.start().catch(e => diag((e as Error).message));
   phone = createPhone({
-    onPageChange: () => powerLevelSound.stop(),
+    onPageChange: () => powerLevelSound.stop('phone page changed'),
     phonePref: key => phonePrefs.get(key) ?? '',
     setPhonePref: async (key, value) => { phonePrefs.set(key, value); await prefs.set(key, value); },
     mailAccounts: () => mail?.accounts() ?? Promise.resolve([]),
@@ -15697,7 +15712,7 @@ async function main() {
     awake.visibilityChanged(visible);
   });
   window.addEventListener('pagehide', () => {
-    powerLevelSound.stop();
+    powerLevelSound.stop('phone page hidden');
     bootPhoneEvents?.add('pagehide');
     setWakePageActive(false, 'pagehide');
     wakeHoldPending = false;

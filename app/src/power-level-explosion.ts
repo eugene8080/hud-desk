@@ -32,6 +32,9 @@ export const POWER_EXTERNAL_BUILDUP_GRACE_MS = 4_000;
 // SODIUM_BAND_JARVIS_FRAME_MS and docs/jarvis-display notes), so a pass over two band tiles is about 300 ms and over
 // four full-screen tiles about 600 ms; this floor only matters when writes are faster (the simulator, a covered page).
 export const POWER_MIN_PASS_MS = 120;
+// If no tile write of a phase is acknowledged within this, the phase counts as shown anyway (the boom must not wait
+// forever on a glasses connection that drops writes).
+export const POWER_FIRST_FRAME_GRACE_MS = 1_500;
 
 // The Sodium Visor band (app/src/hud-home/styles/private/sodium-band.ts, BAND_Y0 72 .. BAND_Y1 216): two 288 x 144
 // rectangles side by side in the middle of the screen. Copied as numbers: private style modules are absent in public
@@ -491,8 +494,13 @@ export type PowerExplosionDeps = {
   uncover(restore: boolean): Promise<void>;
   // Phase changes for sounds, the wake window and the HUD caption. 'end' comes once, before uncover.
   phase(phase: PowerExplosionPhase | 'end', detail: { own: boolean; end?: PowerExplosionEnd }): void;
-  // The build-up frame index on screen (0 .. POWER_LEVEL_TOTAL_FRAMES - 1), for the build-up sound.
+  // The build-up frame index on screen (0 .. POWER_LEVEL_TOTAL_FRAMES - 1), for the build-up sound: called when the
+  // frame's first tile write is acknowledged, so the sound follows what the glasses show, not the nominal clock.
   buildupFrame?(index: number): void;
+  // The first frame of a phase is on the glasses (its first tile write acknowledged, or POWER_FIRST_FRAME_GRACE_MS
+  // passed without one). For 'explosion' this starts the boom; the explosion's 10 s are counted from this moment, so
+  // the cloud, the cross-fade into hiss and the end stay in step with the sound however slowly the glasses write.
+  shown?(phase: PowerExplosionPhase): void;
   // Stop the HUD's own build-up (animator and sound) when cancelled before the explosion.
   cancelExternal?(): void;
   log?(line: string): void;
@@ -503,10 +511,23 @@ export function createPowerExplosion(deps: PowerExplosionDeps) {
     exploded: Promise<void>; done: Promise<PowerExplosionEnd>; finish: (end: PowerExplosionEnd, restore: boolean) => Promise<void> };
   let run: Run | undefined;
 
-  async function pump(own: Run, layout: TakeoverLayout, duration: number, render: (ms: number) => number[][]) {
-    const start = deps.now();
+  // Write frames of one phase until `duration` has passed. Each pass renders the frame for the current time and writes
+  // the tiles that changed. `onShown(ms)` reports, once a pass, the time of the frame the glasses now show (after the
+  // pass's first acknowledged write, or at once when nothing changed). With `fromFirstShown` the phase's clock starts
+  // when its first frame is shown, not when the first write was sent (see deps.shown).
+  async function pump(own: Run, layout: TakeoverLayout, duration: number, render: (ms: number) => number[][],
+    opts: { onShown?: (ms: number) => void; fromFirstShown?: PowerExplosionPhase } = {}) {
+    let start = deps.now();
     const sent: (number[] | undefined)[] = [];
     let first = 0, passes = 0, writes = 0;
+    let firstShown = false;
+    const markFirstShown = () => {
+      if (firstShown || own.ended || !opts.fromFirstShown) return;
+      firstShown = true;
+      start = deps.now();
+      deps.shown?.(opts.fromFirstShown);
+    };
+    if (opts.fromFirstShown) void deps.sleep(POWER_FIRST_FRAME_GRACE_MS).then(markFirstShown);
     while (!own.ended) {
       const passStart = deps.now();
       const elapsed = passStart - start;
@@ -514,15 +535,23 @@ export function createPowerExplosion(deps: PowerExplosionDeps) {
       const tiles = render(elapsed);
       // Coalesce: only tiles that changed since their last accepted write; start each pass at the next tile so no
       // tile waits behind the others for long when every tile changes.
+      let reported = false;
       for (let k = 0; k < tiles.length && !own.ended; k++) {
         const i = (first + k) % tiles.length;
         const prev = sent[i];
         if (prev && sameTile(prev, tiles[i])) continue;
+        // Time is up: do not start another tile of this pass (with slow writes a full pass is 1-3 s, which would
+        // hold the faded screen and silence that long after the sound has ended).
+        if (k > 0 && deps.now() - start >= duration) break;
         let ok = false;
         try { ok = await deps.write(layout, i, tiles[i]); } catch (error) { deps.log?.(`Power explosion write: ${(error as Error).message}`); }
         writes++;
-        if (ok) sent[i] = tiles[i];
+        if (ok) {
+          sent[i] = tiles[i];
+          if (!reported && !own.ended) { reported = true; markFirstShown(); opts.onShown?.(elapsed); }
+        }
       }
+      if (!reported && !own.ended && tiles.every((tile, i) => sent[i] && sameTile(sent[i]!, tile))) opts.onShown?.(elapsed);
       first = (first + 1) % Math.max(1, tiles.length);
       passes++;
       const spent = deps.now() - passStart;
@@ -539,12 +568,14 @@ export function createPowerExplosion(deps: PowerExplosionDeps) {
         if (own.ended) return;
         deps.phase('buildup', { own: true });
         const timeline = buildPowerLevelTimeline(POWER_LEVEL_MAX);
+        const indexAt = (ms: number) => Math.min(timeline.length - 1, Math.floor(ms / POWER_BUILDUP_FRAME_MS));
         let shown = -1;
-        await pump(own, 'band', POWER_BUILDUP_MS, ms => {
-          const index = Math.min(timeline.length - 1, Math.floor(ms / POWER_BUILDUP_FRAME_MS));
-          if (index !== shown) { shown = index; deps.buildupFrame?.(index); }
-          return renderBuildupFrame(timeline[index]);
+        await pump(own, 'band', POWER_BUILDUP_MS, ms => renderBuildupFrame(timeline[indexAt(ms)]), {
+          onShown: ms => { const index = indexAt(ms); if (index > shown) { shown = index; deps.buildupFrame?.(index); } },
         });
+        // The build-up's last frame is OVERLOAD at 200,000,000: report it even when the pump ended before reaching it,
+        // so the sound has entered its held lock tone (it holds until the explosion's first frame is shown).
+        if (!own.ended && shown < timeline.length - 1) deps.buildupFrame?.(timeline.length - 1);
       } else {
         deps.phase('buildup', { own: false });
         await Promise.race([own.exploded, deps.sleep(POWER_BUILDUP_MS + POWER_EXTERNAL_BUILDUP_GRACE_MS)]);
@@ -557,7 +588,7 @@ export function createPowerExplosion(deps: PowerExplosionDeps) {
       deps.phase('explosion', { own: own.own });
       const scene = explosionScene();
       // The explosion ends with the cloud faded to black; the page underneath comes straight back (no static screen).
-      await pump(own, 'full', POWER_EXPLOSION_MS, ms => renderExplosionFrame(scene, ms));
+      await pump(own, 'full', POWER_EXPLOSION_MS, ms => renderExplosionFrame(scene, ms), { fromFirstShown: 'explosion' });
       if (own.ended) return;
       await own.finish('done', true);
     } catch (error) {
