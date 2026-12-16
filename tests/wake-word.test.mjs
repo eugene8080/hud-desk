@@ -17,6 +17,23 @@ const {
 } = load('wake-word');
 const { batteryRate } = load('wake-word-battery');
 
+test('the maximum power phrases are exact and leave navigation typo handling intact', () => {
+  assert.deepEqual(Array.from(WAKE_SECRET_COMMANDS.maximumPowerLevel),
+    ['maximum power level', 'max power level', 'full power level']);
+  for (const phrase of WAKE_SECRET_COMMANDS.maximumPowerLevel) {
+    assert.equal(matchWakeCommand(`Hey Jarvis, ${phrase}.`), 'maximumPowerLevel', phrase);
+  }
+  for (const nearMiss of ['maximun power level', 'maximum powre level', 'max power levels', 'full power lever', 'full power', 'maximum power level now']) {
+    assert.equal(matchWakeCommand(nearMiss), undefined, nearMiss);
+  }
+  for (const [command, aliases] of Object.entries(WAKE_COMMANDS)) {
+    for (const phrase of aliases) assert.equal(matchWakeCommand(phrase), command, phrase);
+  }
+  assert.equal(matchWakeCommand('previos page'), 'previous');
+  assert.equal(matchWakeCommand('open makrets'), 'markets');
+  assert.equal(matchWakeCommand('detect powre level'), 'powerLevel');
+});
+
 test('wake matching accepts all commands, handles punctuation and small errors, and rejects sentences', () => {
   const commands = {
     'OPEN CODING!': 'coding', 'open e-mail': 'email', 'open mesaging': 'chat', 'open reeder': 'reader',

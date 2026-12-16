@@ -35,6 +35,7 @@ const voiceIntentExports = appLoader({ stubs: { i18n: i18nExports } })('voice-in
 const glassesTransport = appLoader()('glasses-transport');
 const bootJarvisExports = appLoader()('boot-jarvis');
 const powerLevelSoundExports = appLoader()('power-level-sound');
+const powerLevelSecretExports = appLoader()('power-level-secret');
 const powerExplosionExports = appLoader()('power-level-explosion');
 const powerExplosionSoundExports = appLoader()('power-level-explosion-sound');
 const imu = appLoader()('imu');
@@ -388,6 +389,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
   const imports = {
     ...timedImports,
     './power-level-sound': options.powerLevelSound ?? powerLevelSoundExports,
+    './power-level-secret': powerLevelSecretExports,
     './power-level-explosion': powerExplosionExports,
     './power-level-explosion-sound': powerExplosionSoundExports,
     ...hudModules,
@@ -499,6 +501,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
   const source = ts.transpileModule(readFileSync(new URL('../app/src/main.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   vm.runInNewContext(source, {
     exports: {}, require: name => imports[name], document: pageDocument, Event, performance, Date: options.Date ?? Date,
+    __APP_VERSION__: '1.0.12',
     location: { search: '' }, window: {
       AudioContext: options.AudioContext,
       addEventListener(name, fn, capture) { (capture === true ? captureListeners : windowListeners).set(name, fn); },
@@ -16740,6 +16743,116 @@ async function fireHudPowerTimer(h, delay) {
   await h.flush();
   return true;
 }
+
+test('the Help version shows the tap hints and saves the prime in phone storage', async () => {
+  const h = await moduleHarness({});
+  const button = h.elements.get('help-version');
+  const status = h.elements.get('help-version-status');
+  const { POWER_LEVEL_PRIMED_KEY } = powerLevelSecretExports;
+  assert.equal(button.textContent, 'HUD Desk 1.0.12');
+  assert.equal(status.textContent, '');
+  for (const text of ['', '', '', '3 taps away', '2 taps away', '1 tap away', 'Overload primed']) {
+    await button.listeners.click();
+    assert.equal(status.textContent, text);
+  }
+  assert.equal(await h.bridge.getLocalStorage(POWER_LEVEL_PRIMED_KEY), 'on');
+  for (let i = 0; i < 7; i++) await button.listeners.click();
+  assert.equal(status.textContent, 'Already primed');
+  assert.ok(await fireHudPowerTimer(h, 2500));
+  assert.equal(status.textContent, '');
+});
+
+for (const entry of ['ordinary voice on a list', 'ordinary voice on the HUD', 'secret voice', 'HUD menu fallback',
+  'HUD menu foreground return', 'HUD menu foreground during storage read', 'HUD action list', 'Ctrl+9 with a prime', 'Ctrl+Shift+9']) {
+  test(`power level reaches 200,000,000 via ${entry}`, async () => {
+    const fromVoice = entry.includes('voice');
+    const explicit = entry === 'secret voice' || entry === 'Ctrl+Shift+9';
+    const fromHud = entry.includes('HUD') || entry === 'Ctrl+9 with a prime';
+    const readings = [];
+    const h = await harness(4, true, 'tap', '', 0, false, '', '', '', {
+      capabilities: { wakeWord: true },
+      storage: { 'wake-word-enabled': fromVoice ? 'on' : 'off', 'hud-start': fromHud ? 'on' : 'off', 'hud-style': 'vector-ledger' },
+      wakeWord: async (_id, action) => ({ detected: action === 'score', capture: true }),
+      wakeText: explicit ? 'Maximum power level.' : 'Detect power level.',
+      powerRandom: () => 0.25,
+      powerLevelSound: { createPowerLevelSound: () => ({
+        setEnabled() {}, stop() {}, unlock() {}, context() {}, stopCommand() {},
+        start(value) { readings.push(value); },
+      }) },
+    });
+    const { POWER_LEVEL_PRIMED_KEY } = powerLevelSecretExports;
+    if (!explicit) await h.bridge.setLocalStorage(POWER_LEVEL_PRIMED_KEY, 'on');
+    if (fromVoice) {
+      h.audio(10240); await h.flush();
+      h.audio(224000); await h.flush();
+    } else if (entry.startsWith('Ctrl+')) {
+      await h.key(explicit ? '(' : '9', { code: 'Digit9', ctrlKey: true, shiftKey: explicit });
+    } else if (entry === 'HUD action list') {
+      await h.key(',', { ctrlKey: true });
+      await h.pickRow(0);
+      assert.ok(await fireHudPowerTimer(h, 400));
+    } else if (entry === 'HUD menu foreground during storage read') {
+      const stored = Promise.withResolvers();
+      const painted = Promise.withResolvers();
+      const get = h.bridge.getLocalStorage;
+      const rebuild = h.bridge.rebuildPageContainer;
+      h.bridge.getLocalStorage = key => key === POWER_LEVEL_PRIMED_KEY ? stored.promise : get(key);
+      h.bridge.rebuildPageContainer = async page => { await painted.promise; return rebuild(page); };
+      await h.system(5);
+      await h.menu(h.pages.at(-1).menuObject.menuItems[0].itemID);
+      assert.ok(await fireHudPowerTimer(h, 400));
+      await h.system(4);
+      stored.resolve('on');
+      await h.flush();
+      assert.deepEqual(readings, [], 'wait for the new HUD page before starting');
+      painted.resolve();
+      h.bridge.getLocalStorage = get;
+      await h.flush();
+    } else {
+      const item = h.pages.at(-1).menuObject.menuItems[0];
+      if (entry === 'HUD menu foreground return') await h.system(5);
+      await h.menu(item.itemID);
+      if (entry === 'HUD menu foreground return') await h.system(4);
+      else assert.ok(await fireHudPowerTimer(h, 400));
+    }
+    assert.deepEqual(readings, [200_000_000]);
+    assert.notEqual(await h.bridge.getLocalStorage(POWER_LEVEL_PRIMED_KEY), 'on');
+    await h.key('(', { code: 'Digit9', ctrlKey: true, shiftKey: true });
+    assert.deepEqual(readings, [200_000_000], 'another shortcut during the explosion sequence is ignored');
+  });
+}
+
+test('Ctrl+9 uses normal odds and both shortcuts leave text fields and open drafts alone', async () => {
+  const readings = [];
+  const h = await moduleHarness({
+    storage: { 'hud-start': 'on', 'hud-style': 'vector-ledger' },
+    powerRandom: () => 0.25,
+    powerLevelSound: { createPowerLevelSound: () => ({
+      setEnabled() {}, stop() {}, unlock() {}, context() {}, stopCommand() {},
+      start(value) { readings.push(value); },
+    }) },
+  });
+  for (const [target, key, shiftKey] of [
+    [{ tagName: 'INPUT', type: 'text', id: 'code' }, '9', false],
+    [{ tagName: 'TEXTAREA', id: 'reply-text' }, '(', true],
+    [{ tagName: 'DIV', isContentEditable: true }, '(', true],
+  ]) {
+    await h.key(key, { code: 'Digit9', ctrlKey: true, shiftKey, target });
+  }
+  assert.deepEqual(readings, []);
+  await h.key('ç', { code: 'Digit9', ctrlKey: true });
+  assert.deepEqual(readings, [1251], 'a non-US key identity still starts a normal reading');
+  await h.key('(', { code: 'Digit9', ctrlKey: true, shiftKey: true });
+  assert.deepEqual(readings, [1251], 'the running regular scan also ignores the shortcut');
+
+  const draft = await harness(2, true, 'hold');
+  await draft.pick(2);
+  await draft.key('r');
+  const page = draft.pages.at(-1);
+  assert.match(voiceBody(draft), /^Reply to:/);
+  await draft.key('(', { code: 'Digit9', ctrlKey: true, shiftKey: true });
+  assert.equal(draft.pages.at(-1), page, 'an open draft keeps the shortcut even without a field target');
+});
 
 test('HUD long-press menu puts Detect power level first (G2 Row 2 after Display off) in 9 languages and runs on non-globe HUD styles with tap-to-dismiss', async () => {
   for (const lang of i18nExports.LANGS) {

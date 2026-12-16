@@ -16,6 +16,18 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-16 UTC worker power-secret (Codex GPT-6.2 Sol, task `task_ff8d9432eebf`). Seven taps on the
+HUD Desk version in Settings > Help, at most 1.5 seconds apart, prime one 200,000,000 scan. The
+countdown starts at tap four and all feedback is available in nine languages. The prime is shared
+between demo and paired mode, survives reload, and is consumed by the next scan from voice, the HUD
+menu, the HUD action list, or the keyboard. The existing overload, explosion and static sequence
+runs at 200,000,000. Saying "maximum power level", "max power level" or "full power level" starts
+it directly. Ctrl+9 scans, and Ctrl+Shift+9 forces the sequence. The shortcuts respect text entry,
+open drafts and active scans. The voice and keyboard help pages and release notes omit the triggers.
+TypeScript, the app build and 23 focused tests passed, including a HUD foreground repaint during
+the storage read. The full suite on the 1.0.396 base reported 2,472 passed, 2 skipped and no failures.
+Bridge files did not change. Physical G2 verification and beta are with the coordinator.
+
 2026-12-16 UTC worker image-readout (Codex GPT-6.2 Sol, task `task_09b9c43ab679`). Messaging Fit and
 Zoom returned 200 on the synthetic picture. The same viewer's AI Readout returned a 0 ms HTTP 400
 before Beeper asset fetch or Ollama inference. The chat image route rejected `expectedEngine` and
