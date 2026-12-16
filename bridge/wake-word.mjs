@@ -49,6 +49,14 @@ const FLOOR_RANK = 0.2;
 // 1.5 s, not 1.2 s: the "say a command" cue reached the glasses up to 844 ms after a wake in the 1.0.389 log, and a
 // speaker who waits for it needs a moment more to start.
 const NO_ONSET_FRAMES = 75;
+// "Wait for a command" (Eugene, 2026-12-16, beta 1.0.393: "it only listens for about 2 seconds then goes back to stand
+// by"): an app that sends `wait` with its capture packets sets the no-onset deadline itself, as a byte offset in its
+// command buffer = the moment the cue showed on the glasses + the chosen 3, 5, 10 or 15 s (0 until the cue shows: no
+// deadline yet). Such a wake capture runs up to WAKE_FRAMES and ends 2.5 s after the speech ONSET, not after the
+// wake, so a speaker who waits for the cue is not cut short (1.0.393 session 4: onset at 1.4 s, cut at 2.4 s).
+// Without `wait` (an app of 1.0.394 or older) the 1.5 s from the wake and the 2.5 s from the wake still apply.
+const WAKE_FRAMES = 1000;
+export const MAX_WAKE_WAIT_BYTES = WAKE_FRAMES * VAD_FRAME_BYTES;
 // The level trace (HUD_DESK_WAKE_LEVELS=1) keeps the highest frame RMS of each 80 ms.
 const TRACE_FRAMES = 4;
 export const MAX_WAKE_WORD_BYTES = 10 * FRAME_BYTES;
@@ -106,19 +114,26 @@ export function createNoiseFloor() {
 // End of speech for one command capture (followUp false) or one follow-up window (followUp true). push(pcm) returns
 // the packet's answer; report() the level summary the bridge logs. The answer fields are byte offsets in the app's
 // own command buffer: startBytes (follow-up: onset minus the pre-roll), previewBytes (a quiet moment: transcribe early),
-// speechBytes and endBytes (the end: 440 ms of silence), and noSpeech (a wake with no onset in 1.5 s: endBytes 0).
+// speechBytes and endBytes (the end: 440 ms of silence, or 2.5 s after the onset of a paced wake capture), and
+// noSpeech (a wake with no onset by its deadline: endBytes 0). push's `wait` paces a wake capture (WAKE_FRAMES above).
 export function createEndpoint({ followUp = false, floor = createNoiseFloor(), trace = false } = {}) {
-  const frameLimit = followUp ? FOLLOW_FRAMES : MAX_CAPTURE_FRAMES;
   const floorAtStart = floor.value();
   let frames = 0, consecutive = 0, firstSpeech = 0, lastSpeech = 0, lastPreview = 0, peak = 0, end, reason;
+  // paced: the app sends `wait` (decided by the first packet that carries it). waitFrames: the no-onset deadline.
+  let paced = false, waitFrames = NO_ONSET_FRAMES;
+  const frameLimit = () => followUp ? FOLLOW_FRAMES : paced ? WAKE_FRAMES : MAX_CAPTURE_FRAMES;
   const levels = [];
   const onset = () => followUp && lastSpeech ? { startBytes: Math.max(0, firstSpeech - PREROLL_FRAMES) * VAD_FRAME_BYTES } : {};
-  const capped = () => frames >= frameLimit || (lastSpeech > 0 && frames - firstSpeech >= MAX_CAPTURE_FRAMES);
+  const capped = () => frames >= frameLimit() || (lastSpeech > 0 && frames - firstSpeech >= MAX_CAPTURE_FRAMES);
   return {
-    push(pcm) {
+    push(pcm, { wait } = {}) {
+      if (!followUp && wait !== undefined && (paced || frames === 0)) {
+        paced = true;
+        waitFrames = wait > 0 ? Math.ceil(wait / VAD_FRAME_BYTES) : Infinity;
+      }
       // Every frame of the packet is counted, also after an end, so the byte offsets stay those of the app's own
       // buffer; the end itself is fixed once found.
-      for (let offset = 0; offset < pcm.length && frames < frameLimit; offset += VAD_FRAME_BYTES) {
+      for (let offset = 0; offset < pcm.length && frames < frameLimit(); offset += VAD_FRAME_BYTES) {
         const rms = frameRms(pcm, offset);
         const noise = floor.value();
         frames++;
@@ -137,9 +152,13 @@ export function createEndpoint({ followUp = false, floor = createNoiseFloor(), t
         if (lastSpeech && frames - lastSpeech >= END_SILENCE_FRAMES) {
           end = { speechBytes: lastSpeech * VAD_FRAME_BYTES, endBytes: (lastSpeech + POSTROLL_FRAMES) * VAD_FRAME_BYTES };
           reason = 'silence';
-        } else if (!followUp && !lastSpeech && frames >= NO_ONSET_FRAMES) {
+        } else if (!followUp && !lastSpeech && frames >= waitFrames) {
           end = { endBytes: 0, noSpeech: true };
           reason = 'no-speech';
+        } else if (paced && lastSpeech && frames - firstSpeech >= MAX_CAPTURE_FRAMES) {
+          // The longest command, counted from the onset: the audio so far is the command.
+          end = { speechBytes: lastSpeech * VAD_FRAME_BYTES, endBytes: frames * VAD_FRAME_BYTES };
+          reason = 'cap';
         }
       }
       if (!reason && capped()) reason = 'cap';
@@ -160,7 +179,7 @@ export function createEndpoint({ followUp = false, floor = createNoiseFloor(), t
       const parts = [`kind=${followUp ? 'follow' : 'wake'}`, `end=${ended}`,
         `floor=${Math.round(floorAtStart)}>${Math.round(floor.value())}`, `peak=${Math.round(peak)}`,
         lastSpeech ? `onset=${ms(firstSpeech)}` : 'onset=none', ...(lastSpeech ? [`speech=${ms(lastSpeech - firstSpeech)}`] : []),
-        `heard=${ms(frames)}`];
+        `heard=${ms(frames)}`, ...(paced ? [`wait=${Number.isFinite(waitFrames) ? ms(waitFrames) : 'pending'}`] : [])];
       if (trace) parts.push(`levels=${levels.join(',')}`);
       return parts.join(' ');
     },
@@ -236,7 +255,11 @@ export function createWakeWord({
     process.idle.unref();
   }
 
-  async function request(id, action, pcm) {
+  // wait: only with 'capture', a byte offset in the app's command buffer (createEndpoint, WAKE_FRAMES above).
+  async function request(id, action, pcm, { wait } = {}) {
+    if (wait !== undefined && (action !== 'capture' || !Number.isSafeInteger(wait) || wait < 0 || wait > MAX_WAKE_WAIT_BYTES)) {
+      throw new WakeWordError(400, 'Invalid wake-word wait');
+    }
     if (!/^[a-f\d]{32}$/.test(id ?? '')
       || !['start', 'score', 'capture', 'follow', 'stop'].includes(action)
       || !Buffer.isBuffer(pcm) || pcm.length > MAX_WAKE_WORD_BYTES
@@ -293,7 +316,7 @@ export function createWakeWord({
     if (action === 'capture') {
       if (!session.endpoint) throw new WakeWordError(409, 'Wake-word command is inactive');
       waitForAudio(process);
-      const answer = session.endpoint.push(pcm);
+      const answer = session.endpoint.push(pcm, { wait });
       report(session);
       return { detected: false, ...answer };
     }

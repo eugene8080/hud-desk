@@ -1682,6 +1682,7 @@ export const zhHans: Record<Key, string> = {
   wakeFailed: "无法执行命令",
   wakeNotNavigation: "不是导航命令",
   wakeAcks: "在？|我在|随时待命|乐意效劳|还有活儿吗，主人？|还在这儿|请说|洗耳恭听|在听，先生|待命中",
+  wakeWait: "等待命令",
   wakeFollowUp: "后续命令时限",
   wakeLastPage: "第 {0} 页（最后一页）",
   wakeUnavailable: "唤醒词不可用。请检查 PC 桥接直连、唤醒词模型和语音转录。",

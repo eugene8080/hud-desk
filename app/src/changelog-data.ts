@@ -13,6 +13,17 @@ export const CHANGELOG_URL = "https://eugene8080.github.io/hud-desk/changelog.ht
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "1.0.395",
+    "anchor": "v1-0-395",
+    "date": "2026-12-16",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "Hey Jarvis waits for you to start speaking: choose 3, 5, 10 or 15 s under Settings > Hey Jarvis > Wait for a command (default 5 s), counted from when the cue appears.",
+      "Long commands are no longer cut short when you start late."
+    ]
+  },
+  {
     "version": "1.0.394",
     "anchor": "v1-0-394",
     "date": "2026-12-16",
@@ -106,16 +117,6 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     "paragraphs": [],
     "items": [
       "Spoken stock lookups open the company's primary listing."
-    ]
-  },
-  {
-    "version": "1.0.385",
-    "anchor": "v1-0-385",
-    "date": "2026-12-16",
-    "publicRelease": false,
-    "paragraphs": [],
-    "items": [
-      "Voice-to-text through OpenRouter uses its own audio model."
     ]
   }
 ];

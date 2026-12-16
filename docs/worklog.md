@@ -16,6 +16,37 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-16 UTC beta 1.0.395 (bridge 1.0.395): merged worker jarvis-capture-wait (Claude Opus, a217b873). Eugene on 1.0.393/394: Jarvis listened about 1.5 s then went back to standby; the log showed 8 of 9 wakes ending no-speech at 1.52 s while he waited for the cue. Now Wait for a command 3/5/10/15 s (default 5) from the cue paint, command cap 2.5 s from speech onset, wakeWait capability. Open: G2 check.
+
+2026-12-16 UTC worker jarvis-capture-wait (Claude Opus 5.5, task `task_ef3c1ee8045d`), branch
+`eugene8080/jarvis-capture-wait` from main fe838e96 (beta 1.0.393), not released, no bridge restart. Eugene (G2, beta
+1.0.393): "when i say hey jarvis now, it only listens for about 2 seconds then goes back to stand by. there should be a
+setting ... 5s 10s 15s?". Evidence, `[wake-word] capture` lines of sessions 2-10 in the main checkout's bridge log
+(read only): 8 of 9 wakes ended `no-speech onset=none heard=1520ms` with peak 480-618 against a floor of 320-438 (no
+speech at all; the G2 room level the jarvis-capture entry inferred is about 350 RMS); session 4 caught speech at
+onset=1400ms (peak 12813) and was cut at 2.4 s by the 2.5 s cap counted from the wake. The cue was painted 120-895 ms
+after the wake and Eugene waits for it, so the 1.5 s no-onset window, counted from the wake word, usually ran out first;
+detection itself was fine. Done: (1) Settings > Hey Jarvis: **Wait for a command** 3 s / 5 s (default) / 10 s / 15 s
+(`wake-wait`, `wakeWait` in nine languages, `parseWakeWait`), stored, sent with each wake capture packet as `wait` (a
+byte offset in the app's command buffer; 0 until the cue shows); the bridge reports `capabilities.wakeWait` and the
+app paces only such a bridge. (2) The wait starts when the cue paint resolves (`watchCommandCue` -> `startWaiting`); if
+the phase handler painted nothing, at wake + the last measured cue delay (500 ms before any). (3) A paced wake capture
+runs up to 20 s on the bridge and ends 2.5 s after the detected onset (end `cap`), 440 ms end unchanged; the app's
+safety cap is cue + wait + 2.5 s (before the cue: 2 s allowance + wait + 2.5 s); the command buffer holds that. (4)
+Follow-up window unchanged. A capture without `wait` (an app of 1.0.394 or older) keeps 1.5 s and 2.5 s from the wake.
+The capture level line gains `wait=` for paced captures. Tests: `tests/wake-capture.test.mjs` +8 (onset at 1.4 / 4 / 9 s
+with 3 / 5 / 10 / 15 s at the G2 floor of 350 RMS: found when before cue + wait, `no-speech` within 80 ms of cue + wait
+otherwise; no give-up before a late cue; cap 2.5 s after the found onset for onsets at 1.4 and 4 s; legacy 1.5 s;
+malformed `wait` rejected and logged `wait=`; app wait from the painted cue at 700 ms and safety cap at 8200 ms; skipped
+paint uses wake + 500 ms; setting values and default), `tests/ui.test.mjs` (default 5 s, restored 10 s, stored 3 / 15
+/ 5, the packet carries cue + 10 s), `tests/phone-compact-layout.test.mjs` (the new row). NOT verified on the G2; the
+row is shown also with a bridge without `wakeWait`, where it has no effect (as the follow-up row). bridge/ changed
+(wake-word.mjs, server.mjs): the release needs BRIDGE_VERSION and a bridge restart. Also fixed: the ui test "Jarvis
+acknowledges a repeated wake word ..." (jarvis-capture) failed about 1 run in 12 on main after the jarvis-display merge:
+`sayWake` feeds two packets, and in a follow-up window the second packet could start a further reply and a third
+acknowledgement equal to the first; follow-up replies now feed one packet (0 failures in 30 runs). A test artefact,
+not a product race. After merging main 9476f014: full suite 2,407 pass, 0 fail, 2 skipped.
+
 2026-12-16 UTC worker changelog (Claude Opus 5.5, task `task_689d89dd0c32`, NOT merged). Eugene asked for a running user changelog on GitHub, the website and the app's Help. Built: (1) `CHANGELOG.md` at the root, the one source, backfilled 1.0.233 (public release) to 1.0.394 from the Beta commit subjects, store/features.md and this log: 162 versions under 147 headings (runs with one user change folded, e.g. 1.0.234–1.0.237 HUD Watch), both public releases (1.0.233, 1.0.300) marked, removals listed as 'Removed:' (1.0.389 voice stock lookup, 1.0.390 OpenRouter nano, 1.0.342 Fast HUD). Left out on purpose: private HUD style names, premium/licence work, the personal-only Yahoo source, the Capital IQ mock; those betas read 'Fixes and polish.'. (2) `scripts/changelog.mjs` (`npm run changelog`) renders README.md's 'What's new' (newest 3, between `<!-- changelog:start/end -->`), `site/changelog.html` (every version, anchor `#v1-0-NNN`, site style, counter tag, linked from index.html's menu and footer and privacy.html's menu) and `app/src/changelog-data.ts` (newest 10). (3) Phone: Settings > Help > What's new as the first Help section (app/index.html Help card only) with 'Full changelog' to the website; `app/src/whats-new.ts` shows a one-time note 'Updated to 1.0.NNN — What's new' under the header when the stored `whats-new-seen` differs from the build (tap opens the section, × dismisses, both store it); fresh installs store silently, a phone with an earlier pairing code sees it once. Six `whatsNew*` keys in all nine languages; the entries stay English with a 'listed in English' line for other languages. (4) Release step `npm run changelog:add -- <version> "<change>" ...` adds the entry, regenerates the outputs and writes features.md's what's new and Current beta line; `beta:update` refuses a version without an entry; CLAUDE.md Release policy line, docs/changelog.md, docs/website.md. Checked: tests/changelog.test.mjs (14) and tests/whats-new.test.mjs (8); tests/ui.test.mjs stubs './whats-new'; tests/phone-style.test.mjs Help order updated; tsc clean; app build OK; full suite 2,423 tests: 2,420 passed, 1 failed (the Help order assertion, fixed after the run and re-run with the affected files: 70 passed), 2 skipped. Screenshots: the website page in Orca's browser (copy without the counter script) and the note and Help section in the phone preview (scripts/phone-preview.mjs on port 8797; the preview SDK stub stops main.ts before the phone page starts, a pre-existing gap, so whats-new.ts was driven directly on the real index.html). Not done: beta, push, bridge restart (coordinator); a push of site/ publishes the changelog page through Pages; the G2/phone check in the Even app.
 
 2026-12-16 UTC beta 1.0.394 (bridge unchanged, 1.0.392): merged worker jarvis-display (Claude Opus, a63500d0): phase 3. Centred popup 276x96 at (150,96) on every surface except the HUD (pixel pages restore tiles exactly; native pages pre-mount IDs 10/11 and rebuild on close); HUD panel two rows (state, newest words). 83 goldens. Open: G2 check (native close flicker, four-tile latency); Large/Larger HUD sizes; private two-band renderers; Prism dock shows 2-3 words; Markets standby reads 'Jarvis' alone; wide pixel-list count loses its left end at standby.

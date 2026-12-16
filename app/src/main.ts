@@ -28,7 +28,7 @@ import { AI_DEFAULT_ENGINE_KEY, aiColumns, aiContextLabel, aiContextSources, aiC
 import type { AiEngineChoice, NewsOverview, PictureEngine, ProcessingModel } from './api';
 import { calendarError, eventReviewLines, pendingEvent } from './ai-calendar';
 import { applyPage, extraDimmingLabel, getLang, LANG_AUTO, LANG_NAMES, parseLangPref, resolveLang, setLang, t as tr, type Key, type Lang, type LangPref } from './i18n';
-import { buildPowerLevelTimeline, createWakeWord, parseWakeFollowUp, pickWakeAck, POWER_LEVEL_HOLD_MS, POWER_LEVEL_OVERLOAD, randomPowerLevel, wakeCommandLabel, wakeNumberCorrection, wakeVocabulary, WAKE_COMMAND_PHRASES, WAKE_NUMBER_PHRASES, type WakeCommand, type WakePhase, wakeTimingLine } from './wake-word';
+import { buildPowerLevelTimeline, createWakeWord, parseWakeFollowUp, parseWakeWait, pickWakeAck, POWER_LEVEL_HOLD_MS, POWER_LEVEL_OVERLOAD, randomPowerLevel, wakeCommandLabel, wakeNumberCorrection, wakeVocabulary, WAKE_COMMAND_PHRASES, WAKE_NUMBER_PHRASES, type WakeCommand, type WakePhase, wakeTimingLine } from './wake-word';
 import { createPowerLevelSound } from './power-level-sound';
 import { intentFailureFromError, intentMessages, parseUnderstanding, readIntentFailure, understandVoice, voiceIntentAutoRunScore,
   type ActiveUnderstanding, type IntentAction, type IntentFailure, type IntentProvider, type IntentRanking, type IntentScreen, type Understanding } from './voice-intent';
@@ -10851,6 +10851,8 @@ const MAX_REC_SEC = 60;
 
 const WAKE_WORD_KEY = 'wake-word-enabled';
 const WAKE_FOLLOW_UP_KEY = 'wake-follow-up';
+// "Wait for a command": 3, 5 (default), 10 or 15 s after the cue (wake-word.ts parseWakeWait).
+const WAKE_WAIT_KEY = 'wake-wait';
 const WAKE_IDLE_ANIM_KEY = 'wake-idle-anim';
 const POWER_LEVEL_SOUND_KEY = 'power-level-sound';
 const powerLevelSound = createPowerLevelSound(
@@ -10871,6 +10873,9 @@ let wakeIdleAnimOn = true;
 let wakeReady = false;
 let wakeFollowUpReady = false;
 let wakeFollowUpSeconds = parseWakeFollowUp(null);
+// The paired bridge paces a wake capture by the wait (capabilities.wakeWait, bridges after 1.0.394).
+let wakeWaitReady = false;
+let wakeWaitSeconds = parseWakeWait(null);
 let wakeFollowSeconds: number | undefined;
 let wakeFollowCaptionTimer: ReturnType<typeof setTimeout> | undefined;
 let wakeLastResult: { heard: string; result: string; until: number } | undefined;
@@ -11170,6 +11175,7 @@ const wakeWord = createWakeWord({
       : await wakeDeadline(phoneAi.transcribe(pcm, prompt), 25_000, 'Phone transcription timed out')).trim();
   },
   followUpMs: () => wakeChoice ? 12_000 : wakeFollowUpReady ? wakeFollowUpSeconds * 1000 : 0,
+  waitMs: () => wakeWaitReady ? wakeWaitSeconds * 1000 : 0,
   followTick: updateWakeFollowCaption,
   caption: text => {
     const ready = wakeCue;
@@ -14403,6 +14409,7 @@ async function openSavedOrHome(connection: Connection, screen: ConnectionScreen,
   wakeJevReady = !demoConnection && wakeReady && capabilities?.wakeJev === true;
   if (wakeJevReady && wakeUnderstanding === 'jev') void updateWakeJevKey();
   wakeFollowUpReady = wakeReady && capabilities?.wakeFollowUp === true;
+  wakeWaitReady = wakeReady && capabilities?.wakeWait === true;
   marketsBridgeOffered = connection.state === 'connected' && capabilities?.modules?.includes('markets') === true;
   marketsProviders = capabilities?.markets?.providers ?? [];
   modules = withPhoneAiModule(phoneMarketsModules(offeredModules(capabilities?.modules), !demoConnection),
@@ -14581,6 +14588,9 @@ async function loadPreferences() {
   bootAnimOn = bootAnimEnabled(await prefs.get(BOOT_ANIM_KEY));
   setBatteryLog((await prefs.get(BATTERY_LOG_KEY)) === 'on');
   wakeFollowUpSeconds = parseWakeFollowUp(await prefs.get(WAKE_FOLLOW_UP_KEY));
+  wakeWaitSeconds = parseWakeWait(await prefs.get(WAKE_WAIT_KEY));
+  const wakeWaitSelect = $('wake-wait');
+  if (wakeWaitSelect) wakeWaitSelect.value = String(wakeWaitSeconds);
   const wakeFollowSelect = $('wake-follow-up');
   if (wakeFollowSelect) wakeFollowSelect.value = wakeFollowUpSeconds ? String(wakeFollowUpSeconds) : 'off';
   const wakeSwitch = $('wake-word-enabled');
@@ -14681,6 +14691,12 @@ async function main() {
   document.getElementById('phone-diagnostics')?.addEventListener('toggle', () => void renderBatteryLog());
   $('battery-log-copy')?.addEventListener('click', () => void copyBatteryLog());
   void batteryStore.prune().catch(() => undefined);
+  // Applies from the next wake; a command already waiting keeps its wait.
+  $('wake-wait')?.addEventListener('change', () => {
+    const selected = $('wake-wait').value;
+    wakeWaitSeconds = parseWakeWait(selected);
+    void prefs.set(WAKE_WAIT_KEY, String(wakeWaitSeconds)).catch(error => diag((error as Error).message));
+  });
   $('wake-follow-up')?.addEventListener('change', () => {
     const selected = $('wake-follow-up').value;
     wakeFollowUpSeconds = parseWakeFollowUp(selected);
