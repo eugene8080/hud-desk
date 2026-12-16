@@ -402,8 +402,11 @@ export function createWatch({
   return {
     'GET /api/watch/hello': async () => {
       const [coding, chatOn, langs] = await Promise.all([codingAvailable(), chat?.watchAvailable() ?? false, availableLanguages()]);
+      const inlinePhotos = Boolean(chatOn && chat?.watchPhoto && photos?.available());
+      const publicPhotos = inlinePhotos && Boolean(photos.publicOrigin);
+      const voiceNotes = Boolean(chatOn && chat?.watchSpeech?.transcribe && chat.watchSpeech.available?.());
       return { ok: true, v: 1, bridge: BRIDGE_VERSION, coding, chat: chatOn,
-        chatReply, chatReact, transcribe: langs.length > 0, langs };
+        chatReply, chatReact, publicPhotos, inlinePhotos, voiceNotes, transcribe: langs.length > 0, langs };
     },
     'GET /api/watch/summary': summary,
     'GET /api/watch/coding': async () => {

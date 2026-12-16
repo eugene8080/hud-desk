@@ -22,6 +22,14 @@ Run the one-command setup, then paste the pairing code into HUD Desk on your pho
 
 Run `npm run bridge:update` in the HUD Desk folder when phone Settings shows a bridge update. [Windows update](docs/self-host.md#update-the-bridge) · [macOS update](docs/self-host-macos.md#update-the-bridge)
 
+## Garmin watch (HUD Watch)
+
+HUD Watch brings coding approvals and Beeper messages to supported Garmin watches. The app is coming to the Connect IQ store.
+
+In HUD Watch settings, enter the private HTTPS address of your HUD Desk bridge, for example `https://<pc>.<tailnet>.ts.net:8443`, and make sure the phone running Garmin Connect can reach it. For a Tailscale setup, connect that phone to the same tailnet with access to the bridge.
+
+On the bridge PC, run `npm run watch:key -- new` from the folder that runs HUD Desk and copy the printed key into HUD Watch. This rotates the single active watch key. Update any watch paired with the previous key. Run `npm run watch:key -- status` to check whether a key is configured and `npm run watch:key -- revoke` to remove it. See the [HUD Watch setup and API](docs/watch-api.md#garmin-watch-hud-watch).
+
 ## Features
 
 **Coding (Claude Code and Codex, with or without Orca)**

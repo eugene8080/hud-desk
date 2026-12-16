@@ -16,6 +16,17 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-16 UTC worker watch-hello (Codex GPT-6.2-sol, `task_373300bae909`). Watch hello now reports `publicPhotos`,
+`inlinePhotos` and `voiceNotes` using Beeper access, FFmpeg, the running public image listener and FunASR setup as
+applicable. The private host gate and watch key handling retain their existing behavior. `README.md` and
+`docs/watch-api.md` cover private HTTPS setup and the single active watch key. The Windows and macOS self-host
+instructions run the bridge from the source folder. Verified watch-key creation, status and revocation in an
+extracted source archive without Git metadata. One authenticated, read-only request through the private host
+returned HTTP 200 from bridge 1.0.387 with Coding, Chat and dictation enabled. That release predates the new flags.
+TypeScript and the app build passed. The full suite had 2,331 passes, 2 skips and 0 failures. The optional phone
+Settings row was skipped to keep the change in the watch API and setup docs. Bridge code changed. The coordinator
+owns beta, push and bridge restart.
+
 2026-12-16 UTC beta 1.0.387 (bridge 1.0.387): merged workers asset-classes (Claude Opus, 869f705c), reader-video (Claude Opus, d946a9b7, docs only) and agent-explainer (Gemini 4 Neon, 377524ce, docs only). asset-classes: lookup across every asset class from provider metadata (Bloomberg unfiltered search, Twelve Data instrument_type, FMP exchange), one class module drives collapse, company view and price digits; asset_class Understanding question; worker live Bloomberg: bitcoin XBTUSD Curncy, ether XETUSD Curncy, gold XAUUSD Curncy, S&P 500 SPX Index, Google GOOGL US. Open: Twelve Data/FMP fixture-tested only; FMP cannot mark ETFs; XAU shows XAU as currency; phone Add choice buttons had no design pass; his G2 check.
 
 2026-12-16 UTC worker asset-classes (Claude Opus 5.5, task `task_8094ccd8dc56`), branch `eugene8080/asset-classes`, not
