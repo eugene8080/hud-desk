@@ -5658,7 +5658,11 @@ async function openMarketSecurity(symbol: string, back: () => unknown, up?: Up, 
   const source = marketsSource();
   const t0 = Date.now();
   // An absent capability record is inconclusive. Probe the route once on ticker open.
-  const company = lookup?.view !== 'chart' && companyCandidate(symbol) && !!source.company && mayOfferCompany(provider, providers);
+  // A spoken lookup opens what the watchlist opens, whichever word was used (Eugene, 2026-12-15: "show the entire
+  // page that I would normally get if I added it to my watchlist"). Only the starting page differs: "chart" keeps
+  // the watchlist's first page (the price chart), "page" starts on the company overview.
+  const startOverview = lookup?.view === 'page';
+  const company = companyCandidate(symbol) && !!source.company && mayOfferCompany(provider, providers);
   const active = () => current === owner && revision === moduleRevision && dataRevision === marketsRevision && (!lookup || lookup.active());
   const savedOf = (isCompany: boolean) => {
     const key = `${provider}:${isCompany ? 'company' : 'detail'}:${symbol}`;
@@ -5687,7 +5691,7 @@ async function openMarketSecurity(symbol: string, back: () => unknown, up?: Up, 
     const name = lookup?.name ?? quotes?.items.find(item => item.symbol === symbol)?.name;
     const label = quotes?.source ?? profile?.source ?? (provider === 'demo' ? tr('viaDemo') : provider === FMP ? FMP_SOURCE : provider === COMBINED ? COMBINED_SOURCE : provider);
     const identity: CompanyRead = { symbol, name, source: label, delayNote: quotes?.delayNote ?? profile?.delayNote, units: 'millions', asOf: '' };
-    return openMarketCompany(identity, provider, request, load, leave, opened, saved, savedOf, t0, lookup?.active);
+    return openMarketCompany(identity, provider, request, load, leave, opened, saved, savedOf, t0, lookup?.active, startOverview);
   }
   if (saved && 'detail' in saved) {
     return openMarketDetail(symbol, saved, force => load(false, undefined, true, force), leave, opened, request, t0, lookup && provider);
@@ -5698,13 +5702,13 @@ async function openMarketSecurity(symbol: string, back: () => unknown, up?: Up, 
   const kind = 'view' in first ? 'company' : first.daily ? 'daily' : first.intraday ? 'intraday' : 'quote';
   diag(formatMarketTiming(`${displaySymbol(symbol)} ${kind}`, null, Date.now() - t0), true, 'markets-ticker');
   if (!('view' in first)) return openMarketDetail(symbol, first, force => load(false, undefined, true, force), leave, opened, undefined, undefined, lookup && provider);
-  return openMarketCompany(first.view, provider, Promise.resolve(first), load, leave, opened, first, savedOf, t0, lookup?.active);
+  return openMarketCompany(first.view, provider, Promise.resolve(first), load, leave, opened, first, savedOf, t0, lookup?.active, startOverview);
 }
 
 async function openMarketCompany(identity: CompanyRead, provider: string, first: Promise<MarketSecurity>,
   load: (company: boolean, request?: Promise<MarketSecurity>, includeIntraday?: boolean, force?: boolean) => Promise<MarketSecurity>, back: () => unknown,
   opened: (result: MarketSecurity) => void, saved?: MarketSecurity, savedOf?: (isCompany: boolean) => MarketSecurity | undefined,
-  startedAt = Date.now(), lookupActive?: () => boolean) {
+  startedAt = Date.now(), lookupActive?: () => boolean, startOverview = false) {
   const symbol = identity.symbol, revision = marketsRevision;
   const notice = (message: string, result?: MarketSecurity): TickerScreen => {
     const company = companyScreenOf(identity, provider, result);
@@ -5719,7 +5723,7 @@ async function openMarketCompany(identity: CompanyRead, provider: string, first:
     ? companyScreenOf(saved.view, provider, saved)
     : notice(tr('marketsCompanyLoading', displaySymbol(symbol)));
   const overview = (ticker: TickerScreen) => Math.max(0, ticker.pages.findIndex(page => page.kind === 'overview'));
-  const screen: TextScreen = { kind: 'text', title: ' ', text: '', fine: companyFont(), offset: lookupActive ? overview(initialTicker) : 0, tickerView: initialTicker };
+  const screen: TextScreen = { kind: 'text', title: ' ', text: '', fine: companyFont(), offset: startOverview ? overview(initialTicker) : 0, tickerView: initialTicker };
   marketCompanyScreen = screen;
   let reading = true;
   const apply = async (request: Promise<MarketSecurity>, opening = false, savedMs: number | null = null, t0 = startedAt) => {
@@ -5735,7 +5739,7 @@ async function openMarketCompany(identity: CompanyRead, provider: string, first:
       const company = 'view' in next ? companyScreenOf(next.view, provider, next) : notice(marketsErrorText(next.error), next);
       company.pendingPage = screen.tickerView?.pendingPage;
       screen.tickerView = company;
-      if (opening && lookupActive) screen.offset = overview(company);
+      if (opening && startOverview) screen.offset = overview(company);
       await repaintTicker(screen);
       if (opening && current === screen) opened(next);
     } finally { reading = false; }
