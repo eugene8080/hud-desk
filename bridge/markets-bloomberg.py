@@ -16,6 +16,9 @@ Requests (the bridge validates them first; this script checks them again):
    "start": "YYYY-MM-DDTHH:MM:SSZ", "end": "YYYY-MM-DDTHH:MM:SSZ"}
    -> one IntradayBarRequest (then BID / BEST_BID if TRADE has no bars). Bars are
    {time ISO UTC, open, high, low, close, volume}; eventType is the type that answered.
+  {"id": 7, "op": "lookup", "query": "Alphabet"}
+   -> {"results": [{symbol, name, type?, group?, company?, primary?, composite?}]}: up to 50 instrument-search rows
+   (equity yellow key), described by one BDP of LOOKUP_FIELDS, plus up to 10 primary listings the search missed.
 Answers:
   {"id": 1, "ok": true, "data": {...}, "utc": true}
   {"id": 1, "ok": false, "error": "<code>", "message": "<short reason>"}
@@ -56,6 +59,19 @@ EVENT_MS = 4000
 REQUEST_SECONDS = 9.0
 # blpapi responseError categories that mean "this request was wrong", not "the session is broken".
 BAD_INPUT = {"BAD_ARGS", "BAD_SEC", "BAD_FLD"}
+# Spoken stock lookup (Bloomberg.lookup). 50 rows: the first 12 for "Alphabet" were mostly foreign venue lines.
+LOOKUP_RESULTS = 50
+# Reference fields that say what a search row is. FieldInfoRequest on the live Terminal, 2026-12-15:
+# SECURITY_TYP "Security Type" ("Common Stock", "ETP", "Equity WRT", "Private Comp", "ADR"), SECURITY_TYP2 "Security
+# Type 2" ("Common Stock", "Mutual Fund", "Warrant", "Option", "Depositary Receipt", "REIT", "Unit"), ID_BB_COMPANY
+# "Bloomberg Company Identifier" (Int32), EQY_PRIM_SECURITY_TICKER "Primary Security Ticker",
+# EQY_PRIM_SECURITY_COMP_EXCH "Primary Security Composite Exchange Code", COMPOSITE_EXCH_CODE "Composite Exchange
+# Code" (ABEA GY -> GR, GOOGL UW -> US).
+LOOKUP_FIELDS = ["SECURITY_TYP", "SECURITY_TYP2", "ID_BB_COMPANY", "EQY_PRIM_SECURITY_TICKER",
+                 "EQY_PRIM_SECURITY_COMP_EXCH", "COMPOSITE_EXCH_CODE"]
+# Groups whose primary listing is worth adding when the search did not return it.
+EQUITY_GROUPS = {"Common Stock", "Depositary Receipt", "REIT", "Unit"}
+MAX_PRIMARY_ADDS = 10
 
 
 class WorkerError(Exception):
@@ -190,14 +206,21 @@ class Bloomberg:
         return self.drain(queue, soft_security=soft_security)
 
     def lookup(self, query: str) -> list[dict[str, str]]:
+        """Instrument search, then one BDP that says what each row is (docs/markets.md, "Spoken lookup").
+
+        The search ranks every venue line of every issuer: for "Alphabet" the first 12 rows held GOOGL US but also
+        the Tradegate and Xetra lines, and for "Facebook" META US was followed by leveraged ETPs. Fifty rows plus
+        LOOKUP_FIELDS let the app keep common stock only and collapse each issuer to its primary listing. A failed
+        BDP keeps the plain rows (the app then ranks by name, as before).
+        """
         session = self.start()
         if not session.openService("//blp/instruments"):
             raise WorkerError("not-entitled", "the instrument service did not open")
         request = session.getService("//blp/instruments").createRequest("instrumentListRequest")
         request.set("query", query)
-        request.set("maxResults", 12)
+        request.set("maxResults", LOOKUP_RESULTS)
         request.set("yellowKeyFilter", "YK_FILTER_EQTY")
-        results = []
+        results: list[dict[str, str]] = []
         for message in self.send(request) or []:
             if not message.hasElement("results"):
                 continue
@@ -205,7 +228,70 @@ class Bloomberg:
                 if result.hasElement("security") and result.hasElement("description"):
                     name = " ".join(result.getElementAsString("description").split())
                     results.append({"symbol": result.getElementAsString("security"), "name": name[:96]})
-        return results[:12]
+        results = results[:LOOKUP_RESULTS]
+        try:
+            self.describe(results)
+        except WorkerError as error:
+            if error.reset:
+                raise
+        except Exception:  # A blpapi surprise in the enrichment must not cost the search answer itself.
+            pass
+        return results
+
+    def describe(self, rows: list[dict[str, str]]) -> None:
+        """Add type, group, company, primary and composite to each row in place; append missing primary listings.
+
+        Field names checked on the live Terminal with FieldInfoRequest on 2026-12-15 (docs/markets.md).
+        """
+        securities = {}
+        for row in rows:
+            # Parse keys end in <equity>; option rows ("GOOGL US 12/31/26 P250<equity>") fail SECURITY_RE or the
+            # two-part form and are skipped here and dropped by the bridge.
+            security = re.sub(r"\s*<equity>$", " Equity", row["symbol"], flags=re.I)
+            if SECURITY_RE.fullmatch(security) and re.fullmatch(r"[^ ]+ [A-Za-z0-9]{2} Equity", security):
+                securities[security] = row
+        if not securities:
+            return
+        data, _ = self.bdp(list(securities)[:MAX_SECURITIES], LOOKUP_FIELDS, {})
+        primaries: dict[str, dict[str, str]] = {}
+        for security, row in securities.items():
+            values = data.get(security) or {}
+            if values.get("_error"):
+                continue
+            self.tag(row, values)
+            primary = row.get("primary")
+            if primary and row.get("group") in EQUITY_GROUPS:
+                primaries.setdefault(primary + " Equity", row)
+        missing = [security for security in primaries if security not in securities][:MAX_PRIMARY_ADDS]
+        if not missing:
+            return
+        extra, _ = self.bdp(missing, ["NAME", *LOOKUP_FIELDS], {})
+        for security in missing:
+            values = extra.get(security) or {}
+            name = values.get("NAME")
+            if values.get("_error") or not isinstance(name, str) or not name.strip():
+                continue
+            row = {"symbol": security, "name": " ".join(name.split())[:96]}
+            self.tag(row, values)
+            rows.append(row)
+
+    @staticmethod
+    def tag(row: dict[str, str], values: dict) -> None:
+        def text(field: str) -> str:
+            value = values.get(field)
+            # ID_BB_COMPANY is an Int32; the rest are strings. Anything else (None, NaN) is left out.
+            if isinstance(value, bool) or value is None:
+                return ""
+            return short(value, 40).strip()
+
+        for key, field in (("type", "SECURITY_TYP"), ("group", "SECURITY_TYP2"), ("company", "ID_BB_COMPANY"),
+                           ("composite", "COMPOSITE_EXCH_CODE")):
+            value = text(field)
+            if value:
+                row[key] = value
+        ticker, exchange = text("EQY_PRIM_SECURITY_TICKER"), text("EQY_PRIM_SECURITY_COMP_EXCH")
+        if ticker and exchange and re.fullmatch(r"[A-Za-z0-9./*-]{1,20}", ticker) and re.fullmatch(r"[A-Za-z0-9]{2}", exchange):
+            row["primary"] = f"{ticker} {exchange}"
 
     def ref_request(self, kind: str, securities: list[str], fields: list[str], overrides: dict[str, str]) -> Any:
         session = self.start()

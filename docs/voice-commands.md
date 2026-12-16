@@ -111,11 +111,37 @@ Twelve Data reference feed receives exchange names for the download. The phoneti
 Demo uses invented securities. The combined phone source checks FMP before Twelve Data. FMP can debit a second
 search for a name fallback, and Twelve Data debits one credit per symbol search.
 
-For close listings, the configured Understanding provider receives the spoken request and up to 12 verified
-candidates with names, markets, tickers, and whether each was watched or opened recently. A high-confidence
-choice opens the listing. A rejection, low score, or unavailable provider leaves the numbered list. With
-Understanding off, Jarvis uses the local ranking. Stock calls are counted in the lookup diagnostics and Jev
-stock calls also count in the existing Jev counter. A switch to another data source still requires your confirmation.
+A sentence whose company name was cut off, such as “Open the stock chart for” or “Open the stock chart”, asks
+“Which company?”. Jarvis does not search command words (open, stock, chart, page, for, me). Tickers that are also
+words, such as ON or OPEN, stay searchable when spoken alone after “for”.
+
+On Bloomberg (since 2026-12-15) a lookup reads 50 search rows. One reference request then tells what each row is:
+its security type, its company and the company's primary listing. Jarvis keeps common stock, depositary receipts,
+REITs and units. It drops ETPs, leveraged notes, warrants, options, preferreds and private companies unless you
+name such a product (“Facebook 3x ETP”). It keeps one listing per company. With no market spoken, that is the
+primary listing, or the company's line in your default market when it trades there. Your default market is the
+market most of the watchlist trades in, and US when there is no watchlist. With a spoken market, Jarvis searches
+“name + market” and keeps the company's line in that market: “Google Swiss” → GOOGL SW. Bloomberg's own first
+rows decide when a name is a former or brand name. “Facebook” finds META US. That kind of match is marked
+inferred and never opens unasked: the glasses ask “yes” first, unless Understanding chooses it. The field names were
+checked on the live Terminal with a field search; they are listed in [markets.md](markets.md#spoken-lookup).
+
+For close or inferred listings, the configured Understanding provider receives one request with three questions on
+the same transcript (TypeSafe System One evaluates them in parallel; Ollama and OpenRouter answer them as three
+fields of one JSON object):
+
+- `security`: a choice over every collapsed candidate (up to 30, each with name, ticker, market, and whether it is
+  on the watchlist or opened recently) plus NONE_OF_THE_ABOVE.
+- `market`: the market, country or exchange the speaker named (14 markets, or UNSPECIFIED).
+- `names_company`: whether the transcript names a company or ticker at all (TypeSafe Noul, 0 to 100).
+
+If `names_company` is below 50, Jarvis asks “Which company?”. A named market that the candidates do not cover
+starts one more search in that market. A named market that the candidates cover narrows the list to that market.
+A high-confidence `security` choice opens the listing. A rejection, low score or unavailable provider leaves the
+numbered list. The stock → market → company prompts stay as the fallback when one phrase is not enough. With
+Understanding off, Jarvis uses the local ranking. Stock calls are counted in the lookup diagnostics and Jev stock
+calls also count in the existing Jev counter. The `Stock decision` lines carry `market=`, `names=` and
+`candidates=`. A switch to another data source still requires your confirmation.
 
 A spoken lookup opens the same view as a pick from the watchlist: on a source with company data, all company
 pages, whichever word you use. Only the starting page differs. “Chart” starts on the watchlist's first

@@ -175,7 +175,8 @@ test('glued exchanges resolve before unqualified guesses, and failed repairs kee
     'AAPL US': [{ symbol: 'AAPL US Equity', name: 'Apple Inc' }],
     Alphabet: [{ symbol: 'GOOG SW Equity', name: 'Alphabet Inc C' }, { symbol: 'GOOG US Equity', name: 'Alphabet Inc C' }],
     GOOGUS: [{ symbol: 'GOOGUS SW Equity', name: 'Swiss Decoy' }],
-    tencent: [{ symbol: '700 HK Equity', name: 'Tencent Holdings Limited' }],
+    // A name with a market searches "<name> <code>" on Bloomberg (marketSearchTerm).
+    'tencent HK': [{ symbol: '700 HK Equity', name: 'Tencent Holdings Limited' }],
     FOCUS: [{ symbol: 'FOCUS LN Equity', name: 'Focus Limited' }],
   };
   const requests = [];

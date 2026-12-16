@@ -1,6 +1,11 @@
 export type SpokenMarketProvider = 'bloomberg' | 'twelve-data' | 'fmp';
 export type MarketLookup = { query: string; ticker: boolean; exchange?: string; source?: SpokenMarketProvider; view: 'chart' | 'page' };
-export type MarketMatch = { symbol: string; name: string; exchange?: string; depositary?: boolean };
+// type / group / company / primary / composite come from Bloomberg's description of a search row
+// (bridge/markets-bloomberg.py LOOKUP_FIELDS: SECURITY_TYP, SECURITY_TYP2, ID_BB_COMPANY, the primary security's
+// ticker and composite exchange, COMPOSITE_EXCH_CODE). `inferred` marks a listing kept only because the provider ranked
+// it high although its name does not contain the spoken words (Facebook -> Meta Platforms): it is never opened unasked.
+export type MarketMatch = { symbol: string; name: string; exchange?: string; depositary?: boolean; type?: string; group?: string;
+  company?: string; primary?: string; composite?: string; inferred?: boolean };
 export type MarketLookupTrace = { provider: string; query: string; count: number; error: string; stage: 'search' | 'direct' };
 export type MarketLookupResult = {
   provider: string;
@@ -9,9 +14,15 @@ export type MarketLookupResult = {
   fallbackFrom?: string;
   phonetic?: boolean;
   preferences?: MarketPreferences;
+  // Every collapsed listing of the accepted search, best first (at most STOCK_CANDIDATE_LIMIT). The understanding
+  // call chooses among these; `matches` is the close-score shortlist the glasses picker shows.
+  candidates?: MarketMatch[];
 };
 export type MarketPreferences = { watchlist?: readonly string[]; recent?: readonly string[] };
 export const STOCK_CHOICE_LIMIT = 12;
+// TypeSafe's Choice takes up to 255 options and its docs advise the full list over a shortlist. 30 collapsed issuers
+// is more than one Bloomberg search of 50 rows yields, and keeps the local Ollama prompt inside its 2048-token context.
+export const STOCK_CANDIDATE_LIMIT = 30;
 export type MarketLookupProvider = {
   id: string;
   search: (lookup: MarketLookup) => Promise<MarketMatch[]>;
@@ -44,7 +55,27 @@ const exchangeNames: Record<string, string> = {
   'UNITED STATES': 'US', 'U S A': 'US', USA: 'US', NASDAQ: 'US', NYSE: 'US', 'HONG KONG': 'HK', HKEX: 'HK',
   'UNITED KINGDOM': 'LN', LONDON: 'LN', LSE: 'LN', TSX: 'CN', SIX: 'SW',
   JAPAN: 'JP', CANADA: 'CN', GERMANY: 'GR', FRANCE: 'FP', NETHERLANDS: 'NA', SWITZERLAND: 'SW', AUSTRALIA: 'AU',
+  // Cities and "Swiss" (2026-12-15: "Google Swiss" should open the Swiss line). Other nationality adjectives stay out:
+  // they end real company names ("Royal Dutch"), and the last word of a query is read as its market.
+  SWISS: 'SW', 'SWISS EXCHANGE': 'SW', ZURICH: 'SW', TOKYO: 'JP', FRANKFURT: 'GR', XETRA: 'GR', PARIS: 'FP',
+  AMSTERDAM: 'NA', TORONTO: 'CN', SINGAPORE: 'SP', SHANGHAI: 'CH', KOREA: 'KS', TAIWAN: 'TT', SYDNEY: 'AU',
 };
+// The market codes the understanding call may answer (voice-intent.ts STOCK_MARKETS), each with a spoken description.
+export const stockMarketNames: Record<string, string> = {
+  US: 'United States (NYSE, Nasdaq)', HK: 'Hong Kong', LN: 'London, United Kingdom', JP: 'Tokyo, Japan',
+  CN: 'Canada (Toronto)', AU: 'Australia', GR: 'Germany (Xetra, Frankfurt)', FP: 'Paris, France', NA: 'Amsterdam, Netherlands',
+  SW: 'Switzerland (SIX Swiss Exchange)', SP: 'Singapore', CH: 'Shanghai, China', KS: 'South Korea', TT: 'Taiwan',
+};
+// A query made only of command words is a cut-off sentence ("Open the stock chart for ..."), not a company: Bloomberg
+// answered [chart for] with a private company and it opened unasked (2026-12-15). Single words that are real tickers
+// (ON, OPEN, ME, A) stay searchable; only the words below count when spoken alone.
+const COMMAND_WORDS = new Set('a an the me my for of on in stock stocks share shares chart charts page pages open show quote price ticker symbol company up please'.split(' '));
+const COMMAND_ALONE = new Set('the for of stock stocks chart charts page pages quote price ticker symbol company'.split(' '));
+
+export function commandWordsOnly(query: string) {
+  const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  return words.length > 0 && words.every(word => COMMAND_WORDS.has(word)) && (words.length > 1 || COMMAND_ALONE.has(words[0]));
+}
 const nato = 'alpha bravo charlie delta echo foxtrot golf hotel india juliet kilo lima mike november oscar papa quebec romeo sierra tango uniform victor whiskey xray yankee zulu'.split(' ');
 
 export function spokenMarketExchange(text: string) {
@@ -79,7 +110,11 @@ export function parseMarketLookup(input: string, guided = false): MarketLookup |
     || /^[a-z0-9]{6,8}$/i.test(text) && gluedMarketLookup({ query: text, ticker: true, view: 'page' });
   let query = (requested?.[2] ?? stock?.[1] ?? tail?.[1] ?? find?.[1] ?? (equity || bare || guided ? text : undefined))
     ?.replace(/^(?:the )?(?:(?:ticker|symbol|company)(?: symbol)? )/i, '').trim();
-  if (!query || !/^[\p{L}\p{N}][\p{L}\p{M}\p{N} .'’/&-]{0,78}$/u.test(query)) return;
+  // A stock command whose name was cut off: ask "Which company?" (runSpokenStock) instead of searching the words.
+  if (query && (requested || stock || find || tail) && commandWordsOnly(query)) {
+    return { query: '', ticker: false, ...(source && { source }), view: tail || /charts?$/i.test(requested?.[1] ?? '') || /\bcharts?\b/i.test(body) ? 'chart' : 'page' };
+  }
+  if (!query ||!/^[\p{L}\p{N}][\p{L}\p{M}\p{N} .'’/&-]{0,78}$/u.test(query)) return;
   query = query.replace(/\s+/g, ' ');
   const yellow = / equity$/i.test(query);
   query = query.replace(/ equity$/i, '');
@@ -135,6 +170,9 @@ export function marketSearchTerm(lookup: MarketLookup, provider: 'fmp' | 'twelve
     const ticker = lookup.exchange === 'HK' && /^\d+$/.test(lookup.query) ? String(Number(lookup.query)) : lookup.query;
     return `${ticker} ${lookup.exchange}`;
   }
+  // Bloomberg's instrument search reads a trailing exchange code: [Alphabet SW] answers GOOGL SW first, while
+  // [Alphabet] has no Swiss line in its first 50 rows (live Terminal, 2026-12-15).
+  if (provider === 'bloomberg' && lookup.exchange) return `${lookup.query} ${lookup.exchange}`;
   return lookup.query;
 }
 
@@ -163,13 +201,95 @@ export function marketMatchExchange(match: MarketMatch) {
 function sameMarket(actual: string | undefined, wanted: string) {
   return actual === wanted || (wanted === 'CT' || wanted === 'CN') && (actual === 'CT' || actual === 'CN');
 }
+export const sameStockMarket = sameMarket;
 
-export function rankedMarketMatches(lookup: MarketLookup, matches: readonly MarketMatch[], preferences: MarketPreferences = {}) {
+// The user's home market for an unqualified spoken name: the market most of the watchlist trades in, else US.
+// A plain FMP / Twelve Data ticker (AAPL) has no qualifier and counts as US.
+export function defaultStockMarket(preferences: MarketPreferences = {}) {
+  const counts = new Map<string, number>();
+  for (const symbol of preferences.watchlist ?? []) {
+    if (typeof symbol !== 'string') continue;
+    const market = marketMatchExchange({ symbol, name: '' })
+      ?? (/^[A-Z0-9.-]{1,12}$/.test(symbol) && !/\.[A-Z]+$/.test(symbol) ? 'US' : undefined);
+    if (market) counts.set(market, (counts.get(market) ?? 0) + 1);
+  }
+  let best = 'US', most = 0;
+  for (const [market, count] of counts) {
+    if (count > most || count === most && market === 'US') { best = market; most = count; }
+  }
+  return best;
+}
+
+// Bloomberg's SECURITY_TYP / SECURITY_TYP2 words for lines that are not the company's shares: ETPs and leveraged
+// notes ("Leverage Shares 3x Facebook ETP", group "Mutual Fund"), warrants ("Equity WRT"), options, preferreds,
+// rights, private companies ("Private Comp"). Kept when the user asked for such a product.
+const NON_EQUITY = /\b(?:ETP|ETF|ETN|Fund|Option|WRT|Warrant|Right|Pref|Preferred|Private|Note|Cert|Index|Future|Bond)\b/i;
+const PRODUCT_WORDS = /\b(?:etfs?|etps?|etns?|funds?|warrants?|preferreds?|prefs?|options?|leveraged|inverse|[23] ?x)\b/i;
+
+function equityLine(match: MarketMatch) {
+  // An undescribed row (FMP, Twelve Data, an older bridge, a failed BDP) is ranked by name as before.
+  if (!match.company) return true;
+  if (!match.type && !match.group) return false;
+  return !NON_EQUITY.test(`${match.type ?? ''} ${match.group ?? ''}`);
+}
+
+type Ranked = { match: MarketMatch; rank: number };
+
+// Bloomberg rows carry the company id and the primary listing. One row per company survives: the share line of
+// the company's best-ranked row (or the line the user spoke as a ticker), on its primary listing, or on its
+// composite in the default market when that line trades there. With a spoken market, the company's composite in that
+// market. Undescribed rows pass through unchanged.
+function collapseListings(lookup: MarketLookup, rows: readonly MarketMatch[], home: string): Ranked[] {
+  const wantedTicker = tickerKey(lookup.query);
+  const composite = (match: MarketMatch) => match.company && match.composite
+    ? `${match.symbol.split(' ')[0]} ${match.composite} Equity` : match.symbol;
+  const line = (match: MarketMatch) => match.primary ?? composite(match);
+  const companies = new Map<string, Ranked[]>();
+  const out: Ranked[] = [];
+  rows.forEach((match, rank) => {
+    if (!match.company) out.push({ match, rank });
+    else {
+      const group = companies.get(match.company) ?? [];
+      group.push({ match, rank });
+      companies.set(match.company, group);
+    }
+  });
+  for (const group of companies.values()) {
+    const spoken = lookup.ticker ? group.find(({ match }) => tickerKey(match.symbol.split(' ')[0]) === wantedTicker
+      || tickerKey(marketTicker(line(match))) === wantedTicker) : undefined;
+    const lead = spoken ?? group[0];
+    const share = line(lead.match);
+    let symbol: string;
+    if (lookup.exchange) {
+      const local = group.filter(({ match }) => sameMarket(marketMatchExchange({ ...match, symbol: composite(match) }), lookup.exchange!));
+      const pick = local.find(({ match }) => line(match) === share) ?? local[0];
+      if (!pick) continue;
+      symbol = composite(pick.match);
+    } else {
+      const primaryMarket = marketMatchExchange({ symbol: share, name: '' });
+      const homeLine = primaryMarket === home ? undefined
+        : group.find(({ match }) => line(match) === share && match.composite === home);
+      symbol = homeLine ? composite(homeLine.match) : share;
+    }
+    const named = group.find(({ match }) => match.symbol === symbol)
+      ?? group.find(({ match }) => composite(match) === symbol) ?? lead;
+    const { inferred: _drop, ...base } = named.match;
+    out.push({ match: { ...base, symbol, name: named.match.name, composite: marketMatchExchange({ symbol, name: '' }) ?? base.composite,
+      ...(/Depositary/i.test(base.group ?? '') && { depositary: true }) }, rank: group[0].rank });
+  }
+  return out.sort((a, b) => a.rank - b.rank);
+}
+
+// Every plausible listing, best first. rankedMarketMatches keeps the close scores of this list.
+export function scoredMarketMatches(lookup: MarketLookup, matches: readonly MarketMatch[], preferences: MarketPreferences = {}) {
   const wanted = normalize(lookup.query), wantedTicker = tickerKey(lookup.query);
   if (!wanted) return [];
+  const home = defaultStockMarket(preferences);
+  const products = PRODUCT_WORDS.test(lookup.query);
+  const valid = matches.filter(match => typeof match?.symbol === 'string' && typeof match.name === 'string'
+    && (products || equityLine(match)));
   const unique = new Map<string, { match: MarketMatch; score: number }>();
-  for (const match of matches) {
-    if (typeof match?.symbol !== 'string' || typeof match.name !== 'string') continue;
+  for (const { match, rank } of collapseListings(lookup, valid, home)) {
     const market = marketMatchExchange(match);
     if (lookup.exchange && !sameMarket(market, lookup.exchange)) continue;
     const ticker = tickerKey(match.symbol.split(/[ :]/)[0]), root = tickerKey(marketTicker(match.symbol));
@@ -179,23 +299,34 @@ export function rankedMarketMatches(lookup: MarketLookup, matches: readonly Mark
       .replace(/(?:[,\s]+(?:inc\.?|corp\.?|corporation|company|holdings?|group|ltd\.?|limited|plc))+$/i, ''));
     const depositary = match.depositary || /depositary|depository|\b[AG]DR\b|unsponsored/i.test(match.name);
     // A domestic ordinary share is preferred to a receipt. Among equally plausible
-    // equity listings, prioritize US, the watchlist, and then opening history.
-    const relevance = lookup.ticker && exactTicker ? 105 : name === wanted || issuer === wanted ? 104
+    // equity listings, prioritize the home market, the watchlist, and then opening history.
+    const named = lookup.ticker && exactTicker ? 105 : name === wanted || issuer === wanted ? 104
       : name.startsWith(wanted) ? 90 : exactTicker ? 87 : name.includes(wanted) ? 76 : ticker.startsWith(wanted) ? 65 : 0;
+    // A described common stock the provider ranked high is kept even when its name differs from the words spoken
+    // (Bloomberg's first row for "Facebook" is META US). It scores below any name match and is marked inferred.
+    // When the user named a product ("Facebook 3x ETP") the inferred rows are the products, not the shares.
+    const inferred = !named && !!match.company && !lookup.ticker && (products ? !equityLine(match) : equityLine(match));
+    const relevance = named || (inferred ? Math.max(1, 60 - rank) : 0);
     if (!relevance) continue;
-    const preferredUS = !lookup.exchange && market === 'US' && !depositary;
-    const score = relevance + (preferredUS ? 10 : 0) + (/ US Equity$/i.test(match.symbol) ? 2 : 0)
+    const preferredHome = !lookup.exchange && market === home && !depositary;
+    const score = relevance + (preferredHome ? 10 : 0) + (match.symbol.endsWith(` ${home} Equity`) ? 2 : 0)
       - (depositary ? 13 : 0) + (preferences.watchlist?.includes(match.symbol) ? 5 : 0)
       + (preferences.recent?.includes(match.symbol) ? 3 : 0);
-    if (score && score > (unique.get(match.symbol)?.score ?? 0)) unique.set(match.symbol, { match, score });
+    const kept = inferred ? { ...match, inferred: true } : match;
+    if (score && score > (unique.get(match.symbol)?.score ?? 0)) unique.set(match.symbol, { match: kept, score });
   }
   const ranked = [...unique.values()].sort((a, b) => b.score - a.score);
   // Bloomberg can return the same US stock on the composite and several US
   // venues. Preserve distinct issuers and foreign listings.
   const listingKey = (match: MarketMatch) => match.symbol.split(' ')[0] + ':' + normalize(match.name.replace(/\s*\([^()]+\)$/, ''));
   const us = new Set(ranked.filter(({ match }) => / US Equity$/.test(match.symbol)).map(({ match }) => listingKey(match)));
-  return ranked.filter(({ match, score }) => score >= (ranked[0]?.score ?? 0) - 9
-    && !(/ U[NWQAPV] Equity$/.test(match.symbol) && us.has(listingKey(match))))
+  return ranked.filter(({ match }) => !(/ U[NWQAPV] Equity$/.test(match.symbol) && us.has(listingKey(match))))
+    .slice(0, STOCK_CANDIDATE_LIMIT);
+}
+
+export function rankedMarketMatches(lookup: MarketLookup, matches: readonly MarketMatch[], preferences: MarketPreferences = {}) {
+  const ranked = scoredMarketMatches(lookup, matches, preferences);
+  return ranked.filter(({ score }) => score >= (ranked[0]?.score ?? 0) - 9)
     .slice(0, STOCK_CHOICE_LIMIT).map(({ match }) => match);
 }
 
@@ -263,6 +394,8 @@ export async function resolveMarketLookup(lookup: MarketLookup, providers: reado
   // Exhaust the preferred source first, including a quote for a specific ticker
   // when its directory has no exact answer. A repair requires an exact ticker
   // or a company-name hit in the inferred market before we accept it.
+  // The full collapsed list behind each accepted search, for the understanding call (MarketLookupResult.candidates).
+  const pools = new Map<MarketLookup, MarketMatch[]>();
   for (const provider of providers) {
     if (!active()) return;
     const find = async (request: MarketLookup, strict: boolean) => {
@@ -270,8 +403,12 @@ export async function resolveMarketLookup(lookup: MarketLookup, providers: reado
       const exact = rows.filter(row => typeof row?.symbol === 'string' && (tickerKey(marketTicker(row.symbol)) === tickerKey(request.query)
         || tickerKey(row.symbol.split(/[ :]/)[0]) === tickerKey(request.query)));
       const preferences = options.preferences?.(provider.id);
-      const matches = rankedMarketMatches(request, request.ticker && (strict || exact.length) ? exact : rows, preferences);
-      if (matches.length && (!request.ticker || exact.length)) return matches;
+      const pool = request.ticker && (strict || exact.length) ? exact : rows;
+      const matches = rankedMarketMatches(request, pool, preferences);
+      if (matches.length && (!request.ticker || exact.length)) {
+        pools.set(request, scoredMarketMatches(request, pool, preferences).map(({ match }) => match));
+        return matches;
+      }
       const direct = await verify(provider, directMarketSymbol(request, provider.id));
       return direct.length ? direct.map(match => ({ ...match, exchange: marketMatchExchange(match) ?? request.exchange ?? 'US' }))
         : strict ? [] : matches;
@@ -300,7 +437,10 @@ export async function resolveMarketLookup(lookup: MarketLookup, providers: reado
       }
     }
     if (!result) continue;
-    if (provider === primary) return { ...result, preferences: options.preferences?.(provider.id) };
+    if (provider === primary) {
+      const candidates = result.phonetic ? undefined : pools.get(result.lookup);
+      return { ...result, preferences: options.preferences?.(provider.id), ...(candidates && { candidates }) };
+    }
     const translated = new Map<string, MarketMatch>();
     for (const match of result.matches) {
       const exchange = result.lookup.exchange ?? marketMatchExchange(match);

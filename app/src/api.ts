@@ -683,8 +683,10 @@ export const api = {
   wakeWord: (id: string, action: WakeAction, pcm: Uint8Array) =>
     call<WakePacket>('POST', `/api/wake-word?id=${encodeURIComponent(id)}&action=${action}`,
       pcm, action === 'start' ? 7500 : 2500, action === 'stop'),
-  wakeIntent: (messages: { role: string; content: string }[], ids: string[]) =>
-    call<unknown>('POST', '/api/wake-intent', { messages, ids }, 16_000),
+  // markets: the stock lookup's companion market question (voice-intent.ts understandStock); bridge/voice-intent.mjs
+  // adds `market` and `names_company` to the Ollama JSON format when it is present.
+  wakeIntent: (messages: { role: string; content: string }[], ids: string[], markets?: string[]) =>
+    call<unknown>('POST', '/api/wake-intent', { messages, ids, ...(markets?.length && { markets }) }, 16_000),
   wakeJev: (request: IntentRequest) =>
     call<{ result: unknown; calls: number; reason?: string; status?: number }>('POST', '/api/wake-intent/jev', request, 10_000),
   wakeJevKey: (key?: string | null) => call<{ saved?: boolean; calls?: number; error?: string }>(
