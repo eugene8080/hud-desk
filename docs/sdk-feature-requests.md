@@ -1,5 +1,5 @@
 # Even SDK feature requests
-Updated: 2026-11-03
+Updated: 2026-12-16
 
 ## Submitted requests
 
@@ -51,6 +51,42 @@ Read-only search of user's logged-in Even Realities Discord on2026-11-03:
 - Recommended route: separate forum posts for the two requests; GitHub issues for
   durable tracking, cross-linked in Discord. This is a recommendation based on the
   observed precedent, not an official submission rule. No message/issue was sent.
+
+## Camera for Even Hub plugins (drafted 2026-12-16, not submitted)
+
+Request: grant WebView `getUserMedia` video to Even Hub plugins, with the Android / iOS permission prompt, per plugin
+and revocable in the Even app (audio only when a plugin asks for it, under the same rules). Today the WebView answers a
+plugin's camera request with a refusal and no prompt.
+
+What HUD Desk would use it for: the Overlay view (`docs/overlay.md`). The phone's rear camera fills the phone screen
+behind the glasses' HUD while a power level runs, and the shutter makes one PNG of the camera with the HUD over it,
+which the user shares or saves. The camera starts only after a tap, every track stops when the page hides, and nothing
+is recorded or uploaded.
+
+Observed 2026-12-16 (Eugene's Android phone, Even app with the Android camera permission granted, last used
+2026-12-11; HUD Desk beta 1.0.400): `navigator.mediaDevices.getUserMedia({ video: { facingMode: 'environment' },
+audio: false })` exists and rejects with `NotAllowedError` at once (under 350 ms), with no prompt. The bridge log has
+`Overlay camera: NotAllowedError -> unavailable` three times (the time was not logged then; the line now carries it).
+This looks like the WebView's `WebChromeClient.onPermissionRequest` not granting `RESOURCE_VIDEO_CAPTURE`. HUD Desk
+now falls back to `<input type="file" accept="image/*" capture="environment">` (a still photo, no live view).
+
+Draft message for Eugene to post (Even Realities developer Discord, even-hub-help forum, or support). Not posted:
+
+> **Camera access for Even Hub plugins (getUserMedia)**
+>
+> Could the Even app let Even Hub plugins use the phone camera through `getUserMedia`, with the normal Android / iOS
+> permission prompt, per plugin and revocable in the app?
+>
+> Today, on Android with the Even app's camera permission granted, a plugin's
+> `navigator.mediaDevices.getUserMedia({ video: true })` rejects at once with `NotAllowedError` and no prompt. It looks
+> like the WebView's `onPermissionRequest` does not grant `RESOURCE_VIDEO_CAPTURE` (iOS: `WKUIDelegate`'s media capture
+> decision).
+>
+> Use case: HUD Desk shows the phone's rear camera behind a HUD that mirrors the glasses, and lets the user take a
+> photo of it to share. The camera starts only after a tap and stops when the page hides; nothing is recorded or
+> uploaded. For now we fall back to a file input with `capture`, which gives a still photo but no live view.
+>
+> Thanks!
 
 ## Earlier ideas
 
