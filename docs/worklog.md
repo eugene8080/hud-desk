@@ -51,7 +51,7 @@ Checks: tsc, app build, full suite 2,331 tests, 2,329 pass, 2 skipped, 0 fail; n
 Not done: no beta, push or bridge restart (brief); Twelve Data and FMP paths fixture-tested only (keys on the phone);
 FMP and Twelve Data intraday charts for crypto not checked live; FMP search does not tell ETFs apart (they rank as
 equity); `XAU Curncy` shows "XAU" as its currency because Bloomberg's SPOT rows put the priced asset in CRNCY (open);
-the phone Add choice buttons have no Gemini UI design pass; "US 10 year treasury" without Understanding offers the
+the phone Add choice buttons are plain buttons with no design pass and no phone preview; "US 10 year treasury" without Understanding offers the
 spread indices, not CT10 Govt.
 
 2026-12-15 UTC beta 1.0.386 (bridge 1.0.386): merged worker stock-lookup-3 (Claude Opus, 325c9c63): Bloomberg lookup reads 50 rows plus one BDP, keeps shares only, one listing per company (primary, or the watchlist market, else US); Understanding asks security, market and names_company in one request; command words alone ask Which company. Root cause: the app ranking (exact-issuer preference picked Tradegate lines; Meta dropped for not containing facebook), not speech-to-text or Jev. Open: his G2 check.
