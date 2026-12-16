@@ -1214,6 +1214,9 @@ export const ja: Record<Key, string> = {
   localCloudVoiceModelPlace: '大きめの Whisper モデルがこの PC にありません。ブリッジフォルダの {1} に {0} を置いてください（約 {2} MB）。',
   localCloudVoiceModelNeed: '大きめの Whisper モデルがこの PC にありません（{0} MB）。ボタンを押したときだけダウンロードします。',
   localCloudVoiceOpenRouter: 'クラウド · OpenRouter',
+  localCloudVoiceAudioModel: '音声モデル',
+  localCloudVoiceDefault: '{0}（既定）',
+  localCloudVoiceAudioPrice: '音声 {0}/100万',
   // Library folders (2026-12-05; app/src/reader-browse.ts, app/src/phone-library.ts): the glasses' Browse and the phone.
   readerBrowse: 'PCのフォルダーを見る',
   readerBrowseHead: 'ライブラリ',

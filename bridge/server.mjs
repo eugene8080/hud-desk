@@ -466,32 +466,20 @@ export function createBridge({
   // { claudeCommand, codexCommand } as { file, prefix } for spawning. 1.0.200 handed cli()'s bare path string to
   // the dispatch, so Claude/Codex picture reading never started (bridge/local-cloud-dispatch.mjs localCloudAgents).
   const cloudAgents = () => localCloudAgents(localAgentsConfig);
-  const localCloudDispatch = createLocalCloudDispatch({
-    cloudProxy: readerConfig?.cloudProxy,
-    credentials: async () => {
-      if (!ai?.credential) return {};
-      const gemini = await ai.credential('gemini');
-      const openrouter = await ai.credential('openrouter');
-      return { gemini: gemini.key || '', openrouter: openrouter.key || '' };
-    },
-    cloudModel: aiCloudModel,
-    agents: cloudAgents,
-    proxyOptions: { routeFile: localCloudOptions.routeFile },
-    log: line => console.log(line),
-    ...localCloudOptions.dispatch,
-  });
+  const localCloudCredentials = async () => {
+    if (!ai?.credential) return {};
+    const gemini = await ai.credential('gemini');
+    const openrouter = await ai.credential('openrouter');
+    return { gemini: gemini.key || '', openrouter: openrouter.key || '' };
+  };
   const localCloud = createLocalCloudAi({
     pdf: reader && {
       get: () => reader.routes['GET /api/reader/settings'](new URLSearchParams()),
       set: pdfEngine => reader.routes['POST /api/reader/settings'](new URLSearchParams(), { pdfEngine }),
     },
-    credentials: async () => {
-      if (!ai?.credential) return {};
-      const gemini = await ai.credential('gemini');
-      const openrouter = await ai.credential('openrouter');
-      return { gemini: gemini.key || '', openrouter: openrouter.key || '' };
-    },
+    credentials: localCloudCredentials,
     cloudModel: aiCloudModel,
+    openRouterCatalog: () => ai?.openRouterCatalog ? ai.openRouterCatalog() : Promise.resolve(null),
     agents: cloudAgents,
     ollamaVision: async () => {
       // Direct Ollama probe: imaging.readable() also follows the cloud image row.
@@ -518,6 +506,18 @@ export function createBridge({
     },
     log: line => console.log(line),
     ...localCloudOptions,
+  });
+  const localCloudDispatch = createLocalCloudDispatch({
+    cloudProxy: readerConfig?.cloudProxy,
+    credentials: localCloudCredentials,
+    cloudModel: async (engine, modality) => {
+      if (engine === 'openrouter' && modality === 'audio') return localCloud.openRouterVoiceModel();
+      return aiCloudModel(engine, modality);
+    },
+    agents: cloudAgents,
+    proxyOptions: { routeFile: localCloudOptions.routeFile },
+    log: line => console.log(line),
+    ...localCloudOptions.dispatch,
   });
   localCloudGate.choice = () => localCloud.choice('image');
   localCloudGate.read = localCloudDispatch.readImageCloud;

@@ -424,9 +424,13 @@ const searchQuery = (q: string, page: number, size: number, extra: Record<string
 // Local or cloud AI (2026-12-05; capabilities.localCloudAi, bridge/local-cloud-ai.mjs).
 export type LocalCloudPrefer = 'local' | 'cloud' | 'mixed';
 export type LocalCloudTask = 'voice' | 'cantonese' | 'pdf' | 'image' | 'ai-chat';
+export type LocalCloudAudioModel = {
+  id: string; name: string; audio?: number; input?: number; output?: number; default?: boolean;
+};
 export type LocalCloudChoice = {
   id: string; available: boolean; local?: boolean; cloud?: boolean; why?: string | null;
   leaves?: string; latency?: string | null;
+  modelId?: string; defaultModelId?: string; models?: LocalCloudAudioModel[];
   model?: { name: string; bytes: number; installed: boolean; downloadable?: boolean; folder?: string };
 };
 export type LocalCloudRow = {
@@ -440,7 +444,7 @@ export type LocalCloudGpu = {
   thresholds?: { voiceGpu: number; marker: number; ollamaVision: number };
 };
 export type LocalCloudAiSettings = {
-  ok: boolean; prefer: LocalCloudPrefer; voice: string; cantonese: string; image: string;
+  ok: boolean; prefer: LocalCloudPrefer; voice: string; voiceOpenRouterModel?: string; cantonese: string; image: string;
   pdf: string; pdfOptions?: string[]; rows: LocalCloudRow[]; gpu: LocalCloudGpu; fallback?: string;
 };
 
@@ -492,7 +496,7 @@ export const api = {
   // Local or cloud AI (2026-12-05): phone Settings section; choices persist on the bridge.
   localCloudAi: {
     get: () => call<LocalCloudAiSettings>('GET', '/api/local-cloud-ai', undefined, 15_000),
-    set: (body: { prefer?: LocalCloudPrefer; task?: LocalCloudTask; value?: string; download?: string }) =>
+    set: (body: { prefer?: LocalCloudPrefer; task?: LocalCloudTask; value?: string; voiceOpenRouterModel?: string; download?: string }) =>
       call<LocalCloudAiSettings>('POST', '/api/local-cloud-ai', body, 60_000),
   },
   ai: {
