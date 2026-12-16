@@ -39,7 +39,7 @@ carries every question, evaluated in parallel.
 | Screen | refresh page |
 | Menus | open menu, recent, voice commands |
 | Control | stop listening |
-| Hidden | power level (local easter egg, unchanged) |
+| Hidden | power level; also detect power level, detect power, detect level (local easter egg; not on the voice commands page) |
 
 Removed besides the lookup, price, mail and AI paths: **new chat** (it starts work in AI Chat rather than
 moving between screens; open AI Chat and start a chat there).
@@ -58,7 +58,8 @@ A command that does not apply on the current screen answers **Could not run comm
 ## Capture and speed
 
 - Commands are 1 to 3 words: maximum capture about 2.5 s, end on 400-500 ms of silence, no hold for unfinished phrases
-  (the 1.2 s hold and 7 s cap of 1.0.388 were for long lookups and go away).
+  (the 1.2 s hold and 7 s cap of 1.0.388 were for long lookups and go away). Phase 2 set 2.5 s and 440 ms (reasoned,
+  not yet measured).
 - Constrained recognition, compared by measurement: Whisper with an initial prompt of the command phrases, against a
   grammar-only recogniser (for example Vosk with a phrase list), on the 816-clip set
   (`scripts/benchmark-voice-command-forms.mjs`) and on recordings of Eugene's voice through the G2 microphone.
@@ -77,7 +78,7 @@ A command that does not apply on the current screen answers **Could not run comm
 | Phase | Work | Status |
 | --- | --- | --- |
 | 1 | Audit every surface in the simulator: what Jarvis shows, where it overlaps; screenshots | dispatched 2026-12-16 |
-| 2 | Strip Jarvis to navigation; remove lookup, price, mail and AI paths; Not a navigation command; voice commands page and docs | dispatched 2026-12-16 |
+| 2 | Strip Jarvis to navigation; remove lookup, price, mail and AI paths; Not a navigation command; voice commands page and docs | done 2026-12-16 (branch jarvis-strip, commit 7c676f4c; docs/worklog.md) |
 | 3 | One display layer and live transcript on all surfaces, golden images (after 1 and 2) | open |
 | 4 | Speed: short capture, constrained recognition, measured | open |
 | 5 | Jev fan-out for paraphrases ("take me to my emails") over the navigation list | open |
