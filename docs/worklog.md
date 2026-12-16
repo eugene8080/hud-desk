@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-16 UTC worker jarvis-popup-spike (Codex GPT-6.2 Sol). [Popup spike](jarvis-popup-spike.md)
+records 20 official G2 simulator screenshots and a standalone developer-QR hardware test. A premounted
+native border is visible while empty and underlying text shows through. An unwritten image and empty
+borderless text preserved the baseline. Black Gray8 hid all underlying text in the rectangle. A transparent
+PNG was acknowledged but remained black. Rebuilding restored the native baseline exactly. A centered
+276 × 96 pixel popup took four writes and 52.9 ms median per refresh. The same box inside one tile took
+one write and 11.0 ms. Both restored pixel for pixel without a rebuild. The panel-level diagnostic fills
+all 12 container slots. Four-tile pages fill the image limit. The fixture and QR passed loopback checks.
+Phone LAN access and the physical G2 check are open. Work was confined to the fixture, report and work log.
+
 2026-12-16 UTC beta 1.0.388 (bridge 1.0.388): merged workers jarvis-speed (Claude Opus, 59d6687f) and watch-hello (Codex GPT-6.2 Sol, 9e2f36dd). jarvis-speed: end-of-speech 640 ms after 1.2 s of speech, 7 s cap, resumable end; spoken source parsed; back/exit/close/cancel everywhere; root cause of 'what is the price of Bitcoin' opening a Claude workspace session: no question form in the grammar, no Markets choice in Understanding, and FALLBACK_CHAT sent at once; now MARKETS_LOOKUP and AI Chat only on 'ask Claude' or a glasses confirm. Per-command timing line in the bridge log. watch-hello: hello flags publicPhotos, inlinePhotos, voiceNotes; Garmin watch docs. Open: 640 ms and 1.2 s are reasoned, not measured; his G2 check; his Voice to text was Local CPU, not GPU.
 
 2026-12-16 UTC worker watch-hello (Codex GPT-6.2-sol, `task_373300bae909`). Watch hello now reports `publicPhotos`,
