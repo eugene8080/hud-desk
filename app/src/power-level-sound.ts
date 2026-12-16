@@ -1,10 +1,10 @@
-import { POWER_LEVEL_BUILD_FRAMES, POWER_LEVEL_OVERLOAD, POWER_LEVEL_TOTAL_FRAMES } from './wake-word';
+import { POWER_LEVEL_BUILD_FRAMES, POWER_LEVEL_MAX, POWER_LEVEL_OVERLOAD, POWER_LEVEL_TOTAL_FRAMES } from './wake-word';
 
 export const POWER_LEVEL_SOUND_FRAME_MS = 145;
 export const POWER_LEVEL_SOUND_VOLUME = 0.24;
 
 type Cue = {
-  kind: 'beep' | 'spin' | 'lock' | 'overload';
+  kind: 'beep' | 'spin' | 'lock' | 'overload' | 'tone';
   at: number;
   duration: number;
   frequency: number;
@@ -24,15 +24,43 @@ export function buildPowerLevelSoundSchedule(value: number, frameMs = POWER_LEVE
     frequency: 115, endFrequency: 720, vibrato: { rate: 9, depth: 7 },
     level: 0.19, attack: 0.45, release: 0.16,
   }];
-  for (let at = 0; at < scanEnd - 0.1;) {
+  // At 200,000,000 the beeps keep accelerating (down to 45 ms apart) and merge into one continuous tone that
+  // starts at 82% of the scan and runs through the lock phase, rising and getting louder up to the explosion.
+  const max = value >= POWER_LEVEL_MAX;
+  const toneStart = 0.82 * scanEnd;
+  for (let at = 0; at < (max ? toneStart + 0.4 : scanEnd - 0.1);) {
     const progress = at / scanEnd;
     scan.push({
-      kind: 'beep', at, duration: 0.052, wave: 'sine',
-      frequency: 420 + 960 * progress, level: 0.44, attack: 0.006, release: 0.035,
+      kind: 'beep', at, duration: max && progress > 0.6 ? 0.034 : 0.052, wave: 'sine',
+      frequency: 420 + 960 * progress, level: 0.44, attack: 0.006, release: max && progress > 0.6 ? 0.02 : 0.035,
     });
-    at += 0.13 + 0.67 * (1 - progress) ** 1.5;
+    const gap = 0.13 + 0.67 * (1 - progress) ** 1.5;
+    at += max ? Math.max(0.045, gap - 0.11 * progress ** 2) : gap;
+  }
+  if (max) {
+    scan.push({
+      kind: 'tone', at: toneStart, duration: scanEnd - toneStart, wave: 'triangle',
+      frequency: 1220, endFrequency: 1380, vibrato: { rate: 14, depth: 18 },
+      level: 0.3, attack: 0.5, release: 0.001,
+    });
   }
   // Lock offsets are relative to the first lock frame. Match the HUD's inclusive overload threshold.
+  if (max) {
+    // No lock chime: the tone climbs to the explosion while OVERLOAD pulses come closer and closer together.
+    const lockLength = end - scanEnd;
+    const lock: Cue[] = [{
+      kind: 'tone', at: 0, duration: lockLength, wave: 'triangle',
+      frequency: 1380, endFrequency: 1960, vibrato: { rate: 18, depth: 30 },
+      level: 0.36, attack: 0.001, release: 0.02,
+    }];
+    for (let at = 0.05, gap = 0.34; at < lockLength - 0.05; at += gap, gap = Math.max(0.06, gap * 0.82)) {
+      lock.push({
+        kind: 'overload', at, duration: Math.min(0.09, gap * 0.6), wave: 'triangle',
+        frequency: 765, endFrequency: 595, level: 0.39, attack: 0.006, release: 0.03,
+      });
+    }
+    return { scan, lock, scanEnd, end };
+  }
   const lock: Cue[] = [622, 831, 1109].map((frequency, i) => ({
     kind: 'lock', at: i * 0.076, duration: 0.41, wave: 'sine',
     frequency, level: 0.29, attack: 0.016, release: 0.35,
@@ -158,6 +186,8 @@ export function createPowerLevelSound(createContext: () => AudioContext | undefi
   return {
     setEnabled(next: boolean) { enabled = next; if (!next) stop(); },
     unlock,
+    // The running context while the sound is on: the explosion sound (power-level-explosion-sound.ts) shares it.
+    context: () => (enabled && context?.state === 'running' ? context : undefined),
     start: (value: number, frameMs: number) => begin('command', value, frameMs),
     stop,
     stopCommand: () => { if (playback?.kind === 'command') stop(); },

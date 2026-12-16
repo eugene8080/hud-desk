@@ -21,6 +21,12 @@ export function createScreenTimeout(mirror: MirrorState, changed: () => void, re
   let revision = 0;
   let writes: Promise<unknown> = Promise.resolve();
   let preferenceWrites = Promise.resolve();
+  // Cover (2026-12-16, the power level explosion, power-level-explosion.ts): another page owns the glasses for a while.
+  // As in sleep, the app's writes go to the logical page in the mirror only; cover writes go to the glasses; uncover
+  // rebuilds the logical page, so the page underneath comes back exactly, with any changes made meanwhile. The
+  // timeout does not run while covered.
+  let covered = false;
+  let coverRevision = 0;
 
   // A single black, borderless input region keeps the app and microphone route mounted.
   const blank = new RebuildPageContainer({ containerTotalNum: 1, textObject: [
@@ -37,7 +43,7 @@ export function createScreenTimeout(mirror: MirrorState, changed: () => void, re
   function arm() {
     clearTimeout(timer);
     const delay = SCREEN_TIMEOUT_MS[choice];
-    if (!delay || !page || asleep || restoring) return;
+    if (!delay || !page || asleep || restoring || covered) return;
     timer = setTimeout(() => {
       const at = revision;
       asleep = true;
@@ -85,6 +91,7 @@ export function createScreenTimeout(mirror: MirrorState, changed: () => void, re
   }
 
   function activity(): Promise<void> | undefined {
+    if (covered) return;
     if (restoring) return restoring;
     if (!asleep) { arm(); return; }
     const at = revision;
@@ -101,9 +108,49 @@ export function createScreenTimeout(mirror: MirrorState, changed: () => void, re
   }
 
   function render<T>(live: () => Promise<T>, offscreen: () => T): Promise<T> {
+    // While covered, app writes apply to the mirror at once, without waiting behind the cover's own tile writes.
+    if (covered) return enqueue(async () => offscreen(), false);
     const virtual = asleep;
-    return enqueue(async () => virtual || asleep ? offscreen() : live(), choice !== 'never' || virtual || !!restoring);
+    return enqueue(async () => virtual || asleep || covered ? offscreen() : live(), choice !== 'never' || virtual || !!restoring);
   }
+
+  // Show `next` on the glasses over the logical page. Called again while covered, it replaces the cover page.
+  function cover(next: RebuildPageContainer): Promise<boolean> {
+    if (!sdk) return Promise.resolve(false);
+    clearTimeout(timer);
+    covered = true;
+    const at = ++coverRevision;
+    return enqueue(async () => {
+      if (!covered || at !== coverRevision) return false;
+      // Already asleep: the blank page is on the glasses; the cover replaces it and uncover restores the page.
+      asleep = false;
+      return !!await sdk.rebuildPageContainer(next);
+    });
+  }
+
+  // One image write to the cover page; undefined when the cover has ended.
+  function coverImage(update: ImageRawDataUpdate): Promise<ImageRawDataUpdateResult | undefined> {
+    const at = coverRevision;
+    return enqueue(async () => (covered && at === coverRevision ? sdk.updateImageRawData(update) : undefined));
+  }
+
+  // End the cover. restore: rebuild the logical page now (as waking from sleep does). Without it the glasses keep the
+  // cover page until the app's next rebuild (used when the app is leaving the glasses anyway).
+  function uncover(restore = true): Promise<void> {
+    if (!covered) return Promise.resolve();
+    covered = false;
+    coverRevision++;
+    if (!restore || !page) { arm(); return Promise.resolve(); }
+    const at = revision;
+    const done = enqueue(restore_).catch(error => { report(error); }).finally(() => {
+      if (at !== revision || restoring !== done) return;
+      restoring = undefined;
+      arm();
+    });
+    restoring = done;
+    return done;
+  }
+  const restore_ = () => restore();
 
   function attach(raw: EvenAppBridge): EvenAppBridge {
     sdk = raw;
@@ -150,12 +197,15 @@ export function createScreenTimeout(mirror: MirrorState, changed: () => void, re
   }
 
   return {
-    attach, activity,
+    attach, activity, cover, coverImage, uncover,
+    covered: () => covered,
     enabled: () => choice !== 'never',
     // The wake input is consumed, including input arriving before restoration finishes.
     consumeInput: () => !!activity(),
     stop() {
       revision++;
+      coverRevision++;
+      covered = false;
       clearTimeout(timer);
       page = restoring = undefined;
       asleep = false;
