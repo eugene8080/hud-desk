@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-15. Current beta: **1.0.386**. Finance publication uses the approved 1.0.300 build and its `store/screenshots/portal-1298/` set. The copy below describes the seven released styles.
+Updated: 2026-12-15. Current beta: **1.0.387**. Finance publication uses the approved 1.0.300 build and its `store/screenshots/portal-1298/` set. The copy below describes the seven released styles.
 
 Open this file when you update a release in Even Hub:
 
@@ -827,5 +827,5 @@ Novedades desde 1.0.233: la pantalla HUD ofrece siete estilos y muestra la hora,
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.386: Spoken stock lookups find the main listing first (GOOGL US for Google, META US for Facebook) and ask when no company was heard.
+1.0.387: Markets finds more than shares: crypto, currencies, gold, indices, ETFs and bonds by name (say price of bitcoin, or search Add on the phone); prices show sensible decimals.
 <!-- whatsnew:end -->

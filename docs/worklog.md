@@ -55,6 +55,8 @@ voice); the old-code simulator run that would show the back failure before the f
 company page after a spoken chart is not changed (Markets, out of this task's area); "Hey Jarvis" commands remain
 English-only, so the exit words are English in every language.
 
+2026-12-16 UTC beta 1.0.387 (bridge 1.0.387): merged workers asset-classes (Claude Opus, 869f705c), reader-video (Claude Opus, d946a9b7, docs only) and agent-explainer (Gemini 4 Neon, 377524ce, docs only). asset-classes: lookup across every asset class from provider metadata (Bloomberg unfiltered search, Twelve Data instrument_type, FMP exchange), one class module drives collapse, company view and price digits; asset_class Understanding question; worker live Bloomberg: bitcoin XBTUSD Curncy, ether XETUSD Curncy, gold XAUUSD Curncy, S&P 500 SPX Index, Google GOOGL US. Open: Twelve Data/FMP fixture-tested only; FMP cannot mark ETFs; XAU shows XAU as currency; phone Add choice buttons had no design pass; his G2 check.
+
 2026-12-16 UTC worker asset-classes (Claude Opus 5.5, task `task_8094ccd8dc56`), branch `eugene8080/asset-classes`, not
 released. Eugene (2026-12-15) asked how to find Bitcoin or Ether in Markets and ruled out hand-made name → symbol tables.
 Every lookup row now carries one asset class (equity, etf, fund, index, fx, crypto, commodity, bond, other) taken only
