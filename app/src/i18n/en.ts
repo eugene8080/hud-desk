@@ -1713,6 +1713,7 @@ export const en = {
   // Answers to a repeated "Hey Jarvis" (Eugene, 2026-12-16): one picked at random, never the same twice in a row;
   // entries separated by '|', any count per language, each short enough for one line of the 280 px list home.
   wakeAcks: "Yes?|I'm here|Ready and waiting|At your service|More work, master?|Still here|Go ahead|All ears|Listening, sir|Standing by",
+  wakeWait: "Wait for a command",
   wakeFollowUp: "Follow-up window",
   wakeLastPage: "Page {0} (last page)",
   wakeUnavailable: "Wake word unavailable. Check the direct PC bridge, its wake-word models, and transcription.",

@@ -1674,6 +1674,7 @@ export const de: Record<Key, string> = {
   wakeFailed: "Befehl fehlgeschlagen",
   wakeNotNavigation: "Kein Navigationsbefehl",
   wakeAcks: "Ja?|Ich bin da|Bereit und wartend|Zu Diensten|Mehr Arbeit, Meister?|Noch da|Nur zu|Ganz Ohr|Ich höre, Sir|Stets bereit",
+  wakeWait: "Auf Befehl warten",
   wakeFollowUp: "Zeit für Folgekommandos",
   wakeLastPage: "Seite {0} (letzte Seite)",
   wakeUnavailable: "Aktivierungswort nicht verfügbar. Prüfe die direkte PC-Bridge, die Modelle und die Transkription.",
