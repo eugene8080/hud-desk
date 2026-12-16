@@ -72,12 +72,28 @@ A command that does not apply on the current screen answers **Could not run comm
   **Not a navigation command**.
 - One shared render routine used by all surfaces; a golden image per surface guards against overlap.
 
+## Display decision (Eugene, 2026-12-16, after the audit and popup spike)
+
+- **Every surface except the HUD: a centred popup box** (Eugene's sketch: a bordered box, "JARVIS: Navigate to Home").
+  Pixel-drawn pages paint it into their own tiles and restore the tiles on close (simulator: exact restore, about
+  53 ms per update for the centred box). Native-text pages need a black image behind the box text (a text box alone
+  is see-through); the image cannot be removed in place, so after a non-navigation result or stop the page is rebuilt
+  at the same position and selection; after a successful command the page changes anyway.
+  Evidence: [jarvis-popup-spike.md](jarvis-popup-spike.md), [jarvis-surfaces-audit.md](jarvis-surfaces-audit.md).
+- **HUD: the existing Jarvis panel of each style stays where it is**, reworked: row 1 the state (listening,
+  Understanding, result), row 2 the newest words with a left ellipsis; a result takes the panel; covered message rows
+  are redrawn on close; Prism Chassis uses its dock with the same two-row logic.
+- Tests: a golden image per HUD style x state (listening, short and long words, Understanding, success, Not a
+  navigation command, retry, follow-up) with a full message pane, failing on any pixel change outside the panel or a
+  clipped panel text; every Jarvis string in all nine languages measured in the HUD font against each style's panel
+  width; the longest command and a 40-word sentence per style.
+
 ## Phases
 
 | Phase | Work | Status |
 | --- | --- | --- |
 | 1 | Audit every surface in the simulator: what Jarvis shows, where it overlaps; screenshots | dispatched 2026-12-16 |
 | 2 | Strip Jarvis to navigation; remove lookup, price, mail and AI paths; Not a navigation command; voice commands page and docs | dispatched 2026-12-16 |
-| 3 | One display layer and live transcript on all surfaces, golden images (after 1 and 2) | open |
+| 3 | Centred popup on all surfaces except the HUD; reworked HUD panel in place; golden images (after 2) | open |
 | 4 | Speed: short capture, constrained recognition, measured | open |
 | 5 | Jev fan-out for paraphrases ("take me to my emails") over the navigation list | open |
