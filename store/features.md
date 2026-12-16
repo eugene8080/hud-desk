@@ -829,5 +829,5 @@ Novedades desde 1.0.233: la pantalla HUD ofrece siete estilos y muestra la hora,
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.402: Overlay is now a photo game: take a photo of a friend, drag the globe onto their face, watch their power level count up, then share or save the picture.
+1.0.402: Fixes and polish.
 <!-- whatsnew:end -->

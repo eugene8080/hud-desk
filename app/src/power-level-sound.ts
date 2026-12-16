@@ -244,7 +244,7 @@ export function createPowerLevelSound(createContext: () => AudioContext | undefi
     stop: (reason = 'stopped') => stop(0, reason),
     // Stop the glasses run's sound; fadeSeconds > 0 fades it out instead of cutting it (the explosion's boom takes over).
     stopCommand: (fadeSeconds = 0, reason = 'command stopped') => { if (playback?.kind === 'command') stop(fadeSeconds, reason); },
-    // A one-off run of the sound for a given reading and pace (the Overlay photo game's short scan, 2026-12-16): the
+    // A one-off run of the sound for a given reading and pace (a phone extra's short scan, phone-extras.ts, 2026-12-16): the
     // whole build-up and lock on the nominal clock, like the Settings test. Plays only while the sound is on.
     async play(value: number, frameMs: number) {
       stop(0, 'another sound started');

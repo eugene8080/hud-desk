@@ -16,6 +16,28 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-16 UTC worker premium-overlay (Claude Opus 5.5, task `task_8055bc47edb6`), branch
+`eugene8080/premium-overlay`, not released, no push, no bridge restart (brief); bridge/ unchanged. Eugene (2026-12-16):
+the camera photo feature of betas 1.0.400-1.0.402 is for buyers of the premium Sodium styles only, so it must not be in
+the public repo. Done: (1) the feature's code, art, strings (53 keys out of the nine `app/src/i18n/*.ts`), markup and
+CSS (out of `app/index.html`), tests, scripts and docs moved to the private style library (a branch of the
+private repo; the worker report has the copy steps); (2) a name-neutral public hook,
+`app/src/phone-extras.ts` (`PhoneExtra`, `createPhoneExtras`): private top-level `*.extra.ts` modules, globbed in
+`app/src/hud-home/styles/private-registry.ts`, are told the licence's unlocked premium style IDs (`hudEntitledIds()` in
+main.ts), mount on their first entitlement, switch on and off with the licence, add their own markup and strings, and
+get the power level hooks only while on; every call is guarded; the Vite public-build plugin and `tests/app-loader.mjs`
+now handle every private glob by its type / suffix; (3) public tests: new `tests/phone-extras.test.mjs` (5),
+`tests/licence.test.mjs` forbids the extra's markup attribute in a `HUD_PRIVATE_STYLES=0` bundle, the scene-picker and
+touch-action tests expect only the public page; (4) `CHANGELOG.md` 1.0.400 keeps the power level sound fix, 1.0.401 and
+1.0.402 read "Fixes and polish." (folded), outputs regenerated (`npm run changelog`), `store/features.md` what's new
+reworded; older worklog entries for that work reworded to "premium feature work"; (5) `docs/sdk-feature-requests.md`
+"Camera for Even Hub plugins" now also asks for camera capture results from a file input (the Even WebView opened the
+camera and returned nothing on 1.0.402) and for Web Share with files (no share sheet), worded generically;
+`docs/hud-home/README.md` "Phone extras", `docs/premium-licence.md` step 6. In the private part: gallery chooser by
+default with a one-line hint, the camera route only where it returned a photo (remembered per phone, one "try" button),
+Save on the PC before Download when sharing is unavailable. Checks: see the worker report. NOT done: no beta, no push,
+no copy into the main checkout's private folder (the coordinator places it; steps in the report).
+
 2026-12-16 UTC worker ci-green. Main run 49895416172 reached the 60-second limits in two Windows
 PowerShell fallback tests and the eight-second limit in the pipe test, which had no shell output.
 The tests now invoke Windows PowerShell directly with profile loading and interaction disabled,
@@ -23,53 +45,17 @@ surface spawn errors, and allow up to three minutes on CI. The pipe test waits f
 to close, then asks the fixture process to echo a byte over loopback to prove it is still running.
 All 11 restart fallback tests passed on local Windows PowerShell 5.1. Production code is unchanged.
 
-2026-12-16 UTC beta 1.0.402 (bridge unchanged, 1.0.397): merged overlay-photo follow-up (Claude Opus, 0b867719). Eugene on 1.0.401: the photo never came back (bridge log: 'photo chooser opened' and nothing after). Now one permanent file input, pick kept in sessionStorage, nothing closes while pending, files re-checked on return; one shutter; the photo game (drag/pinch the globe onto a face, 2.6 s count-up with sound and the glasses' odds, Share / Download / Save on the PC / Retake); auto-open in photo mode; Settings card cleaned up. Open: Even app test.
+2026-12-16 UTC beta 1.0.402 (bridge unchanged, 1.0.397): premium feature work (private library, not in this repo).
 
-2026-12-16 UTC worker overlay-photo (Claude Opus 5.5, task `task_032fa1af6314`), branch `eugene8080/overlay-photo`, not
-released, no push, no bridge restart (brief); bridge/ unchanged. Eugene on beta 1.0.401 (Android): auto-open did
-nothing, the Camera chip only showed the unavailable line, Open Overlay showed a Take photo bubble and the shutter, and
-after taking and confirming a photo nothing appeared anywhere. Evidence (bridge log `.local/custom-output.log`):
-`Overlay: photo chooser opened (shutter|preview|view)` many times and never a decoded, failed or 'closed without a
-photo' line after it, so no `change` event reached the page (or it reloaded); in 1.0.401 the input sat inside the view
-and nothing checked it on return. Fix and redesign, photo game (docs/overlay.md "Photo game"): photo mode saved
-(`overlay-camera` = `photo`); one permanent input outside the view; `createPhotoPick` (`app/src/overlay-game.ts`)
-keeps the pick in sessionStorage, stops and closes nothing while it is pending, re-checks the files on visible /
-pageshow / focus and after 2 s, reports an empty return or a reload, and then switches to the gallery chooser (no
-`capture`, saved `overlay-gallery`); decode via createImageBitmap, else FileReader -> img, cap 2048 px; the shutter is
-the one control (pick, then scan); the globe is dragged and pinched onto the face; a 2.6 s count-up with the build-up
-sound (`powerLevelSound.play`) and the glasses' odds; then Share / Download / Save on the PC / Retake, exporting what
-the screen shows. Auto-open works in photo mode without permission; the Camera chip opens the Overlay. Glasses
-preview card in photo mode (coordinator): one Open Overlay button, how-to line, toggle usable, privacy note. One
-`Overlay photo: ...` log line per step. Tests: new `tests/overlay-game.test.mjs` (15), full suite 2543 pass / 0 fail / 2 skipped, tsc and build pass; fixture `?photo` mode and
-`scripts/overlay-game-shot.mjs` (headless Edge, localhost) made the screenshots sent to Eugene's Telegram (card,
-placing, scan, share). NOT verified: the Even app itself (whether its chooser returns a file at all; if neither the
-camera nor the gallery route returns one, the log now shows which step stops).
+2026-12-16 UTC worker (Claude Opus 5.5, task `task_032fa1af6314`): premium feature work; its record is in the private
+library, not in this repo. Not released by the worker, no push, no bridge restart; bridge/ unchanged.
 
-2026-12-16 UTC beta 1.0.401 (bridge unchanged, 1.0.397): merged worker overlay-photo (Claude Opus, a9ef9829). On Eugene's Android the Even WebView rejects getUserMedia with NotAllowedError and no prompt, although the Even app holds the camera permission; Overlay now takes a photo through the file input (capture=environment) and composites the HUD over it. Amber frame style from mockup 02 (cut + FlashVSR 2x), Neon/Amber setting. docs/sdk-feature-requests.md: Camera for Even Hub plugins, with a draft message for Eugene to post. Open: Even app check of the photo picker.
+2026-12-16 UTC beta 1.0.401 (bridge unchanged, 1.0.397): premium feature work (private library). docs/sdk-feature-requests.md:
+"Camera for Even Hub plugins" request with a draft message for Eugene to post (NOT posted).
 
-2026-12-16 UTC worker overlay-photo (Claude Opus 5.5, task `task_762c5a0dfbbd`), branch `eugene8080/overlay-photo`, not
-released, no push, no bridge restart (brief); bridge/ unchanged. (1) Photo fallback. Eugene on beta 1.0.400 (Android):
-"camera not available" in the Glasses preview and the Overlay although the Even app has the camera permission. The
-bridge log (`.local/custom-output.log`) has `Overlay camera: NotAllowedError -> unavailable` three times: getUserMedia
-exists in the Even app's WebView and is refused at once without a prompt. Now, without a live camera, the shutter, a
-Take photo button in the view and one in the preview card (after the Camera chip failed) open
-`<input type="file" accept="image/*" capture="environment">`; the photo is drawn upright (EXIF orientation applied
-only when the decoded size shows the WebView did not turn it), scaled to at most 2560 px, and becomes the background
-under the frame, sphere and current or last reading; the shutter's PNG and Share / Download / Save on the PC are
-unchanged; a running power level keeps going over it. New line in nine languages: "Live camera is not available in
-the Even app; tap the shutter to take a photo." Camera failures now log their time (`... after 12 ms -> unavailable`).
-`app/src/overlay-photo.ts`, `docs/overlay.md` "Photo fallback". `docs/sdk-feature-requests.md`: "Camera for Even Hub
-plugins" request and a draft message for Eugene to post (NOT posted). (2) Amber frame style (coordinator message,
-Eugene: "can we also try the other camera framing graphic"): mockup 02 cut into `frame-amber.png` and
-`reticle-amber.png` by `scripts/overlay-layers.py --only` (the neon layers' files unchanged, checked by hash),
-upscaled 2x with FlashVSR Base from the video-pipeline repo (read-only); live readout stays green in Eugene's layout;
-amber top bar, three-cell readout line and shutter ring; Settings > Glasses preview "Overlay frame: Neon / Amber" and a
-toggle in the view, saved as `overlay-frame`; nine languages. Previews (office scene photo; neon, amber, amber
-overload) sent to Eugene's Telegram. Tests: new `tests/overlay-photo.test.mjs` (12) and `tests/overlay-amber.test.mjs`
-(6); tsc and the app build pass; full suite 2528 pass, 0 fail, 2 skipped (2530). Open: on the phone, whether the file input
-opens the camera directly or a chooser, and whether the photo comes back into the WebView; amber ticks stay a little
-uneven where the mockup dithered them. `app/node_modules` in this worktree is a junction to the main checkout's
-(remove the link first before removing the worktree).
+2026-12-16 UTC worker (Claude Opus 5.5, task `task_762c5a0dfbbd`): premium feature work; its record is in the private
+library. In this repo: `docs/sdk-feature-requests.md` "Camera for Even Hub plugins" (getUserMedia refused at once
+with NotAllowedError and no prompt in the Even app's WebView on Android) and a draft message for Eugene (NOT posted).
 2026-12-16 UTC worker ci-green follow-up. Windows `test` run 49882335275 had one failure: the Chat share
 fixture's PDF conversion was still running at the 15-second polling deadline. The fixture now awaits
 the Reader's conversion queue and pending writes through its existing `idle()` hook, and closes the
@@ -79,7 +65,7 @@ passed, but the Connection card geometry test hit the same Edge port-file lock a
 test had in run 49868795393. Both geometry tests now share the port reader that retries while the
 file is absent or locked. Only tests and this log changed.
 
-2026-12-16 UTC beta 1.0.400 (bridge unchanged, 1.0.397): merged explosion-2 follow-up (Claude Opus, aa3d961e): Eugene heard the audio cut out just before 200M on the G2. Causes: clearWakeCaption stopped the build-up sound when the explosion took over the HUD, and the build-up tones ran on the nominal 145 ms clock while the boom started before the first explosion tile showed. Now no stop on caption clear during the sequence, build-up steps on acknowledged frames and holds its top tone, boom at the first acknowledged explosion tile; one AudioContext; stop reasons logged. Sound content unchanged. Open: G2 check. Also merged ci-green (Codex GPT-6.2 Sol, f5309caf; Windows CI short temp paths and Edge DevTools start race; branch run 49875401093 passed) and overlay (Claude Opus, b535f008; phone camera Overlay view, mockup 01/03 art cut into layers and upscaled 2x with FlashVSR Base from the video-pipeline repo, live icosphere, capture with Share / Download / Save on the PC). Open: Even app camera permission, share sheet and download behaviour; art still soft (540-wide source).
+2026-12-16 UTC beta 1.0.400 (bridge unchanged, 1.0.397): merged explosion-2 follow-up (Claude Opus, aa3d961e): Eugene heard the audio cut out just before 200M on the G2. Causes: clearWakeCaption stopped the build-up sound when the explosion took over the HUD, and the build-up tones ran on the nominal 145 ms clock while the boom started before the first explosion tile showed. Now no stop on caption clear during the sequence, build-up steps on acknowledged frames and holds its top tone, boom at the first acknowledged explosion tile; one AudioContext; stop reasons logged. Sound content unchanged. Open: G2 check. Also merged ci-green (Codex GPT-6.2 Sol, f5309caf; Windows CI short temp paths and Edge DevTools start race; branch run 49875401093 passed) and premium feature work (Claude Opus, b535f008; private library).
 
 2026-12-16 UTC worker explosion-2 (Claude Opus 5.5, task `task_1ec5864def14`), branch `eugene8080/explosion-2`, not
 released, no push, no bridge restart (brief); bridge/ unchanged. Eugene on beta 1.0.399 (G2): "the audio always cuts
@@ -133,7 +119,7 @@ explosion 0.00, HUD after a double-click in the build-up 0.05. Render about 90 m
 Telegram. Checks: tsc clean, app build OK, `tests/power-explosion.test.mjs` 20/20 (new: soft edge, hiss in the fade,
 cancel late in the explosion for both build-ups), full suite 2476 tests, 2474 pass, 2 skipped, 0 fail. Open: G2 frame
 rate (expected about 1.4-1.6 passes/s, write-bound) and whether the G2's level curve matches the simulator's; not
-done: the phone camera / Overlay hooks (other worker).
+done: the phone-side hooks (other worker).
 
 2026-12-16 UTC beta 1.0.398 (bridge unchanged, 1.0.397): merged worker power-secret (Codex GPT-6.2 Sol, 1e6ac68d): hidden triggers for the 200,000,000 power level (seven taps on the version in Settings > Help primes the next scan; phrases maximum / max / full power level; Ctrl+9 and Ctrl+Shift+9). Deliberately not in CHANGELOG.md, README, store/ or the voice commands page (changelog says Fixes and polish). Open: G2 check.
 
@@ -151,42 +137,8 @@ After merging beta 1.0.397, TypeScript and the app build passed again. The focus
 and language checks reported 134 passed, 1 skipped and no failures.
 Bridge files did not change. Physical G2 verification and beta are with the coordinator.
 
-2026-12-16 UTC worker overlay (Claude Opus 5.5, task `task_016a07fc53bc`), branch `eugene8080/overlay`. Not
-released, not pushed, no bridge restart (as the brief says); bridge/ unchanged. The phone camera behind the HUD
-([overlay.md](overlay.md)). Settings > Glasses preview has a fifth backdrop, Camera: the live rear camera behind the
-preview's HUD. Open Overlay shows the full-screen view: the camera and the frame described below. The setting "Open Overlay when power level starts" opens the view by
-itself only when an earlier tap allowed the camera, the page is visible, and the Permissions API does not say
-prompt or denied. When the sequence ends, the tracks stop and the view keeps the last frame. Page hide, leaving
-Settings, another scene or Close also stop every track. The shutter composes one PNG at the camera's resolution
-(at most 2048 px wide), named `hud-desk-overlay-YYYYMMDD-HHMMSS.png`. The tray offers Share… (files), Download
-and Save on the PC (the bridge's existing export, sent at 1600 px when over 8 MB), in that order. Camera errors
-map to unavailable (no getUserMedia, or a NotAllowedError under 350 ms, so no prompt), denied, nocamera, busy and
-error, each with its own line. Each failure writes one `[overlay]` diagnostic line with the error name only.
-main.ts has only small hooks: power start, each frame's reading, the explosion phases, and the end. The mount is
-wrapped so that a failure cannot stop startup. 41 labels in nine languages.
-Frame design. Eugene's choices, in order:
-1. Mockups 01, 03 and 04.
-2. The mockup images themselves, not a frame drawn in code.
-3. The globe centred over the target about 42% down, the reading under it, one readout only (the composited glasses
-   screen is removed).
-4. The app's own geodesic sphere, following the glasses.
-Built: `scripts/overlay-layers.py` cuts five layers out of 01 and 03 (two frames, two reticle rings, the OVERLOAD
-banner). It removes the scene, the status bar and controls, all baked text and the mockup globe. The layers were
-upscaled 2x with FlashVSR Base from Eugene's video-pipeline, run read-only; FlashVSR beat Topaz Proteus and Lanczos
-on thin lines and glow (`docs/overlay-mockups/README.md`, `docs/overlay/upscale-compare.png`). The view screens them
-over the camera (frame as a 3-slice, reticle centred over the sphere). Drawn live in code: a public icosphere f=2 with
-the glasses' tilt, turning with their power level frame (the private Sodium Band code is not copied), the clock,
-camera state, lock meter, module tabs, the reading block, the telemetry values and the scan line. LOCK is the glasses'
-scan progress. Screenshots went to Eugene's Telegram after each step (frame previews were held until he picked). `tests/ui.test.mjs` ran out of heap on this branch
-(520 of 521 tests passed before the crash, and all 561 passed with an 8 GB heap). Cause: its harness had no
-`./overlay` import, so each app instance threw in the mount and logged a warning. The harness now stubs `./overlay`;
-the file passes 561/561 at the default heap.
-Checks: `tests/overlay.test.mjs` (29 tests). `tests/glasses-mirror.test.mjs` now picks the four photo scenes by `[data-scene]` and checks the Camera choice. Phone fixture `scripts/overlay-fixture.mjs`
-(fake camera through `canvas.captureStream`, synthetic HUD) in desktop Chrome: the Camera backdrop went live, the
-view counted and froze with the reading, the view held 94% lock and the overload ran, the photo was 1280 x 960,
-and the tray showed all three ways; the fake bridge save reported its path. Screenshots are in `docs/overlay/`.
-Open, waiting on Eugene: in the real Even app, check whether getUserMedia exists, whether the camera prompt appears,
-whether the share sheet takes the PNG, and whether Download works.
+2026-12-16 UTC worker (Claude Opus 5.5, task `task_016a07fc53bc`): premium feature work; its record is in the private
+library. Not released by the worker, no push, no bridge restart; bridge/ unchanged.
 
 2026-12-16 UTC beta 1.0.397 (bridge unchanged, 1.0.395): merged worker changelog (Claude Opus, 1e33cdae): CHANGELOG.md as the one source (163 versions backfilled from 1.0.233), README What's new, site/changelog.html, Settings > Help > What's new and a one-time update note on the phone; release step npm run changelog:add, and beta:update refuses a version without an entry. Open: Even app check of the Help section.
 

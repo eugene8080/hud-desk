@@ -555,6 +555,8 @@ test('HUD_PRIVATE_STYLES=0 build excludes all private style code and lock/licenc
     for (const forbidden of [
       'smokedTwin', 'sodiumHaze', 'drawSmokedTwinJarvis', 'Smoked Twin', 'Sodium Haze', 'Sodium Band', 'Sodium Visor', 'Sodium Port', 'sodiumBand',
       'hud-desk-styles', 'sorEuuHrRqzVAuK3W2K95OZRq4ft0w9uvxjG_AGrPVU',
+      // A private phone extra's markup attribute (phone-extras.ts): no extra reaches a public build.
+      'data-sc-i18n',
     ]) {
       assert.ok(!bundle.includes(forbidden), `HUD_PRIVATE_STYLES=0 bundle must not contain "${forbidden}"`);
     }

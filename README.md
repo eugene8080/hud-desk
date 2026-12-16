@@ -19,19 +19,17 @@ See [current work](TODOS.md), [beta setup and release history](docs/beta-install
 ## What's new
 
 <!-- changelog:start -->
-### 1.0.402 (2026-12-16)
+### 1.0.401–1.0.402 (2026-12-16)
 
-- Overlay is now a photo game: take a photo of a friend, drag the globe onto their face, watch their power level count up, then share or save the picture.
-
-### 1.0.401 (2026-12-16)
-
-- Overlay: the live camera is not available inside the Even app, so the shutter now takes a photo and lays the Overlay over it, ready to share or save.
-- New: an Amber Overlay frame next to Neon (Settings > Glasses preview, or the toggle in the Overlay view).
+- Fixes and polish.
 
 ### 1.0.400 (2026-12-16)
 
 - Power level: the sound no longer cuts out just before 200,000,000; the boom now lands with the explosion on the glasses.
-- New: Overlay. Choose Camera in Settings > Glasses preview, or open the full-screen Overlay, to see the power level HUD over your phone camera, then capture a photo to share or save.
+
+### 1.0.399 (2026-12-16)
+
+- Power level: the overload explosion looks like a real fireball now, and the static screen at the end is gone; the hiss plays as the cloud fades.
 
 Every version: [CHANGELOG.md](CHANGELOG.md) and the [changelog on the website](https://eugene8080.github.io/hud-desk/changelog.html).
 <!-- changelog:end -->

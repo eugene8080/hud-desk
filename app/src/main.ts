@@ -72,7 +72,7 @@ import { createGlassesTransport } from './glasses-transport';
 import { createScreenTimeout } from './screen-timeout';
 import type { GlassesPoint, PreviewAnswer, PreviewGesture, SwipeDirection } from './preview-gestures';
 import { createGlassesStrip, type Scene } from './glasses-strip';
-import { mountOverlay, type Overlay } from './overlay';
+import { createPhoneExtras, type PhoneExtras } from './phone-extras';
 import { sceneUrl } from './scene-assets';
 import { canvasPng, drawGlassesShot, shotName, type ShotCanvas } from './glasses-shot';
 import { sharePictureNote, SHARE_FOOTER_KEY } from './share';
@@ -127,7 +127,7 @@ import {
   hasBottomLeftJarvis, hudJarvisCloseSteps, hudJarvisFrameMs, hudJarvisHideWhenIdle, hudJarvisIdleFrameMs,
   hudJarvisRect, hudJarvisSupportsPower, type HudJarvisState,
 } from './hud-home/styles/jarvis-panel';
-import { mountPrivateHudMotionControls, privateHudStyle, privateHudStyles, type BandJarvisFrame, type HudImageTile } from './hud-home/styles/private-registry';
+import { mountPrivateHudMotionControls, privatePhoneExtras, privateHudStyle, privateHudStyles, type BandJarvisFrame, type HudImageTile } from './hud-home/styles/private-registry';
 import { ANR_PERIODS, chartLead, companyCandidate, companyPageSource, companyPages, companySource, companyTitle, mayOfferCompany, readMarketSecurity, tickerLeadPages, withChartFirst, type CompanyPage } from './markets-company';
 import { anrPeriodLabel, quotePicturePages, renderCompanyPage, tickerCompanyFooter } from './markets-company-glasses';
 import type { AnalystPeriod } from './markets-contract';
@@ -4503,10 +4503,17 @@ async function redrawHudStyle() {
   await show(s, false, true);
 }
 
+// The premium style IDs this phone's licence unlocks (installed styles only; empty without a valid licence or in a public
+// build). Phone extras decide their own entitlement from it (phone-extras.ts).
+function hudEntitledIds(): string[] {
+  return hasPremiumHudStyles() && hudLicenceResult?.ok ? hudLicenceResult.unlockedStyles : [];
+}
+
 async function applyHudEntitlements(result: LicenceResult | null, picks: string[]) {
   hudLicenceResult = result;
   hudLicencePicks = picks;
-  const unlocked = hasPremiumHudStyles() && result?.ok ? result.unlockedStyles : [];
+  const unlocked = hudEntitledIds();
+  phoneExtras?.setEntitlements(unlocked);
   const fellBack = hudHome.setUnlockedPremiumStyles(unlocked);
   const saveFallback = fellBack ? prefs.set(HUD_STYLE_KEY, hudHome.style().id) : Promise.resolve();
   if (headMotionSession && !privateHudStyle(hudHome.style().id)?.motion) closeHeadMotionTest();
@@ -10922,7 +10929,7 @@ function powerTakeoverPage(layout: TakeoverLayout) {
 }
 
 function powerExplosionPhase(phase: 'buildup' | 'explosion' | 'end', detail: { own: boolean; end?: string }) {
-  overlay?.powerPhase(phase, POWER_LEVEL_MAX);
+  phoneExtras?.powerPhase(phase, POWER_LEVEL_MAX);
   powerExplosionLog(`Power level explosion: ${phase}${detail.end ? ` (${detail.end})` : ''}`);
   if (phase === 'buildup') {
     // One cancel-only window for the whole run, with no wake word (wake-word.ts openWindow).
@@ -10950,7 +10957,7 @@ function powerExplosionPhase(phase: 'buildup' | 'explosion' | 'end', detail: { o
 // Start the 200,000,000 sequence. ownBuildup false: the HUD's Jarvis panel animates the build-up and calls explode().
 function beginPowerExplosion(ownBuildup: boolean) {
   if (powerExplosion.active()) return;
-  if (ownBuildup) void overlay?.powerStart(POWER_LEVEL_MAX);
+  if (ownBuildup) phoneExtras?.powerStart(POWER_LEVEL_MAX);
   void powerExplosion.begin(ownBuildup)?.then(end => powerExplosionLog(`Power level explosion ended: ${end}`));
 }
 const WAKE_UNDERSTANDING_KEY = 'wake-understanding';
@@ -12245,7 +12252,7 @@ function runPowerLevelEasterEgg(owner: TextScreen, value: number, menuPowerFallb
     const explodes = value >= POWER_LEVEL_MAX;
     const scheduleAutoHide = (caption: WakeCaption) => {
       if (explodes) { powerExplosion.explode(); return; }
-      overlay?.powerEnd();
+      phoneExtras?.powerEnd();
       powerLevelSound.stopCommand(0, 'power level scan finished');
       if (wakeCaption === caption && current === owner && glassesState.items === page) {
         clearTimeout(wakeCaptionTimer);
@@ -12268,11 +12275,11 @@ function runPowerLevelEasterEgg(owner: TextScreen, value: number, menuPowerFallb
       animator.noteExternalTile(Array.from(fastImg.data));
       const frameMs = hudBands().frameMs;
       const soundFrame = powerLevelSound.start(value, frameMs);
-      void overlay?.powerStart(value);
+      phoneExtras?.powerStart(value);
       animator.animate({
         length: timeline.length,
         at: index => {
-          overlay?.powerFrame(timeline[index].value, explodes, timeline[index]);
+          phoneExtras?.powerFrame(timeline[index].value, explodes, timeline[index]);
           owner.twinJarvisBeat = (owner.twinJarvisBeat ?? 0) + 1;
           const tile = hudHome.renderFastBox({
             jarvis: twinJarvisFrameOf(owner, stateAt(index), 1, true),
@@ -12321,12 +12328,12 @@ function runPowerLevelEasterEgg(owner: TextScreen, value: number, menuPowerFallb
     const expandCurve = [0.28, 0.58, 0.85];
     const standbyLabel = tr('wakeStandby');
     const soundFrame = powerLevelSound.start(value, frameMs);
-    void overlay?.powerStart(value);
+    phoneExtras?.powerStart(value);
     // Lazy frame rendering: skips dropped intermediate frames without paying render cost or lagging behind ~10 s.
     animator.animate({
       length: timeline.length,
       at: index => {
-        overlay?.powerFrame(timeline[index].value, explodes, timeline[index]);
+        phoneExtras?.powerFrame(timeline[index].value, explodes, timeline[index]);
         const progress = !wasOpen && index < expandCurve.length ? expandCurve[index] : 1;
         const painted = hudHome.paintJarvis(cleanFull, stateAt(index), progress, inkLevel, false, ++jarvisIrisFrame, true, standbyLabel, tr('wakeStandbyShort'));
         const tile = pickTile(painted);
@@ -14248,8 +14255,9 @@ let demoBusy = false;
 const glassesState = emptyMirror();
 const screenTimeout = createScreenTimeout(glassesState, () => strip?.changed(), error => diag(String(error)));
 let strip: ReturnType<typeof createGlassesStrip> | undefined;
-// Overlay (2026-12-16, overlay.ts): the phone camera behind the HUD; told when a power level starts, reads, ends.
-let overlay: Overlay | null = null;
+// Phone extras (2026-12-16, phone-extras.ts): private phone-side features, switched by the licence; told when a power
+// level starts, reads, ends. None in a public build.
+let phoneExtras: PhoneExtras | null = null;
 // Phone-only choices the phone page reads synchronously (loaded once at start).
 // 'phone-closed' (2026-12-01): the collapsible module-page cards closed on this phone.
 // 'phone-open' (2026-12-03): the closed-by-default cards (Filters, Mailbox, Add to Reader) opened on this phone.
@@ -14664,6 +14672,7 @@ function useLang(saved: string | null | undefined) {
   setLang(l);
   setApiLang(l);
   applyPage();
+  phoneExtras?.relabel();
   renderGlassesStatus();
   renderWakeStatus();
   renderWakeJevKey();
@@ -14803,6 +14812,7 @@ async function loadPreferences() {
     }
   }
   hudHome.setUnlockedPremiumStyles(hudLicenceResult?.ok ? hudLicenceResult.unlockedStyles : []);
+  phoneExtras?.setEntitlements(hudEntitledIds());
   await restoreHudStylePrefs(prefs, hudHome.installedStyles(), {
     setOverridesFor: (id, raw, style) => hudHome.setOverridesFor(id, parseOverrides(raw, style.design, hudHome.hud)),
     setStyle: id => { hudHome.setStyle(id); },
@@ -15053,27 +15063,31 @@ async function main() {
     label: key => tr(key),
   });
   void strip.start().catch(e => diag((e as Error).message));
-  // A Overlay that cannot mount must not stop the app starting.
-  try {
-    overlay = mountOverlay({
-      load: key => prefs.get(key),
-      save: (key, value) => prefs.set(key, value),
-      log: line => {
-        diag(line, true, 'overlay');
-        if (!demoConnection) void api.diagPage(`[overlay] ${line}`).catch(() => {});
-      },
-      exportOffered: () => readerExport && !demoConnection,
-      exportImage: (name, png) => api.reader.exportImage(name, png),
-      // The frame's module tabs: the glasses' modules in the phone bar's order, the active one marked.
-      modules: () => ({ labels: modules.map(moduleShortLabel), active: modules.indexOf(activeModule) }),
-      // The photo game's scan plays the power level build-up and lock (only while the power level sound is on).
-      sound: {
-        play: (value, frameMs) => { void powerLevelSound.play(value, frameMs); },
-        stop: () => powerLevelSound.stop('Overlay closed'),
-      },
-    });
-  } catch (e) {
-    console.warn('Overlay not mounted', e);
+  // Phone extras (phone-extras.ts): none in a public build. An extra mounts only once the licence entitles it
+  // (hudEntitledIds); a failing one must not stop the app starting.
+  if (privatePhoneExtras.length) {
+    try {
+      phoneExtras = createPhoneExtras(privatePhoneExtras, {
+        load: async key => (await prefs.get(key)) ?? '',
+        save: (key, value) => prefs.set(key, value),
+        log: line => {
+          diag(line, true, 'phone-extra');
+          if (!demoConnection) void api.diagPage(`[extra] ${line}`).catch(() => {});
+        },
+        exportOffered: () => readerExport && !demoConnection,
+        exportImage: (name, png) => api.reader.exportImage(name, png),
+        // The glasses' modules in the phone bar's order, the active one marked.
+        modules: () => ({ labels: modules.map(moduleShortLabel), active: modules.indexOf(activeModule) }),
+        // The power level sound for an extra's own short run (only while the power level sound is on).
+        sound: {
+          play: (value, frameMs) => { void powerLevelSound.play(value, frameMs); },
+          stop: () => powerLevelSound.stop('phone extra closed'),
+        },
+      });
+      phoneExtras.setEntitlements(hudEntitledIds());
+    } catch (e) {
+      console.warn('Phone extras not mounted', e);
+    }
   }
   phone = createPhone({
     onPageChange: () => powerLevelSound.stop('phone page changed'),

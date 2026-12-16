@@ -22,7 +22,8 @@ export default defineConfig(({ mode }) => ({
       if (process.env.HUD_PRIVATE_STYLES !== '0') return;
       // Remove the glob before Vite expands its eager imports so the private files are never loaded.
       if (id.endsWith('/hud-home/styles/private-registry.ts')) {
-        return code.replace(/import\.meta\.glob<PrivateHudStyle>\([^\n]+\)/, '{} as Record<string, PrivateHudStyle>');
+        // Every private glob (styles *.style.ts, phone extras *.extra.ts) becomes an empty record of its own type.
+        return code.replace(/import\.meta\.glob<(\w+)>\([^\n]+\)/g, (_, type: string) => `{} as Record<string, ${type}>`);
       }
       // Strip premium licence verifier, public keys and pricing config from public-only builds.
       if (id.endsWith('/src/licence.ts')) {
