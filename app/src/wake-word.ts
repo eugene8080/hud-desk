@@ -508,6 +508,7 @@ export const WAKE_SECRET_COMMANDS = {
   // 'detect power' and 'detect level' (Eugene, 2026-12-16): short forms of 'detect power level'.
   powerLevel: ['detect power level', 'check power level', 'scan power level', 'read power level', 'measure power level', 'power level',
     'detect power', 'detect level'],
+  maximumPowerLevel: ['maximum power level', 'max power level', 'full power level'],
 } as const;
 const COMMANDS = WAKE_COMMANDS;
 export type WakeCommandName = keyof typeof WAKE_COMMANDS;
@@ -845,6 +846,8 @@ export function matchWakeCommand(text: string): WakeCommand | undefined {
   for (const [command, aliases] of allCommands) {
     for (const alias of aliases) {
       if (phrase === alias) return command;
+      // Forcing an overload requires the whole phrase. Keep fuzzy matching for the normal commands.
+      if (command === 'maximumPowerLevel') continue;
       const expected = alias.split(' ');
       // Permit a spelling error in one longer word. Preserve short action words
       // and reject entire sentences that happen to mention a command.

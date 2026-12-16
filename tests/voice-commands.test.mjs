@@ -12,7 +12,7 @@ import { appLoader } from './app-loader.mjs';
 
 const load = appLoader();
 const i18n = load('i18n.ts');
-const { WAKE_COMMANDS, WAKE_NUMBER_PHRASES, matchWakeCommand } = load('wake-word');
+const { WAKE_COMMANDS, WAKE_NUMBER_PHRASES, WAKE_SECRET_COMMANDS, matchWakeCommand } = load('wake-word');
 const { VOICE_JARVIS_ORDER, EVEN_PHRASES, jarvisPhrase, voiceCommandRows } = load('voice-commands');
 const fine = load('fine-text');
 
@@ -21,6 +21,16 @@ function inLang(lang, fn) {
   i18n.setLang(lang);
   try { return fn(i18n.dictionaryFor(lang)); } finally { i18n.setLang(before); }
 }
+
+test('both glasses help pages omit the power level shortcuts', () => {
+  for (const lang of i18n.LANGS) inLang(lang, dict => {
+    const rows = voiceCommandRows(true).join('\n');
+    for (const alias of Object.values(WAKE_SECRET_COMMANDS).flat()) {
+      assert.ok(!rows.includes(alias), `${lang}: ${alias}`);
+    }
+    assert.doesNotMatch(dict.keysAll, /Ctrl\s*\+\s*(?:Shift\s*\+\s*)?9\b/i, lang);
+  });
+});
 
 test('every Hey Jarvis command has exactly one row, and its phrase matches back to it', () => {
   const ids = [...Object.keys(WAKE_COMMANDS), ...Object.keys(WAKE_NUMBER_PHRASES)].sort();
