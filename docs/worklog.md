@@ -16,6 +16,30 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-16 UTC worker overlay-photo (Claude Opus 5.5, task `task_762c5a0dfbbd`), branch `eugene8080/overlay-photo`, not
+released, no push, no bridge restart (brief); bridge/ unchanged. (1) Photo fallback. Eugene on beta 1.0.400 (Android):
+"camera not available" in the Glasses preview and the Overlay although the Even app has the camera permission. The
+bridge log (`.local/custom-output.log`) has `Overlay camera: NotAllowedError -> unavailable` three times: getUserMedia
+exists in the Even app's WebView and is refused at once without a prompt. Now, without a live camera, the shutter, a
+Take photo button in the view and one in the preview card (after the Camera chip failed) open
+`<input type="file" accept="image/*" capture="environment">`; the photo is drawn upright (EXIF orientation applied
+only when the decoded size shows the WebView did not turn it), scaled to at most 2560 px, and becomes the background
+under the frame, sphere and current or last reading; the shutter's PNG and Share / Download / Save on the PC are
+unchanged; a running power level keeps going over it. New line in nine languages: "Live camera is not available in
+the Even app; tap the shutter to take a photo." Camera failures now log their time (`... after 12 ms -> unavailable`).
+`app/src/overlay-photo.ts`, `docs/overlay.md` "Photo fallback". `docs/sdk-feature-requests.md`: "Camera for Even Hub
+plugins" request and a draft message for Eugene to post (NOT posted). (2) Amber frame style (coordinator message,
+Eugene: "can we also try the other camera framing graphic"): mockup 02 cut into `frame-amber.png` and
+`reticle-amber.png` by `scripts/overlay-layers.py --only` (the neon layers' files unchanged, checked by hash),
+upscaled 2x with FlashVSR Base from the video-pipeline repo (read-only); live readout stays green in Eugene's layout;
+amber top bar, three-cell readout line and shutter ring; Settings > Glasses preview "Overlay frame: Neon / Amber" and a
+toggle in the view, saved as `overlay-frame`; nine languages. Previews (office scene photo; neon, amber, amber
+overload) sent to Eugene's Telegram. Tests: new `tests/overlay-photo.test.mjs` (12) and `tests/overlay-amber.test.mjs`
+(6); tsc and the app build pass; full suite 2528 pass, 0 fail, 2 skipped (2530). Open: on the phone, whether the file input
+opens the camera directly or a chooser, and whether the photo comes back into the WebView; amber ticks stay a little
+uneven where the mockup dithered them. `app/node_modules` in this worktree is a junction to the main checkout's
+(remove the link first before removing the worktree).
+
 2026-12-16 UTC beta 1.0.400 (bridge unchanged, 1.0.397): merged explosion-2 follow-up (Claude Opus, aa3d961e): Eugene heard the audio cut out just before 200M on the G2. Causes: clearWakeCaption stopped the build-up sound when the explosion took over the HUD, and the build-up tones ran on the nominal 145 ms clock while the boom started before the first explosion tile showed. Now no stop on caption clear during the sequence, build-up steps on acknowledged frames and holds its top tone, boom at the first acknowledged explosion tile; one AudioContext; stop reasons logged. Sound content unchanged. Open: G2 check. Also merged ci-green (Codex GPT-6.2 Sol, f5309caf; Windows CI short temp paths and Edge DevTools start race; branch run 49875401093 passed) and overlay (Claude Opus, b535f008; phone camera Overlay view, mockup 01/03 art cut into layers and upscaled 2x with FlashVSR Base from the video-pipeline repo, live icosphere, capture with Share / Download / Save on the PC). Open: Even app camera permission, share sheet and download behaviour; art still soft (540-wide source).
 
 2026-12-16 UTC worker explosion-2 (Claude Opus 5.5, task `task_1ec5864def14`), branch `eugene8080/explosion-2`, not

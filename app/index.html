@@ -852,13 +852,13 @@
       .overlay-top > * { pointer-events: auto; }
       .overlay-msg { margin: 0; padding: 12px; text-align: center; justify-self: stretch;
         background: rgba(4, 12, 18, .8); border: 1px solid #6fe3ff; border-radius: 8px; }
-      .overlay-pick { min-height: 40px; padding: 8px 18px; border-radius: 20px; border: 1px solid #46ff9b; background: rgba(4, 18, 12, .82);
+      .overlay-pick { min-height: var(--tap); padding: 8px 18px; border-radius: 22px; border: 1px solid #46ff9b; background: rgba(4, 18, 12, .82);
         color: #e6fff1; font-weight: 600; }
       .overlay-pick[hidden], .overlay-msg[hidden] { display: none; }
       /* The frame style toggle (Neon / Amber), small, top right; Amber (mockup 02) has an amber shutter ring. */
-      .overlay-style { position: absolute; right: 10px; top: calc(max(16px, env(safe-area-inset-top)) + 4px); z-index: 2; min-height: 30px;
-        padding: 4px 12px; border-radius: 15px; border: 1px solid #46ff9b; background: rgba(4, 18, 12, .7); color: #e6fff1;
-        font-size: 12px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
+      .overlay-style { position: absolute; right: 10px; top: calc(max(16px, env(safe-area-inset-top)) + 4px); z-index: 2; min-height: var(--tap);
+        padding: 4px 14px; border-radius: 22px; border: 1px solid #46ff9b; background: rgba(4, 18, 12, .7); color: #e6fff1;
+        font-size: var(--s1); font-weight: 600; letter-spacing: .04em; text-transform: uppercase; }
       .overlay.amber .overlay-style { border-color: #ffad4a; background: rgba(24, 14, 4, .7); color: #ffd9a8; }
       .overlay.amber .overlay-shutter { border-color: #ffad4a; box-shadow: 0 0 14px rgba(255, 173, 74, .55); }
       .overlay.amber .overlay-shutter span { background: #8a8580; }
@@ -1342,7 +1342,7 @@
              drawn in code, a shutter. Opens from here, or by itself when a power level starts once the camera is allowed. -->
         <div class="btns"><button type="button" class="sec" id="overlay-open" data-i18n="overlayOpen">Open Overlay</button><button type="button" class="sec" id="overlay-preview-pick" data-i18n="overlayTakePhoto" hidden>Take photo</button></div>
         <!-- Frame style (2026-12-16): Neon (mockups 01/03) or Amber (mockup 02); also a toggle in the view. -->
-        <div class="field field-inline"><span class="field-l" id="overlay-style-label" data-i18n="overlayFrame">Overlay frame</span><div class="seg" id="overlay-style-choice" role="group" aria-labelledby="overlay-style-label"><button type="button" class="seg-item on" data-overlay-style="neon" aria-pressed="true" data-i18n="overlayFrameNeon">Neon</button><button type="button" class="seg-item" data-overlay-style="amber" aria-pressed="false" data-i18n="overlayFrameAmber">Amber</button></div></div>
+        <div class="field field-inline"><span class="field-l" id="overlay-style-label" data-i18n="overlayFrame">Overlay frame</span><div class="seg" id="overlay-style-choice" role="group" aria-labelledby="overlay-style-label"><button type="button" class="seg-item on" data-overlay-frame="neon" aria-pressed="true" data-i18n="overlayFrameNeon">Neon</button><button type="button" class="seg-item" data-overlay-frame="amber" aria-pressed="false" data-i18n="overlayFrameAmber">Amber</button></div></div>
         <label class="check"><input type="checkbox" role="switch" id="overlay-auto"><span data-i18n="overlayAuto">Open Overlay when power level starts</span></label>
         <p class="note" id="overlay-auto-note" data-i18n="overlayAutoNote">Tap Camera or Open Overlay once to allow the camera first.</p>
         <p class="note" data-i18n="overlayNote">The camera starts only after a tap. Nothing is recorded or uploaded; a photo is taken only when you tap the shutter.</p>
