@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-15 UTC beta 1.0.384 (bridge 1.0.384): merged worker jev-openrouter (Codex GPT-6.2 Sol, f6cd2118: Understanding provider TypeSafe Jev via the AI Chat OpenRouter key, typesafe/jev-router since jev-latest returned 404; provider and score on the glasses; Last result line; bridge returns failure reasons) and worker lookup-full (Claude Opus, 82d7803c: spoken lookups open the full company view; chart starts on page 1, page on the overview). Open: his G2 checks; live phone Jev unverified (no key in the test env).
+
 2026-12-15 UTC beta 1.0.383 (app only, bridge 1.0.381): worker power-menu (Codex GPT-6.2 Sol, 0c33d3e9) merged: Detect power level from the HUD long-press menu starts after the foreground repaint (400 ms fallback), so the menu return no longer wipes it. Open: his G2 check.
 2026-12-16 UTC worker jev-openrouter (Codex GPT-6.2 Sol, task `task_4b55345056a2`). **Hey Jarvis → Understanding**
 offers **TypeSafe Jev (OpenRouter, phone)** even without a PC. It uses the OpenRouter key saved under **AI Chat → On this phone**
