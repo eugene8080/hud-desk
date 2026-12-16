@@ -20,7 +20,7 @@ import { existsSync } from 'node:fs';
 import { executable } from './platform.mjs';
 import { LABELS_CALL, labelsView, modelTexts } from './chart-labels.mjs';
 import { processingModelLabel } from './reader-text.mjs';
-import { ollamaJson, ollamaRequest } from './ollama.mjs';
+import { ollamaRequest } from './ollama.mjs';
 
 export const IMAGE_WIDTH = 576, IMAGE_HEIGHT = 288;
 export const MAX_IMAGE_BYTES = 25 * 1024 * 1024;
@@ -323,12 +323,43 @@ export function modelQueue() {
   };
 }
 
-// ffmpeg from PATH, else the configured path; `model` the Ollama vision model for the Read and
+const isModelId = name => typeof name === 'string' && /^[a-z0-9][a-z0-9./:_-]{0,199}$/i.test(name);
+
+// Check the explicit override first. Otherwise check the smallest installed models first, using
+// download size as a proxy for the memory needed to load them. Only Ollama declares vision support.
+async function discoverVision(preferred, transport) {
+  const signal = AbortSignal.timeout(3000);
+  async function hasVision(model) {
+    const res = await ollamaRequest('/api/show', { model }, transport, signal);
+    if (res.status === 404) return false; // A configured model can have been removed since setup.
+    if (!res.ok) throw new ImageError('ollama-unavailable', 503);
+    const { capabilities } = await res.json();
+    return Array.isArray(capabilities) && capabilities.includes('vision');
+  }
+  try {
+    if (isModelId(preferred) && await hasVision(preferred)) return preferred;
+    const res = await ollamaRequest('/api/tags', undefined, transport, signal);
+    if (!res.ok) throw new ImageError('ollama-unavailable', 503);
+    const { models } = await res.json();
+    if (!Array.isArray(models)) throw new ImageError('ollama-unavailable', 503);
+    const size = model => Number.isFinite(model.size) && model.size > 0 ? model.size : Infinity;
+    const candidates = models
+      .filter(row => isModelId(row?.name) && row.name !== preferred)
+      .sort((a, b) => size(a) - size(b) || a.name.localeCompare(b.name));
+    for (const { name } of candidates) {
+      if (await hasVision(name)) return name;
+    }
+  } catch { throw new ImageError('ollama-unavailable', 503); }
+  throw new ImageError('ollama-no-vision', 503);
+}
+
+// ffmpeg from PATH, else the configured path; `model` optionally overrides the Ollama model for the Read and
 // AI Labels views. `codec` replaces ffmpeg in tests: { decode(bytes) -> {width, height, pixels},
 // forModel(bytes, sharp) -> PNG bytes }. `prefetch` (default on): opening a chart in Original Picture
 // starts its AI Readout and then its AI Labels reading in the background. `labelsCall` replaces
 // LABELS_CALL (tests and measurements).
 export function createImaging({ ffmpeg, model, transport = fetch, codec, prefetch = true, labelsCall = LABELS_CALL,
+  ollamaTimeoutMs = 180_000,
   // Resolve a cloud model before reading and pass that exact ID (null for the CLI default) to dispatch.
   imageChoice = () => 'local', imageModel, cloudRead = null } = {}) {
   const LABELS = labelsCall;
@@ -338,7 +369,20 @@ export function createImaging({ ffmpeg, model, transport = fetch, codec, prefetc
   const sources = new Map();
   let decoding = Promise.resolve();
   const queue = modelQueue();
-  let vision; // { at, ok }: the model's vision capability, checked at most once a minute
+  let localTarget, visionUntil = 0, probingVision;
+  function localVision() {
+    if (probingVision) return probingVision;
+    if (localTarget && Date.now() < visionUntil) return Promise.resolve(localTarget);
+    probingVision = discoverVision(model, transport).then(selected => {
+      localTarget = { engine: 'local', model: selected, modelLabel: processingModelLabel(selected) };
+      visionUntil = Date.now() + 60_000;
+      return localTarget;
+    }).catch(error => {
+      localTarget = undefined;
+      throw error;
+    }).finally(() => { probingVision = undefined; });
+    return probingVision;
+  }
   const remember = (map, key, value, limit) => {
     map.delete(key);
     map.set(key, value);
@@ -364,36 +408,35 @@ export function createImaging({ ffmpeg, model, transport = fetch, codec, prefetc
     return value;
   }
   const selectedEngine = async () => (await imageChoice()) || 'local';
-  const localTarget = { engine: 'local', model, modelLabel: processingModelLabel(model) };
   const cloudTargets = new Map();
   async function resolveTarget(engine) {
-    if (engine === 'local') return localTarget;
+    if (engine === 'local') return localVision();
+    if (!cloudRead) throw new ImageError('read-unavailable', 503);
     if (!imageModel) return { engine };
     const model = await imageModel(engine);
     const target = { engine, model, modelLabel: processingModelLabel(model) };
     cloudTargets.set(engine, target);
     return target;
   }
-  async function readable(engine) {
-    const choice = engine ?? await selectedEngine().catch(() => 'local');
-    if (choice !== 'local') return Boolean(cloudRead);
-    if (!model) return false;
-    if (vision && Date.now() - vision.at < 60000) return vision.ok;
-    let ok = false;
+  // Include the response body in the timeout. A large model can take time to load before any text.
+  async function chat(model, messages, signal, format) {
+    const deadline = AbortSignal.timeout(ollamaTimeoutMs);
     try {
-      const info = await ollamaJson('/api/show', { model }, transport, 3000);
-      ok = info.capabilities?.includes('vision') === true;
-    } catch { /* Ollama not running. */ }
-    vision = { at: Date.now(), ok };
-    return ok;
-  }
-  // One chat call; the answer's text ('' when the model gave none). Stopped by `signal` (prefetch
-  // left behind) or after 180 s.
-  async function chat(messages, signal, format) {
-    const res = await ollamaRequest('/api/chat', { model, stream: false, think: false,
-      ...(format && { format }), options: { temperature: 0 }, messages }, transport,
-    AbortSignal.any([signal, AbortSignal.timeout(180_000)]));
-    return res.ok ? String((await res.json()).message?.content ?? '').trim() : '';
+      const res = await ollamaRequest('/api/chat', { model, stream: false, think: false,
+        ...(format && { format }), options: { temperature: 0 }, messages }, transport,
+      AbortSignal.any([signal, deadline]));
+      if (res.status === 404) visionUntil = 0; // Force rediscovery if the active model was removed.
+      if (!res.ok) throw new ImageError('read-failed', 502);
+      return String((await res.json()).message?.content ?? '').trim();
+    } catch (error) {
+      if (signal.aborted) throw new ImageError('cancelled', 409);
+      if (deadline.aborted) throw new ImageError('ollama-timeout', 504);
+      if (error instanceof TypeError) {
+        visionUntil = 0;
+        throw new ImageError('ollama-unavailable', 503);
+      }
+      throw error;
+    }
   }
   async function cloudText({ engine, model }, entry) {
     if (!cloudRead) throw new ImageError('read-unavailable', 503);
@@ -448,7 +491,7 @@ export function createImaging({ ffmpeg, model, transport = fetch, codec, prefetc
     return joined(entry, JSON.stringify([target.engine, target.model]), async signal => {
       if (target.engine !== 'local') return cloudText(target, entry);
       const image = await entry.image;
-      const text = await chat([{ role: 'user', content: READ_PROMPT, images: [image] }], signal);
+      const text = await chat(target.model, [{ role: 'user', content: READ_PROMPT, images: [image] }], signal);
       if (!text) throw new ImageError('read-failed', 502);
       return text.slice(0, 4000);
     }, background);
@@ -457,9 +500,9 @@ export function createImaging({ ffmpeg, model, transport = fetch, codec, prefetc
   // decides how; `readoutText` is the conversation's first answer when it is a conversation. When
   // more than a third of an answer's positions are unusable, the plain wording is asked once more.
   // Nothing usable: an empty list (the app keeps Original Picture). Only the local engine makes labels.
-  function chartTexts(picture, background, readoutText) {
+  function chartTexts(picture, target, background, readoutText) {
     const entry = readingOf(picture);
-    return joined(entry, 'texts', async signal => {
+    return joined(entry, JSON.stringify(['labels', target.model]), async signal => {
       const image = await entry.image;
       const ask = async prompt => {
         const messages = LABELS.conversation
@@ -468,7 +511,7 @@ export function createImaging({ ffmpeg, model, transport = fetch, codec, prefetc
           ? [{ role: 'user', content: READ_PROMPT, images: [image] }, { role: 'assistant', content: readoutText },
             { role: 'user', content: prompt }]
           : [{ role: 'user', content: prompt, images: [image] }];
-        const text = await chat(messages, signal, LABELS.schema);
+        const text = await chat(target.model, messages, signal, LABELS.schema);
         try { return JSON.parse(text); } catch { return null; }
       };
       let texts = modelTexts(await ask(LABELS.prompt), picture.width, picture.height);
@@ -478,45 +521,53 @@ export function createImaging({ ffmpeg, model, transport = fetch, codec, prefetc
       }
       // How many printed lines the model found: every later answer for this picture carries it, so
       // the app drops AI Labels for a picture with none (a photo without text).
-      entry.labelCount = texts.length;
+      (entry.labelCounts ??= new Map()).set(target.model, texts.length);
       return texts;
     }, background).catch(error => { throw error instanceof ImageError ? error : new ImageError('read-failed', 502); });
   }
   // In a conversation, the labels call needs the readout first (a quick call).
-  async function labelTexts(picture, background = false) {
-    return chartTexts(picture, background, LABELS.conversation ? await readout(picture, localTarget, background) : undefined);
+  async function labelTexts(picture, target, background = false) {
+    return chartTexts(picture, target, background, LABELS.conversation ? await readout(picture, target, background) : undefined);
   }
   // Prefetch for a picture just opened: its readout, then its labels, in the background. Errors and
   // stops are quiet: the foreground request asks again.
+  let activePicture;
   let prefetching = 0; // prefetches under way, from the model check to the last answer
   async function prefetchFor(picture, engine, target) {
     prefetching++;
     try {
-      if (!await readable(engine)) return;
-      await readout(picture, target ?? await resolveTarget(engine), true);
-      if (engine === 'local' && await selectedEngine() === 'local') await labelTexts(picture, true);
+      target ??= await resolveTarget(engine);
+      if (activePicture !== picture.hash) return;
+      await readout(picture, target, true);
+      if (engine === 'local' && await selectedEngine() === 'local' && activePicture === picture.hash) {
+        await labelTexts(picture, target, true);
+      }
     } catch { /* Stopped (picture left) or failed: asked again when the view is opened. */ }
     finally { prefetching--; }
   }
   return {
     available: () => Boolean(path()),
     modelQueue: queue,
-    readable,
+    localVision,
     // The app left the picture viewer: stop the background readings.
-    idle: () => queue.cancel(),
+    idle: () => { activePicture = undefined; queue.cancel(); },
     // Whether a model call is running or waiting (measurements, tests).
     busy: () => prefetching > 0 || !queue.idle,
     // key: a stable id for the source (chat message, mail part) or null (not cached).
-    async render(key, load, { view: asked = 'fit', region = 0, negative, expectedEngine, expectedModel, prefetchPicture = true } = {}) {
+    async render(key, load, { view: asked = 'fit', region = 0, negative, expectedEngine, expectedModel, prefetchPicture = true, onTarget } = {}) {
       const view = RETIRED_VIEWS[asked] ?? asked;
       if (!VIEWS.has(view) || !Number.isSafeInteger(region) || region < 0 || region > 99) throw new ImageError('bad request', 400);
       const engine = await selectedEngine();
-      let target = engine === 'local' ? localTarget : cloudTargets.get(engine) ?? { engine };
+      let target = (engine === 'local' ? localTarget : cloudTargets.get(engine)) ?? { engine };
+      onTarget?.({ engine });
+      if (view === 'read' || (view === 'labels' && engine === 'local')) {
+        try { target = await resolveTarget(engine); }
+        catch (error) { throw error instanceof ImageError ? error : new ImageError('read-unavailable', 503); }
+        onTarget?.(target);
+      }
       if (view === 'read') {
-        if (!await readable(engine)) throw new ImageError('read-unavailable', 503);
         // Decoding and inference start only after the app has the target for this read. The request's
         // expected values are comparisons only. Neither one can select an engine or a model.
-        target = await resolveTarget(engine).catch(() => { throw new ImageError('read-unavailable', 503); });
         if ((expectedEngine !== undefined && expectedEngine !== engine) ||
             (expectedModel !== undefined && expectedModel !== (target.model ?? ''))) {
           return { view, ...target, engineChanged: true };
@@ -524,16 +575,21 @@ export function createImaging({ ffmpeg, model, transport = fetch, codec, prefetc
       }
       const picture = await source(key, load);
       // Any request for this picture means the others were left.
+      activePicture = picture.hash;
       queue.cancel(picture.hash);
       // Every picture on screen in any view is read in the background (a swipe in Zoom opens the next
       // picture in Zoom); after its readout on screen, its labels are read next. Until 2026-11-28 only
       // charts were (pictureStyle 'graphic'), and only charts had AI Labels: an infographic on a smooth
       // grey gradient (a newsletter in Eugene's mail: 65 % of pixels in the three main greys, the cut is
       // 70 %) counted as a photo and got none. Whether a picture has text is now the model's reading.
-      const ahead = () => { if (prefetchPicture && prefetch && model) void prefetchFor(picture, engine, view === 'read' ? target : undefined); };
+      const ahead = () => {
+        if (prefetchPicture && prefetch && activePicture === picture.hash) {
+          void prefetchFor(picture, engine, view === 'read' ? target : undefined);
+        }
+      };
       // Lines found, once the labels reading is done (undefined before): the app drops AI Labels at 0.
       const counted = answer => {
-        const count = engine === 'local' ? readings.get(picture.hash)?.labelCount : undefined;
+        const count = engine === 'local' ? readings.get(picture.hash)?.labelCounts?.get(target.model) : undefined;
         return { ...answer, ...target, ...(count === undefined ? {} : { labelCount: count }) };
       };
       const failed = error => { throw error instanceof ImageError ? error : new ImageError('read-failed', 502); };
@@ -544,8 +600,7 @@ export function createImaging({ ffmpeg, model, transport = fetch, codec, prefetc
       }
       if (view === 'labels') {
         if (engine !== 'local') return counted(screenView(picture, 'fit', 0, negative));
-        if (!await readable(engine)) throw new ImageError('read-unavailable', 503);
-        const texts = await labelTexts(picture).catch(failed);
+        const texts = await labelTexts(picture, target).catch(failed);
         // No printed text on a photo: Original Picture in its photo style, not a flat-tone copy with
         // "no text read"; the app then leaves AI Labels out for it. A chart keeps its AI Labels page.
         if (!texts.length && !isChart(picture)) return counted(screenView(picture, 'fit', 0, negative));

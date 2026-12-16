@@ -1,6 +1,6 @@
 # Pictures on the glasses
 
-Updated: 2026-12-06 UTC
+Updated: 2026-12-16 UTC
 
 Chat photos, mail pictures and pictures pasted into a Claude or Codex session open full screen on
 the G2. The bridge decodes a picture once with ffmpeg (`bridge/image.mjs`) and draws each view as
@@ -21,8 +21,9 @@ pages, then to the next picture; `n` toggles negative; double-click goes back.
 | AI Readout | The engine selected under **Settings → Local or cloud AI → Picture reading** describes the picture as text. The loading message names the model and says where it runs. |
 | AI Labels | Any picture with printed text: charts, infographics, screenshots (see below). |
 
-AI Labels and local AI Readout use a vision-capable model in Ollama on the bridge PC (`visionModel` in
-`bridge/config.local.json`, else the Chat translation model). The bridge reports view support in
+AI Labels and local AI Readout use the smallest installed model that Ollama reports as vision-capable
+on the bridge PC. Set `visionModel` in `bridge/config.local.json` to prefer an installed vision model.
+The bridge reports view support in
 `/api/capabilities` and the selected engine and model in its picture responses. An unset CLI
 model appears as the engine's default model.
 

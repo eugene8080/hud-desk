@@ -75,6 +75,14 @@ where it runs. Its cached readouts are specific to the engine and model. When Cl
 selects its own model, the label says **default model**. The separate **AI Labels** view draws
 positioned overlays and is available with Ollama vision.
 
+For local picture reading, the bridge checks installed Ollama models for the `vision` capability
+and picks the smallest by installed size. Set `visionModel` in `bridge/config.local.json` to prefer
+a specific installed vision model. If that model is missing or lacks vision, discovery uses the
+other installed models. Messaging keeps the readout action available so it can show when Ollama
+needs to be started, a vision model needs to be installed, or the request timed out and can be retried.
+The bridge logs the Messaging route, view, engine, model, elapsed time and outcome. Picture bytes,
+readout text and provider responses stay out of that log.
+
 ### AI Chat
 
 No row here (removed 2026-12-08): each chat picks its own engine, and AI Chat has its own Settings card. A bridge that still sends an `ai-chat` row is ignored by the app.

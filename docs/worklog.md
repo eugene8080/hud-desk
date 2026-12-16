@@ -16,6 +16,24 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-16 UTC worker image-readout (Codex GPT-6.2 Sol, task `task_09b9c43ab679`). Messaging Fit and
+Zoom returned 200 on the synthetic picture. The same viewer's AI Readout returned a 0 ms HTTP 400
+before Beeper asset fetch or Ollama inference. The chat image route rejected `expectedEngine` and
+`expectedModel`, which the viewer sends for every engine. The route now accepts both through the
+shared view validation. Local reading checks installed Ollama models for vision, prefers the smallest
+by installed size, and honors an available vision-capable `visionModel` override. AI Readout and AI
+Labels show separate missing-model, Ollama-unavailable and timeout messages. Messaging logs each
+readout or labels request with route, engine, model, duration and outcome. The logs omit picture and
+readout content.
+
+Live check through the Messaging HTTP route with synthetic pictures and FFmpeg selected
+`qwen3.8-27b-ctx32k:latest`. Distinct PNGs with known text read correctly in 8,442 ms cold and 421 ms
+warm, excluding the target handshake. A separate synthetic chart produced 23 candidate label
+lines in 3,757 ms with the model warm and rendered the expected title overlay. The app API contract
+test covers all five engines. Fake Ollama covers selection, override, labels, setup failures, timeout
+and retry. The glasses UI test covers the three Ollama error messages. Bridge files changed. A
+paired G2 check and beta release remain with the coordinator.
+
 2026-12-16 UTC beta 1.0.395 (bridge 1.0.395): merged worker jarvis-capture-wait (Claude Opus, a217b873). Eugene on 1.0.393/394: Jarvis listened about 1.5 s then went back to standby; the log showed 8 of 9 wakes ending no-speech at 1.52 s while he waited for the cue. Now Wait for a command 3/5/10/15 s (default 5) from the cue paint, command cap 2.5 s from speech onset, wakeWait capability. Open: G2 check.
 
 2026-12-16 UTC worker jarvis-capture-wait (Claude Opus 5.5, task `task_ef3c1ee8045d`), branch

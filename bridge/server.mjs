@@ -61,9 +61,9 @@ const local = existsSync(localFile) ? JSON.parse(readFileSync(localFile, 'utf8')
 // Local or cloud AI (2026-12-05): filled in createBridge; imaging reads the image row through this.
 const localCloudGate = { choice: async () => 'local', read: null, model: null };
 // Images on the glasses (2026-11-27): ffmpeg from PATH, `ffmpegPath`, or the Chat voice set-up's path.
-// The Read view uses the local Ollama vision model: `visionModel`, else the Chat translation model.
+// visionModel overrides capability-based Ollama discovery for local picture reading.
 const imaging = createImaging({ ffmpeg: local.ffmpegPath ?? local.beeper?.ffmpegPath,
-  model: local.visionModel ?? local.beeper?.translationModel,
+  model: local.visionModel,
   imageChoice: () => localCloudGate.choice(),
   imageModel: engine => localCloudGate.model?.(engine),
   cloudRead: (engine, png, model) => localCloudGate.read ? localCloudGate.read(engine, png, model)
@@ -481,20 +481,7 @@ export function createBridge({
     cloudModel: aiCloudModel,
     openRouterCatalog: () => ai?.openRouterCatalog ? ai.openRouterCatalog() : Promise.resolve(null),
     agents: cloudAgents,
-    ollamaVision: async () => {
-      // Direct Ollama probe: imaging.readable() also follows the cloud image row.
-      const model = local.visionModel ?? local.beeper?.translationModel;
-      if (!model) return false;
-      try {
-        const res = await fetch('http://127.0.0.1:11434/api/show', {
-          method: 'POST', headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ model }), signal: AbortSignal.timeout(3000),
-        });
-        if (!res.ok) return false;
-        const info = await res.json();
-        return info.capabilities?.includes('vision') === true;
-      } catch { return false; }
-    },
+    ollamaVision: () => imaging.localVision().catch(error => ({ code: error.code })),
     markerBusy: () => false,
     ollamaLoaded: async () => {
       try {
@@ -668,20 +655,18 @@ export function createBridge({
       catch (error) { throw error instanceof ReaderError ? new MailError(error.code, error.status ?? 500) : error; }
     };
   }
-  // imageLabels: the AI Labels view (charts) exists on this bridge and the vision model answers;
-  // bridges before it omit the field, and the app does not offer the view.
+  // These advertise view support. A local dependency failing at run time is shown in the view,
+  // so the user can see the cause and retry without reconnecting the glasses.
   // Independent awaits run together (2026-12-04): a cold serial path stacked imaging + AI engines + Orca +
   // chat features + reader proxy into multi-second capabilities; Promise.all keeps wall time near the slowest.
   // Kept values (2026-12-04, after beta 1.0.174): after a pause, capabilities still waited 1.27-1.46 s for the Orca
-  // listing (3 s snapshot, ~1 s `orca` call), and past a minute for the Ollama checks (imaging.readable and Chat
-  // translation, cached 60 s inside, up to 3 s each) and past 30 s for the proxy route files. Each now answers its
+  // listing (3 s snapshot, ~1 s `orca` call), and past a minute for Chat translation's Ollama check
+  // and past 30 s for the proxy route files. Each now answers its
   // last value and reloads in the background (keptValue, orcaKnown); only the first call after a start waits.
-  const keptImageRead = keptValue(() => imaging.readable(), 60_000);
   const keptChatFeatures = chat?.features ? keptValue(() => chat.features(), 60_000) : null;
   const keptCloudProxy = reader ? keptValue(() => reader.cloudProxy(), 30_000) : null;
   const capabilities = async () => {
-    const [read, aiEngines, orcaOn, chatFeatures, readerCloudProxy, marketsInfo, readerNews, evenAgentOn] = await Promise.all([
-      keptImageRead(),
+    const [aiEngines, orcaOn, chatFeatures, readerCloudProxy, marketsInfo, readerNews, evenAgentOn] = await Promise.all([
       ai ? ai.available().catch(() => []) : Promise.resolve([]),
       orcaKnown(),
       keptChatFeatures ? keptChatFeatures() : Promise.resolve(undefined),
@@ -690,7 +675,8 @@ export function createBridge({
       reader?.newsFeeds().catch(() => 0),
       evenAgent ? evenAgent.configured() : Promise.resolve(false),
     ]);
-    return { voice: voiceAvailable(), images: imaging.available(), imageRead: read, imageLabels: read,
+    const images = imaging.available();
+    return { voice: voiceAvailable(), images, imageRead: images, imageLabels: images,
       // localCloudAi (2026-12-05): GET/POST /api/local-cloud-ai (Local or cloud AI in phone Settings).
       localCloudAi: true,
       bridgeVersion: BRIDGE_VERSION,
@@ -771,7 +757,7 @@ export function createBridge({
     // The process table (a PowerShell scan on Windows): only the bridge's own start, so test bridges do not each
     // spawn one; GET /api/threads starts it beside the Orca listing anyway.
     void agents.prepareProcesses();
-    void keptImageRead().catch(() => {});
+    if (imaging.available()) void imaging.localVision().catch(() => {});
     void keptChatFeatures?.().catch(() => {});
     void keptCloudProxy?.().catch(() => {});
     markets?.warm();
@@ -1023,6 +1009,7 @@ async function handle(req, res, token, routes, capabilities, mail, chat, private
 async function handlePrivate(req, res, url, module, route, token, privateHostAllowed) {
   const started = Date.now();
   let count = 0;
+  let pictureView, pictureTarget, pictureOutcome;
   const errorShape = error => module === 'ai' || module === 'reader' || module === 'markets' || module === 'hud' ? { ok: false, error } : { error };
   // Browsers send preflight without bearer credentials. Apply the host gate to preflight as well.
   try {
@@ -1070,11 +1057,21 @@ async function handlePrivate(req, res, url, module, route, token, privateHostAll
         throw new MailError('bad request', 400);
       }
     }
-    const result = await route(url.searchParams, input);
+    if (url.pathname === '/api/chat/image' && (input?.view === 'read' || input?.view === 'labels')) {
+      pictureView = input.view;
+    }
+    const result = pictureView
+      ? await route(url.searchParams, input, { onImageTarget: target => { pictureTarget = target; } })
+      : await route(url.searchParams, input);
+    if (pictureView) pictureOutcome = result.engineChanged ? 'ok reason=target-changed' : 'ok';
     const transcribed = module === 'chat' && url.pathname === '/api/chat/transcribe' && Boolean(result.text);
     count = Array.isArray(result) ? result.length : result.items?.length ?? result.messages?.length ?? Number(transcribed);
     return send(res, 200, result);
   } catch (error) {
+    if (pictureView) {
+      const code = (error instanceof BeeperError || error instanceof ImageError) ? error.code : 'internal';
+      pictureOutcome = `error reason=${JSON.stringify(code)}`;
+    }
     if (module === 'ai') return error instanceof AiError
       ? send(res, error.status, errorShape(error.code)) : send(res, 500, errorShape('internal'));
     if (module === 'markets') return error instanceof MarketsError
@@ -1090,7 +1087,13 @@ async function handlePrivate(req, res, url, module, route, token, privateHostAll
       : send(res, 500, { error: 'internal' });
   } finally {
     const path = route ? url.pathname : `/api/${module}/*`;
-    console.log(`[${module}] ${path} ${res.statusCode} count=${count} ${Date.now() - started}ms`);
+    const elapsed = Date.now() - started;
+    if (pictureView) {
+      const engine = pictureTarget?.engine === 'local' ? 'ollama'
+        : ['claude', 'codex', 'openrouter', 'gemini'].includes(pictureTarget?.engine) ? pictureTarget.engine : '-';
+      const model = /^[a-z0-9][a-z0-9./:_-]{0,199}$/i.test(pictureTarget?.model ?? '') ? pictureTarget.model : '-';
+      console.log(`[chat] ${path} ${res.statusCode} view=${pictureView} engine=${engine} model=${model} ${elapsed}ms ${pictureOutcome}`);
+    } else console.log(`[${module}] ${path} ${res.statusCode} count=${count} ${elapsed}ms`);
   }
 }
 
