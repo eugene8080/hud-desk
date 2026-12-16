@@ -16,6 +16,30 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-16 UTC worker overlay (Claude Opus 5.5, task `task_016a07fc53bc`), branch `eugene8080/overlay`. Not
+released, not pushed, no bridge restart (as the brief says); bridge/ unchanged. The phone camera behind the HUD
+([overlay.md](overlay.md)). Settings > Glasses preview has a fifth backdrop, Camera: the live rear camera behind the
+preview's HUD. Open Overlay shows the full-screen view: the camera, the glasses' HUD at 2:1, and a frame with a
+readout strip (title, clock, power reading). The setting "Open Overlay when power level starts" opens the view by
+itself only when an earlier tap allowed the camera, the page is visible, and the Permissions API does not say
+prompt or denied. When the sequence ends, the tracks stop and the view keeps the last frame. Page hide, leaving
+Settings, another scene or Close also stop every track. The shutter composes one PNG at the camera's resolution
+(at most 2048 px wide), named `hud-desk-overlay-YYYYMMDD-HHMMSS.png`. The tray offers Share… (files), Download
+and Save on the PC (the bridge's existing export, sent at 1600 px when over 8 MB), in that order. Camera errors
+map to unavailable (no getUserMedia, or a NotAllowedError under 350 ms, so no prompt), denied, nocamera, busy and
+error, each with its own line. Each failure writes one `[overlay]` diagnostic line with the error name only.
+main.ts has only small hooks: power start, each frame's reading, the explosion phases, and the end. The mount is
+wrapped so that a failure cannot stop startup. 31 labels in nine languages.
+**The frame is a placeholder**: the coordinator held the design for the Gemini mockups. `drawOverlayFrame` in
+`app/src/overlay-frame.ts` is the one function the chosen design replaces. No frame images went to Telegram (the
+coordinator's instruction). Checks: `tests/overlay.test.mjs` (23 tests). `tests/glasses-mirror.test.mjs` now picks
+the four photo scenes by `[data-scene]` and checks the Camera choice. Phone fixture `scripts/overlay-fixture.mjs`
+(fake camera through `canvas.captureStream`, synthetic HUD) in desktop Chrome: the Camera backdrop went live, the
+view counted to 35,467 and froze with the reading, the photo was 1280 x 960, and the tray showed all three ways;
+the fake bridge save reported its path. Screenshots are in `docs/overlay/`. Open, waiting on Eugene: in the real
+Even app, check whether getUserMedia exists, whether the camera prompt appears, whether the share sheet takes the
+PNG, and whether Download works; then pick a frame mockup.
+
 2026-12-16 UTC beta 1.0.397 (bridge unchanged, 1.0.395): merged worker changelog (Claude Opus, 1e33cdae): CHANGELOG.md as the one source (163 versions backfilled from 1.0.233), README What's new, site/changelog.html, Settings > Help > What's new and a one-time update note on the phone; release step npm run changelog:add, and beta:update refuses a version without an entry. Open: Even app check of the Help section.
 2026-12-16 UTC worker image-readout (Codex GPT-6.2 Sol, task `task_09b9c43ab679`). Messaging Fit and
 Zoom returned 200 on the synthetic picture. The same viewer's AI Readout returned a 0 ms HTTP 400

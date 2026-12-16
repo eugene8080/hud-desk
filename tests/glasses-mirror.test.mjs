@@ -167,7 +167,11 @@ test('the strip redraws at most every 300 ms, hides when switched off, and keeps
 test('the four translated scene thumbnails select the same live picture in Settings and on the module page', async () => {
   const { document } = parseHTML(readFileSync(new URL('../app/index.html', import.meta.url), 'utf8'));
   const { exports: i18n } = loadI18n();
-  const choices = [...document.querySelectorAll('#glasses-scene button')];
+  // The four scene pictures; the fifth choice, Camera (2026-12-16, overlay.ts), has no data-scene and is not a saved scene.
+  const choices = [...document.querySelectorAll('#glasses-scene button[data-scene]')];
+  const camera = document.querySelector('#glasses-scene #scene-camera');
+  assert.ok(camera && !camera.hasAttribute('data-scene'));
+  assert.equal(camera.querySelector('[data-i18n]').getAttribute('data-i18n'), 'sceneCamera');
   const state = mirror.emptyMirror();
   const saved = new Map();
   const timers = [];

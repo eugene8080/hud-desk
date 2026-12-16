@@ -71,6 +71,7 @@ import { createGlassesTransport } from './glasses-transport';
 import { createScreenTimeout } from './screen-timeout';
 import type { GlassesPoint, PreviewAnswer, PreviewGesture, SwipeDirection } from './preview-gestures';
 import { createGlassesStrip, type Scene } from './glasses-strip';
+import { mountOverlay, type Overlay } from './overlay';
 import { sceneUrl } from './scene-assets';
 import { canvasPng, drawGlassesShot, shotName, type ShotCanvas } from './glasses-shot';
 import { sharePictureNote, SHARE_FOOTER_KEY } from './share';
@@ -10907,6 +10908,7 @@ function powerTakeoverPage(layout: TakeoverLayout) {
 }
 
 function powerExplosionPhase(phase: 'buildup' | 'explosion' | 'static' | 'end', detail: { own: boolean; end?: string }) {
+  overlay?.powerPhase(phase, POWER_LEVEL_MAX);
   powerExplosionLog(`Power level explosion: ${phase}${detail.end ? ` (${detail.end})` : ''}`);
   if (phase === 'buildup') {
     // One cancel-only window for the whole run, with no wake word (wake-word.ts openWindow).
@@ -10935,6 +10937,7 @@ function powerExplosionPhase(phase: 'buildup' | 'explosion' | 'static' | 'end', 
 // Start the 200,000,000 sequence. ownBuildup false: the HUD's Jarvis panel animates the build-up and calls explode().
 function beginPowerExplosion(ownBuildup: boolean) {
   if (powerExplosion.active()) return;
+  if (ownBuildup) void overlay?.powerStart(POWER_LEVEL_MAX);
   void powerExplosion.begin(ownBuildup)?.then(end => powerExplosionLog(`Power level explosion ended: ${end}`));
 }
 const WAKE_UNDERSTANDING_KEY = 'wake-understanding';
@@ -12187,6 +12190,7 @@ function runPowerLevelEasterEgg(owner: TextScreen, value: number, menuPowerFallb
     const explodes = value >= POWER_LEVEL_MAX;
     const scheduleAutoHide = (caption: WakeCaption) => {
       if (explodes) { powerExplosion.explode(); return; }
+      overlay?.powerEnd();
       powerLevelSound.stopCommand();
       if (wakeCaption === caption && current === owner && glassesState.items === page) {
         clearTimeout(wakeCaptionTimer);
@@ -12209,10 +12213,12 @@ function runPowerLevelEasterEgg(owner: TextScreen, value: number, menuPowerFallb
       animator.noteExternalTile(Array.from(fastImg.data));
       const frameMs = hudBands().frameMs;
       const soundFrame = powerLevelSound.start(value, frameMs);
+      void overlay?.powerStart(value);
       animator.animate({
         length: timeline.length,
         at: index => {
           soundFrame?.(index);
+          overlay?.powerFrame(timeline[index].value, explodes);
           owner.twinJarvisBeat = (owner.twinJarvisBeat ?? 0) + 1;
           const tile = hudHome.renderFastBox({
             jarvis: twinJarvisFrameOf(owner, stateAt(index), 1, true),
@@ -12261,11 +12267,13 @@ function runPowerLevelEasterEgg(owner: TextScreen, value: number, menuPowerFallb
     const expandCurve = [0.28, 0.58, 0.85];
     const standbyLabel = tr('wakeStandby');
     const soundFrame = powerLevelSound.start(value, frameMs);
+    void overlay?.powerStart(value);
     // Lazy frame rendering: skips dropped intermediate frames without paying render cost or lagging behind ~10 s.
     animator.animate({
       length: timeline.length,
       at: index => {
         soundFrame?.(index);
+        overlay?.powerFrame(timeline[index].value, explodes);
         const progress = !wasOpen && index < expandCurve.length ? expandCurve[index] : 1;
         const painted = hudHome.paintJarvis(cleanFull, stateAt(index), progress, inkLevel, false, ++jarvisIrisFrame, true, standbyLabel, tr('wakeStandbyShort'));
         const tile = pickTile(painted);
@@ -14187,6 +14195,8 @@ let demoBusy = false;
 const glassesState = emptyMirror();
 const screenTimeout = createScreenTimeout(glassesState, () => strip?.changed(), error => diag(String(error)));
 let strip: ReturnType<typeof createGlassesStrip> | undefined;
+// Overlay (2026-12-16, overlay.ts): the phone camera behind the HUD; told when a power level starts, reads, ends.
+let overlay: Overlay | null = null;
 // Phone-only choices the phone page reads synchronously (loaded once at start).
 // 'phone-closed' (2026-12-01): the collapsible module-page cards closed on this phone.
 // 'phone-open' (2026-12-03): the closed-by-default cards (Filters, Mailbox, Add to Reader) opened on this phone.
@@ -14988,6 +14998,22 @@ async function main() {
     label: key => tr(key),
   });
   void strip.start().catch(e => diag((e as Error).message));
+  // A Overlay that cannot mount must not stop the app starting.
+  try {
+    overlay = mountOverlay({
+      state: glassesState,
+      load: key => prefs.get(key),
+      save: (key, value) => prefs.set(key, value),
+      log: line => {
+        diag(line, true, 'overlay');
+        if (!demoConnection) void api.diagPage(`[overlay] ${line}`).catch(() => {});
+      },
+      exportOffered: () => readerExport && !demoConnection,
+      exportImage: (name, png) => api.reader.exportImage(name, png),
+    });
+  } catch (e) {
+    console.warn('Overlay not mounted', e);
+  }
   phone = createPhone({
     onPageChange: () => powerLevelSound.stop(),
     phonePref: key => phonePrefs.get(key) ?? '',
