@@ -15041,7 +15041,6 @@ async function main() {
   // A Overlay that cannot mount must not stop the app starting.
   try {
     overlay = mountOverlay({
-      state: glassesState,
       load: key => prefs.get(key),
       save: (key, value) => prefs.set(key, value),
       log: line => {

@@ -57,8 +57,7 @@ Bridge files did not change. Physical G2 verification and beta are with the coor
 2026-12-16 UTC worker overlay (Claude Opus 5.5, task `task_016a07fc53bc`), branch `eugene8080/overlay`. Not
 released, not pushed, no bridge restart (as the brief says); bridge/ unchanged. The phone camera behind the HUD
 ([overlay.md](overlay.md)). Settings > Glasses preview has a fifth backdrop, Camera: the live rear camera behind the
-preview's HUD. Open Overlay shows the full-screen view: the camera, the glasses' HUD at 2:1, and the frame described
-below. The setting "Open Overlay when power level starts" opens the view by
+preview's HUD. Open Overlay shows the full-screen view: the camera and the frame described below. The setting "Open Overlay when power level starts" opens the view by
 itself only when an earlier tap allowed the camera, the page is visible, and the Permissions API does not say
 prompt or denied. When the sequence ends, the tracks stop and the view keeps the last frame. Page hide, leaving
 Settings, another scene or Close also stop every track. The shutter composes one PNG at the camera's resolution
@@ -71,13 +70,17 @@ wrapped so that a failure cannot stop startup. 41 labels in nine languages.
 Frame design: Eugene picked mockup 1 for the layout, mockup 3 for the overload and mockup 4 for the Settings preview
 (`docs/overlay-mockups/`, coordinator message). The frame is drawn in canvas and has:
 - bevelled corner brackets, a scan line and a top bar (clock, camera state, lock meter, the glasses' module tabs);
-- a wireframe sphere with POWER LEVEL, a lock bar and LOCK %, and the glasses' screen below it;
+- a wireframe sphere centred over the target about 42% down, with POWER LEVEL, the reading, a lock bar and LOCK %
+  stacked under it (Eugene's markup of the first build; the composited glasses screen was removed: one readout);
 - a telemetry strip (time, CAM, PWR, LOCK);
 - at 200M: a red and green flash, an OVERLOAD banner with hazard stripes, a crackling sphere, glitch tears and a red
   shutter;
 - in Settings: a Camera chip with an icon, a LIVE pill and a full-screen button.
 Only real values are shown (no RANGE, no D LENS). Fixture screenshots went to Eugene's Telegram after the pick, not
-before (the coordinator held frame previews until then).
+before (the coordinator held frame previews until then). `tests/ui.test.mjs` ran out of heap on this branch
+(520 of 521 tests passed before the crash, and all 561 passed with an 8 GB heap). Cause: its harness had no
+`./overlay` import, so each app instance threw in the mount and logged a warning. The harness now stubs `./overlay`;
+the file passes 561/561 at the default heap.
 Checks: `tests/overlay.test.mjs` (26 tests). `tests/glasses-mirror.test.mjs` now picks the four photo scenes by `[data-scene]` and checks the Camera choice. Phone fixture `scripts/overlay-fixture.mjs`
 (fake camera through `canvas.captureStream`, synthetic HUD) in desktop Chrome: the Camera backdrop went live, the
 view counted and froze with the reading, the view held 94% lock and the overload ran, the photo was 1280 x 960,
