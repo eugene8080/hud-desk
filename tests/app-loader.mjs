@@ -53,6 +53,8 @@ export function appLoader({ stubs = {}, globals = {} } = {}) {
       source = source.replace(/import\.meta\.glob<\w+>\('\.\/private\/\*(\.\w+\.ts)'[^\n]*\)/g, (_, suffix) =>
         '[' + names.filter(name => name.endsWith(suffix)).map(name => 'require(' + JSON.stringify('./private/' + name) + ').default').join(', ') + ']');
     }
+    // Any other Vite glob (asset URL lists in a module) is an empty record in the VM: no files are bundled here.
+    else source = source.replace(/import\.meta\.glob(?:<[^>]*>)?\([^\n]*\)/g, '{}');
     const { outputText } = ts.transpileModule(source, {
       compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
     });
@@ -60,6 +62,10 @@ export function appLoader({ stubs = {}, globals = {} } = {}) {
       exports, Intl, Date, TextEncoder, URL, URLSearchParams, setTimeout, clearTimeout, console, ...globals,
       require: name => {
         if (name.includes('?inline') || /\.(ttf|woff2?|png|css)$/.test(name)) return { default: '' };
+        // A JSON import (Vite's default export): the parsed file.
+        if (name.endsWith('.json')) {
+          return { default: JSON.parse(readFileSync(new URL(posix.normalize(posix.join(posix.dirname(file), name)), src), 'utf8')) };
+        }
         return load(resolve(file, name));
       },
     }, { filename: file });
