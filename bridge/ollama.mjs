@@ -10,6 +10,6 @@ export function ollamaRequest(path, data, transport = fetch, signal = AbortSigna
 
 export async function ollamaJson(path, data, transport, timeout) {
   const response = await ollamaRequest(path, data, transport, AbortSignal.timeout(timeout));
-  if (!response.ok) throw new Error('Local model request failed');
+  if (!response.ok) throw Object.assign(new Error('Local model request failed'), { ollamaStatus: response.status });
   return response.json();
 }

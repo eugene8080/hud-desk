@@ -25,7 +25,26 @@ const STOCK_NONE = 'NONE_OF_THE_ABOVE';
 export type IntentProvider = (request: IntentRequest) => Promise<unknown>;
 type IntentAction = WakeCommand | 'FALLBACK_CHAT';
 type IntentChoice = { id: string; label: string; action?: IntentAction; confirm?: boolean };
-type Verdict = { kind: 'run'; choice: IntentChoice } | { kind: 'confirm'; choices: IntentChoice[] } | { kind: 'retry' };
+export type IntentFailure = { reason: 'missing-key' | 'invalid' | 'timeout' | 'unavailable' | 'busy' }
+  | { reason: 'http'; status: number };
+type ScoredIntentChoice = IntentChoice & { score: number };
+export type IntentRanking = [ScoredIntentChoice, ScoredIntentChoice];
+type Verdict = { kind: 'run'; choice: ScoredIntentChoice; ranking: IntentRanking }
+  | { kind: 'confirm'; choices: ScoredIntentChoice[]; ranking: IntentRanking }
+  | { kind: 'retry'; ranking?: IntentRanking; failure?: IntentFailure };
+
+export function readIntentFailure(value: unknown): IntentFailure | undefined {
+  if (!value || typeof value !== 'object' || !('reason' in value)) return;
+  const { reason } = value;
+  if (reason === 'missing-key' || reason === 'invalid' || reason === 'timeout' || reason === 'unavailable' || reason === 'busy') return { reason };
+  if (reason === 'http' && 'status' in value && typeof value.status === 'number'
+    && Number.isInteger(value.status) && value.status >= 400 && value.status <= 599) return { reason, status: value.status };
+}
+
+export function intentFailureFromError(error: unknown): IntentFailure {
+  const name = error && typeof error === 'object' && 'name' in error ? error.name : undefined;
+  return readIntentFailure(error) ?? { reason: name === 'TimeoutError' ? 'timeout' : name === 'SyntaxError' ? 'invalid' : 'unavailable' };
+}
 
 const meanings: Partial<Record<VoiceJarvisId, string>> = {
   markets: 'Open Markets watchlist, prices, securities or holdings',
@@ -95,22 +114,26 @@ export function intentChoices(screen: IntentScreen, text: string, allowChat: boo
 
 export async function understandVoice(text: string, screen: IntentScreen, provider: IntentProvider,
   allowChat: boolean, followUp = false): Promise<Verdict> {
-  if (!text.trim() || text.length > 600) return { kind: 'retry' };
+  const invalid = { kind: 'retry', failure: { reason: 'invalid' } } as const;
+  if (!text.trim() || text.length > 600) return invalid;
   const choices = intentChoices(screen, text, allowChat && !followUp);
   const answer = await provider({ transcript: text, module: screen.module, page: screen.page,
     choices: choices.map(({ id, label }) => ({ id, label })) });
-  if (!answer || typeof answer !== 'object') return { kind: 'retry' };
+  const failure = readIntentFailure(answer);
+  if (failure) return { kind: 'retry', failure };
+  if (!answer || typeof answer !== 'object') return invalid;
   const { first, second, confidence, alternative } = answer as Record<string, unknown>;
   const best = choices.find(choice => choice.id === first);
   const next = choices.find(choice => choice.id === second);
   const score = (n: unknown): n is number => typeof n === 'number' && Number.isInteger(n) && n >= 0 && n <= 100;
-  if (!best?.action || !next || next === best || !score(confidence) || !score(alternative)
-    || confidence < alternative || confidence + alternative > 100) return { kind: 'retry' };
+  if (!best || !next || next === best || !score(confidence) || !score(alternative)
+    || confidence < alternative || confidence + alternative > 100) return invalid;
+  const ranking: IntentRanking = [{ ...best, score: confidence }, { ...next, score: alternative }];
   if (next.action && next.action !== 'FALLBACK_CHAT' && best.action !== 'FALLBACK_CHAT'
-    && confidence >= 42 && confidence - alternative <= 20) return { kind: 'confirm', choices: [best, next] };
-  if (confidence < 94 || confidence - alternative < 30) return { kind: 'retry' };
-  if (best.confirm || followUp) return { kind: 'confirm', choices: [best] };
-  return { kind: 'run', choice: best };
+    && best.action && confidence >= 42 && confidence - alternative <= 20) return { kind: 'confirm', choices: ranking, ranking };
+  if (!best.action || confidence < 94 || confidence - alternative < 30) return { kind: 'retry', ranking };
+  if (best.confirm || followUp) return { kind: 'confirm', choices: [ranking[0]], ranking };
+  return { kind: 'run', choice: ranking[0], ranking };
 }
 
 export async function understandStock(transcript: string, matches: readonly MarketMatch[], preferences: MarketPreferences,

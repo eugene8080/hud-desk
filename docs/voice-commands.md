@@ -43,6 +43,11 @@ ask for another attempt. **Send unmatched questions to AI Chat** is off by defau
 FALLBACK_CHAT on the initial command starts a new question with the configured AI Chat engine. A request for an
 unsupported view such as “show me what's overdue” can only go to AI Chat if classified as an information question.
 
+The glasses show the Understanding provider and its score when it runs a command or asks you to try again.
+The confirmation picker shows each offered choice's score. **Last result** in Hey Jarvis Settings shows the latest
+unmatched utterance checked during the current app session, the provider and time, and the top two choices with
+scores or a short reason why classification was unavailable. The phone keeps that line in memory.
+
 | Provider | Where Understanding runs | Key |
 | --- | --- | --- |
 | **Local model (PC)** | On the paired PC in loopback Ollama. Uses the smallest installed completion model by default. | None |

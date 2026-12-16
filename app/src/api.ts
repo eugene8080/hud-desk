@@ -73,6 +73,7 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown, tim
   try {
     res = await req();
   } catch (e) {
+    if (path.startsWith('/api/wake-intent') && e instanceof Error && e.name === 'TimeoutError') throw e;
     // A disconnected POST may already have delivered input. Never replay it.
     if (method === 'POST') throw new Error('Delivery uncertain. Reopen the thread before sending again.');
     connectionSignal?.throwIfAborted();
@@ -87,6 +88,7 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown, tim
   connectionSignal?.throwIfAborted();
   if (!res.ok) {
     const error = new Error(data.error || res.statusText);
+    if (path.startsWith('/api/wake-intent')) Object.assign(error, { reason: 'http', status: res.status });
     if (typeof data.folderIssue === 'string') Object.assign(error, { folderIssue: data.folderIssue });
     throw error;
   }
@@ -680,7 +682,7 @@ export const api = {
   wakeIntent: (messages: { role: string; content: string }[], ids: string[]) =>
     call<unknown>('POST', '/api/wake-intent', { messages, ids }, 16_000),
   wakeJev: (request: IntentRequest) =>
-    call<{ result: unknown; calls: number }>('POST', '/api/wake-intent/jev', request, 10_000),
+    call<{ result: unknown; calls: number; reason?: string; status?: number }>('POST', '/api/wake-intent/jev', request, 10_000),
   wakeJevKey: (key?: string | null) => call<{ saved?: boolean; calls?: number; error?: string }>(
     key === undefined ? 'GET' : 'POST', '/api/wake-intent/jev/key', key === undefined ? undefined : { key }, 5000),
   transcribe: (pcm: Uint8Array, inputLang = lang, timeout = 0, prompt?: string) =>
