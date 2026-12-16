@@ -843,6 +843,8 @@
       .overlay video { position: absolute; inset: 0; width: 100%; height: 100%; }
       /* The HUD and the frame end above the Close / shutter bar, so the readout strip is never under a button. */
       .overlay canvas { position: absolute; left: 0; top: 0; width: 100%; height: calc(100% - 96px - env(safe-area-inset-bottom)); }
+      #overlay-art { mix-blend-mode: screen; }
+      #overlay-still[hidden] { display: none; }
       .overlay video { object-fit: cover; }
       .overlay-msg { position: absolute; left: 8%; right: 8%; top: max(16px, env(safe-area-inset-top)); margin: 0; padding: 12px; text-align: center;
         background: rgba(4, 12, 18, .8); border: 1px solid #6fe3ff; border-radius: 8px; }
@@ -1902,6 +1904,9 @@
     <div id="overlay" class="overlay" role="dialog" aria-modal="true" aria-labelledby="overlay-heading" hidden>
       <h2 id="overlay-heading" hidden data-i18n="overlayTitle">Overlay</h2>
       <video id="overlay-video" muted playsinline aria-hidden="true"></video>
+      <!-- The still frame after the sequence, the art (blended with 'screen': black adds nothing), the live parts. -->
+      <canvas id="overlay-still" aria-hidden="true" hidden></canvas>
+      <canvas id="overlay-art" aria-hidden="true"></canvas>
       <canvas id="overlay-overlay" aria-hidden="true"></canvas>
       <p id="overlay-msg" class="overlay-msg" role="status" hidden></p>
       <div class="overlay-bar">

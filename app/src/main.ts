@@ -12257,7 +12257,7 @@ function runPowerLevelEasterEgg(owner: TextScreen, value: number, menuPowerFallb
         length: timeline.length,
         at: index => {
           soundFrame?.(index);
-          overlay?.powerFrame(timeline[index].value, explodes);
+          overlay?.powerFrame(timeline[index].value, explodes, timeline[index]);
           owner.twinJarvisBeat = (owner.twinJarvisBeat ?? 0) + 1;
           const tile = hudHome.renderFastBox({
             jarvis: twinJarvisFrameOf(owner, stateAt(index), 1, true),
@@ -12312,7 +12312,7 @@ function runPowerLevelEasterEgg(owner: TextScreen, value: number, menuPowerFallb
       length: timeline.length,
       at: index => {
         soundFrame?.(index);
-        overlay?.powerFrame(timeline[index].value, explodes);
+        overlay?.powerFrame(timeline[index].value, explodes, timeline[index]);
         const progress = !wasOpen && index < expandCurve.length ? expandCurve[index] : 1;
         const painted = hudHome.paintJarvis(cleanFull, stateAt(index), progress, inkLevel, false, ++jarvisIrisFrame, true, standbyLabel, tr('wakeStandbyShort'));
         const tile = pickTile(painted);

@@ -67,21 +67,24 @@ map to unavailable (no getUserMedia, or a NotAllowedError under 350 ms, so no pr
 error, each with its own line. Each failure writes one `[overlay]` diagnostic line with the error name only.
 main.ts has only small hooks: power start, each frame's reading, the explosion phases, and the end. The mount is
 wrapped so that a failure cannot stop startup. 41 labels in nine languages.
-Frame design: Eugene picked mockup 1 for the layout, mockup 3 for the overload and mockup 4 for the Settings preview
-(`docs/overlay-mockups/`, coordinator message). The frame is drawn in canvas and has:
-- bevelled corner brackets, a scan line and a top bar (clock, camera state, lock meter, the glasses' module tabs);
-- a wireframe sphere centred over the target about 42% down, with POWER LEVEL, the reading, a lock bar and LOCK %
-  stacked under it (Eugene's markup of the first build; the composited glasses screen was removed: one readout);
-- a telemetry strip (time, CAM, PWR, LOCK);
-- at 200M: a red and green flash, an OVERLOAD banner with hazard stripes, a crackling sphere, glitch tears and a red
-  shutter;
-- in Settings: a Camera chip with an icon, a LIVE pill and a full-screen button.
-Only real values are shown (no RANGE, no D LENS). Fixture screenshots went to Eugene's Telegram after the pick, not
-before (the coordinator held frame previews until then). `tests/ui.test.mjs` ran out of heap on this branch
+Frame design. Eugene's choices, in order:
+1. Mockups 01, 03 and 04.
+2. The mockup images themselves, not a frame drawn in code.
+3. The globe centred over the target about 42% down, the reading under it, one readout only (the composited glasses
+   screen is removed).
+4. The app's own geodesic sphere, following the glasses.
+Built: `scripts/overlay-layers.py` cuts five layers out of 01 and 03 (two frames, two reticle rings, the OVERLOAD
+banner). It removes the scene, the status bar and controls, all baked text and the mockup globe. The layers were
+upscaled 2x with FlashVSR Base from Eugene's video-pipeline, run read-only; FlashVSR beat Topaz Proteus and Lanczos
+on thin lines and glow (`docs/overlay-mockups/README.md`, `docs/overlay/upscale-compare.png`). The view screens them
+over the camera (frame as a 3-slice, reticle centred over the sphere). Drawn live in code: a public icosphere f=2 with
+the glasses' tilt, turning with their power level frame (the private Sodium Band code is not copied), the clock,
+camera state, lock meter, module tabs, the reading block, the telemetry values and the scan line. LOCK is the glasses'
+scan progress. Screenshots went to Eugene's Telegram after each step (frame previews were held until he picked). `tests/ui.test.mjs` ran out of heap on this branch
 (520 of 521 tests passed before the crash, and all 561 passed with an 8 GB heap). Cause: its harness had no
 `./overlay` import, so each app instance threw in the mount and logged a warning. The harness now stubs `./overlay`;
 the file passes 561/561 at the default heap.
-Checks: `tests/overlay.test.mjs` (26 tests). `tests/glasses-mirror.test.mjs` now picks the four photo scenes by `[data-scene]` and checks the Camera choice. Phone fixture `scripts/overlay-fixture.mjs`
+Checks: `tests/overlay.test.mjs` (29 tests). `tests/glasses-mirror.test.mjs` now picks the four photo scenes by `[data-scene]` and checks the Camera choice. Phone fixture `scripts/overlay-fixture.mjs`
 (fake camera through `canvas.captureStream`, synthetic HUD) in desktop Chrome: the Camera backdrop went live, the
 view counted and froze with the reading, the view held 94% lock and the overload ran, the photo was 1280 x 960,
 and the tray showed all three ways; the fake bridge save reported its path. Screenshots are in `docs/overlay/`.
