@@ -35,6 +35,11 @@ and retry. The glasses UI test covers the three Ollama error messages. With the 
 merge, TypeScript and the app build passed and the full suite reported 2,434 pass, 2 skipped,
 0 fail. Bridge files changed. A paired G2 check and beta release remain with the coordinator.
 
+After merging main `6f16fad9`, TypeScript and the app build passed again. The focused image, UI,
+language and release checks reported 126 pass, 1 skipped and 2 changelog failures. The app and
+store metadata name 1.0.396 while the newest changelog entry is 1.0.395. The affected release
+files match main and remain with the coordinator.
+
 2026-12-16 UTC beta 1.0.396 (bridge unchanged, 1.0.395): merged worker power-explosion (Claude Opus, 983f61d3): readings 1..200,000,000, 1 in 10 exactly 200M; at 200M a faster OVERLOAD build-up, 10 s explosion with synthesised phone sound, 5 s static in the Sodium band rectangles; cancel by exit/stop/back/cancel without the wake word or a ring double-click; page restored exactly. Open: G2 frame rate (about 1.6 full-screen passes a second expected) and whether the phone sound reaches the glasses mic; private two-band styles not run.
 
 2026-12-16 UTC worker power-explosion (Claude Opus 5.5, task `task_14d8e1637737`), branch
