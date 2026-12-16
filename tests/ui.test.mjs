@@ -6725,6 +6725,118 @@ test('Jarvis asks for a company and requires consent before leaving the selected
   assert.ok(h.diagPages.some(line => /Stock decision chosen.*listing=\[FNDX\].*provider=twelve-data/.test(line)));
 });
 
+// Eugene, 2026-12-15 (beta 1.0.382, Bloomberg): "I wanted to show the entire page that I would normally get if I
+// added it to my watchlist". A spoken lookup opens what a watchlist pick opens: the company view with every page.
+// "Chart" starts on the watchlist's first page (the price chart); "page" starts at the overview. A source that says
+// company: false still opens the quote and chart detail. Demo company data behind an invented Bloomberg provider.
+// The diagnostics name each page as it is drawn: "Markets page N: rendered". One swipe down from the first page draws
+// page 2: the start page is one less than the first page a swipe draws, the count is the last page reached.
+async function walkTickerPages(h) {
+  const drawn = () => Number([...h.elements.get('diag').textContent.matchAll(/Markets page (\d+): rendered/g)].at(-1)?.[1] ?? 0);
+  const frame = JSON.stringify(shownTiles(h));
+  await h.scroll('down'); await h.flush();
+  // A view of one page draws nothing on a swipe.
+  if (JSON.stringify(shownTiles(h)) === frame) return { start: 1, pages: 1 };
+  const start = drawn() - 1;
+  let last = drawn();
+  for (let i = 0; i < 15; i++) {
+    await h.scroll('down'); await h.flush();
+    if (drawn() === last) break;
+    last = drawn();
+  }
+  return { start, pages: last };
+}
+for (const company of [true, false]) {
+  test(`Jarvis stock lookup opens the watchlist's view (company ${company}): same pages, chart or overview first`, async () => {
+    const markets = demoMarketsSource();
+    const provider = { id: 'bloomberg', name: 'Bloomberg', source: 'Bloomberg', delayNote: '', where: 'bridge', company };
+    const match = { symbol: 'FBKM US Equity', name: 'Fabrikam Instruments', exchange: 'US' };
+    const settings = markets.settings;
+    Object.assign(markets, {
+      settings: async () => ({ ...await settings(), provider: 'bloomberg', providers: [provider] }),
+      lookup: async () => [match],
+      lookupQuote: async symbol => symbol === match.symbol ? { symbol, name: match.name, last: 131.4 } : undefined,
+    });
+    const h = await harness(2, true, 'tap', '', 0, false, '', '', '', {
+      ...wakePaging, paired: true, markets,
+      capabilities: { modules: ['coding', 'markets'], markets: { providers: [provider] }, wakeWord: true },
+      storage: { ...wakePaging.storage, code: 'eho1.fixture.code', lang: 'en', 'markets-source': 'bloomberg', 'list-text': 'native' },
+    });
+    const walk = () => walkTickerPages(h);
+    // The watchlist pick: FBKM is row 4.
+    await h.phone().setModule('markets');
+    await h.flush();
+    await h.pickRow(4);
+    await h.flush();
+    const opened = markets.calls.at(-1)[0];
+    assert.equal(opened, company ? 'company' : 'detail');
+    const watch = await walk();
+    assert.equal(watch.start, 1, 'the watchlist opens on page 1');
+    if (company) assert.ok(watch.pages >= 8, `company view has its full page set (${watch.pages})`);
+    await h.back(); await h.flush();
+    await h.phone().setModule('coding'); await h.flush();
+    for (const [spoken, chart] of [['Stock chart for FBKM US equity', true], ['Stock page for FBKM US equity', false]]) {
+      const before = markets.calls.length;
+      await sayWake(h, spoken);
+      await h.flush();
+      assert.equal(h.phone().modules().selected, 'markets', spoken);
+      assert.deepEqual(markets.calls.slice(before).filter(call => call[0] !== 'quotes').map(call => call[0]),
+        [opened], `${spoken}: the same read as the watchlist pick`);
+      const heard = await walk();
+      assert.equal(heard.pages, watch.pages, `${spoken}: every page the watchlist shows`);
+      if (!company || chart) assert.equal(heard.start, 1, `${spoken}: starts on the watchlist's first page`);
+      else assert.ok(heard.start > 1, `${spoken}: starts at the overview after the chart (${heard.start})`);
+      await h.back(); await h.flush();
+      await h.phone().setModule('coding'); await h.flush();
+    }
+  });
+}
+
+test('Jarvis stock lookup on FMP opens the company view with the watchlist page set, chart first', async () => {
+  const seen = [];
+  const h = await harness(2, true, 'tap', '', 0, false, '', '', '', {
+    ...wakePaging, paired: true, capabilities: { modules: ['coding', 'markets'], wakeWord: true },
+    storage: { ...wakePaging.storage, code: 'eho1.fixture.code', lang: 'en', 'markets-source': 'fmp', 'markets-fmp-key': 'invented-fmp-key',
+      'markets-fmp-list': '["NWTQ"]', 'list-text': 'native' },
+    marketFetch: async url => {
+      const p = url.pathname;
+      seen.push(p);
+      const quote = { symbol: 'NWTQ', name: 'Northwind Devices', price: 120.5, change: 2.5, changePercentage: 2.12, previousClose: 118,
+        marketCap: 120_500_000_000, exchange: 'NASDAQ', timestamp: 1796916300 };
+      if (p === '/stable/batch-quote' || p === '/stable/quote') return Response.json([quote]);
+      if (p === '/stable/search-symbol' || p === '/stable/search-name') return Response.json([{ symbol: 'NWTQ', name: 'Northwind Devices', exchange: 'NASDAQ', currency: 'USD' }]);
+      if (p === '/stable/profile') return Response.json([{ symbol: 'NWTQ', companyName: 'Northwind Devices', currency: 'USD', exchange: 'NASDAQ', marketCap: 120_500_000_000 }]);
+      if (p === '/stable/income-statement') return Response.json([
+        { date: '2026-09-26', fiscalYear: '2026', reportedCurrency: 'USD', revenue: 48_000_000_000, operatingIncome: 14_400_000_000, epsDiluted: 11.2, weightedAverageShsOutDil: 1_000_000_000 },
+      ]);
+      if (p === '/stable/balance-sheet-statement') return Response.json([{ date: '2026-09-26', reportedCurrency: 'USD', netDebt: -8_000_000_000 }]);
+      if (p === '/stable/analyst-estimates') return Response.json([{ date: '2027-09-25', revenueAvg: 53_000_000_000, ebitAvg: 15_900_000_000, epsAvg: 12.4, numAnalystsEps: 32 }]);
+      if (p === '/stable/earnings') return Response.json([{ date: '2027-01-28', epsActual: null, epsEstimated: 3.25 }, { date: '2026-10-29', epsActual: 3.15, epsEstimated: 3.05 }]);
+      if (p === '/stable/revenue-product-segmentation') return Response.json([{ date: '2026-09-26', fiscalYear: 2026, data: { Hardware: 26_000_000_000, Cloud: 22_000_000_000 } }]);
+      if (p === '/stable/historical-chart/5min') return Response.json([
+        { date: '2026-12-10 10:25:00', open: 120, high: 121, low: 119.5, close: 120.5, volume: 10000 },
+        { date: '2026-12-10 09:30:00', open: 119, high: 120.2, low: 118.8, close: 120.0, volume: 20000 },
+      ]);
+      return Response.json([]);
+    },
+  });
+  await h.phone().setModule('markets');
+  await h.flush();
+  await h.pickRow(1);
+  await h.flush();
+  assert.equal(h.pages.at(-1).imageObject?.length, 4, 'the watchlist opens the company view');
+  const watch = await walkTickerPages(h);
+  assert.ok(watch.pages > 2, `more than quote and chart (${watch.pages})`);
+  await h.back(); await h.flush();
+  await h.phone().setModule('coding'); await h.flush();
+  await sayWake(h, 'Stock chart for NWTQ');
+  await h.flush();
+  assert.equal(h.phone().modules().selected, 'markets');
+  // FMP serves the company read from its own day cache: the diagnostics name the view that opened.
+  assert.match(h.elements.get('diag').textContent, /Stock chart for NWTQ[\s\S]*Markets NWTQ company:/, 'the spoken chart lookup opens the company view');
+  assert.deepEqual(await walkTickerPages(h), { start: 1, pages: watch.pages }, 'chart first, every page');
+});
+
 test('Jarvis home fits a native line on native lists/text, omits native overlays on pixel pages, and keeps long captions on one line', async () => {
   const h = await harness(5, true, 'tap', '', 0, false, '', '', '', {
     ...wakePaging, capabilities: { wakeWord: true },

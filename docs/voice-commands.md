@@ -117,7 +117,10 @@ choice opens the listing. A rejection, low score, or unavailable provider leaves
 Understanding off, Jarvis uses the local ranking. Stock calls are counted in the lookup diagnostics and Jev
 stock calls also count in the existing Jev counter. A switch to another data source still requires your confirmation.
 
-“Chart” opens the price chart on page one. “Page” starts at the company overview where the source supports it.
+A spoken lookup opens the same view as a pick from the watchlist: on a source with company data, all company
+pages, whichever word you use. Only the starting page differs. “Chart” starts on the watchlist's first
+page, the price chart; “page”, or no such word, starts at the company overview. A source without company data opens the quote and
+chart pages, as before.
 The lookup and opening leave the watchlist alone. The security's **Add to watchlist** menu action saves it
 explicitly when the listing belongs to the selected watchlist. The sources searched see the lookup text and
 symbol. On a paired connection the bridge logs the original stock transcript, repaired query, source order, decision
