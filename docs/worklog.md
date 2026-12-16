@@ -16,6 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-16 UTC worker ci-green (Codex GPT-6.2 Sol). Windows `test` run 49868795393 failed in 19 cases.
+Antigravity and Grok tests now compare against the native canonical transcript path. The Reader test fixture
+now uses the same canonical temp root as `fs/promises.realpath`, so the Windows short temp alias no longer
+causes library and export fixtures to fall through to the real AppData refusal. The compact phone geometry
+test retries while Chromium creates and unlocks its DevTools port file. Production folder validation still
+checks AppData and junctions. In `pages` run 49854761130, artifact upload succeeded and GitHub Pages failed
+to fetch its metadata. Run 49155663793 timed out in `syncing_files`. Runs 49857506215 and 49868795301
+deployed successfully. The workflow is unchanged. This branch changes tests and the work log only.
+
 2026-12-16 UTC beta 1.0.399 (bridge unchanged, 1.0.397): merged worker explosion-2 (Claude Opus, 4d2db7a9): Eugene found the explosion cloud too cartoon-like and the static screen too slow; now a centre glow, a 4-octave noise cloud that rises and erodes into particles, no static phase, hiss cross-faded into the fade. Simulator 8.1 passes/s; open: G2 frame rate and level curve.
 
 2026-12-16 UTC worker explosion-2 (Claude Opus 5.5, task `task_56177bceaaa6`), branch `eugene8080/explosion-2`, not

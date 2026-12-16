@@ -9,10 +9,12 @@ import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
 import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs';
+import { readFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { setTimeout as delay } from 'node:timers/promises';
 import { loadI18n } from './load-i18n.mjs';
 import { appLoader } from './app-loader.mjs';
 import { hdMonoChars, monoWidth } from './hd-mono-font.mjs';
@@ -162,6 +164,21 @@ function findBrowser() {
   return candidates.find(p => p && existsSync(p)) || null;
 }
 
+async function devToolsPort(profile, browser) {
+  const file = join(profile, 'DevToolsActivePort');
+  for (let attempt = 0; attempt < 200 && browser.exitCode === null; attempt++) {
+    try {
+      const [port] = (await readFile(file, 'utf8')).split(/\r?\n/);
+      if (/^\d+$/.test(port)) return port;
+    } catch (error) {
+      // On Windows the browser can have created the file but still hold it open for writing.
+      if (error.code !== 'ENOENT' && error.code !== 'EBUSY') throw error;
+    }
+    await delay(50);
+  }
+  throw new Error('Browser did not publish its DevTools port');
+}
+
 test('real browser geometry: listed label/control pairs share one row at 390 px (en + de), tap targets >= 44 px, zero overflow at 390 & 320 px', async t => {
   const browserBin = findBrowser();
   if (!browserBin) { t.skip('no Chromium/Edge binary available'); return; }
@@ -193,12 +210,7 @@ test('real browser geometry: listed label/control pairs share one row at 390 px 
 
   let socket;
   try {
-    const devToolsFile = join(profile, 'DevToolsActivePort');
-    for (let i = 0; !existsSync(devToolsFile); i++) {
-      if (i === 200 || proc.exitCode !== null) throw new Error('Browser did not start');
-      await new Promise(r => setTimeout(r, 50));
-    }
-    const [port] = readFileSync(devToolsFile, 'utf8').split(/\r?\n/);
+    const port = await devToolsPort(profile, proc);
     const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
     socket = new WebSocket(targets.find(x => x.type === 'page').webSocketDebuggerUrl);
     await once(socket, 'open');
