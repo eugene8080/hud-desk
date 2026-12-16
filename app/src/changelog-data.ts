@@ -13,6 +13,16 @@ export const CHANGELOG_URL = "https://eugene8080.github.io/hud-desk/changelog.ht
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "1.0.402",
+    "anchor": "v1-0-402",
+    "date": "2026-12-16",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "Overlay is now a photo game: take a photo of a friend, drag the globe onto their face, watch their power level count up, then share or save the picture."
+    ]
+  },
+  {
     "version": "1.0.401",
     "anchor": "v1-0-401",
     "date": "2026-12-16",
@@ -105,17 +115,6 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     "paragraphs": [],
     "items": [
       "Fixed: Hey Jarvis could stay on 'Even app is hidden' after an app update."
-    ]
-  },
-  {
-    "version": "1.0.392",
-    "anchor": "v1-0-392",
-    "date": "2026-12-16",
-    "publicRelease": false,
-    "paragraphs": [],
-    "items": [
-      "Jarvis notices the end of a command more reliably, and a wake word with nothing after it ends after 1.5 seconds.",
-      "Saying the wake word again while Jarvis listens now gets a reply."
     ]
   }
 ];

@@ -15066,6 +15066,11 @@ async function main() {
       exportImage: (name, png) => api.reader.exportImage(name, png),
       // The frame's module tabs: the glasses' modules in the phone bar's order, the active one marked.
       modules: () => ({ labels: modules.map(moduleShortLabel), active: modules.indexOf(activeModule) }),
+      // The photo game's scan plays the power level build-up and lock (only while the power level sound is on).
+      sound: {
+        play: (value, frameMs) => { void powerLevelSound.play(value, frameMs); },
+        stop: () => powerLevelSound.stop('Overlay closed'),
+      },
     });
   } catch (e) {
     console.warn('Overlay not mounted', e);
