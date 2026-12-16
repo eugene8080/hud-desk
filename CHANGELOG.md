@@ -7,6 +7,11 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.397 — 2026-12-16
+
+- New: a running changelog. Settings > Help > What's new lists recent versions, the phone shows a short note after each update, and the full history is on the website.
+- Fixed: AI Readout and AI Labels on Messaging pictures failed with every engine (bad request). The local model is now picked by its picture-reading ability.
+
 ## 1.0.396 — 2026-12-16
 
 - Power level now reads up to 200,000,000. Hit the maximum and Jarvis overloads and explodes, with sound on the phone; say stop, back or exit, or double-click the ring, to cancel.

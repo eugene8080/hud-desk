@@ -16,6 +16,7 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-16 UTC beta 1.0.397 (bridge unchanged, 1.0.395): merged worker changelog (Claude Opus, 1e33cdae): CHANGELOG.md as the one source (163 versions backfilled from 1.0.233), README What's new, site/changelog.html, Settings > Help > What's new and a one-time update note on the phone; release step npm run changelog:add, and beta:update refuses a version without an entry. Open: Even app check of the Help section.
 2026-12-16 UTC worker image-readout (Codex GPT-6.2 Sol, task `task_09b9c43ab679`). Messaging Fit and
 Zoom returned 200 on the synthetic picture. The same viewer's AI Readout returned a 0 ms HTTP 400
 before Beeper asset fetch or Ollama inference. The chat image route rejected `expectedEngine` and

@@ -13,6 +13,17 @@ export const CHANGELOG_URL = "https://eugene8080.github.io/hud-desk/changelog.ht
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "1.0.397",
+    "anchor": "v1-0-397",
+    "date": "2026-12-16",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "New: a running changelog. Settings > Help > What's new lists recent versions, the phone shows a short note after each update, and the full history is on the website.",
+      "Fixed: AI Readout and AI Labels on Messaging pictures failed with every engine (bad request). The local model is now picked by its picture-reading ability."
+    ]
+  },
+  {
     "version": "1.0.396",
     "anchor": "v1-0-396",
     "date": "2026-12-16",
@@ -107,16 +118,6 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     "items": [
       "Hey Jarvis accepts longer commands, tells you which source answered, and stops with a spoken exit word.",
       "AI Chat starts from a voice command only when you ask for it or confirm."
-    ]
-  },
-  {
-    "version": "1.0.387",
-    "anchor": "v1-0-387",
-    "date": "2026-12-16",
-    "publicRelease": false,
-    "paragraphs": [],
-    "items": [
-      "Markets lookup finds securities in every asset class (stocks, indexes, currencies, commodities and more)."
     ]
   }
 ];
