@@ -31,7 +31,14 @@ export type HudJarvisPower = {
 };
 export type HudJarvisState = {
   mode: HudJarvisMode;
+  // Row 2: the newest heard words, a prompt ("Say a command") or the result.
   text?: string;
+  // Row 1 after JARVIS: the state ("Understanding…"). Empty draws the header rule (phase 3, 2026-12-16).
+  status?: string;
+  // Row 2 keeps its end (left ellipsis): a growing sentence always shows its newest words.
+  keepEnd?: boolean;
+  // A result takes the panel: row 2, and row 1 as well when it does not fit one row.
+  result?: boolean;
   right?: string;
   dim?: boolean;
   power?: HudJarvisPower;
@@ -58,7 +65,11 @@ export type HudJarvisOptions = {
   // The short form where the full one does not fit ('Jarvis standby'); never '[Hey Jarvis]' or 'Jarvis' alone, which
   // read as listening (Eugene, 2026-12-16).
   standbyShort?: string;
+  // Called for every caption text run (tests: every Jarvis string must fit its panel unclipped).
+  onText?: (run: HudJarvisTextRun) => void;
 };
+// A text run the panel drew, for tests that fail on clipped text: `shown` differs from `text` when it was fitted.
+export type HudJarvisTextRun = { row: 1 | 2; text: string; shown: string; width: number; maxW: number };
 
 // Bottom-left single-quadrant (fine-2) Jarvis activation pacing:
 // Physical G2 beta 1.0.337 measured ~145–150 ms (~6.7–6.9 fps) per 288×144 quadrant.
@@ -296,6 +307,36 @@ function fitText(ctx: CanvasRenderingContext2D, text: string, maxW: number): str
   return chars.join('').trimEnd() + '…';
 }
 
+// The end of the text within maxW, a leading ellipsis when words were dropped (newest words of a sentence).
+function fitTextEnd(measure: (s: string) => number, text: string, maxW: number): string {
+  if (maxW <= 0) return '';
+  if (measure(text) <= maxW) return text;
+  const words = text.split(' ');
+  while (words.length > 1) {
+    words.shift();
+    if (measure('…' + words.join(' ')) <= maxW) return '…' + words.join(' ');
+  }
+  const chars = Array.from(words[0] ?? '');
+  while (chars.length > 1 && measure('…' + chars.join('')) > maxW) chars.shift();
+  return '…' + chars.join('');
+}
+
+// A result split over two rows at a word boundary when it does not fit one: [row 1, row 2], or undefined if one row
+// holds it. Both parts are measured; the caller still fits each to its row.
+function splitResult(measure: (s: string) => number, text: string, maxW: number): [string, string] | undefined {
+  if (measure(text) <= maxW) return undefined;
+  const words = text.split(' ');
+  if (words.length < 2) {
+    const chars = Array.from(text);
+    let cut = chars.length;
+    while (cut > 1 && measure(chars.slice(0, cut).join('')) > maxW) cut--;
+    return [chars.slice(0, cut).join(''), chars.slice(cut).join('')];
+  }
+  let cut = words.length - 1;
+  while (cut > 1 && measure(words.slice(0, cut).join(' ')) > maxW) cut--;
+  return [words.slice(0, cut).join(' '), words.slice(cut).join(' ')];
+}
+
 // Parsed Scientifica 5x11 bitmap font (matching Vector Ledger's Normal MSG list font pixel-for-pixel).
 type SciGlyph = { adv: number; w: number; h: number; rows: number[] };
 let sciMap: Map<number, SciGlyph> | undefined;
@@ -397,6 +438,7 @@ function drawMsgJarvis(
     idleAnimated?: boolean;
     standbyLabel?: string;
     standbyShort?: string;
+    onText?: HudJarvisOptions['onText'];
   },
 ): void {
   const { ink, palette, isListen, dim, crisp, text, right } = opts;
@@ -422,14 +464,28 @@ function drawMsgJarvis(
   const tx0 = markX + FROSTED_IRIS_BOX_W + FROSTED_IRIS_TEXT_GAP;
   const tw = Math.max(40, x1 - tx0);
 
-  const drawRowText = (str: string, x: number, yCenter: number, align: 'left' | 'right', maxW: number, level: number, capOverride?: number): number => {
+  // How a row measures a string: Scientifica cells when the list font can draw it, else the scaled BLEX font.
+  const measureRow = (str: string, capOverride?: number): number => {
+    if (useSci && capOverride === undefined && canDrawSci(str)) return sciWidth(str);
+    ctx.font = capOverride !== undefined ? fontCss('blexmono', capOverride, 400) : scaledFont;
+    return ctx.measureText(str).width;
+  };
+  const drawRowText = (str: string, x: number, yCenter: number, align: 'left' | 'right', maxW: number, level: number,
+    capOverride?: number, extra: { end?: boolean; row?: 1 | 2 } = {}): number => {
     ctx.fillStyle = ink(level);
-    if (useSci && capOverride === undefined && canDrawSci(str)) return drawSciText(ctx, str, x, yCenter, align, maxW);
+    // A row that keeps its end is pre-fitted with a leading ellipsis; the plain fitters below then keep it whole.
+    const source = extra.end ? fitTextEnd(s => measureRow(s, capOverride), str, maxW) : str;
+    if (useSci && capOverride === undefined && canDrawSci(source)) {
+      const drawn = drawSciText(ctx, source, x, yCenter, align, maxW);
+      if (extra.row) opts.onText?.({ row: extra.row, text: str, shown: fitSci(source, maxW), width: drawn, maxW });
+      return drawn;
+    }
     const useCap = capOverride ?? fallbackCap;
     const rowFont = capOverride !== undefined ? fontCss('blexmono', useCap, 400) : scaledFont;
     ctx.font = rowFont;
-    const fitted = fitText(ctx, str, maxW);
+    const fitted = fitText(ctx, source, maxW);
     const measured = ctx.measureText(fitted).width;
+    if (extra.row) opts.onText?.({ row: extra.row, text: str, shown: fitted, width: measured, maxW });
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
     const tx = align === 'right' ? x - measured : x;
@@ -456,7 +512,6 @@ function drawMsgJarvis(
     ctx.fillText(fitted, tx, base);
     return measured;
   };
-
   const rowRect = (x: number, y: number, w: number, h: number, center: number) => {
     const warp = layout.textWarp?.(center);
     if (!warp) {
@@ -610,21 +665,36 @@ function drawMsgJarvis(
     return;
   }
 
-  // Opening Step 3 (progress ~0.82) & Locked Open (1.0): full MSG-grammar header + list-font words!
+  // Opening Step 3 (progress ~0.82) & Locked Open (1.0): row 1 JARVIS and the state, row 2 the newest words.
+  // Phase 3 (2026-12-16): row 1 carries the state ("Understanding…") instead of a suffix that a long sentence clipped
+  // away; row 2 keeps its end so the newest words stay visible; a result takes the panel.
   const isReveal = p < 0.96;
-  const tag = right ? right.toUpperCase() : (state.mode === 'live' ? 'LIVE' : '');
+  const status = (state.status ?? '').trim();
+  const body = text || 'Speak…';
+  const bodyLevel = isReveal || dim ? Math.max(palette.rule, palette.body - 1) : palette.body;
+  if (state.result && !isReveal) {
+    const split = splitResult(s => measureRow(s), body, tw);
+    if (split) {
+      drawRowText(split[0], tx0, r1Cy, 'left', tw, palette.label, undefined, { row: 1 });
+      drawRowText(split[1], tx0, r2Cy, 'left', tw, palette.label, undefined, { row: 2 });
+      return;
+    }
+  }
+  const tag = right ? right.toUpperCase() : (state.mode === 'live' && !status ? 'LIVE' : '');
   const lw = drawRowText('JARVIS', tx0, r1Cy, 'left', tw * 0.58, palette.label);
-  const rw = tag ? drawRowText(tag, x1, r1Cy, 'right', tw * 0.36, palette.body) : 0;
-  const rStart = Math.round(tx0 + lw + 4);
+  const rw = tag ? drawRowText(tag, x1, r1Cy, 'right', tw * 0.36, palette.body, undefined, { row: 1 }) : 0;
+  let rStart = Math.round(tx0 + lw + 4);
   const rEnd = Math.round(rw ? x1 - rw - 4 : x1);
+  if (status) {
+    const sw = drawRowText(status, rStart + 1, r1Cy, 'left', Math.max(8, rEnd - rStart - 1), palette.body, undefined, { row: 1 });
+    rStart = Math.round(rStart + 1 + sw + 4);
+  }
   if (rEnd > rStart) {
     ctx.fillStyle = ink(palette.rule);
     rowRect(rStart, r1RuleY, rEnd - rStart, 1, r1Cy);
   }
-  const bodyLevel = isReveal || dim ? Math.max(palette.rule, palette.body - 1) : palette.body;
-  drawRowText(text || 'Speak…', tx0, r2Cy, 'left', tw, bodyLevel);
+  drawRowText(body, tx0, r2Cy, 'left', tw, state.result ? palette.label : bodyLevel, undefined, { row: 2, end: !!state.keepEnd });
 }
-
 // Draw a style's approved Jarvis element onto a 576 x 288 2D Canvas context.
 function drawHudJarvisPanel(ctx: CanvasRenderingContext2D, styleId: HudStyleId, state: HudJarvisState,
   opts: HudJarvisOptions, msgLayout?: MsgJarvisLayout): void {
@@ -642,6 +712,7 @@ function drawHudJarvisPanel(ctx: CanvasRenderingContext2D, styleId: HudStyleId, 
     drawMsgJarvis(ctx, state, msgLayout, {
       ink, palette, isListen, dim, crisp, text, right, progress,
       irisFrame: opts.irisFrame, idleAnimated: opts.idleAnimated, standbyLabel: opts.standbyLabel, standbyShort: opts.standbyShort,
+      onText: opts.onText,
     });
   } else {
     privateHudStyle(styleId)?.jarvis?.draw?.(ctx as unknown as HudContext, state, opts, ink);
@@ -715,7 +786,15 @@ function paintPrismJarvisTiles(
       : power.phase === 'scan'
         ? `SCAN ${chev} ${formattedPower}`
         : `POWER ${formattedPower}`
-    : state.mode === 'listening' ? standby : `Jarvis: ${state.text?.trim() || 'Speak…'}`;
+    : state.mode === 'listening' ? standby : state.text?.trim() || 'Speak…';
+  // The dock is one line: the state (or "Jarvis:") then the newest words; a result takes the line (phase 3).
+  const prefix = power || state.mode === 'listening' ? '' : state.status?.trim() ? `${state.status.trim()} ` : 'Jarvis: ';
+  const dockLine = (measure: (s: string) => number, maxW: number): string => {
+    if (!prefix) return label;
+    if (state.result) return measure(prefix + label) <= maxW ? prefix + label : label;
+    const room = maxW - measure(prefix);
+    return prefix + (state.keepEnd ? fitTextEnd(measure, label, room) : label);
+  };
   const idleStandby = !power && state.mode === 'listening';
   const tag = power
     ? (power.phase === 'overload' ? 'OVERLOAD' : power.phase === 'lock' ? 'LOCK' : 'POWER')
@@ -736,8 +815,10 @@ function paintPrismJarvisTiles(
     const tagText = fitText(draw, tag, 76);
     const tagW = tagText ? Math.ceil(draw.measureText(tagText).width) : 0;
     const maxBodyW = power ? Math.min(286 - textX, textW - (tagW ? tagW + 6 : 0)) : textW - (tagW ? tagW + 6 : 0);
-    const idleShort = idleStandby && draw.measureText(label).width > maxBodyW ? (opts.standbyShort?.trim() || STANDBY_SHORT) : label;
+    const line = dockLine(s => draw.measureText(s).width, maxBodyW);
+    const idleShort = idleStandby && draw.measureText(line).width > maxBodyW ? (opts.standbyShort?.trim() || STANDBY_SHORT) : line;
     const body = fitText(draw, idleShort, maxBodyW);
+    if (!idleStandby && !power) opts.onText?.({ row: 2, text: idleShort, shown: body, width: draw.measureText(body).width, maxW: maxBodyW });
     const baseline = Math.round(y + h / 2 + cap / 2);
     draw.fillStyle = state.dim || (power?.phase === 'overload' && !power.flash) ? 'rgb(0,153,0)' : 'rgb(0,255,0)';
     draw.fillText(body, textX, baseline);
@@ -769,7 +850,8 @@ function paintPrismJarvisTiles(
     surface.pixels.set(full);
     surface.rect(textX, y, textW, h, 0);
     const cols = Math.floor(textW / 5);
-    const sciLabel = idleStandby && sciWidth(label) > textW ? (opts.standbyShort?.trim() || STANDBY_SHORT) : label;
+    const sciLine = dockLine(sciWidth, textW - (tag ? sciWidth(tag) + 5 : 0));
+    const sciLabel = idleStandby && sciWidth(sciLine) > textW ? (opts.standbyShort?.trim() || STANDBY_SHORT) : sciLine;
     surface.text(fitSci(tag ? `${sciLabel} ${tag}` : sciLabel, textW), textX, y + 4, cols);
     full.set(surface.pixels);
   }
@@ -874,15 +956,16 @@ export function paintHudJarvisTiles(
         : `POWER LEVEL ${state.power.value.toLocaleString('en-US')}`
     : idle
       ? (standbyBase.length + dots.length <= Math.max(1, Math.floor((textW - 4) / 5)) ? `${standbyBase}${dots}` : `${standbyShort}${dots}`)
-      : state.right ? `JARVIS ${state.text ?? ''} ${state.right}`.trim() : `JARVIS ${state.text ?? ''}`.trim();
+      : ['JARVIS', state.status, state.text, state.right].filter(Boolean).join(' ').trim();
   const cols = Math.max(1, Math.floor((textW - 4) / 5));
+  const fallbackLine = !idle && !state.power && state.keepEnd ? fitTextEnd(s => Array.from(s).length * 5, label, cols * 5) : label;
   const textTop = msgLayout?.irisCy !== undefined && idle
     ? msgLayout.irisCy - 5
     : idle && !msgLayout
       ? rect.y + Math.max(0, rect.h - 18)
       : rect.y + Math.max(0, Math.floor((rect.h - 11) / 2));
   const fallbackX = idle && !msgLayout ? rect.x + Math.min(34, Math.floor(rect.w / 4)) : textX;
-  surface.text(label.slice(0, cols), fallbackX, textTop, cols, ink);
+  surface.text(Array.from(fallbackLine).slice(0, cols).join(''), fallbackX, textTop, cols, ink);
   if (typeof p === 'number' && msgLayout && !idle) {
     const span = Math.max(12, Math.round((textW - 8) * Math.max(0.1, Math.min(1, p))));
     surface.rect(textX, rect.y + 4, span, 1, ink);

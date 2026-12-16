@@ -28,6 +28,8 @@ const { exports: i18nExports, sandbox: i18nSandbox } = loadI18n();
 const guardError = appLoader({ stubs: { i18n: i18nExports } })('guard-error');
 const codingBoardExports = appLoader({ stubs: { i18n: i18nExports } })('coding-board');
 const wakeTargets = appLoader()('wake-targets');
+const jarvisDisplay = appLoader()('jarvis-display');
+const FINE_TILES_FOR_TEST = appLoader()('fine-text').FINE_TILES;
 const voiceCommandsExports = appLoader({ stubs: { i18n: i18nExports } })('voice-commands');
 const voiceIntentExports = appLoader({ stubs: { i18n: i18nExports } })('voice-intent');
 const glassesTransport = appLoader()('glasses-transport');
@@ -461,6 +463,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './pick-rows': pickRowsExports,
     './fine-text': fineExports,
     './wake-targets': wakeTargets,
+    './jarvis-display': jarvisDisplay,
     './list-find': listFindExports,
     './text-match.mjs': textMatch,
     // The phone page is DOM-only and checked in a browser preview; the glasses tests see a no-op.
@@ -1753,6 +1756,12 @@ const container = (h, name) => {
   const base = page.textObject.find(c => c.containerName === name);
   const update = h.upgrades.slice(pageMarks.get(page) ?? 0).findLast(u => u.containerName === name);
   return base && update && update.content !== undefined ? { ...base, content: update.content } : base;
+};
+// The Jarvis text on the glasses (phase 3, docs/jarvis-navigation.md): the native popup's lines joined by ' / ' while
+// it is written, else the small standby slot.
+const jarvisShown = h => {
+  const pop = container(h, 'jarvis-pop');
+  return pop?.content?.trim() ? pop.content.split('\n').join(' / ') : container(h, 'jarvis-caption')?.content ?? '';
 };
 const mailFixture = () => {
   const date = new Date(2026, 10, 25, 14, 5).getTime();
@@ -4383,7 +4392,7 @@ test('Jarvis stays hidden while switching modules and a wake closes the strip be
   await h.tap();
   assert.match(container(h, 'head').content, /Coding\s+\[Email\]/);
   await sayWake(h, 'unmatched fixture utterance');
-  assert.equal(caption(), 'Not a navigation command');
+  assert.equal(jarvisShown(h), 'JARVIS / Not a navigation command');
   assert.match(container(h, 'head').content, /^\[Email(?: |\])/);
   assert.doesNotMatch(container(h, 'head').content, /Coding/);
 });
@@ -6508,7 +6517,8 @@ test('Jarvis Understanding skips exact commands and executes a valid high-confid
   assert.ok(calls[0].ids.includes('previous'));
   assert.ok(!calls[0].ids.includes('archive'));
   assert.doesNotMatch(JSON.stringify(calls[0].request.choices), /Session 0/);
-  assert.match(container(h, 'jarvis-caption').content, /Ollama 97%/);
+  // A navigation shows no result on the glasses (the popup closes); the phone's Last result keeps the score.
+  assert.doesNotMatch(jarvisShown(h), /Ollama/);
   assert.match(h.elements.get('wake-intent-last').textContent, /Last result · .+ · Ollama · “Turn back one sheet\.” · .+ 97% · .+ 3%/);
 });
 
@@ -6539,7 +6549,7 @@ for (const understanding of ['off', 'local']) {
     assert.equal(h.elements.get('wake-chat-fallback'), undefined, 'the AI Chat fallback setting is gone');
     for (const text of NOT_NAVIGATION_SENTENCES) {
       await sayWake(h, text);
-      assert.match(container(h, 'jarvis-caption').content, /Not a navigation command/, text);
+      assert.equal(jarvisShown(h), 'JARVIS / Not a navigation command', text);
     }
     assert.equal(fake.calls.filter(call => call[0] === 'create' || call[0] === 'send').length, 0, 'no AI Chat session or message');
     assert.deepEqual(phoneFetches.filter(([, body]) => body), [], 'no phone AI request');
@@ -6567,12 +6577,12 @@ test('Jarvis puts both Understanding scores in the picker and shows the top scor
   await sayWake(h, 'Turn back one sheet.', false);
   assert.match(h.pages.at(-1).textObject.map(box => box.content).join('\n'), /1\. .+ 56%[\s\S]+2\. .+ 44%/);
   await h.tap();
-  assert.match(container(h, 'jarvis-caption').content, /Ollama 56%/);
+  assert.doesNotMatch(jarvisShown(h), /Ollama/);
   answer = { first: 'NOT_NAVIGATION', second: 'commands', confidence: 40, alternative: 30 };
   await h.debounce();
   await sayWake(h, 'Perhaps something over there.');
-  // No score badge on this line (it must fit the 280 px home); the phone's Last result keeps the scores.
-  assert.equal(container(h, 'jarvis-caption').content, 'Not a navigation command');
+  // No score badge in the popup; the phone's Last result keeps the scores.
+  assert.equal(jarvisShown(h), 'JARVIS / Not a navigation command');
   assert.match(h.elements.get('wake-intent-last').textContent, /40%/);
 });
 
@@ -6627,7 +6637,7 @@ test('Jarvis shows bridge-held TypeSafe key controls and only sends unmatched sp
   assert.equal(transcripts.length, 0);
   await sayWake(h, 'Turn back one sheet.');
   assert.deepEqual(transcripts, ['Turn back one sheet.']);
-  assert.match(container(h, 'jarvis-caption').content, /Jev 98%/);
+  assert.doesNotMatch(jarvisShown(h), /Jev/, 'a navigation closes the popup; the phone keeps the score');
   assert.match(h.elements.get('wake-jev-status').textContent, /: 1$/);
   blocked = true;
   await sayWake(h, 'Turn back one sheet.');
@@ -6708,7 +6718,7 @@ test('Jarvis Jev Router uses the AI Chat key and falls back on a timeout, invali
       assert.ok(requests[0].init.signal);
       assert.equal(JSON.parse(requests[0].init.body).model, 'typesafe/jev-router');
     }
-    assert.match(container(h, 'jarvis-caption').content, /Not a navigation command/);
+    assert.equal(jarvisShown(h), 'JARVIS / Not a navigation command');
     const last = h.elements.get('wake-intent-last').textContent;
     assert.ok(last.includes(`Jev Router · “Turn back one sheet.” · ${reason}`), last);
     assert.deepEqual(bridgeRequests, []);
@@ -6743,9 +6753,12 @@ test('Jarvis home fits a native line on native lists/text, omits native overlays
   };
   checkNativeListHome();
   await sayWake(h, 'Wide words\nthat go past the available width. '.repeat(12));
-  const caption = container(h, 'jarvis-caption');
-  assert.equal(caption.content, 'Not a navigation command');
-  assert.ok(nativeWidth(caption.content) <= caption.width - 2 * caption.paddingLength);
+  // The result is in the popup; every popup line fits its native width and the popup has at most three lines.
+  const popup = container(h, 'jarvis-pop');
+  assert.equal(jarvisShown(h), 'JARVIS / Not a navigation command');
+  assert.ok(popup.content.split('\n').length <= 3);
+  assert.ok(popup.content.split('\n').every(line => nativeWidth(line) <= popup.width - 2 * popup.paddingLength));
+  assert.equal(container(h, 'jarvis-caption').content.trim(), 'Standby · say Hey Jarvis', 'the slot keeps standby');
   await h.phone().setMenuFont('terminus');
   assert.ok(h.pages.at(-1).textObject.every(box => !box.containerName.startsWith('jarvis-')), 'pixel list paints Jarvis directly in Row 0 middle');
   const toggle = h.elements.get('wake-word-enabled');
@@ -6815,14 +6828,14 @@ test('Jarvis updates live words on top of numbered rows and confirms the exact q
   h.audio(5120); await h.flush();
   h.audio(5120); await h.flush();
   h.audio(5120); await h.flush();
-  assert.equal(container(h, 'jarvis-caption').content, 'Jarvis: Page ninety-nine.');
+  assert.equal(jarvisShown(h), 'JARVIS / Page ninety-nine.');
   assert.match(container(h, 'body').content, /3\. Session 0/);
   assert.equal(container(h, 'menu-cursor').content, cursor);
   assert.equal(h.pages.length, builds);
   h.audio(5120); await h.flush();
   assert.deepEqual(requests, [[8320, 1600]], 'identical audio is only decoded once');
   assert.equal(h.pages.length, builds + 1);
-  assert.match(container(h, 'jarvis-caption').content, /^Jarvis: .*Page 3 \(last page\)$/);
+  assert.equal(jarvisShown(h), 'JARVIS / Page 3 (last page)');
   assert.match(container(h, 'body').content, /Session 14/);
 });
 
@@ -6835,11 +6848,13 @@ test('Jarvis jumps to Coding reply pages in place', async () => {
   const last = container(h, 'hint').content.match(/\/(\d+)/)?.[1];
   assert.ok(Number(last) > 2);
   await sayWake(h, 'Page two');
+  // Closing the popup it opened at wake rebuilds the native reader once, at the page Jarvis moved to (phase 3).
   assert.match(container(h, 'hint').content, new RegExp(`2/${last}`));
-  assert.equal(h.pages.length, builds);
+  assert.equal(h.pages.length, builds + 1);
+  assert.equal(jarvisShown(h).trim(), 'Jarvis standby', 'the popup is closed; the slot shows standby');
   await sayWake(h, 'Page one hundred sixty five');
   assert.match(container(h, 'hint').content, new RegExp(`${last}/${last}`));
-  assert.match(container(h, 'jarvis-caption').content, new RegExp(`Page ${last} \\(last page\\)`));
+  assert.equal(jarvisShown(h), `JARVIS / Page ${last} (last page)`);
 });
 
 test('Jarvis jumps to physical and rendered Reader pages, or to an exact percent offset', async () => {
@@ -6870,13 +6885,14 @@ test('Jarvis jumps to physical and rendered Reader pages, or to an exact percent
       assert.deepEqual(docs.calls.position.at(-1), [id, sourcePage]);
     }
     await sayWake(h, 'Eighty-five percent');
-    assert.match(container(h, 'jarvis-caption').content, /85%/);
+    // A move within the page closes the popup (no result to read): the reader is rebuilt at the new place.
+    assert.doesNotMatch(jarvisShown(h), /JARVIS/);
     await savePlace();
     assert.deepEqual(docs.calls.position.at(-1), [id, Math.round(text.length * 0.85)]);
     await sayWake(h, '99%');
     await savePlace();
     assert.deepEqual(docs.calls.position.at(-1), [id, Math.round(text.length * 0.99)]);
-    assert.equal(h.pages.length, builds);
+    assert.equal(h.pages.length, builds + 3, 'one rebuild per closed popup');
   }
 });
 
@@ -6895,8 +6911,9 @@ test('Jarvis jumps directly within Email, Messaging and AI Chat replies', async 
     await sayWake(h, 'Page ninety');
     const last = container(h, 'hint').content.match(/\/(\d+)/)?.[1];
     assert.match(container(h, 'hint').content, new RegExp(`${last}/${last}`), module);
-    assert.match(container(h, 'jarvis-caption').content, /last page/, module);
-    assert.equal(h.pages.length, builds, module);
+    assert.match(jarvisShown(h), /last page/, module);
+    // 'Page one' closed the popup it opened at wake: the native page is rebuilt once, at the same reply page.
+    assert.equal(h.pages.length, builds + 1, module);
   }
 });
 
@@ -6943,7 +6960,7 @@ test('Jarvis uses saved page sizes for list jumps and finds the last page of an 
     assert.equal(h.pages.length, builds + 1, module);
     requests.length = 0;
     await sayWake(h, 'Page 9999');
-    assert.match(container(h, 'jarvis-caption').content, /last page/, module);
+    assert.match(jarvisShown(h), /last page/, module);
     assert.equal(h.pages.length, builds + 2, module);
     if (module === 'chat') assert.ok(requests.length <= 17, 'probe the approximate total without walking every page');
   }
@@ -7009,15 +7026,15 @@ test('Hey Jarvis resumes after 30 mixed commands, including a wake during a load
     }
   }
 
-  // "Not a navigation command" fits the 280 px list home only without the "Jarvis: " prefix.
-  for (const [phrase, note] of [['Say hello', 'Not a navigation command'], ['Next page', 'Jarvis: Could not run command']]) {
+  // Both outcomes show in the centred popup (phase 3); closing it rebuilds the same native page.
+  for (const [phrase, note] of [['Say hello', 'JARVIS / Not a navigation command'], ['Next page', 'JARVIS / Could not run command']]) {
     const owner = pageText();
     text = phrase;
     if (phrase === 'Next page') h.api.threads = async () => { throw new Error('fixture failure'); };
     await cue();
     h.audio(5120);
     await h.flush();
-    assert.equal(container(h, 'jarvis-caption').content, note);
+    assert.equal(jarvisShown(h), note);
     await runTimer(1500);
     assert.equal(pageText(), owner, 'failure returns to the source page');
     await runTimer(0);
@@ -7303,7 +7320,8 @@ test('Jarvis home anchors in Row 0 middle on lists/Action Menu and bottom status
   const captionWrites = h.upgrades.slice(upgradesBefore);
   assert.equal(container(h, 'menu-count').content, countBefore, 'list right count is never touched');
   assert.ok(captionWrites.every(u => u.containerName !== 'menu-count'), 'menu-count never repaints during Jarvis');
-  assert.equal(container(h, 'jarvis-caption').content, 'Not a navigation command');
+  assert.equal(jarvisShown(h), 'JARVIS / Not a navigation command');
+  assert.equal(listHome.content.trim(), 'Standby · say Hey Jarvis', 'the slot keeps standby while the popup shows the result');
   // Action Menu: Row 0 middle home, items shifted to y32 so row 1 is never truncated.
   await h.key(',', { ctrlKey: true });
   const actionHome = container(h, 'jarvis-caption');
@@ -7322,8 +7340,9 @@ test('Jarvis home anchors in Row 0 middle on lists/Action Menu and bottom status
   const textWrites = h.upgrades.slice(textUpgradesBefore);
   assert.equal(container(h, 'body').content, bodyBefore, 'reader body text is 100% untouched');
   assert.ok(textWrites.every(u => u.containerName !== 'body' && u.containerName !== 'head'), 'body and head never repaint');
-  // The text-page home is 464 px wide: the prefix stays.
-  assert.equal(container(h, 'jarvis-caption').content, 'Jarvis: Not a navigation command');
+  // The result is in the popup; the reader footer (status and page counter) is not touched.
+  assert.equal(jarvisShown(h), 'JARVIS / Not a navigation command');
+  assert.ok(textWrites.every(u => u.containerName !== 'hint' && u.containerName !== 'voice'), 'footer never repaints for Jarvis');
   assert.match(container(h, 'hint').content, /Pg\d+\/\d+/);
 });
 
@@ -7363,24 +7382,40 @@ test('Jarvis follow-up chatter shows dim ellipsis in the home without flashing N
   assert.match(container(h, 'jarvis-caption').content, /…/, 'shows subtle ellipsis in the home');
 });
 
-test('Jarvis pixel lists and pixel text pages paint only the home tiles and leave body untouched', async () => {
+test('Jarvis popup on pixel lists and pixel text pages changes no pixel outside the box and restores the tiles exactly', async () => {
   const h = await harness(8, true, 'tap', '', 0, false, '', '', '', {
     ...wakePaging, capabilities: { wakeWord: true },
     storage: { 'wake-word-enabled': 'on', 'list-text': 'terminus', 'reader-text': 'terminus' },
   });
-  // Pixel list: top tiles carry steady Jarvis in Row 0 middle; bottom tiles untouched on caption update.
+  // Pixel pages mount no native Jarvis containers: the popup is painted into the four tiles.
   assert.ok(h.pages.at(-1).textObject.every(box => !box.containerName.startsWith('jarvis-')));
   await h.pick(2);
-  // Pixel text page: wake caption touches only bottom status tiles (fine-2, fine-3), never top body tiles (fine-0, fine-1).
-  const topBefore = ['fine-0', 'fine-1'].map(n => Array.from(h.images.findLast(i => i.containerName === n).imageData));
-  const imgCountBefore = h.images.length;
+  const names = ['fine-0', 'fine-1', 'fine-2', 'fine-3'];
+  const tiles = () => names.map(n => Array.from(h.images.findLast(i => i.containerName === n).imageData));
+  const before = tiles();
+  const builds = h.pages.length;
   await sayWake(h, 'unmatched phrase');
-  const writtenNames = new Set(h.images.slice(imgCountBefore).map(i => i.containerName));
-  assert.ok(!writtenNames.has('fine-0') && !writtenNames.has('fine-1'), 'pixel reader top tiles never repaint for Jarvis');
-  const topAfter = ['fine-0', 'fine-1'].map(n => Array.from(h.images.findLast(i => i.containerName === n).imageData));
-  assert.deepEqual(topAfter, topBefore, 'pixel reader body pixels stay byte-identical');
+  const during = tiles();
+  const box = jarvisDisplay.JARVIS_POPUP;
+  let changedInside = 0;
+  for (const [i, tile] of FINE_TILES_FOR_TEST.entries()) {
+    for (let y = 0; y < tile.height; y++) for (let x = 0; x < tile.width; x++) {
+      const px = tile.xPosition + x, py = tile.yPosition + y, k = y * tile.width + x;
+      const inside = px >= box.x && px < box.x + box.width && py >= box.y && py < box.y + box.height;
+      if (!inside) assert.equal(during[i][k], before[i][k], `pixel ${px},${py} outside the popup is unchanged`);
+      else if (during[i][k] !== before[i][k]) changedInside++;
+    }
+  }
+  assert.ok(changedInside > 500, 'the popup is drawn');
+  assert.equal(h.pages.length, builds, 'a pixel popup never rebuilds the page');
+  const expiry = [...h.timeouts].find(([, timer]) => timer.delay === 1500);
+  assert.ok(expiry, 'the result expires');
+  h.timeouts.delete(expiry[0]);
+  expiry[1].fn();
+  await h.flush();
+  assert.deepEqual(tiles(), before, 'closing resends the underlying tiles exactly');
+  assert.equal(h.pages.length, builds);
 });
-
 test('Jarvis text-page home keeps a constant x position across status texts of different lengths and progress updates (Native and pixel)', async () => {
   const longReply = Array.from({ length: 120 }, (_, i) => `Line ${i + 1}: Coding output paragraph text.`).join('\n');
   let activityReply = { state: 'waiting', elapsedSeconds: null };
