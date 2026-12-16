@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-16. Current beta: **1.0.400**. Finance publication uses the approved 1.0.300 build and its `store/screenshots/portal-1298/` set. The copy below describes the seven released styles.
+Updated: 2026-12-16. Current beta: **1.0.401**. Finance publication uses the approved 1.0.300 build and its `store/screenshots/portal-1298/` set. The copy below describes the seven released styles.
 
 Open this file when you update a release in Even Hub:
 
@@ -829,5 +829,5 @@ Novedades desde 1.0.233: la pantalla HUD ofrece siete estilos y muestra la hora,
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.400: Power level: the sound no longer cuts out just before 200,000,000; the boom now lands with the explosion on the glasses. New: Overlay. Choose Camera in Settings > Glasses preview, or open the full-screen Overlay, to see the power level HUD over your phone camera, then capture a photo to share or save.
+1.0.401: Overlay: the live camera is not available inside the Even app, so the shutter now takes a photo and lays the Overlay over it, ready to share or save. New: an Amber Overlay frame next to Neon (Settings > Glasses preview, or the toggle in the Overlay view).
 <!-- whatsnew:end -->

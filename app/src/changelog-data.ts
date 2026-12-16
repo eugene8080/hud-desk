@@ -13,6 +13,17 @@ export const CHANGELOG_URL = "https://eugene8080.github.io/hud-desk/changelog.ht
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "1.0.401",
+    "anchor": "v1-0-401",
+    "date": "2026-12-16",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "Overlay: the live camera is not available inside the Even app, so the shutter now takes a photo and lays the Overlay over it, ready to share or save.",
+      "New: an Amber Overlay frame next to Neon (Settings > Glasses preview, or the toggle in the Overlay view)."
+    ]
+  },
+  {
     "version": "1.0.400",
     "anchor": "v1-0-400",
     "date": "2026-12-16",
@@ -105,16 +116,6 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     "items": [
       "Jarvis notices the end of a command more reliably, and a wake word with nothing after it ends after 1.5 seconds.",
       "Saying the wake word again while Jarvis listens now gets a reply."
-    ]
-  },
-  {
-    "version": "1.0.391",
-    "anchor": "v1-0-391",
-    "date": "2026-12-16",
-    "publicRelease": false,
-    "paragraphs": [],
-    "items": [
-      "New glasses screen timeout (Settings > Glasses display): the glasses show a blank page after the time you choose, and the next touch brings the page back without acting on it. The default is Never."
     ]
   }
 ];

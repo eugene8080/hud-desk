@@ -7,6 +7,11 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.401 — 2026-12-16
+
+- Overlay: the live camera is not available inside the Even app, so the shutter now takes a photo and lays the Overlay over it, ready to share or save.
+- New: an Amber Overlay frame next to Neon (Settings > Glasses preview, or the toggle in the Overlay view).
+
 ## 1.0.400 — 2026-12-16
 
 - Power level: the sound no longer cuts out just before 200,000,000; the boom now lands with the explosion on the glasses.

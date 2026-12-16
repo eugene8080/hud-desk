@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-16 UTC beta 1.0.401 (bridge unchanged, 1.0.397): merged worker overlay-photo (Claude Opus, a9ef9829). On Eugene's Android the Even WebView rejects getUserMedia with NotAllowedError and no prompt, although the Even app holds the camera permission; Overlay now takes a photo through the file input (capture=environment) and composites the HUD over it. Amber frame style from mockup 02 (cut + FlashVSR 2x), Neon/Amber setting. docs/sdk-feature-requests.md: Camera for Even Hub plugins, with a draft message for Eugene to post. Open: Even app check of the photo picker.
+
 2026-12-16 UTC worker overlay-photo (Claude Opus 5.5, task `task_762c5a0dfbbd`), branch `eugene8080/overlay-photo`, not
 released, no push, no bridge restart (brief); bridge/ unchanged. (1) Photo fallback. Eugene on beta 1.0.400 (Android):
 "camera not available" in the Glasses preview and the Overlay although the Even app has the camera permission. The
