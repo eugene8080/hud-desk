@@ -25,6 +25,8 @@ export type BandJarvisFrame = {
   irisFrame?: number;
   idleAnimated?: boolean;
   standbyLabel?: string;
+  // Short standby label where the full one does not fit (wakeStandbyShort, 'Jarvis standby').
+  standbyShort?: string;
   power?: HudJarvisPower;
 };
 

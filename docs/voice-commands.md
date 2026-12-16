@@ -110,6 +110,14 @@ or search on the phone. The lookup code (`app/src/markets-lookup.ts`, provider s
 typed search in Markets ([markets.md](markets.md)). The spoken lookup's parse rules, listing understanding and
 measurements are in this file's git history (before commit `7c676f4c`).
 
+## What the glasses show (since 2026-12-16)
+
+Idle, the wake detector is waiting: **Standby · say Hey Jarvis**, or **Jarvis standby** where that does not fit. After
+the wake word: **Jarvis: say a command**. In the follow-up window, when no wake word is needed: **Next command? 8s**.
+The idle label never says "listening": people read "Jarvis listening" as "speak now" and said a navigation word
+without the wake word (Eugene, 2026-12-16). Details: [jarvis-navigation.md](jarvis-navigation.md), "One display on
+every surface".
+
 ## Capture since 2026-12-16 (navigation only)
 
 Commands are one to three words, so capture is short (`bridge/wake-word.mjs` createEndpoint, `app/src/wake-word.ts`):

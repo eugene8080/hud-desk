@@ -71,6 +71,16 @@ A command that does not apply on the current screen answers **Could not run comm
   menus, Markets, Coding, AI Chat), never over content.
 - States: `Jarvis ...` while listening; the live words heard, updated while speaking; then the result or
   **Not a navigation command**.
+- Labels (Eugene, 2026-12-16: an idle label that read like "Jarvis listening" made people say a navigation word
+  without the wake word), on every surface and the phone's wake indicator, nine languages:
+  - Idle (wake detector running): **Standby · say Hey Jarvis** (`wakeStandby`); where it does not fit,
+    **Jarvis standby** (`wakeStandbyShort`); never "[Hey Jarvis]" or "Jarvis" alone (`standbyForRoom` in
+    `app/src/wake-targets.ts`, the HUD panels, Prism and the band renderer).
+  - Awake, waiting for the command: **Jarvis: say a command** (`wakeAwake`; HUD panels keep their own JARVIS prefix).
+  - Follow-up window (no wake word needed): **Next command? 8s** (`wakeFollowNext`). "Listening" (`wakeListening`)
+    was removed.
+  - The text-page slot is 144 px native (x 216-360) and 17 cells in the pixel fonts, so the short label fits in every
+    language.
 - One shared render routine used by all surfaces; a golden image per surface guards against overlap.
 
 ## Phases
