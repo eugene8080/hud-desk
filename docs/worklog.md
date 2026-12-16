@@ -16,6 +16,26 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-16 UTC worker overlay-photo (Claude Opus 5.5, task `task_032fa1af6314`), branch `eugene8080/overlay-photo`, not
+released, no push, no bridge restart (brief); bridge/ unchanged. Eugene on beta 1.0.401 (Android): auto-open did
+nothing, the Camera chip only showed the unavailable line, Open Overlay showed a Take photo bubble and the shutter, and
+after taking and confirming a photo nothing appeared anywhere. Evidence (bridge log `.local/custom-output.log`):
+`Overlay: photo chooser opened (shutter|preview|view)` many times and never a decoded, failed or 'closed without a
+photo' line after it, so no `change` event reached the page (or it reloaded); in 1.0.401 the input sat inside the view
+and nothing checked it on return. Fix and redesign, photo game (docs/overlay.md "Photo game"): photo mode saved
+(`overlay-camera` = `photo`); one permanent input outside the view; `createPhotoPick` (`app/src/overlay-game.ts`)
+keeps the pick in sessionStorage, stops and closes nothing while it is pending, re-checks the files on visible /
+pageshow / focus and after 2 s, reports an empty return or a reload, and then switches to the gallery chooser (no
+`capture`, saved `overlay-gallery`); decode via createImageBitmap, else FileReader -> img, cap 2048 px; the shutter is
+the one control (pick, then scan); the globe is dragged and pinched onto the face; a 2.6 s count-up with the build-up
+sound (`powerLevelSound.play`) and the glasses' odds; then Share / Download / Save on the PC / Retake, exporting what
+the screen shows. Auto-open works in photo mode without permission; the Camera chip opens the Overlay. Glasses
+preview card in photo mode (coordinator): one Open Overlay button, how-to line, toggle usable, privacy note. One
+`Overlay photo: ...` log line per step. Tests: new `tests/overlay-game.test.mjs` (15), full suite 2543 pass / 0 fail / 2 skipped, tsc and build pass; fixture `?photo` mode and
+`scripts/overlay-game-shot.mjs` (headless Edge, localhost) made the screenshots sent to Eugene's Telegram (card,
+placing, scan, share). NOT verified: the Even app itself (whether its chooser returns a file at all; if neither the
+camera nor the gallery route returns one, the log now shows which step stops).
+
 2026-12-16 UTC beta 1.0.401 (bridge unchanged, 1.0.397): merged worker overlay-photo (Claude Opus, a9ef9829). On Eugene's Android the Even WebView rejects getUserMedia with NotAllowedError and no prompt, although the Even app holds the camera permission; Overlay now takes a photo through the file input (capture=environment) and composites the HUD over it. Amber frame style from mockup 02 (cut + FlashVSR 2x), Neon/Amber setting. docs/sdk-feature-requests.md: Camera for Even Hub plugins, with a draft message for Eugene to post. Open: Even app check of the photo picker.
 
 2026-12-16 UTC worker overlay-photo (Claude Opus 5.5, task `task_762c5a0dfbbd`), branch `eugene8080/overlay-photo`, not
