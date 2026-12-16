@@ -16,6 +16,26 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-16 UTC worker explosion-2 (Claude Opus 5.5, task `task_56177bceaaa6`), branch `eugene8080/explosion-2`, not
+released, no push, no bridge restart (brief); bridge/ unchanged. Eugene on betas 1.0.396-1.0.398: the cloud was "too
+cartoon like", the first cloud's edges "too sharp", and the static screen "loads too slowly". Done: the explosion
+(`renderExplosionFrame`, `app/src/power-level-explosion.ts`) is now a Gaussian glow blooming from the centre, one faint
+noise-broken shock ring, and a cloud built from four rotated, upward-drifting octaves of value noise that boils, rises,
+erodes from 5 s into drifting particles and is black by 9.7 s; a dither by perceived brightness makes its edge sparse
+dim specks. The static phase is gone (`POWER_STATIC_MS`, `renderStaticFrame`, `staticSamples` removed): the sequence is
+build-up then explosion, and the page is restored when the cloud has faded. Sound: one 10 s buffer whose rumble
+cross-fades into TV-static hiss from 5 s (`POWER_EXPLOSION_HISS_FROM`, shared with the cloud's dissipation), silent at
+10 s. main.ts: only the static hook and its window time removed. Measured: the simulator shows levels 1-8 as green 96,
+131, 157, 179, 197, 214, 230, 244 and 9-15 as 255 (captures, this run), which is why the old dithered smoke looked flat
+and hard. Simulator run (`scripts/check-power-explosion-simulator.mjs`, fixture 8851, simulator 9951): explosion 81
+passes, 318 tile writes in 10.0 s (8.1 passes/s); restore differences HUD 0.04, Coding list after a voice "stop" in the
+explosion 0.00, HUD after a double-click in the build-up 0.05. Render about 90 ms a frame in Node. New strip and GIF in
+`docs/power-explosion/`; WAV at `.local/power-explosion/power-level-200m.wav` (not tracked, 0.9 MB); all three sent to
+Telegram. Checks: tsc clean, app build OK, `tests/power-explosion.test.mjs` 20/20 (new: soft edge, hiss in the fade,
+cancel late in the explosion for both build-ups), full suite 2476 tests, 2474 pass, 2 skipped, 0 fail. Open: G2 frame
+rate (expected about 1.4-1.6 passes/s, write-bound) and whether the G2's level curve matches the simulator's; not
+done: the phone camera / Overlay hooks (other worker).
+
 2026-12-16 UTC beta 1.0.398 (bridge unchanged, 1.0.397): merged worker power-secret (Codex GPT-6.2 Sol, 1e6ac68d): hidden triggers for the 200,000,000 power level (seven taps on the version in Settings > Help primes the next scan; phrases maximum / max / full power level; Ctrl+9 and Ctrl+Shift+9). Deliberately not in CHANGELOG.md, README, store/ or the voice commands page (changelog says Fixes and polish). Open: G2 check.
 
 2026-12-16 UTC worker power-secret (Codex GPT-6.2 Sol, task `task_ff8d9432eebf`). Seven taps on the

@@ -1,4 +1,4 @@
-# Power level 200,000,000: overload, explosion, static
+# Power level 200,000,000: overload, then an explosion
 
 Updated: 2026-12-16
 
@@ -11,7 +11,12 @@ overload and then jarvis explodes (with an explode sound) with the explosion las
 up, 10 second explosion animation) after which a static screen fills two middle rectangles (like the sodium visor
 dimensions). and user can say exit or stop or back to cancel out of the long animation."
 
-![HUD build-up, explosion and static on the simulator](power-explosion/strip.png)
+Eugene (2026-12-16, on betas 1.0.396-1.0.398, with an annotated frame strip): "The cloud explosion is too cartoon like.
+Especially the first cloud which has edges that are too sharp. Also get rid of the last static screen and just keep the
+cloud with static sound. The static screen loads too slowly." Since then the cloud is drawn from fractal noise with a
+dithered, particle edge, there is no static screen, and the hiss plays under the dissipating cloud.
+
+![HUD build-up and explosion on the simulator](power-explosion/strip.png)
 
 Animated: [power-explosion/boom.gif](power-explosion/boom.gif). The build-up on a surface without the HUD readout (the
 Coding list): [power-explosion/list-buildup.png](power-explosion/list-buildup.png).
@@ -34,13 +39,13 @@ build-up     10.0 s  counter climbs, pegs at 200,000,000 over  beeps speed up (t
                      the last 10% of the scan; OVERLOAD        apart) into one continuous
                      flashes faster and faster (every 4th      tone that rises to the end;
                      frame down to every frame)                OVERLOAD pulses close in
-explosion    10.0 s  full screen: white flash (0.4 s), a       crack, deep boom, rumble,
-                     billowing fireball, three shockwave       crackling debris, fading
-                     rings, debris streaks, then a rising      out over the last 1.5 s
-                     smoke cloud with falling embers, black
-static        5.0 s  TV snow in the two Sodium Visor band      faint hiss
-                     rectangles (288 x 144 at y 72, x 0 and
-                     x 288), fading in and out
+explosion    10.0 s  full screen: a glow blooms from the       crack, deep boom, rumble,
+                     centre (0-1 s), one faint broken shock    crackling debris
+                     ring; a hot fireball swells into a
+                     turbulent cloud that rises and spreads
+  dissipate  from 5 s  the cloud thins from its edges, sheds   the rumble cross-fades into
+                     drifting particles and dims; black by     TV-static hiss (full by
+                     9.7 s                                     7 s), all silent at 10 s
 end                  the page underneath comes back exactly
 ```
 
@@ -51,9 +56,25 @@ end                  the page underneath comes back exactly
 - The band numbers come from the private style module `app/src/hud-home/styles/private/sodium-band.ts` (`BAND_Y0` 72,
   `BAND_H` 144). Public builds have no private modules, so `app/src/power-level-explosion.ts` holds them as constants.
 
+## The cloud
+
+`renderExplosionFrame` in `app/src/power-level-explosion.ts` (a pure function of the seeded scene and the time):
+
+- Shape: an elliptical falloff from the centre (flatter below, domed on top), cut into by four octaves of value noise.
+  The noise cuts little at first (a glowing ball) and deeply once it billows. Each octave is rotated by its own angle
+  (no horizontal or vertical grain) and drifts upward at its own speed, the fine ones faster, so the cloud boils and
+  rises. From 5 s an erosion term eats it from the thin parts inward.
+- Shading: the billows are brighter than the gaps, the fine octaves add grain inside them, and a white-hot core cools
+  over the first two seconds.
+- Dither by perceived brightness. The simulator's captures show the 16 levels unevenly: level 1 at about 38% of full
+  green, level 4 at 70%, every level from 9 up at 100% (`PERCEIVED`). A gray ramp therefore looks flat and bright, so
+  the falloff comes from how many pixels are lit: each pixel rounds at random between the two levels around its wanted
+  brightness, and below level 1 it is off or level 1. The faint edge is sparse, dim specks.
+- Cost: about 90 ms a frame in Node on the PC (noise on a 2-pixel grid, interpolated). The glasses write is the limit.
+
 ## Cancel
 
-At any point of the build-up, explosion or static:
+At any point of the build-up or the explosion (including while the cloud dissipates under the hiss):
 
 - Say **exit**, **stop**, **back** or **cancel**, without the wake word. Up to two other words may come with it ("stop
   it", "go back", "Hey Jarvis, stop"); a longer sentence never cancels (`isPowerExplosionCancel`).
@@ -81,22 +102,26 @@ The takeover is a cover in the screen-timeout layer (`cover`, `coverImage`, `unc
 
 The takeover page: container 1 is a full-screen, borderless, empty text with event capture (as the screen-timeout blank
 page), so the app, its ring events and the microphone stay mounted; the image tiles sit above it. Layout `full`: four
-288 x 144 tiles; layout `band`: the two Sodium band rectangles.
+288 x 144 tiles (the explosion); layout `band`: the two Sodium band rectangles (the takeover's own build-up).
 
 ## Frame rate on the G2
 
 One 288 x 144 image write takes about 145-150 ms on the G2. The controller renders a frame for the current time,
-writes only the tiles that changed (coalesced), and starts each pass at the next tile. Expected on the G2: about 1.6
-full-screen passes a second in the explosion (four tiles) and about 3.3 in the build-up and static (two tiles). The
-white flash holds for 0.4 s so all four tiles show it. The simulator writes faster (about 29 tile writes a second);
-see the worklog entry for the measured numbers.
+writes only the tiles that changed (coalesced), and starts each pass at the next tile. Every noise frame changes all
+four tiles, so the explosion is write-bound: expected on the G2 about 1.4-1.6 full-screen passes a second (four writes
+plus a render of about 90 ms), and about 3.3 in the takeover's build-up (two tiles). Each pass draws the frame for its
+own time, so a slow display shows fewer frames of the same 10 s, not a slower explosion. The bloom's core holds for
+0.25 s and then spreads over about a second, so the first pass shows the core and the next the wide glow. Simulator,
+2026-12-16: 8.1 passes (31.8 tile writes) a second; G2 not yet measured.
 
 ## Sound
 
-`app/src/power-level-explosion-sound.ts`: the explosion and the hiss are computed samples (seeded, original synthesis)
-played through the phone's Web Audio context shared with the build-up sound, and only when the power level sound is
-on (Settings, "Power level sound"). The build-up uses the oscillator schedule in `app/src/power-level-sound.ts`.
-`scripts/render-power-explosion-preview.mjs` writes the whole 25 s sound to a WAV.
+`app/src/power-level-explosion-sound.ts`: the explosion is one 10 s buffer of computed samples (seeded, original
+synthesis): crack, boom, rumble and debris crackles; from 5 s the rumble cross-fades into TV-static hiss (full at 7 s,
+gone rumble at 8 s), and everything fades out over the last 1.2 s. `POWER_EXPLOSION_HISS_FROM` is also when the cloud
+starts to dissipate. It plays through the phone's Web Audio context shared with the build-up sound, and only when the
+power level sound is on (Settings, "Power level sound"). The build-up uses the oscillator schedule in
+`app/src/power-level-sound.ts`. `scripts/render-power-explosion-preview.mjs` writes the whole 20 s sound to a WAV.
 
 The sound plays on the phone and the microphone is on the glasses, so the explosion should not reach the wake word.
 Every utterance heard during the sequence and every phase change are logged to the bridge log (`[power-explosion]`)
@@ -109,7 +134,8 @@ file                                         what
 -------------------------------------------  ----------------------------------------
 app/src/power-level-explosion.ts             layouts, renderers, cancel words, the
                                              sequence controller
-app/src/power-level-explosion-sound.ts       explosion and hiss samples, player
+app/src/power-level-explosion-sound.ts       explosion samples (hiss in the fade),
+                                             player
 app/src/power-level-sound.ts                 200M build-up schedule
 app/src/wake-word.ts                         readings, 200M timeline, held window
 app/src/screen-timeout.ts                    cover / coverImage / uncover

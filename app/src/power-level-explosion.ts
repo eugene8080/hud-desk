@@ -1,19 +1,22 @@
-// Power level 200,000,000: overload, explosion, static (docs/power-explosion.md; Eugene, 2026-12-16).
+// Power level 200,000,000: overload, then an explosion (docs/power-explosion.md; Eugene, 2026-12-16).
 //
 // "detect power level should go from 1 to 200,000,000. and if it hits 200 million, it should flash overload and then
 // jarvis explodes (with an explode sound) with the explosion lasting another 10 seconds (10 sec build up, 10 second
 // explosion animation) after which a static screen fills two middle rectangles (like the sodium visor dimensions).
 // and user can say exit or stop or back to cancel out of the long animation."
+// Then, on beta 1.0.396-1.0.398: "The cloud explosion is too cartoon like. ... Also get rid of the last static screen
+// and just keep the cloud with static sound. The static screen loads too slowly." So there is no static phase: the
+// hiss plays under the dissipating cloud and the page comes back when the cloud has faded.
 //
-// This module holds everything that does not need the app: the takeover layouts, the three renderers (a build-up for
-// surfaces without the HUD power readout, the explosion, the static), the cancel words, and the controller that runs
+// This module holds everything that does not need the app: the takeover layouts, the two renderers (a build-up for
+// surfaces without the HUD power readout, the explosion), the cancel words, and the controller that runs
 // the sequence against injected writes and a clock. main.ts supplies the glasses writes (through the screen-timeout
 // cover in screen-timeout.ts, which keeps the page underneath and puts it back exactly), the sounds and the wake word.
 //
 // Pixels: Gray8, one byte per pixel, on the 16 G2 levels (n * 17). main.ts applies the user's brightness.
 
 import { buildPowerLevelTimeline, POWER_LEVEL_MAX, POWER_LEVEL_TOTAL_FRAMES, type PowerLevelFrame } from './wake-word';
-import { seededRandom } from './power-level-explosion-sound';
+import { POWER_EXPLOSION_HISS_FROM, seededRandom } from './power-level-explosion-sound';
 
 export const SCREEN_W = 576;
 export const SCREEN_H = 288;
@@ -23,7 +26,6 @@ export const TILE_H = 144;
 export const POWER_BUILDUP_FRAME_MS = 145;
 export const POWER_BUILDUP_MS = POWER_LEVEL_TOTAL_FRAMES * POWER_BUILDUP_FRAME_MS;
 export const POWER_EXPLOSION_MS = 10_000;
-export const POWER_STATIC_MS = 5_000;
 // If the HUD's own build-up never reports its end (a dropped animator), the explosion starts anyway after this.
 export const POWER_EXTERNAL_BUILDUP_GRACE_MS = 4_000;
 // The shortest time between two write passes. One 288 x 144 tile write takes about 145-150 ms on the G2 (measured,
@@ -235,166 +237,237 @@ export function renderBuildupFrame(frame: PowerLevelFrame): number[][] {
 
 // ---- Explosion ------------------------------------------------------------------------------------------------------
 
-type Debris = { angle: number; speed: number; launch: number; life: number; size: number; drag: number; spark: boolean };
-// A puff is one round lobe of the fireball and, later, of the smoke cloud: the cloud is the union of the puffs.
-type Puff = { angle: number; reach: number; size: number; drift: number; phase: number };
-export type ExplosionScene = { seed: number; debris: Debris[]; puffs: Puff[];
-  ember: Array<{ x: number; y: number; at: number; life: number; fall: number }> };
+// Eugene (2026-12-16, on beta 1.0.396-1.0.398): "The cloud explosion is too cartoon like. Especially the first cloud
+// which has edges that are too sharp." So the cloud is no longer a union of round puffs with stepped rims. It is a
+// density field: an elliptical falloff from the centre, bitten into by fractal value noise (four octaves that drift
+// upward at different speeds, so the cloud boils and rises), shaded by the same noise, and written through a
+// stochastic dither whose low end is all-or-nothing, so a thin edge breaks up into specks instead of a hard line.
+
+// A 256 x 256 lattice of seeded random values; value noise interpolates it. A table (rather than hashing each lattice
+// corner) keeps a 576 x 288 frame of four-octave noise to a few tens of milliseconds on a phone.
+const LATTICE = 256;
+type Spark = { angle: number; speed: number; life: number; level: number };
+// A mote is a particle that leaves the cloud while it dissipates: a point of the cloud (in cloud units) that drifts up
+// and sideways from its birth time.
+type Mote = { ux: number; uy: number; born: number; life: number; rise: number; sway: number; phase: number; level: number };
+export type ExplosionScene = { seed: number; lattice: Float32Array; sparks: Spark[]; motes: Mote[] };
 
 // The random parts of one explosion, fixed by the seed so a frame is a pure function of (scene, time).
 export function explosionScene(seed = 7): ExplosionScene {
   const rand = seededRandom(seed);
-  const debris: Debris[] = Array.from({ length: 140 }, () => ({
-    angle: rand() * Math.PI * 2,
-    speed: 90 + rand() * 280,
-    launch: rand() * 0.35,
-    life: 2.5 + rand() * 5,
-    size: rand() < 0.2 ? 3 : 2,
-    drag: 0.35 + rand() * 0.5,
-    spark: rand() < 0.4,
+  const lattice = new Float32Array(LATTICE * LATTICE);
+  for (let i = 0; i < lattice.length; i++) lattice[i] = rand();
+  // A few dim sparks thrown out by the blast; Eugene's strip showed the old 140 bright streaks as clutter.
+  const sparks: Spark[] = Array.from({ length: 48 }, () => ({
+    angle: rand() * Math.PI * 2, speed: 140 + rand() * 260, life: 0.6 + rand() * 1.6, level: 90 + rand() * 80,
   }));
-  const puffs: Puff[] = Array.from({ length: 16 }, (_, i) => ({
-    angle: (i / 16) * Math.PI * 2 + (rand() - 0.5) * 0.5,
-    reach: 0.25 + rand() * 0.45,
-    size: 0.42 + rand() * 0.25,
-    drift: 0.6 + rand() * 0.8,
-    phase: rand() * Math.PI * 2,
-  }));
-  const ember = Array.from({ length: 260 }, () => ({
-    x: rand() * SCREEN_W, y: rand() * SCREEN_H, at: 1.5 + rand() * 7.5, life: 0.5 + rand() * 1.6, fall: 6 + rand() * 20,
-  }));
-  return { seed, debris, puffs, ember };
+  const motes: Mote[] = Array.from({ length: 320 }, () => {
+    const a = rand() * Math.PI * 2, r = Math.sqrt(rand()) * 1.05;
+    return { ux: Math.cos(a) * r, uy: Math.sin(a) * r, born: 3.2 + rand() * 5.6, life: 1.2 + rand() * 2.2,
+      rise: 10 + rand() * 26, sway: 4 + rand() * 10, phase: rand() * Math.PI * 2, level: 110 + rand() * 120 };
+  });
+  return { seed, lattice, sparks, motes };
 }
+
+// Value noise in 0..1: bilinear over the lattice with a smoothstep fade, so there are no grid creases.
+function valueNoise(lattice: Float32Array, x: number, y: number): number {
+  const xf = Math.floor(x), yf = Math.floor(y);
+  const fx = x - xf, fy = y - yf;
+  // `& 255` wraps the lattice (LATTICE is a power of two); the period, 256 cells, is far wider than the screen.
+  const x0 = xf & 255, y0 = yf & 255, x1 = (x0 + 1) & 255, y1 = (y0 + 1) & 255;
+  const a = lattice[y0 * LATTICE + x0], b = lattice[y0 * LATTICE + x1];
+  const c = lattice[y1 * LATTICE + x0], d = lattice[y1 * LATTICE + x1];
+  const u = fx * fx * (3 - 2 * fx), v = fy * fy * (3 - 2 * fy);
+  return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v;
+}
+
+// The two parts of the cloud's fractal noise at a pixel, both 0..1: `n`, all four octaves (shape and shading), and
+// `high`, the two fine octaves alone (grain inside the billows). Each octave is rotated by its own angle, which hides
+// the lattice's horizontal and vertical grain, and samples further down the lattice as time goes on (y + t * speed),
+// so its features move up the screen; the finer octaves move faster and sideways too, which reads as turbulence
+// inside a rising cloud. The offsets (17.3, 31.7, ...) only decorrelate the octaves.
+const OCTAVES = [
+  { scale: 1 / 60, cos: Math.cos(0.4), sin: Math.sin(0.4), vx: 0.10, vy: 0.28, ox: 0, oy: 0, amp: 0.5 },
+  { scale: 1 / 30, cos: Math.cos(1.3), sin: Math.sin(1.3), vx: -0.22, vy: 0.55, ox: 17.3, oy: 31.7, amp: 0.25 },
+  { scale: 1 / 15, cos: Math.cos(2.1), sin: Math.sin(2.1), vx: 0.45, vy: 1.1, ox: 53.1, oy: 7.9, amp: 0.125 },
+  { scale: 1 / 7.5, cos: Math.cos(2.9), sin: Math.sin(2.9), vx: -0.9, vy: 2.0, ox: 91.7, oy: 63.3, amp: 0.0625 },
+] as const;
+function cloudNoise(lattice: Float32Array, x: number, y: number, t: number): [number, number] {
+  let all = 0, fine = 0;
+  for (let o = 0; o < OCTAVES.length; o++) {
+    const q = OCTAVES[o];
+    const u = (x * q.cos - y * q.sin) * q.scale + q.ox + t * q.vx;
+    const v = (x * q.sin + y * q.cos) * q.scale + q.oy + t * q.vy;
+    const value = valueNoise(lattice, u, v) * q.amp;
+    all += value;
+    if (o >= 2) fine += value;
+  }
+  return [all / 0.9375, fine / 0.1875];
+}
+// Bilinear read of a grid at cell k (row width w) with fractions fx, fy in 0..1.
+function lerp2(grid: Float32Array, k: number, w: number, fx: number, fy: number): number {
+  const a = grid[k], b = grid[k + 1], c = grid[k + w], d = grid[k + w + 1];
+  return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+}
+
+// How bright each G2 level looks, 0..1, measured from the simulator's glasses captures (2026-12-16: levels 1-8 show as
+// green 96, 131, 157, 179, 197, 214, 230, 244 of 255; 9 and up as 255). PERCEIVED_LEVEL is the level for each entry; the
+// last entry uses level 15 so the top stays at full brightness on a display that does separate 9..15.
+const PERCEIVED = [0, 96 / 255, 131 / 255, 157 / 255, 179 / 255, 197 / 255, 214 / 255, 230 / 255, 244 / 255, 1] as const;
+const PERCEIVED_LEVEL = [0, 1, 2, 3, 4, 5, 6, 7, 8, 15] as const;
 
 const smooth = (a: number, b: number, x: number) => { const k = Math.max(0, Math.min(1, (x - a) / (b - a))); return k * k * (3 - 2 * k); };
 
+// The explosion's own timeline in seconds (0 .. 10), shared with the sound (power-level-explosion-sound.ts) so the hiss
+// comes in as the cloud breaks up.
+export const EXPLOSION_DISSIPATE_FROM = POWER_EXPLOSION_HISS_FROM; // the cloud thins and sheds particles; the hiss comes in
+export const EXPLOSION_FADED_AT = 9.7;       // nothing left on screen
+
 // One explosion frame at `ms` (0 .. POWER_EXPLOSION_MS), full screen, 576 x 288, cut into the four 'full' tiles.
-// White flash -> a billowing fireball -> three shockwave rings and debris -> the fireball cools into a rising, thinning
-// smoke cloud with falling embers -> black.
+// A glow blooms from the centre -> a hot, boiling fireball swells and rises -> it cools into a turbulent cloud ->
+// the cloud thins, breaks into drifting particles and dims to black.
 export function renderExplosionFrame(scene: ExplosionScene, ms: number): number[][] {
   const g = gray(SCREEN_W, SCREEN_H);
+  const W = SCREEN_W, H = SCREEN_H;
   const t = Math.max(0, Math.min(POWER_EXPLOSION_MS, ms)) / 1000;
-  const cx = SCREEN_W / 2, cy = SCREEN_H / 2;
-  // Each frame's grain comes from (seed, frame time), so the same time draws the same frame.
-  const grain = seededRandom(scene.seed * 7919 + Math.round(ms));
+  const field = new Float32Array(W * H); // brightness 0..255 before the dither, summed (light adds up)
+  const ox = W / 2, oy = H / 2 + 16;     // the blast point, below the middle so the cloud has room to rise
 
-  // 1. Flash: the whole screen white for 0.4 s, then gone by 1.1 s. It holds long enough for all four tiles to be
-  // written on the G2 (about 150 ms each), so the whole screen flashes, not one tile after another.
-  const flash = t < 0.4 ? 255 : t < 1.1 ? 255 * (1 - (t - 0.4) / 0.7) ** 2 : 0;
-  if (flash > 0) g.px.fill(Math.round(flash));
-
-  // 2. Fireball, then smoke: puffs around a swelling core. Hot (bright, solid) for the first second or two, then it
-  // cools (dimmer, dithered like smoke), rises and spreads, and thins out by 9.5 s.
-  const radius = 24 + 92 * (1 - Math.exp(-t / 0.55)) + 4 * Math.max(0, t - 2);
-  const hot = 255 * Math.exp(-t / 1.3);
-  const smoke = 85 * smooth(0.8, 2.5, t) * (1 - smooth(5.5, 9.5, t));
-  const lift = 9 * Math.max(0, t - 1.5) ** 1.15; // the cloud rises
-  const level = Math.max(hot, smoke);
-  if (level > 8) {
-    const centres = scene.puffs.map(puff => {
-      const wob = 1 + 0.08 * Math.sin(t * puff.drift * 3 + puff.phase);
-      const reach = radius * puff.reach * (1 + 0.15 * Math.min(1, t / 3) * puff.drift);
-      return { x: cx + Math.cos(puff.angle) * reach * 1.25, y: cy - lift + Math.sin(puff.angle) * reach * 0.8,
-        r: radius * puff.size * wob, r2: (radius * puff.size * wob) ** 2 };
-    });
-    centres.push({ x: cx, y: cy - lift, r: radius * 0.62, r2: (radius * 0.62) ** 2 });
-    const x0 = Math.max(0, Math.floor(Math.min(...centres.map(c => c.x - c.r)))), x1 = Math.min(SCREEN_W - 1, Math.ceil(Math.max(...centres.map(c => c.x + c.r))));
-    const y0 = Math.max(0, Math.floor(Math.min(...centres.map(c => c.y - c.r)))), y1 = Math.min(SCREEN_H - 1, Math.ceil(Math.max(...centres.map(c => c.y + c.r))));
-    const smoky = smooth(1.2, 3, t); // 0 = solid fire, 1 = dithered smoke
-    for (let y = y0; y <= y1; y++) {
-      for (let x = x0; x <= x1; x++) {
-        // Depth into the cloud: 1 at a puff's centre, 0 at its edge; the brightest puff wins.
-        let depth = 0;
-        for (const c of centres) {
-          const dx = x - c.x, dy = y - c.y;
-          const d2 = dx * dx + dy * dy;
-          if (d2 < c.r2) depth = Math.max(depth, 1 - d2 / c.r2);
-        }
-        if (depth <= 0) continue;
-        // Hot: a bright core and rim with a darker boiling band; smoke: shaded by depth and broken up by grain.
-        const fire = depth > 0.55 ? 1 : depth < 0.08 ? 0.9 : 0.5 + 0.35 * Math.sin(x * 0.09 + y * 0.07 + t * 5) ** 2;
-        const puffy = 0.35 + 0.65 * depth;
-        const v = hot * fire + smoke * puffy * (grain() < 0.15 + 0.7 * depth ? 1 : 0.15) * smoky;
-        plot(g, x, y, v);
+  // 1. Bloom: a Gaussian glow from the blast point whose radius races out while its brightness falls, so the screen
+  // lights from the centre outward and fades, with no flat white rectangle. The core stays at full brightness for
+  // the first 0.25 s; on the G2 (about 0.6 s per full-screen pass) the first pass shows the core, the second the wide
+  // dim glow around the young fireball.
+  const bloom = t < 0.25 ? 1 : Math.exp(-(t - 0.25) / 0.35);
+  if (bloom > 0.02) {
+    const reach = 46 + 520 * t;
+    const k = 1 / (reach * reach);
+    for (let y = 0; y < H; y++) {
+      const dy = y + 0.5 - oy;
+      for (let x = 0; x < W; x++) {
+        const dx = x + 0.5 - ox;
+        field[y * W + x] += 280 * bloom * Math.exp(-(dx * dx + dy * dy * 2.2) * k);
       }
     }
   }
 
-  // 3. Shockwave rings: three launches, each racing out past the screen edge and thinning as it goes.
-  for (const [launch, speed, level] of [[0.04, 360, 255], [0.5, 300, 204], [1.25, 250, 153]] as const) {
-    const age = t - launch;
-    if (age <= 0) continue;
-    const r = speed * age;
-    if (r > 360) continue;
-    const fade = Math.max(0, 1 - r / 360);
-    ring(g, cx, cy, r, 2 + 5 * fade, level * fade);
-    if (r > 20) ring(g, cx, cy, r * 0.93, 1, level * fade * 0.45); // a faint inner echo
-  }
-
-  // 4. Debris: streaks flying out, slowing with drag, falling a little, flickering if they are sparks.
-  for (const d of scene.debris) {
-    const age = t - d.launch;
-    if (age <= 0 || age > d.life) continue;
-    const travel = d.speed * (1 - Math.exp(-age * d.drag * 2)) / (d.drag * 2);
-    const x = cx + Math.cos(d.angle) * travel;
-    const y = cy + Math.sin(d.angle) * travel * 0.85 + 22 * age * age;
-    const fade = 1 - age / d.life;
-    if (d.spark && grain() < 0.35) continue;
-    const v = 255 * fade;
-    const vx = Math.cos(d.angle) * d.speed * Math.exp(-age * d.drag * 2);
-    const vy = Math.sin(d.angle) * d.speed * 0.85 * Math.exp(-age * d.drag * 2) + 44 * age;
-    const len = Math.min(14, Math.hypot(vx, vy) * 0.05);
-    const n = Math.hypot(vx, vy) || 1;
-    line(g, x - vx / n * len, y - vy / n * len, x, y, v * 0.55, 1);
-    fillRect(g, x - d.size / 2, y - d.size / 2, d.size, d.size, v);
-  }
-
-  // 5. Embers: specks that glow and fall as the smoke clears, none after 9.6 s.
-  for (const e of scene.ember) {
-    const age = t - e.at;
-    if (age < 0 || age > e.life) continue;
-    const v = 187 * Math.sin(Math.PI * age / e.life) * Math.max(0, 1 - t / 9.6);
-    fillRect(g, e.x, e.y + e.fall * age, 2, 2, v);
-  }
-
-  // The last 1.2 s fade to black.
-  const tail = Math.min(1, (POWER_EXPLOSION_MS / 1000 - t) / 1.2);
-  if (tail < 1) for (let i = 0; i < g.px.length; i++) g.px[i] = g.px[i] * tail;
-  quantize(g);
-  return slice(g, TAKEOVER_TILES.full, 0);
-}
-
-// ---- Static ---------------------------------------------------------------------------------------------------------
-
-// TV snow in the two Sodium band rectangles: random grain on every pixel, dark scanlines, and a brighter bar rolling
-// down, as an analogue set shows with no signal. A new pattern each frame (seeded by the frame time).
-export function renderStaticFrame(ms: number, seed = 11): number[][] {
-  const g = gray(SCREEN_W, SODIUM_BAND_H);
-  const rand = seededRandom(seed * 104729 + Math.round(ms));
-  const t = ms / 1000;
-  const bar = ((t * 0.9) % 1.4) * SODIUM_BAND_H - 20; // the rolling bar's top row
-  for (let y = 0; y < SODIUM_BAND_H; y++) {
-    const scan = y % 2 === 0 ? 1 : 0.6;
-    const inBar = y >= bar && y < bar + 26 ? 1.35 : 1;
-    // Each line jitters its grain a little, like a weak horizontal hold.
-    const lineGain = 0.75 + rand() * 0.25;
-    for (let x = 0; x < SCREEN_W; x++) {
-      const r = rand();
-      // Mostly mid-grey snow with black gaps and a few white specks.
-      const v = r < 0.22 ? 0 : r > 0.97 ? 255 : 40 + r * 150;
-      g.px[y * SCREEN_W + x] = Math.min(255, v * scan * inBar * lineGain);
+  // 2. Shock ring: one faint, soft ring that the noise breaks into arcs, off the screen within a second.
+  if (t > 0.05 && t < 1.0) {
+    const r = 30 + 360 * (t - 0.05);
+    const level = 55 * (1 - smooth(0.4, 1.0, t));
+    const x0 = Math.max(0, Math.floor(ox - r - 12)), x1 = Math.min(W - 1, Math.ceil(ox + r + 12));
+    const y0 = Math.max(0, Math.floor(oy - r * 0.8 - 12)), y1 = Math.min(H - 1, Math.ceil(oy + r * 0.8 + 12));
+    for (let y = y0; y <= y1; y++) {
+      const dy = (y + 0.5 - oy) / 0.8;
+      for (let x = x0; x <= x1; x++) {
+        const dx = x + 0.5 - ox;
+        const off = (Math.sqrt(dx * dx + dy * dy) - r) / 7;
+        if (off > 3 || off < -3) continue;
+        const broken = smooth(0.25, 0.75, valueNoise(scene.lattice, x / 22 + 40, y / 22 + 40));
+        field[y * W + x] += level * Math.exp(-off * off) * broken;
+      }
     }
   }
-  // Fade in over 150 ms and out over the last 250 ms, so the page comes back from black.
-  const env = Math.min(1, ms / 150, (POWER_STATIC_MS - ms) / 250);
-  if (env < 1) for (let i = 0; i < g.px.length; i++) g.px[i] = g.px[i] * Math.max(0, env);
-  quantize(g);
-  return slice(g, TAKEOVER_TILES.band, SODIUM_BAND_Y0);
+
+  // 3. The cloud. Its size eases out from a small fireball; it rises and keeps spreading slowly. `bite` is how far the
+  // noise cuts into the round falloff: little at first (a glowing ball), a lot once it billows. `erode` eats it away
+  // from the thin parts inward while it dissipates. `heat` is the white-hot core, cooling to an even, dimmer cloud.
+  const grow = 1 - Math.exp(-t / 0.65);
+  const R = 16 + 88 * grow + 4 * t;
+  const cx = ox, cy = oy - (10 * grow + 4.5 * t);
+  const sx = 1 / (R * 1.35), sy = 1 / (R * 0.92);
+  const bite = 0.2 + 0.55 * smooth(0, 1.6, t);
+  const erode = 1.05 * smooth(EXPLOSION_DISSIPATE_FROM, EXPLOSION_FADED_AT - 0.4, t);
+  const heat = Math.exp(-t / 1.4);
+  const fade = 1 - smooth(EXPLOSION_DISSIPATE_FROM + 1.5, EXPLOSION_FADED_AT, t);
+  const smokeLevel = (165 + 90 * heat) * fade;
+  const reachD = 1 + bite; // no pixel beyond this (cloud units) can be inside
+  const bx0 = Math.max(0, Math.floor(cx - reachD / sx)), bx1 = Math.min(W - 1, Math.ceil(cx + reachD / sx));
+  const by0 = Math.max(0, Math.floor(cy - reachD / sy)), by1 = Math.min(H - 1, Math.ceil(cy + reachD / sy));
+  if (smokeLevel > 2 && bx1 >= bx0 && by1 >= by0) {
+    // The noise is computed on a 2-pixel grid over the cloud's box and interpolated (bilinear) between grid points: a
+    // quarter of the noise work, with no visible cost, because the finest octave's cells are 8 pixels wide.
+    const gw = ((bx1 - bx0) >> 1) + 2, gh = ((by1 - by0) >> 1) + 2;
+    const gridN = new Float32Array(gw * gh), gridHigh = new Float32Array(gw * gh);
+    for (let j = 0; j < gh; j++) {
+      for (let i = 0; i < gw; i++) {
+        const [n, high] = cloudNoise(scene.lattice, bx0 + i * 2, by0 + j * 2, t);
+        gridN[j * gw + i] = n; gridHigh[j * gw + i] = high;
+      }
+    }
+    for (let y = by0; y <= by1; y++) {
+      const dy = (y + 0.5 - cy) * sy;
+      const gj = (y - by0) >> 1, fy = ((y - by0) & 1) * 0.5;
+      for (let x = bx0; x <= bx1; x++) {
+        const dx = (x + 0.5 - cx) * sx;
+        // The lower half is a little flatter and the top more domed, as a rising cloud is.
+        const d = Math.sqrt(dx * dx + (dy > 0 ? dy * 1.25 : dy) ** 2);
+        if (d > reachD) continue;
+        const gi = (x - bx0) >> 1, fx = ((x - bx0) & 1) * 0.5;
+        const k = gj * gw + gi;
+        const n = lerp2(gridN, k, gw, fx, fy), high = lerp2(gridHigh, k, gw, fx, fy);
+        const s = 1 - d + bite * (2 * n - 1) - erode;
+        if (s <= 0) continue;
+        // Density rises softly over the outer band of the cloud: the dither below turns that band into specks.
+        const density = smooth(0, 0.42, s);
+        // Shading: billows (the noise) are much brighter than the gaps between them, and the fine octaves add grain
+        // inside the billows; the core is white-hot early on.
+        const lit = Math.max(0.08, Math.min(1.5, 0.1 + 2.4 * (n - 0.3) + 1.1 * (high - 0.5)));
+        const core = heat * Math.max(0, 1 - d / 0.8) ** 1.6;
+        field[y * W + x] += density * (smokeLevel * lit + 300 * core);
+      }
+    }
+  }
+
+  // 4. Sparks: a few dim points thrown out in the first two seconds, slowing and falling a little.
+  for (const sp of scene.sparks) {
+    if (t <= 0.05 || t - 0.05 > sp.life) continue;
+    const age = t - 0.05;
+    const travel = sp.speed * (1 - Math.exp(-age * 1.6)) / 1.6;
+    const x = ox + Math.cos(sp.angle) * travel, y = oy + Math.sin(sp.angle) * travel * 0.8 + 18 * age * age;
+    const v = sp.level * (1 - age / sp.life);
+    const xi = x | 0, yi = y | 0;
+    if (xi >= 0 && yi >= 0 && xi < W && yi < H) field[yi * W + xi] += v;
+  }
+
+  // 5. Motes: particles shed by the cloud as it thins, drifting up and swaying, each glowing and dimming over its life.
+  for (const m of scene.motes) {
+    const age = t - m.born;
+    if (age < 0 || age > m.life) continue;
+    const x = cx + m.ux / sx + m.sway * Math.sin(m.phase + age * 1.7);
+    const y = cy + m.uy / sy - m.rise * age;
+    const v = m.level * Math.sin(Math.PI * age / m.life) * (1 - smooth(EXPLOSION_FADED_AT - 1.2, EXPLOSION_FADED_AT, t));
+    const xi = x | 0, yi = y | 0;
+    if (xi >= 0 && yi >= 0 && xi < W && yi < H) field[yi * W + xi] += v;
+    // The brighter motes are two pixels wide, so they read as particles rather than as the dither's specks.
+    if (m.level > 140 && xi + 1 >= 0 && yi >= 0 && xi + 1 < W && yi < H) field[yi * W + xi + 1] += v;
+  }
+
+  // 6. Dither to the G2 levels by PERCEIVED brightness. The display does not show the 16 levels evenly: in the
+  // simulator captures (2026-12-16) level 1 shows at about 38% of full green, level 4 at 70%, and every level from 9
+  // up at 100% (PERCEIVED below; real G2 glasses are assumed to be similar). So a soft falloff cannot come from gray
+  // steps, which all look bright; it comes from how many pixels are lit. Each pixel's wanted brightness (0..1, after a
+  // soft shoulder so added light never clips into a flat plateau) is placed between the two levels around it and
+  // rounded up or down at random in proportion; below level 1 the pixel is off or at level 1, on with probability
+  // brightness / 0.38. Faint parts of the cloud become sparse, dim specks: the particle edge Eugene asked for, rather
+  // than a hard-edged fill. The random draws come from (seed, frame time), so a time draws one frame.
+  const rand = seededRandom(scene.seed * 7919 + Math.round(ms));
+  const top = PERCEIVED.length - 1;
+  for (let i = 0; i < field.length; i++) {
+    const raw = field[i];
+    if (raw < 1) continue;
+    const p = 1.06 * (1 - Math.exp(-raw / 230));
+    if (p >= 1) { g.px[i] = 255; continue; }
+    let k = 0;
+    while (k < top && PERCEIVED[k + 1] <= p) k++;
+    const frac = (p - PERCEIVED[k]) / (PERCEIVED[k + 1] - PERCEIVED[k]);
+    g.px[i] = (rand() < frac ? PERCEIVED_LEVEL[k + 1] : PERCEIVED_LEVEL[k]) * 17;
+  }
+  return slice(g, TAKEOVER_TILES.full, 0);
 }
 
 // ---- Sequence -------------------------------------------------------------------------------------------------------
 
-export type PowerExplosionPhase = 'buildup' | 'explosion' | 'static';
+export type PowerExplosionPhase = 'buildup' | 'explosion';
 export type PowerExplosionEnd = 'done' | 'cancelled' | 'failed';
 
 // The sequence as offsets from its start. With the HUD's own build-up (ownBuildup false) the build-up here is the
@@ -404,7 +477,6 @@ export function powerExplosionTimeline(ownBuildup = true) {
   let at = 0;
   phases.push({ phase: 'buildup', start: at, end: at += POWER_BUILDUP_MS });
   phases.push({ phase: 'explosion', start: at, end: at += POWER_EXPLOSION_MS });
-  phases.push({ phase: 'static', start: at, end: at += POWER_STATIC_MS });
   return { phases, total: at, ownBuildup };
 }
 
@@ -484,13 +556,8 @@ export function createPowerExplosion(deps: PowerExplosionDeps) {
       if (own.ended) return;
       deps.phase('explosion', { own: own.own });
       const scene = explosionScene();
+      // The explosion ends with the cloud faded to black; the page underneath comes straight back (no static screen).
       await pump(own, 'full', POWER_EXPLOSION_MS, ms => renderExplosionFrame(scene, ms));
-      if (own.ended) return;
-      own.phase = 'static';
-      if (!await deps.cover('band')) return own.finish('failed', true);
-      if (own.ended) return;
-      deps.phase('static', { own: own.own });
-      await pump(own, 'band', POWER_STATIC_MS, ms => renderStaticFrame(ms));
       if (own.ended) return;
       await own.finish('done', true);
     } catch (error) {
