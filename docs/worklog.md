@@ -16,6 +16,18 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-16 UTC worker power-menu (Codex GPT-6.2 Sol, task `task_58d7258327fc`). Detect power level now waits
+for the HUD foreground repaint to finish. A 400 ms fallback handles a missing foreground-enter event, and a
+late enter for the same return keeps the scan on its acknowledged page. Regression cases cover click and
+foreground enter in both orders, an enter after the fallback, the keyboard action list, and the voice path.
+The official G2 simulator 0.9.5 on Sodium Port emitted foreground enter, menu click 1605, then foreground exit
+about 247 ms later, with no second enter. The three black-flattened captures sent to Telegram show the scan at
+about 2 s and 6 s and the final lock at 10 s. The simulator also showed the hold and return to standby. TypeScript,
+the linked production build, and eight focused controller cases passed. The full suite passed 2,302 tests with
+two skipped and zero failures. The local private fixture was adapted to deliver a foreground enter or advance
+the fallback before asserting on the scan. Physical G2 event order and playback remain open for Eugene.
+App-only change. Beta delivery and integration are with the coordinator.
+
 2026-12-15 UTC beta 1.0.382 (app only, bridge 1.0.381): worker sodium-band (Antigravity Gemini 4 Neon, e7f5e485; private 77b4e2a) merged: waiting caption [Hey Jarvis] to wake... on all 11 styles (nine languages), Sodium Port/Visor mini standby globe that expands on wake, Detect power level as row 2 of the HUD long-press menu, two-column HUD style picker. Open: his G2 check.
 
 2026-12-15 UTC beta 1.0.381 (bridge 1.0.381): worker stock-lookup-2 (Codex GPT-6.2 Sol, 4746e25c) merged: glued exchange codes repaired (live Bloomberg: googus -> GOOG US Equity), the selected Markets source always wins (another source only with consent), phonetic name matching and Whisper hints from the watchlist, guided numbered choice, Understanding provider picks among candidates; generated-speech ranking 14/22 -> 21/22. Bridge restarted. Open: Eugene's G2 voice check.

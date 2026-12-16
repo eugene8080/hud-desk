@@ -4973,7 +4973,7 @@ function hudMenu(): NonNullable<TextScreen['menuActions']> {
       label: tr('hudDetectPowerLevel'),
       run: async () => {
         if (current?.kind !== 'text' || !current.hud) await showHud();
-        if (current?.kind === 'text' && current.hud) void runPowerLevelEasterEgg(current, randomPowerLevel());
+        if (current?.kind === 'text' && current.hud) queueHudMenuPower(current);
       },
     },
     { ...extraDimmingAction(LIST_DIMMING_ACTION, showHud), run: (up?: Up) => showExtraDimming(up ?? showHud, showHud) },
@@ -10855,7 +10855,10 @@ const WAKE_TEXT_HOME = { containerID: 9, containerName: 'jarvis-caption', xPosit
   width: WAKE_HOME_TEXT_NATIVE.width, height: NATIVE_LINE + 1, content: ' ', paddingLength: 0, isEventCapture: 0 };
 const WAKE_RESULT_MS = 1500;
 const WAKE_CHATTER_MS = 800;
-type WakeCaption = { page: typeof glassesState.items; edits: WakeText[]; tiles?: WakeTile[] };
+type WakeCaption = {
+  page: typeof glassesState.items; edits: WakeText[]; tiles?: WakeTile[];
+  menuPowerFallbackRevision?: number;
+};
 let wakeCaption: WakeCaption | undefined;
 let wakeCaptionWrites = Promise.resolve();
 let wakeCaptionTimer: ReturnType<typeof setTimeout> | undefined;
@@ -11923,7 +11926,30 @@ function wakeFollowLabel(seconds: number) {
   return `${tr('wakeListening')} · ${wakeFollowSecondsUnit(seconds)}`;
 }
 
-function runPowerLevelEasterEgg(owner: TextScreen, value: number) {
+type HudMenuPower = { owner: TextScreen; timer: ReturnType<typeof setTimeout> };
+let pendingHudMenuPower: HudMenuPower | undefined;
+let hudForegroundRepaint: { owner: TextScreen; ready: Promise<void> } | undefined;
+
+function queueHudMenuPower(owner: TextScreen) {
+  clearTimeout(pendingHudMenuPower?.timer);
+  const pending: HudMenuPower = { owner, timer: setTimeout(() => {
+    // Some hosts never send FOREGROUND_ENTER after the menu click. If a repaint did
+    // arrive and is still mounting, its completion owns the start.
+    void readerWrites.then(() => {
+      if (hudForegroundRepaint?.owner !== owner) return startHudMenuPower(pending, wakeForegroundRevision);
+    }).catch(e => diag((e as Error).message));
+  }, 400) };
+  pendingHudMenuPower = pending;
+}
+
+function startHudMenuPower(pending: HudMenuPower, fallbackRevision?: number) {
+  if (pendingHudMenuPower !== pending) return;
+  pendingHudMenuPower = undefined;
+  clearTimeout(pending.timer);
+  if (current === pending.owner) return runPowerLevelEasterEgg(pending.owner, randomPowerLevel(), fallbackRevision);
+}
+
+function runPowerLevelEasterEgg(owner: TextScreen, value: number, menuPowerFallbackRevision?: number) {
   clearTimeout(wakeCaptionTimer);
   const page = glassesState.items;
   return queueWakeCaption(async () => {
@@ -11958,6 +11984,7 @@ function runPowerLevelEasterEgg(owner: TextScreen, value: number) {
       owner.twinJarvisOpen = true;
       owner.twinJarvisState = finalState;
       const caption: WakeCaption = wakeCaption?.page === page ? wakeCaption : wakeCaption = { page, edits: [] };
+      caption.menuPowerFallbackRevision = menuPowerFallbackRevision;
       caption.tiles = [{ ...fastImg, base: Array.from(fastImg.data) }];
       const animator = ensureTwinFastAnimator(owner);
       animator.stopLoop();
@@ -12000,6 +12027,7 @@ function runPowerLevelEasterEgg(owner: TextScreen, value: number) {
     owner.singleTileJarvisOpen = true;
     owner.singleTileJarvisState = finalState;
     const caption: WakeCaption = wakeCaption?.page === page ? wakeCaption : wakeCaption = { page, edits: [] };
+    caption.menuPowerFallbackRevision = menuPowerFallbackRevision;
     caption.tiles = prism
       ? [2, 3].map(i => ({ ...fineImgs[i], base: cleanMounted[i] }))
       : [{ ...fineImgs[jIdx], base: cleanMounted[jIdx] }];
@@ -13325,6 +13353,33 @@ function onEvent(e: EvenHubEvent, fromGlasses = true) {
     const screen = current;
     if (!screen) return;
     const writes = screen.kind === 'text' ? readerWrites : sessionCursorWrites;
+    if (screen.kind === 'text' && screen.hud) {
+      // A delayed enter for the same menu return must leave the already-running scan
+      // on its acknowledged page. A subsequent foreground exit changes the revision.
+      if (pendingHudMenuPower?.owner !== screen && wakeCaption?.menuPowerFallbackRevision === wakeForegroundRevision
+        && wakeCaption.page === screen.hudPage && screen.hudPage === glassesState.items
+        && (screen.singleTileJarvisState?.power || screen.twinJarvisState?.power)) return;
+      const previous = hudForegroundRepaint;
+      const ready = (previous?.owner === screen ? previous.ready.catch(() => {}) : writes).then(async () => {
+        if (current === screen) await show(screen, false, true);
+      });
+      const repaint = { owner: screen, ready };
+      hudForegroundRepaint = repaint;
+      void ready.then(() => {
+        if (hudForegroundRepaint !== repaint) return;
+        const pending = pendingHudMenuPower;
+        if (pending?.owner === screen) return startHudMenuPower(pending);
+      }).catch(e => {
+        if (hudForegroundRepaint === repaint && pendingHudMenuPower?.owner === screen) {
+          clearTimeout(pendingHudMenuPower.timer);
+          pendingHudMenuPower = undefined;
+        }
+        diag((e as Error).message);
+      }).finally(() => {
+        if (hudForegroundRepaint === repaint) hudForegroundRepaint = undefined;
+      });
+      return;
+    }
     void writes.then(() => {
       if (current === screen) return show(screen, false, true);
     }).catch(e => diag((e as Error).message));
@@ -13407,6 +13462,7 @@ function onEvent(e: EvenHubEvent, fromGlasses = true) {
     if (type === OsEventTypeList.SCROLL_TOP_EVENT || type === OsEventTypeList.SCROLL_BOTTOM_EVENT) {
       stepHudBall(s, type === OsEventTypeList.SCROLL_TOP_EVENT ? -1 : 1);
     } else if (type === OsEventTypeList.CLICK_EVENT) {
+      if (pendingHudMenuPower?.owner === s) return; // The menu is still returning to the HUD.
       if (s.singleTileJarvisState?.power || s.twinJarvisState?.power) {
         void clearWakeCaption(true, true);
         return;
