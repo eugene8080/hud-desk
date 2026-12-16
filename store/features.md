@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-15. Current beta: **1.0.395**. Finance publication uses the approved 1.0.300 build and its `store/screenshots/portal-1298/` set. The copy below describes the seven released styles.
+Updated: 2026-12-15. Current beta: **1.0.396**. Finance publication uses the approved 1.0.300 build and its `store/screenshots/portal-1298/` set. The copy below describes the seven released styles.
 
 Open this file when you update a release in Even Hub:
 
@@ -828,5 +828,5 @@ Novedades desde 1.0.233: la pantalla HUD ofrece siete estilos y muestra la hora,
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.395: Hey Jarvis waits for you to start speaking: choose 3, 5, 10 or 15 s under Settings, Hey Jarvis, Wait for a command (default 5 s), counted from when the cue appears. Long commands are no longer cut short when you start late.
+1.0.396: Power level now reads up to 200,000,000. Hit the maximum and Jarvis overloads and explodes, with sound on the phone; say stop, back or exit, or double-click, to cancel.
 <!-- whatsnew:end -->

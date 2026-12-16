@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-16 UTC beta 1.0.396 (bridge unchanged, 1.0.395): merged worker power-explosion (Claude Opus, 983f61d3): readings 1..200,000,000, 1 in 10 exactly 200M; at 200M a faster OVERLOAD build-up, 10 s explosion with synthesised phone sound, 5 s static in the Sodium band rectangles; cancel by exit/stop/back/cancel without the wake word or a ring double-click; page restored exactly. Open: G2 frame rate (about 1.6 full-screen passes a second expected) and whether the phone sound reaches the glasses mic; private two-band styles not run.
+
 2026-12-16 UTC worker power-explosion (Claude Opus 5.5, task `task_14d8e1637737`), branch
 `eugene8080/power-explosion`, not released, no push, no bridge restart (brief). Power level 200,000,000
 ([power-explosion.md](power-explosion.md)). Readings now 1 .. 200,000,000, never 0; 1 in 10 is exactly 200M
