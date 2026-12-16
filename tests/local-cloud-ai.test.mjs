@@ -8,12 +8,21 @@ import { mkdtempSync } from 'node:fs';
 import {
   createLocalCloudAi, parseNvidiaSmi, whisperGpuFromHelp, GPU_THRESHOLDS,
   VOICE_GPU_MODEL, VOICE_GPU_MODEL_BYTES, VOICE_GPU_MODEL_DIR,
+  VOICE_OPENROUTER_DEFAULT_MODEL, VOICE_OPENROUTER_DEFAULT_NAME,
   IMAGE_CHOICES, PREFER_PICK_ORDER, VOICE_CHOICES,
 } from '../bridge/local-cloud-ai.mjs';
 import { claudeImagePrompt, createLocalCloudDispatch, localCloudAgents } from '../bridge/local-cloud-dispatch.mjs';
 import { AiError } from '../bridge/ai-engines.mjs';
+import { isOpenRouterVoiceModel, openRouterCatalog } from '../bridge/openrouter-models.mjs';
 import { claudeArgs, EngineError } from '../bridge/reader-engines.mjs';
 import { cli } from '../bridge/local-agents.mjs';
+import { createBridge } from '../bridge/server.mjs';
+import { request } from 'node:http';
+import { once } from 'node:events';
+import { captureConsole, tempDir } from './reader-helpers.mjs';
+import vm from 'node:vm';
+import ts from '../app/node_modules/typescript/lib/typescript.js';
+import { loadI18n } from './load-i18n.mjs';
 
 const temp = () => mkdtempSync(join(tmpdir(), 'hud-local-cloud-'));
 
@@ -169,29 +178,44 @@ test('cloud image dispatch uses AI Chat model, not a hard-coded ID', async () =>
   assert.deepEqual(seen, [chatModel.openrouter]);
 });
 
-test('OpenRouter cloud row unavailable when AI Chat model lacks the modality', async () => {
+test('OpenRouter voice stays available when AI Chat is text-only; image still checks AI Chat model', async () => {
+  const catalog = openRouterCatalog([
+    { id: 'deepseek/deepseek-chat', name: 'DeepSeek Chat',
+      architecture: { input_modalities: ['text'], output_modalities: ['text'] },
+      pricing: { prompt: '0.00000025', completion: '0.000001' } },
+    { id: VOICE_OPENROUTER_DEFAULT_MODEL, name: VOICE_OPENROUTER_DEFAULT_NAME,
+      architecture: { input_modalities: ['text', 'image', 'audio'], output_modalities: ['text'] },
+      pricing: { prompt: '0.0000003', audio: '0.0000003', completion: '0.0000025' } },
+  ]);
   const ai = createLocalCloudAi({
     dir: temp(),
     nvidiaSmi: async () => null,
     whisperHelp: async () => '',
     credentials: async () => ({ openrouter: 'k' }),
     ollamaVision: async () => true,
+    openRouterCatalog: async () => catalog,
     cloudModel: async (engine, modality) => {
       if (engine !== 'openrouter') return allowCloud(engine, modality);
       return {
-        model: 'vendor/text-only',
+        model: 'deepseek/deepseek-chat',
         supports: false,
-        why: "AI Chat's OpenRouter model (vendor/text-only) does not accept audio.",
+        why: `AI Chat's OpenRouter model (deepseek/deepseek-chat) does not accept ${modality}.`,
       };
     },
     pdf: { get: async () => ({ pdfEngine: 'local', options: ['local'] }), set: async () => {} },
   });
-  const voice = (await ai.snapshot()).rows.find(row => row.task === 'voice')
-    .choices.find(row => row.id === 'openrouter');
-  assert.equal(voice.available, false);
-  assert.match(voice.why, /does not accept audio/);
-  assert.equal(voice.modelId, 'vendor/text-only');
-  await assert.rejects(ai.setChoice('voice', 'openrouter'), /engine not available|does not accept/);
+  const snap = await ai.snapshot();
+  const voice = snap.rows.find(row => row.task === 'voice').choices.find(row => row.id === 'openrouter');
+  assert.equal(voice.available, true);
+  assert.equal(voice.why, null);
+  assert.equal(voice.modelId, VOICE_OPENROUTER_DEFAULT_MODEL);
+  assert.equal(voice.defaultModelId, VOICE_OPENROUTER_DEFAULT_MODEL);
+
+  const image = snap.rows.find(row => row.task === 'image').choices.find(row => row.id === 'openrouter');
+  assert.equal(image.available, false);
+  assert.match(image.why, /does not accept image/);
+  assert.equal(image.modelId, 'deepseek/deepseek-chat');
+  await assert.rejects(ai.setChoice('image', 'openrouter'), /does not accept image/);
 });
 
 test('Claude/Codex image env keeps process.env entries and adds the proxy', async () => {
@@ -510,4 +534,368 @@ test('POST routes validate prefer and task; download reports size without fetchi
   const download = await ai.routes['POST /api/local-cloud-ai'](null, { download: 'voice-gpu-model' });
   assert.equal(download.installed, true);
   assert.equal(download.bytes, VOICE_GPU_MODEL_BYTES);
+});
+
+test('OpenRouter voice uses its own audio model independently of AI Chat, passes Jarvis hints, and never logs the key', async t => {
+  const dir = tempDir(t);
+  const lcDir = tempDir(t);
+  const logs = captureConsole(t);
+  const fakeKey = 'sk-or-v1-fixture-voice-secret-98765';
+  const routerCalls = [];
+  let catalogFetches = 0;
+
+  const fakeCatalogRows = [
+    {
+      id: 'deepseek/deepseek-chat',
+      name: 'DeepSeek: DeepSeek Chat',
+      architecture: { input_modalities: ['text'], output_modalities: ['text'] },
+      pricing: { prompt: '0.00000025', completion: '0.000001' },
+    },
+    {
+      id: VOICE_OPENROUTER_DEFAULT_MODEL,
+      name: VOICE_OPENROUTER_DEFAULT_NAME,
+      architecture: { input_modalities: ['text', 'image', 'audio', 'video'], output_modalities: ['text'] },
+      pricing: { prompt: '0.0000003', audio: '0.0000003', completion: '0.0000025' },
+    },
+    {
+      id: 'openai/gpt-audio-mini',
+      name: 'OpenAI: GPT Audio Mini',
+      architecture: { input_modalities: ['text', 'audio'], output_modalities: ['text', 'audio'] },
+      pricing: { prompt: '0.0000006', audio: '0.0000006', completion: '0.0000024' },
+    },
+    {
+      id: 'google/gemini-3.5-flash-lite:batch',
+      name: 'Google: Gemini 3.5 Flash Lite (batch)',
+      architecture: { input_modalities: ['text', 'audio'], output_modalities: ['text'] },
+      pricing: { prompt: '0.00000015', audio: '0.00000015', completion: '0.00000125' },
+    },
+    {
+      id: 'openrouter/auto',
+      name: 'Auto Router',
+      architecture: { input_modalities: ['text', 'audio'], output_modalities: ['text'] },
+      pricing: { prompt: '-1', completion: '-1' },
+    },
+    {
+      id: 'google/lyria-4',
+      name: 'Google: Lyria 4',
+      architecture: { input_modalities: ['text', 'audio'], output_modalities: ['text', 'audio'] },
+      pricing: { prompt: '0', completion: '0', request: '0.1' },
+    },
+  ];
+
+  // Confirm filter excludes batch, meta-routers, music generation, and text-only models.
+  const parsedCatalog = openRouterCatalog(fakeCatalogRows);
+  assert.deepEqual(
+    parsedCatalog.models.filter(isOpenRouterVoiceModel).map(m => m.id),
+    [VOICE_OPENROUTER_DEFAULT_MODEL, 'openai/gpt-audio-mini'],
+  );
+
+  const token = 'or-voice-fixture-token';
+  const privateHost = 'device.example.test';
+  const server = createBridge({
+    token,
+    mailConfig: null,
+    beeperConfig: null,
+    privateHosts: [privateHost],
+    localAgentsConfig: false,
+    readerConfig: false,
+    aiOptions: {
+      dir,
+      keyDir: dir,
+      routerModels: async () => { catalogFetches++; return { data: fakeCatalogRows }; },
+      proxyOptions: { claudeSettingsFile: join(dir, 'no-proxy.json'), routeFile: null },
+    },
+    localCloudOptions: {
+      dir: lcDir,
+      routeFile: null,
+      nvidiaSmi: async () => null,
+      whisperHelp: async () => '',
+      ollamaVision: async () => false,
+      dispatch: {
+        router: async req => {
+          routerCalls.push(req);
+          return 'stock chart for AeroVironment';
+        },
+      },
+    },
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(() => new Promise(resolve => server.close(resolve)));
+  const { port } = server.address();
+  const call = (path, { method = 'GET', body, raw, headers = {} } = {}) => new Promise((resolve, reject) => {
+    const data = raw ?? (body === undefined ? null : Buffer.from(JSON.stringify(body)));
+    const req = request({
+      host: '127.0.0.1',
+      port,
+      path,
+      method,
+      headers: {
+        host: privateHost,
+        authorization: `Bearer ${token}`,
+        ...(data ? { 'content-type': raw ? 'application/octet-stream' : 'application/json', 'content-length': data.length } : {}),
+        ...headers,
+      },
+    }, res => {
+      const chunks = [];
+      res.on('data', chunk => chunks.push(chunk));
+      res.on('end', () => {
+        const text = Buffer.concat(chunks).toString('utf8');
+        let json = null;
+        try { json = JSON.parse(text); } catch {}
+        resolve({ status: res.statusCode, data: json });
+      });
+    });
+    req.on('error', reject);
+    if (data) req.write(data);
+    req.end();
+  });
+  const bridge = {
+    get: path => call(path),
+    post: (path, body) => call(path, { method: 'POST', body }),
+    call,
+  };
+
+  // 1. Without an OpenRouter key, the voice option is greyed out and asks for the AI Chat key.
+  const noKeySnap = (await bridge.get('/api/local-cloud-ai')).data;
+  const noKeyVoice = noKeySnap.rows.find(r => r.task === 'voice').choices.find(c => c.id === 'openrouter');
+  assert.equal(noKeyVoice.available, false);
+  assert.match(noKeyVoice.why, /Add an OpenRouter API key in Settings → AI Chat/);
+  assert.equal(catalogFetches, 0);
+
+  // 2. Save the OpenRouter key in AI Chat and pick text-only deepseek/deepseek-chat for AI Chat.
+  const aiSaved = await bridge.post('/api/ai/settings', {
+    openRouterKey: fakeKey,
+    models: { openrouter: 'deepseek/deepseek-chat' },
+  });
+  assert.equal(aiSaved.status, 200);
+  const aiOrEngine = aiSaved.data.engines.find(e => e.id === 'openrouter');
+  assert.equal(aiOrEngine.model, 'deepseek/deepseek-chat');
+
+  // 3. Now OpenRouter voice IS available with its own default audio model, even though AI Chat is text-only!
+  const withKeySnap = (await bridge.get('/api/local-cloud-ai')).data;
+  const voiceOr = withKeySnap.rows.find(r => r.task === 'voice').choices.find(c => c.id === 'openrouter');
+  assert.equal(voiceOr.available, true);
+  assert.equal(voiceOr.why, null);
+  assert.equal(voiceOr.modelId, VOICE_OPENROUTER_DEFAULT_MODEL);
+  assert.equal(voiceOr.defaultModelId, VOICE_OPENROUTER_DEFAULT_MODEL);
+  assert.deepEqual(voiceOr.models.map(m => m.id), [VOICE_OPENROUTER_DEFAULT_MODEL, 'openai/gpt-audio-mini']);
+  assert.equal(voiceOr.models[0].default, true);
+  assert.equal(voiceOr.models[0].audio, 0.3);
+  assert.equal(catalogFetches, 1);
+
+  // Subsequent GET reuses the cached OpenRouter catalog.
+  await bridge.get('/api/local-cloud-ai');
+  assert.equal(catalogFetches, 1);
+
+  // 4. Select OpenRouter for Voice to text and transcribe with Hey Jarvis watchlist/command hints.
+  const selectRes = await bridge.post('/api/local-cloud-ai', { task: 'voice', value: 'openrouter' });
+  assert.equal(selectRes.status, 200);
+  assert.equal(selectRes.data.voice, 'openrouter');
+
+  const pcm = Buffer.alloc(16000, 1);
+  const transcribeRes = await bridge.call('/api/transcribe?prompt=' + encodeURIComponent('AVAV AeroVironment, number four'), {
+    method: 'POST',
+    raw: pcm,
+    headers: { 'x-audio-lang': 'en' },
+  });
+  assert.equal(transcribeRes.status, 200);
+  assert.equal(transcribeRes.data.text, 'stock chart for AeroVironment');
+  assert.equal(routerCalls.length, 1);
+  assert.equal(routerCalls[0].key, fakeKey);
+  assert.equal(routerCalls[0].body.model, VOICE_OPENROUTER_DEFAULT_MODEL);
+  const promptPart = routerCalls[0].body.messages[0].content[0].text;
+  assert.match(promptPart, /Possible vocabulary, only when heard: AVAV AeroVironment, number four/);
+  assert.equal(routerCalls[0].body.messages[0].content[1].type, 'input_audio');
+  assert.equal(routerCalls[0].body.messages[0].content[1].input_audio.format, 'wav');
+
+  // 5. Pick another audio model for voice; AI Chat stays deepseek/deepseek-chat.
+  const modelChange = await bridge.post('/api/local-cloud-ai', { voiceOpenRouterModel: 'openai/gpt-audio-mini' });
+  assert.equal(modelChange.status, 200);
+  assert.equal(modelChange.data.voiceOpenRouterModel, 'openai/gpt-audio-mini');
+  assert.equal(
+    modelChange.data.rows.find(r => r.task === 'voice').choices.find(c => c.id === 'openrouter').modelId,
+    'openai/gpt-audio-mini',
+  );
+  const aiAfter = (await bridge.get('/api/ai/settings')).data.engines.find(e => e.id === 'openrouter');
+  assert.equal(aiAfter.model, 'deepseek/deepseek-chat');
+
+  const transcribeRes2 = await bridge.call('/api/transcribe', {
+    method: 'POST',
+    raw: pcm,
+  });
+  assert.equal(transcribeRes2.status, 200);
+  assert.equal(routerCalls.length, 2);
+  assert.equal(routerCalls[1].body.model, 'openai/gpt-audio-mini');
+
+  // 6. Rejecting a text-only model gives a voice-specific reason (never blaming AI Chat).
+  const badModel = await bridge.post('/api/local-cloud-ai', { voiceOpenRouterModel: 'deepseek/deepseek-chat' });
+  assert.equal(badModel.status, 400);
+  assert.match(badModel.data.error, /OpenRouter voice model \(deepseek\/deepseek-chat\) does not accept audio/);
+  assert.doesNotMatch(badModel.data.error, /AI Chat/);
+
+  // 7. Removing the OpenRouter key greys out OpenRouter voice again.
+  await bridge.post('/api/ai/settings', { openRouterKey: null });
+  const afterRemove = (await bridge.get('/api/local-cloud-ai')).data;
+  const voiceAfterRemove = afterRemove.rows.find(r => r.task === 'voice').choices.find(c => c.id === 'openrouter');
+  assert.equal(voiceAfterRemove.available, false);
+  assert.match(voiceAfterRemove.why, /Add an OpenRouter API key/);
+
+  // 8. Secret hygiene: the OpenRouter API key never appears in any bridge log line or local-cloud-ai payload.
+  const allOutput = [...logs, JSON.stringify(withKeySnap), JSON.stringify(selectRes.data), JSON.stringify(modelChange.data)].join('\n');
+  assert.ok(!allOutput.includes(fakeKey), 'OpenRouter API key must never be logged or returned');
+});
+
+test('phone Local or cloud AI shows compact Audio model picker only when OpenRouter voice is selected', async () => {
+  const { exports: i18n } = loadI18n();
+  const makeNode = tag => {
+    const node = {
+      tagName: tag.toUpperCase(),
+      className: '',
+      id: '',
+      textContent: '',
+      value: '',
+      hidden: false,
+      disabled: false,
+      title: '',
+      type: '',
+      dataset: {},
+      attributes: {},
+      children: [],
+      listeners: {},
+      parent: null,
+      append(...items) {
+        for (const item of items) { item.parent = this; this.children.push(item); }
+      },
+      replaceChildren(...items) {
+        this.children = [];
+        this.append(...items);
+      },
+      setAttribute(name, value) { this.attributes[name] = String(value); },
+      addEventListener(name, fn) { (this.listeners[name] ??= []).push(fn); },
+      get options() { return this.children.filter(c => c.tagName === 'OPTION'); },
+      get selectedIndex() { return this.options.findIndex(o => o.value === this.value); },
+      querySelector(sel) {
+        const match = el => (sel === 'select' && el.tagName === 'SELECT') ||
+          (sel.startsWith('.') && el.className.split(/\s+/).includes(sel.slice(1))) ||
+          (sel.startsWith('#') && el.id === sel.slice(1));
+        const walk = list => {
+          for (const item of list) {
+            if (match(item)) return item;
+            const nested = walk(item.children);
+            if (nested) return nested;
+          }
+          return null;
+        };
+        return walk(this.children);
+      },
+      querySelectorAll(sel) {
+        const out = [];
+        const match = el => (sel.startsWith('.') && el.className.split(/\s+/).includes(sel.slice(1)));
+        const walk = list => {
+          for (const item of list) {
+            if (match(item)) out.push(item);
+            walk(item.children);
+          }
+        };
+        walk(this.children);
+        return out;
+      },
+    };
+    return node;
+  };
+  const ids = new Map();
+  const card = makeNode('section');
+  for (const [id, tag] of [
+    ['local-cloud-ai-card', 'section'], ['local-cloud-status', 'p'], ['local-cloud-rows', 'div'],
+    ['local-cloud-prefer', 'select'], ['local-cloud-gpu', 'p'], ['local-cloud-gpu-warn', 'p'],
+  ]) {
+    const node = id === 'local-cloud-ai-card' ? card : makeNode(tag);
+    node.id = id;
+    ids.set(id, node);
+    if (node !== card) card.append(node);
+  }
+  const document = {
+    activeElement: null,
+    createElement: makeNode,
+    getElementById: id => ids.get(id) ?? null,
+    querySelectorAll: sel => card.querySelectorAll(sel),
+  };
+  const loadTs = (file, req) => {
+    const src = readFileSync(new URL(`../app/src/${file}`, import.meta.url), 'utf8');
+    const js = ts.transpileModule(src, { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+    const mod = { exports: {} };
+    vm.runInNewContext(js, { exports: mod.exports, module: mod, require: req, document, Intl });
+    return mod.exports;
+  };
+  const pickRows = loadTs('pick-rows.ts', () => ({}));
+  const posted = [];
+  let state = {
+    ok: true, prefer: 'local', voice: 'local-cpu', voiceOpenRouterModel: VOICE_OPENROUTER_DEFAULT_MODEL,
+    cantonese: 'local', image: 'local', pdf: 'local',
+    gpu: { found: false, tasks: [] },
+    rows: [{
+      task: 'voice', value: 'local-cpu', local: true, cloud: false,
+      choices: [
+        { id: 'local-cpu', available: true, local: true, cloud: false, leaves: 'Nothing leaves the PC.' },
+        {
+          id: 'openrouter', available: true, local: false, cloud: true,
+          leaves: 'The recording leaves the PC to the OpenRouter audio model through the cloud proxy.',
+          latency: 'Cloud adds a round trip.',
+          modelId: VOICE_OPENROUTER_DEFAULT_MODEL,
+          defaultModelId: VOICE_OPENROUTER_DEFAULT_MODEL,
+          models: [
+            { id: VOICE_OPENROUTER_DEFAULT_MODEL, name: VOICE_OPENROUTER_DEFAULT_NAME, audio: 0.3, input: 0.3, output: 2.5, default: true },
+            { id: 'openai/gpt-audio-mini', name: 'OpenAI: GPT Audio Mini', audio: 0.6, input: 0.6, output: 2.4 },
+          ],
+        },
+      ],
+    }],
+  };
+  const api = {
+    localCloudAi: {
+      get: async () => state,
+      set: async body => {
+        posted.push(body);
+        if (body.task === 'voice') state = { ...state, voice: body.value, rows: [{ ...state.rows[0], value: body.value }] };
+        if (body.voiceOpenRouterModel) {
+          state = {
+            ...state,
+            voiceOpenRouterModel: body.voiceOpenRouterModel,
+            rows: [{
+              ...state.rows[0],
+              choices: state.rows[0].choices.map(c => c.id === 'openrouter' ? { ...c, modelId: body.voiceOpenRouterModel } : c),
+            }],
+          };
+        }
+        return state;
+      },
+    },
+  };
+  const { createPhoneLocalCloudAi } = loadTs('phone-local-cloud-ai.ts', name => ({ './api': { api }, './i18n': i18n, './pick-rows': pickRows })[name]);
+  const ui = createPhoneLocalCloudAi({ offered: () => true, settingsShown: () => true });
+  await ui.load();
+
+  // Hidden while local-cpu is selected.
+  assert.equal(ids.get('local-cloud-rows').querySelector('#local-cloud-voice-openrouter-model'), null);
+
+  // Switch voice row to openrouter -> Audio model picker appears with cached models + default.
+  const voiceSelect = ids.get('local-cloud-rows').querySelector('select');
+  voiceSelect.value = 'openrouter';
+  voiceSelect.listeners.change[0]();
+  await new Promise(r => setImmediate(r));
+
+  const modelSelect = ids.get('local-cloud-rows').querySelector('#local-cloud-voice-openrouter-model');
+  assert.ok(modelSelect, 'Audio model picker should render when OpenRouter is chosen');
+  assert.deepEqual(modelSelect.options.map(o => o.value), [VOICE_OPENROUTER_DEFAULT_MODEL, 'openai/gpt-audio-mini']);
+  assert.equal(modelSelect.options[0].dataset.rowText, 'Gemini 3.5 Flash Lite');
+  assert.match(modelSelect.options[0].textContent, /Default/);
+  assert.match(modelSelect.options[0].textContent, /\$0\.30/);
+  assert.equal(modelSelect.parent.querySelector('.row-v').textContent, 'Gemini 3.5 Flash Lite');
+
+  // Selecting another model saves { voiceOpenRouterModel }.
+  modelSelect.value = 'openai/gpt-audio-mini';
+  modelSelect.listeners.change[0]();
+  await new Promise(r => setImmediate(r));
+  assert.deepEqual({ ...posted.at(-1) }, { voiceOpenRouterModel: 'openai/gpt-audio-mini' });
 });

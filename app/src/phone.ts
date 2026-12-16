@@ -1272,6 +1272,7 @@ export function createPhone(deps: PhoneDeps) {
       aiSettings = result;
       if (lastConnection.state === 'connected' || lastConnection.state === 'demo') {
         deps.updateAiEngines(result.engines.filter(engine => engine.available && engine.id !== PHONE_AI).map(engine => engine.id));
+        if (provider === 'openrouter' || provider === 'gemini') void localCloudAi.load();
       }
     } catch (error) {
       message = aiError((error as Error).message);

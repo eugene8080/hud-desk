@@ -31,7 +31,9 @@ export function openRouterCatalog(rows) {
       : orderedEfforts(reasoning?.supported_efforts);
     const efforts = levels.filter(level => level !== 'none' || !reasoning?.mandatory);
     const modalities = Array.isArray(inputs) ? [...new Set(inputs.filter(value => typeof value === 'string'))] : [];
+    const audio = perMillion(row.pricing?.audio);
     models.set(id, { id, name, input: perMillion(row.pricing?.prompt), output: perMillion(row.pricing?.completion),
+      ...(audio !== undefined && { audio }),
       inputs: modalities,
       ...(efforts.length && { efforts }) });
   }
@@ -39,4 +41,14 @@ export function openRouterCatalog(rows) {
     recommended: recommended.flatMap(group => group.find(id => models.has(id)) ?? []),
     models: [...models.values()].sort((a, b) => a.name.localeCompare(b.name) || a.id.localeCompare(b.id)),
   };
+}
+
+// Interactive audio-input models for Voice to text (excludes batch endpoints, meta-routers, and music generators).
+export function isOpenRouterVoiceModel(model) {
+  if (!model || typeof model.id !== 'string') return false;
+  if (!Array.isArray(model.inputs) || !model.inputs.includes('audio')) return false;
+  if (/:batch$/i.test(model.id)) return false;
+  if (/^(?:openrouter|typesafe)\//i.test(model.id)) return false;
+  if (/^google\/lyria(?:-|\/|$)/i.test(model.id)) return false;
+  return true;
 }

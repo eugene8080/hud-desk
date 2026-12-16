@@ -1221,6 +1221,9 @@ export const fr: Record<Key, string> = {
   localCloudVoiceModelPlace: 'Le grand modèle Whisper n\'est pas sur ce PC. Placez {0} dans {1} sous le dossier du bridge (~{2} Mo).',
   localCloudVoiceModelNeed: 'Le grand modèle Whisper n\'est pas sur ce PC ({0} Mo). Le téléchargement ne démarre qu\'au bouton.',
   localCloudVoiceOpenRouter: 'Cloud · OpenRouter',
+  localCloudVoiceAudioModel: 'Modèle audio',
+  localCloudVoiceDefault: '{0} (Par défaut)',
+  localCloudVoiceAudioPrice: '{0}/M audio',
   // Library folders (2026-12-05; app/src/reader-browse.ts, app/src/phone-library.ts): the glasses' Browse and the phone.
   readerBrowse: 'Parcourir les dossiers du PC',
   readerBrowseHead: 'Bibliothèque',

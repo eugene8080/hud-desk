@@ -164,7 +164,7 @@ export function createLocalCloudDispatch({
           body: {
             model,
             messages: [{ role: 'user', content: [
-              { type: 'text', text: TRANSCRIBE_PROMPT + bias },
+              { type: 'text', text: (lang === 'ja' ? 'Transcribe this Japanese speech. Return only the transcript.' : TRANSCRIBE_PROMPT) + bias },
               { type: 'input_audio', input_audio: { data: b64, format: 'wav' } },
             ] }],
           },

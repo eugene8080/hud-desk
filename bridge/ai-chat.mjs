@@ -948,5 +948,7 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
     available: wrap(async () => (await safeModels()).filter(row => row.available).map(({ id }) => id)),
     // Local or cloud AI (2026-12-05): whether Gemini / OpenRouter keys exist for cloud rows.
     credential: wrap(id => credential(id)),
-    modelForModality: wrap((engineId, modality) => modelForModality(engineId, modality)) };
+    modelForModality: wrap((engineId, modality) => modelForModality(engineId, modality)),
+    // Cached public OpenRouter catalog for Voice to text's independent audio model picker (2026-12-16).
+    openRouterCatalog: wrap(() => engines.listOpenRouterModels ? engines.listOpenRouterModels(true) : Promise.resolve(null)) };
 }

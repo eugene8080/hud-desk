@@ -1222,6 +1222,9 @@ export const zhHans: Record<Key, string> = {
   localCloudVoiceModelPlace: '本机没有更大的 Whisper 模型。请将 {0} 放到 bridge 目录下的 {1}（约 {2} MB）。',
   localCloudVoiceModelNeed: '本机没有更大的 Whisper 模型（{0} MB）。只有点按钮才会开始下载。',
   localCloudVoiceOpenRouter: '云端 · OpenRouter',
+  localCloudVoiceAudioModel: '音频模型',
+  localCloudVoiceDefault: '{0}（默认）',
+  localCloudVoiceAudioPrice: '音频 {0}/百万',
   // Library folders (2026-12-05; app/src/reader-browse.ts, app/src/phone-library.ts): the glasses' Browse and the phone.
   readerBrowse: '浏览电脑文件夹',
   readerBrowseHead: '书库',
