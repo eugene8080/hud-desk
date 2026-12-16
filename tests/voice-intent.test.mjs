@@ -5,8 +5,9 @@ import { createVoiceIntent } from '../bridge/voice-intent.mjs';
 import { appLoader } from './app-loader.mjs';
 
 const load = appLoader({ globals: { AbortSignal } });
-const { understandVoice, intentChoices, intentMessages, intentSchema, NOT_NAVIGATION } = load('voice-intent');
+const { understandVoice, intentChoices, intentMessages, intentSchema, NOT_NAVIGATION, voiceIntentAutoRunScore } = load('voice-intent');
 const { matchWakeCommand, wakeNumberCorrection, wakeVocabulary } = load('wake-word');
+const { VOICE_JARVIS_ORDER } = load('voice-commands');
 const screen = {
   module: 'reader', page: 'document', commands: new Set(['reader', 'ai', 'select', 'page', 'percent', 'next']),
   lastPage: 24, targets: ['', 'Open link'],
@@ -52,6 +53,18 @@ test('short-number confusions require visible targets and never override exact c
   assert.match(options.find(choice => choice.id === 'select_10').label, /recognition variant/);
 });
 
+test('every navigation command has a classifier description, including the help page and numbered targets', () => {
+  const allCommands = { ...screen, commands: new Set(VOICE_JARVIS_ORDER), targets: Array(12).fill('x'.repeat(80)) };
+  const options = intentChoices(allCommands, 'jump to page ten');
+  const ids = new Set(options.map(choice => choice.id.replace(/_\d+$/, '')));
+  for (const id of VOICE_JARVIS_ORDER) assert.ok(ids.has(id), id);
+  assert.match(options.find(choice => choice.id === 'commands').label, /voice commands and keyboard shortcuts.*command menu/);
+  assert.match(options.find(choice => choice.id === 'page_10').label, /page 10 in the current document/);
+  const corrected = intentChoices(allCommands, 'number end').find(choice => choice.id === 'select_10');
+  assert.match(corrected.label, /recognition variant/);
+  assert.ok(corrected.label.length <= 180);
+});
+
 test('intent policy handles confidence, invalid IDs, NOT_NAVIGATION, and actions needing a confirmation', async () => {
   const provider = (first, second = NOT_NAVIGATION, confidence = 98, alternative = 2) => async () =>
     ({ first, second, confidence, alternative });
@@ -79,6 +92,28 @@ test('intent policy handles confidence, invalid IDs, NOT_NAVIGATION, and actions
     assert.equal((await run(provider(removed))).kind, 'retry', removed);
   }
   assert.equal((await run(provider('reader'), true)).kind, 'confirm');
+});
+
+test('the lower PC Jev cutoff keeps numbered actions and follow-ups behind confirmation', async () => {
+  const answer = (first, confidence) => async () => ({ first, second: NOT_NAVIGATION, confidence, alternative: 4 });
+  const classify = (first, score, mode, followUp = false) =>
+    understandVoice('Open saved articles please', screen, answer(first, score), followUp, voiceIntentAutoRunScore[mode]);
+  assert.equal((await classify('reader', 86, 'jev')).kind, 'retry');
+  assert.equal((await classify('reader', 87, 'jev')).kind, 'run');
+  assert.equal((await classify('reader', 87, 'jev', true)).kind, 'confirm');
+  assert.equal((await classify('select_2', 87, 'jev')).kind, 'confirm');
+  assert.equal((await classify('reader', 87, 'local')).kind, 'retry');
+  assert.equal((await classify('reader', 88, 'local')).kind, 'run');
+  assert.equal((await classify('reader', 87, 'jev-openrouter')).kind, 'retry');
+});
+
+test('an Understanding choice cannot swap explicitly spoken page and percent units', async () => {
+  const rank = (first, second = NOT_NAVIGATION, confidence = 98, alternative = 2) =>
+    async () => ({ first, second, confidence, alternative });
+  assert.equal((await understandVoice('jump to page one hundred', screen, rank('percent_100'))).kind, 'retry');
+  assert.equal((await understandVoice('go to twelve per cent please', screen, rank('page_12'))).kind, 'retry');
+  assert.equal((await understandVoice('show page twelve please', screen, rank('page_12'))).kind, 'run');
+  assert.equal((await understandVoice('take me to twelve percent', screen, rank('percent_12', 'page_12', 48, 44))).kind, 'retry');
 });
 
 test('the Ollama adapter rejects remote model tags, validates requests and sends the choice enum to loopback', async () => {
@@ -113,36 +148,34 @@ test('the Ollama adapter rejects remote model tags, validates requests and sends
     messages: intentMessages({ transcript: 'x', choices: legacy }) })).reason, 'invalid');
 });
 
-for (const [mode, model] of [[undefined, 'openai/gpt-4.1-nano'], ['jev-openrouter', 'typesafe/jev-router']]) {
-  test(`phone Understanding uses ${model}, the saved AI Chat key and strict schema`, async () => {
-    const { PhoneAi } = load('ai-phone');
-    let calls = 0;
-    const phone = new PhoneAi({ get: async key => key === 'ai-openrouter-phone-key' ? 'fixture-key' : '', set: async () => true },
-      async (url, init) => {
-        calls++;
-        assert.equal(url, 'https://openrouter.ai/api/v1/chat/completions');
-        assert.equal(init.headers.Authorization, 'Bearer fixture-key');
-        assert.equal(init.redirect, 'error');
-        const body = JSON.parse(init.body);
-        assert.equal(body.model, model);
-        assert.equal(Object.hasOwn(body, 'stream'), false);
-        assert.doesNotMatch(init.body, /fixture-key/);
-        assert.equal(body.response_format.json_schema.strict, true);
-        const ids = body.response_format.json_schema.schema.properties.first.enum;
-        assert.deepEqual(ids, ['reader', NOT_NAVIGATION]);
-        assert.deepEqual(body.provider, { require_parameters: true, data_collection: 'deny' });
-        assert.deepEqual(body.response_format.json_schema.schema.required, ['first', 'second', 'confidence', 'alternative']);
-        return Response.json({ choices: [{ finish_reason: 'stop', message: {
-          content: JSON.stringify({ first: ids[0], second: ids.at(-1), confidence: 98, alternative: 2 }),
-        } }] });
-      });
-    await phone.load();
-    const answer = await phone.voiceIntent({ transcript: 'Saved articles please', page: 'HUD', module: 'hud',
-      choices: [{ id: 'reader', label: 'Open Reader' }, { id: NOT_NAVIGATION, label: 'Not navigation' }] }, mode);
-    assert.equal(answer.first, 'reader');
-    assert.equal(calls, 1);
-  });
-}
+test('phone Understanding uses Jev Router, the saved AI Chat key and strict schema', async () => {
+  const { PhoneAi } = load('ai-phone');
+  let calls = 0;
+  const phone = new PhoneAi({ get: async key => key === 'ai-openrouter-phone-key' ? 'fixture-key' : '', set: async () => true },
+    async (url, init) => {
+      calls++;
+      assert.equal(url, 'https://openrouter.ai/api/v1/chat/completions');
+      assert.equal(init.headers.Authorization, 'Bearer fixture-key');
+      assert.equal(init.redirect, 'error');
+      const body = JSON.parse(init.body);
+      assert.equal(body.model, 'typesafe/jev-router');
+      assert.equal(Object.hasOwn(body, 'stream'), false);
+      assert.doesNotMatch(init.body, /fixture-key/);
+      assert.equal(body.response_format.json_schema.strict, true);
+      const ids = body.response_format.json_schema.schema.properties.first.enum;
+      assert.deepEqual(ids, ['reader', NOT_NAVIGATION]);
+      assert.deepEqual(body.provider, { require_parameters: true, data_collection: 'deny' });
+      assert.deepEqual(body.response_format.json_schema.schema.required, ['first', 'second', 'confidence', 'alternative']);
+      return Response.json({ choices: [{ finish_reason: 'stop', message: {
+        content: JSON.stringify({ first: ids[0], second: ids.at(-1), confidence: 98, alternative: 2 }),
+      } }] });
+    });
+  await phone.load();
+  const answer = await phone.voiceIntent({ transcript: 'Saved articles please', page: 'HUD', module: 'hud',
+    choices: [{ id: 'reader', label: 'Open Reader' }, { id: NOT_NAVIGATION, label: 'Not navigation' }] });
+  assert.equal(answer.first, 'reader');
+  assert.equal(calls, 1);
+});
 
 test('the benchmark fixture contains more than 60 distinct unmatched and invented transcripts', () => {
   const rows = JSON.parse(readFileSync(new URL('./fixtures/voice-intent.json', import.meta.url), 'utf8'));
