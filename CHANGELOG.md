@@ -1,0 +1,633 @@
+# HUD Desk changelog
+
+What changed in each HUD Desk version, newest first. Betas reach testers first; a version marked
+**public release** is the one published on Even Hub for everyone. Dates are the day the build was made (UTC).
+
+This file is the one source: the README's "What's new", the website's changelog page and the app's
+Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
+`node scripts/changelog-add.mjs <version> "<text>"`.
+
+## 1.0.395 — 2026-12-16
+
+- Hey Jarvis waits for you to start speaking: choose 3, 5, 10 or 15 s under Settings > Hey Jarvis > Wait for a command (default 5 s), counted from when the cue appears.
+- Long commands are no longer cut short when you start late.
+
+## 1.0.394 — 2026-12-16
+
+- Hey Jarvis has a new look: a centred box on every screen shows what it heard and the result, without covering or erasing the page.
+- On the HUD home, the Jarvis panel shows its state and your newest words on separate rows.
+
+## 1.0.393 — 2026-12-16
+
+- Fixed: Hey Jarvis could stay on 'Even app is hidden' after an app update.
+
+## 1.0.392 — 2026-12-16
+
+- Jarvis notices the end of a command more reliably, and a wake word with nothing after it ends after 1.5 seconds.
+- Saying the wake word again while Jarvis listens now gets a reply.
+
+## 1.0.391 — 2026-12-16
+
+- New glasses screen timeout (Settings > Glasses display): the glasses show a blank page after the time you choose, and the next touch brings the page back without acting on it. The default is Never.
+
+## 1.0.390 — 2026-12-16
+
+- Jarvis understands looser wording through TypeSafe Jev or a local model on your PC.
+- Removed: the OpenRouter nano option for Jarvis Understanding (a saved choice becomes Off).
+
+## 1.0.389 — 2026-12-16
+
+- Hey Jarvis is now for navigation only: open modules, pages and rows by voice. Anything else gets 'Not a navigation command'.
+- Removed: stock lookup and price questions by voice, and sending a spoken question to AI Chat.
+- Shorter listening window, and clearer labels while Jarvis waits.
+
+## 1.0.388 — 2026-12-16
+
+- Hey Jarvis accepts longer commands, tells you which source answered, and stops with a spoken exit word.
+- AI Chat starts from a voice command only when you ask for it or confirm.
+
+## 1.0.387 — 2026-12-16
+
+- Markets lookup finds securities in every asset class (stocks, indexes, currencies, commodities and more).
+
+## 1.0.386 — 2026-12-16
+
+- Spoken stock lookups open the company's primary listing.
+
+## 1.0.385 — 2026-12-16
+
+- Voice-to-text through OpenRouter uses its own audio model.
+
+## 1.0.384 — 2026-12-16
+
+- The glasses show how sure Jarvis Understanding was of a command.
+- TypeSafe Jev can use your AI Chat OpenRouter key, and a spoken lookup opens the full company page.
+
+## 1.0.383 — 2026-12-16
+
+- Fixes and polish.
+
+## 1.0.382 — 2026-12-15
+
+- The HUD shows '[Hey Jarvis] to wake' captions, and the HUD style list has two columns.
+
+## 1.0.381 — 2026-12-15
+
+- Spoken stock lookups match by sound, try your sources in order and offer a choice when the name is unclear.
+
+## 1.0.380 — 2026-12-15
+
+- New AI Chat engine Codex (workspace), and a workspace chat can switch between Claude and Codex.
+
+## 1.0.379 — 2026-12-15
+
+- Spoken stock lookups work with Bloomberg.
+
+## 1.0.378 — 2026-12-15
+
+- Fixes and polish.
+
+## 1.0.377 — 2026-12-15
+
+- Jarvis Understanding can use TypeSafe Jev through your PC.
+
+## 1.0.376 — 2026-12-15
+
+- Jarvis Understanding: Hey Jarvis follows loosely worded commands, not only the exact phrases.
+- Open a stock by saying its name or ticker, and spoken numbers are recognised more often.
+
+## 1.0.375 — 2026-12-15
+
+- AI Chat can write email drafts for you. It never sends them.
+
+## 1.0.374 — 2026-12-15
+
+- Reader Feed: sort and filter your papers on the phone and on the glasses.
+- Claude (workspace) in AI Chat can run Python and your skills, and makes Office files.
+
+## 1.0.373 — 2026-12-15
+
+- Head motion recovers on its own, and the phone header shows the keyboard status.
+
+## 1.0.372 — 2026-12-15
+
+- Reader Feed shows an unread count for each paper, with more compact rows on the phone.
+
+## 1.0.371 — 2026-12-15
+
+- Fixes and polish.
+
+## 1.0.370 — 2026-12-15
+
+- Markets: a new analyst page for each company.
+
+## 1.0.369 — 2026-12-15
+
+- New voice commands page: the '?' page lists what you can say, and every long-press menu links to it.
+- AI Chat's Recent chats take one line each.
+
+## 1.0.368 — 2026-12-15
+
+- AI Chat can read your mail and messages (read-only) when you ask about them.
+
+## 1.0.367 — 2026-12-15
+
+- Jarvis stays hidden while the module strip is open.
+
+## 1.0.366 — 2026-12-15
+
+- HUD Watch (Garmin): chat photos open again instantly.
+
+## 1.0.365 — 2026-12-15
+
+- The opening animation now shows on the G2.
+
+## 1.0.364 — 2026-12-15
+
+- New Coding Board: your Orca workspaces as columns (open, in progress, in review, done) on the glasses and the phone, and you can move a workspace between them.
+
+## 1.0.362–1.0.363 — 2026-12-15
+
+- HUD Watch (Garmin): more reactions for messages.
+
+## 1.0.361 — 2026-12-15
+
+- All seven HUD styles are back in the HUD style list.
+
+## 1.0.360 — 2026-12-15
+
+- HUD Watch (Garmin): reply to a message with a quote, or react to it.
+
+## 1.0.359 — 2026-12-15
+
+- The HUD style list offers Vector Ledger and Capital Maven.
+
+## 1.0.358 — 2026-12-15
+
+- New AI Chat engine Claude (workspace): Claude works on the files in a folder you choose on your PC.
+
+## 1.0.357 — 2026-12-15
+
+- The HUD style list offers Vector Ledger only (other saved styles fall back to it).
+
+## 1.0.356 — 2026-12-15
+
+- Head motion moves only the side elements of the HUD, follows full head roll, and Calibrate sits next to its switch.
+
+## 1.0.355 — 2026-12-15
+
+- Fixed: the head-motion HUD, with its status shown under the switch.
+
+## 1.0.352–1.0.354 — 2026-12-14
+
+- New head motion test in Settings > Help > Advanced > Diagnostics.
+
+## 1.0.351 — 2026-12-14
+
+- Test: use HUD Desk as a custom agent for 'Hey Even' (read-only), in Settings > Help > Advanced.
+
+## 1.0.350 — 2026-12-14
+
+- Fixes and polish.
+
+## 1.0.349 — 2026-12-14
+
+- HUD home: a temperature and conditions field, and a weather group.
+
+## 1.0.347–1.0.348 — 2026-12-14
+
+- Jarvis has a fixed spot on the HUD home in every style.
+
+## 1.0.346 — 2026-12-14
+
+- New opening animation while the app connects (Settings > Glasses display > Opening animation).
+
+## 1.0.345 — 2026-12-14
+
+- Vector Ledger: a spinning iris shows when Jarvis listens.
+
+## 1.0.344 — 2026-12-14
+
+- Fixes and polish.
+
+## 1.0.343 — 2026-12-14
+
+- Usage labels on the HUD show their reset period in every style.
+
+## 1.0.342 — 2026-12-14
+
+- Deep dimming keeps the HUD crisp.
+- Removed: the Fast HUD trial.
+
+## 1.0.341 — 2026-12-14
+
+- Clean outlines with deep dimming and Night mode, and Jarvis follows the HUD theme.
+
+## 1.0.340 — 2026-12-14
+
+- Vector Ledger: Jarvis appears in the message rows, with an opening animation.
+
+## 1.0.339 — 2026-12-14
+
+- New battery log in Diagnostics, to measure battery use while Jarvis listens.
+
+## 1.0.338 — 2026-12-14
+
+- Trial: a faster-drawing Vector Ledger HUD.
+
+## 1.0.337 — 2026-12-14
+
+- New G2 display speed test in Diagnostics.
+
+## 1.0.335–1.0.336 — 2026-12-14
+
+- Jarvis has fixed places on every page and themed captions on the HUD, with no flashing.
+
+## 1.0.334 — 2026-12-14
+
+- Coding also reads sessions from Antigravity, OpenCode, Pi, OpenClaude, Grok Build and Hermes.
+
+## 1.0.333 — 2026-12-14
+
+- Reddit feeds follow the subreddit's own name (for example r/EvenRealities).
+
+## 1.0.332 — 2026-12-14
+
+- Reddit comments indent under the user name, and more Reddit pages open.
+
+## 1.0.331 — 2026-12-14
+
+- Every phone card folds and starts closed.
+- When the glasses open on the HUD, the phone opens Settings with the glasses preview.
+
+## 1.0.330 — 2026-12-14
+
+- Reader Feed: a Suggested feeds section, and Reddit keeps working when its pages change.
+
+## 1.0.329 — 2026-12-14
+
+- Reddit: full comment threads with indents, and read marks.
+
+## 1.0.328 — 2026-12-14
+
+- More compact Settings and module pages on the phone.
+
+## 1.0.327 — 2026-12-14
+
+- Reddit comment threads, compact News cards and one-tap Chrome sign-in for papers.
+
+## 1.0.326 — 2026-12-14
+
+- Reddit: full lists, pictures and share links.
+
+## 1.0.325 — 2026-12-13
+
+- After a command, Jarvis keeps listening briefly for a follow-up.
+- Fixed: the corner bar.
+
+## 1.0.324 — 2026-12-13
+
+- Reddit in the Reader Feed: add a subreddit like a paper.
+
+## 1.0.323 — 2026-12-13
+
+- Jarvis shows what it hears as you speak, and takes short commands like 'next', 'coding' or 'email'.
+- Say 'page 12' or '40 percent' to jump in long pages.
+
+## 1.0.322 — 2026-12-13
+
+- Reorder your papers with arrows. A fresh install starts with four free papers.
+
+## 1.0.321 — 2026-12-13
+
+- Hey Jarvis says in red why it paused, and reconnects reliably.
+
+## 1.0.320 — 2026-12-13
+
+- Hey Jarvis numbers what you can pick on screen, has its own Settings card and is faster.
+
+## 1.0.319 — 2026-12-13
+
+- HUD style comes first in Settings, and the Settings preview takes gestures.
+
+## 1.0.318 — 2026-12-13
+
+- Reader: click, swipe, click to change tabs; Add free papers sits at the top.
+
+## 1.0.317 — 2026-12-13
+
+- HUD text size Large and Larger make only the text bigger.
+
+## 1.0.316 — 2026-12-13
+
+- Reader tabs: Feed, Metered, Clipped and PC Library. Feeds that only give teasers pause.
+
+## 1.0.315 — 2026-12-13
+
+- Test: Hey Jarvis, hands-free voice commands through your PC.
+
+## 1.0.314 — 2026-12-13
+
+- HUD home: a text size for small text, and a Night mode.
+
+## 1.0.313 — 2026-12-13
+
+- HUD Watch (Garmin): chat photos inline.
+
+## 1.0.312 — 2026-12-13
+
+- Start on the HUD only chooses the opening screen.
+
+## 1.0.311 — 2026-12-13
+
+- HUD rail swipes wrap around at the ends.
+
+## 1.0.310 — 2026-12-13
+
+- AI Chat answers open at their first row.
+
+## 1.0.309 — 2026-12-13
+
+- One-click New chat, with a Select models option.
+- Markets shows demo data until you save a key.
+
+## 1.0.307–1.0.308 — 2026-12-13
+
+- Phone voice-to-text uses Whisper Large V3 Turbo by default; choose it under Model.
+
+## 1.0.306 — 2026-12-12
+
+- Phone AI Chat: voice through your PC, web search and read-only Calendar.
+
+## 1.0.305 — 2026-12-12
+
+- Saved keys show as saved, and phone AI Chat errors give the reason.
+
+## 1.0.304 — 2026-12-12
+
+- AI Chat on the phone with your own OpenRouter key, no PC needed.
+
+## 1.0.303 — 2026-12-12
+
+- HUD Watch (Garmin): pinned chats first.
+
+## 1.0.302 — 2026-12-12
+
+- Reader Back keeps your place in the headlines, the paper and the PC folder.
+
+## 1.0.301 — 2026-12-12
+
+- Fixed: Coding replies open at their first row again.
+
+## 1.0.300 — 2026-12-12 — public release
+
+Published on Even Hub on 2026-12-15. New since 1.0.233:
+
+- HUD home (new): a start screen with time, weather, markets, messages, coding and AI usage, in seven styles (Vector Ledger, Capital Maven, Archival Index and more), with every field swappable.
+- Markets (new): watchlist, intraday charts, company pages with estimates, beats, segments and analyst ratings. Use free Twelve Data and FMP keys on the phone, or Bloomberg through your PC.
+- Extra dimming everywhere.
+
+## 1.0.299 — 2026-12-12
+
+- Archival Index style (renamed), and the clock no longer clips.
+
+## 1.0.298 — 2026-12-12
+
+- Reader: Fetch again on the phone and the glasses, and swipe-to-delete in the Feed works again.
+
+## 1.0.297 — 2026-12-12
+
+- HUD home: a price-and-change field, five stock rows in Prism Chassis, and Settings groups named like the boxes you see.
+
+## 1.0.296 — 2026-12-12
+
+- Prism Chassis: flat panel fills.
+
+## 1.0.295 — 2026-12-12
+
+- New HUD style Capital Maven; Vector Ledger lists show seven rows.
+
+## 1.0.294 — 2026-12-12
+
+- Smoked Optics and Veil Meridian: more rows and a joined rail.
+
+## 1.0.293 — 2026-12-12
+
+- Fixes and polish.
+
+## 1.0.292 — 2026-12-12
+
+- HUD home: the newest coding messages, in every style.
+
+## 1.0.291 — 2026-12-12
+
+- Prism Chassis in true perspective.
+
+## 1.0.290 — 2026-12-12
+
+- Settings > HUD home > Advanced: field pickers grouped by box and numbered.
+
+## 1.0.288–1.0.289 — 2026-12-12
+
+- Veil Meridian and Prism Chassis refined; no glow where it blurred the text.
+
+## 1.0.287 — 2026-12-12
+
+- Clearer wording in phone Settings, in all nine languages.
+
+## 1.0.284–1.0.286 — 2026-12-12
+
+- HUD styles redrawn at one scale, with readable small text. Phosphor Strata and Veil Meridian updated.
+
+## 1.0.283 — 2026-12-12
+
+- Extra dimming works everywhere: HUD home, every module, menus, Settings and pictures.
+- Switch the HUD style from the HUD's long-press menu.
+
+## 1.0.282 — 2026-12-11
+
+- HUD style fixes, and Extra dimming in every Reader view.
+
+## 1.0.281 — 2026-12-11
+
+- New Rain Archive style, and compact HUD rows in Settings.
+
+## 1.0.280 — 2026-12-11
+
+- Seven HUD styles to choose in Settings > HUD home > HUD style.
+
+## 1.0.279 — 2026-12-11
+
+- HUD design update: no glow, brighter lists, a larger rail.
+
+## 1.0.278 — 2026-12-11
+
+- Shift+Tab goes to the previous module (L and R on a small game controller).
+
+## 1.0.277 — 2026-12-11
+
+- HUD home: the fourth list line fits.
+
+## 1.0.276 — 2026-12-11
+
+- Choose what the HUD home shows in Settings > HUD home. Weather can use your phone's location.
+
+## 1.0.275 — 2026-12-11
+
+- New HUD home: the start screen. Double-click in a module to go back to it; double-click on it to close the app.
+
+## 1.0.274 — 2026-12-11
+
+- Fixes and polish.
+
+## 1.0.273 — 2026-12-11
+
+- Markets: an analyst page, a broker page and forward analyst counts.
+
+## 1.0.272 — 2026-12-11
+
+- Fixes and polish.
+
+## 1.0.271 — 2026-12-11
+
+- Markets opens at once from saved data and refreshes in the background; one watchlist on the phone.
+
+## 1.0.270 — 2026-12-11
+
+- Fixes and polish.
+
+## 1.0.269 — 2026-12-11
+
+- Markets settings redesigned, and index charts on free keys.
+- Coding Usage shows Cursor and more providers.
+
+## 1.0.268 — 2026-12-11
+
+- Answer Claude Code's question dialogs from the glasses.
+
+## 1.0.267 — 2026-12-11
+
+- HUD Watch (Garmin): long dictations upload in parts.
+
+## 1.0.266 — 2026-12-11
+
+- Fixed: the Reader works in airplane mode again.
+
+## 1.0.265 — 2026-12-11
+
+- Markets: use Twelve Data and FMP together.
+
+## 1.0.264 — 2026-12-11
+
+- Fixes and polish.
+
+## 1.0.263 — 2026-12-11
+
+- Messaging: tap hints, a choice bar when a message has several actions, translation on demand and retry.
+
+## 1.0.261–1.0.262 — 2026-12-11
+
+- HUD Watch (Garmin): dictation is ready at once.
+
+## 1.0.260 — 2026-12-11
+
+- Coding Usage shows Antigravity.
+
+## 1.0.259 — 2026-12-11
+
+- Messaging: voice notes become text with a click, and translate into nine languages.
+- Every ticker opens on its intraday chart.
+
+## 1.0.258 — 2026-12-11
+
+- Labelled axes on every Markets chart, on the glasses and the phone.
+
+## 1.0.257 — 2026-12-11
+
+- Coding reads the same as Orca's chat view, also for narrow panes.
+
+## 1.0.255–1.0.256 — 2026-12-11
+
+- HUD Watch (Garmin): dictation no longer times out, and failed sends say why.
+
+## 1.0.254 — 2026-12-11
+
+- Fixed: voice replies work again; the bridge says what is missing when voice cannot start.
+
+## 1.0.253 — 2026-12-11
+
+- Markets: FMP as a phone source.
+
+## 1.0.252 — 2026-12-10
+
+- Markets watchlist marks: reading, no price, moved past your threshold, seen.
+
+## 1.0.251 — 2026-12-10
+
+- Markets shows your Twelve Data credits and when they reset.
+
+## 1.0.250 — 2026-12-10
+
+- Markets: Bloomberg intraday charts on every security page.
+
+## 1.0.249 — 2026-12-10
+
+- The phone's glasses preview works like the ring: tap, double-tap, hold and swipe.
+- Every Markets security page shows an intraday chart.
+
+## 1.0.248 — 2026-12-10
+
+- Markets company pages open reliably and fit one screen.
+
+## 1.0.247 — 2026-12-10
+
+- Markets reads prices only when you open or refresh.
+
+## 1.0.246 — 2026-12-10
+
+- Markets company pages on the glasses and the phone. Tap a ticker on the phone to open it on the glasses.
+
+## 1.0.245 — 2026-12-10
+
+- The phone bar shows icons only.
+
+## 1.0.244 — 2026-12-10
+
+- Markets without a PC: Twelve Data with your own free key.
+
+## 1.0.243 — 2026-12-10
+
+- Module strip: click the module button on row 0, swipe to a module and click to switch.
+
+## 1.0.242 — 2026-12-10
+
+- Markets estimates are shown in the price currency.
+
+## 1.0.241 — 2026-12-10
+
+- New Markets module: a watchlist and security pages on the glasses, a phone card and demo data.
+
+## 1.0.240 — 2026-12-10
+
+- Coding pages load much faster.
+
+## 1.0.238–1.0.239 — 2026-12-10
+
+- Hermes Agent sits last in Filter by Agent and is part of All agents.
+- HUD Watch (Garmin): sharper photo zoom.
+
+## 1.0.234–1.0.237 — 2026-12-09
+
+- New HUD Watch (Garmin) support on the bridge: coding threads, messages with photos and dictation on your watch.
+
+## 1.0.233 — 2026-12-08 — public release
+
+Published on Even Hub on 2026-12-11. New since 1.0.199:
+
+- The Reader has three tabs. Clipped: the articles you send. Feed (new): your newspapers as headline lists, free stories first, your monthly allowance shown, markers for fetched and read; add any paper by RSS or front page. PC Library: your PC's folders.
+- Copies on your phone read offline, and the phone's Reader card follows the glasses.
+- Settings fold into cards; choose local or cloud AI per task. Ctrl+6 opens Settings.
+
+## Older versions
+
+Older versions: see the releases on GitHub (https://github.com/eugene8080/hud-desk/releases).

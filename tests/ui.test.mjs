@@ -476,6 +476,8 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     // The phone's chat picker is DOM-only (tests/sharing.test.mjs); main.ts reads its page size.
     './phone-chat': { PHONE_CHAT_PAGE: 40 },
     './bridge-version': bridgeVersionExports,
+    // What's new is DOM-only (tests/whats-new.test.mjs); the glasses tests see a no-op.
+    './whats-new': { createWhatsNew: () => ({ render() {}, check: async () => false }) },
     './scene-assets': { sceneUrl: scene => scenes[scene].file ?? undefined },
     './pick-rows': pickRowsExports,
     './fine-text': fineExports,

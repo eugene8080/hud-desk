@@ -8,13 +8,33 @@ This is Eugene's Windows/Android fork of [2ero20ne's Orca Glass](https://github.
 
 ## Availability
 
-As of 2026-12-15 the Even Hub **public build is 1.0.300** ( install it from [Even Hub](https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass)) and the **beta is 1.0.395**. Each public version is also on [GitHub Releases](https://github.com/eugene8080/hud-desk/releases) with its notes and the exact package Even Hub serves.
+As of 2026-12-15 the Even Hub **public build is 1.0.300** ( install it from [Even Hub](https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass)) and the **beta is 1.0.396**. Each public version is also on [GitHub Releases](https://github.com/eugene8080/hud-desk/releases) with its notes and the exact package Even Hub serves.
 
 **Newer builds:** betas come out often and go to Even Hub's Testing group. To join, email quietsignal.apps@gmail.com with the email address of your Even Realities account; the beta then appears in the Even app under Me > Beta tester. Even Hub's "Upload a build" adds versions to an app in your own developer account, so to run your own copy, build it from source under your own package ID.
 
 Watch it: [4-minute tour](https://www.youtube.com/watch?v=HtZRN_1xOh0) · [57-second short](https://youtube.com/shorts/ftVVKovQjOQ).
 
 See [current work](TODOS.md), [beta setup and release history](docs/beta-install.md) and the [feature list](store/features.md).
+
+## What's new
+
+<!-- changelog:start -->
+### 1.0.395 (2026-12-16)
+
+- Hey Jarvis waits for you to start speaking: choose 3, 5, 10 or 15 s under Settings > Hey Jarvis > Wait for a command (default 5 s), counted from when the cue appears.
+- Long commands are no longer cut short when you start late.
+
+### 1.0.394 (2026-12-16)
+
+- Hey Jarvis has a new look: a centred box on every screen shows what it heard and the result, without covering or erasing the page.
+- On the HUD home, the Jarvis panel shows its state and your newest words on separate rows.
+
+### 1.0.393 (2026-12-16)
+
+- Fixed: Hey Jarvis could stay on 'Even app is hidden' after an app update.
+
+Every version: [CHANGELOG.md](CHANGELOG.md) and the [changelog on the website](https://eugene8080.github.io/hud-desk/changelog.html).
+<!-- changelog:end -->
 
 ## Set up on your PC
 
