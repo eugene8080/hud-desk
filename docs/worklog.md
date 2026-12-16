@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-16 UTC beta 1.0.395 (bridge 1.0.395): merged worker jarvis-capture-wait (Claude Opus, a217b873). Eugene on 1.0.393/394: Jarvis listened about 1.5 s then went back to standby; the log showed 8 of 9 wakes ending no-speech at 1.52 s while he waited for the cue. Now Wait for a command 3/5/10/15 s (default 5) from the cue paint, command cap 2.5 s from speech onset, wakeWait capability. Open: G2 check.
+
 2026-12-16 UTC worker jarvis-capture-wait (Claude Opus 5.5, task `task_ef3c1ee8045d`), branch
 `eugene8080/jarvis-capture-wait` from main fe838e96 (beta 1.0.393), not released, no bridge restart. Eugene (G2, beta
 1.0.393): "when i say hey jarvis now, it only listens for about 2 seconds then goes back to stand by. there should be a
