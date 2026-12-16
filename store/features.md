@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-15. Current beta: **1.0.382**. Finance publication uses the approved 1.0.300 build and its `store/screenshots/portal-1298/` set. The copy below describes the seven released styles.
+Updated: 2026-12-15. Current beta: **1.0.383**. Finance publication uses the approved 1.0.300 build and its `store/screenshots/portal-1298/` set. The copy below describes the seven released styles.
 
 Open this file when you update a release in Even Hub:
 
@@ -827,5 +827,5 @@ Novedades desde 1.0.233: la pantalla HUD ofrece siete estilos y muestra la hora,
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.382: Jarvis shows [Hey Jarvis] to wake...; Detect power level in the HUD menu; HUD style list in two columns.
+1.0.383: Detect power level from the HUD long-press menu now plays in full.
 <!-- whatsnew:end -->

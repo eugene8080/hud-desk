@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-15 UTC beta 1.0.383 (app only, bridge 1.0.381): worker power-menu (Codex GPT-6.2 Sol, 0c33d3e9) merged: Detect power level from the HUD long-press menu starts after the foreground repaint (400 ms fallback), so the menu return no longer wipes it. Open: his G2 check.
+
 2026-12-16 UTC worker power-menu (Codex GPT-6.2 Sol, task `task_58d7258327fc`). Detect power level now waits
 for the HUD foreground repaint to finish. A 400 ms fallback handles a missing foreground-enter event, and a
 late enter for the same return keeps the scan on its acknowledged page. Regression cases cover click and
