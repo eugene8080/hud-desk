@@ -1675,6 +1675,7 @@ export const es: Record<Key, string> = {
   wakeFailed: "No se pudo ejecutar el comando",
   wakeNotNavigation: "No es comando de navegación",
   wakeAcks: "¿Sí?|Aquí estoy|Listo y esperando|A su servicio|¿Más trabajo, amo?|Sigo aquí|Adelante|Soy todo oídos|Le escucho, señor|En espera",
+  wakeWait: "Esperar un comando",
   wakeFollowUp: "Tiempo para otro comando",
   wakeLastPage: "Página {0} (última página)",
   wakeUnavailable: "Frase de activación no disponible. Comprueba la conexión directa al PC, los modelos y la transcripción.",

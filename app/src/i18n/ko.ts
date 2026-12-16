@@ -1675,6 +1675,7 @@ export const ko: Record<Key, string> = {
   wakeFailed: "명령을 실행할 수 없습니다",
   wakeNotNavigation: "탐색 명령이 아닙니다",
   wakeAcks: "네?|여기 있어요|준비됐습니다|분부만 내리세요|일 더 있나요, 주인님?|아직 여기 있어요|말씀하세요|듣고 있어요|대기 중입니다",
+  wakeWait: "명령 대기 시간",
   wakeFollowUp: "후속 명령 대기 시간",
   wakeLastPage: "{0}페이지 (마지막 페이지)",
   wakeUnavailable: "호출어를 사용할 수 없습니다. PC 브리지 직접 연결, 모델 및 음성 인식을 확인하세요.",

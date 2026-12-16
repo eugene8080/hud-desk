@@ -3,6 +3,17 @@ export type WakePhase = 'idle' | 'starting' | 'listening' | 'command' | 'followu
 // noSpeech (bridge 2026-12-16): the wake heard no speech onset within 1.5 s; endBytes is 0 and nothing is transcribed.
 export type WakePacket = { detected: boolean; capture?: boolean; startBytes?: number; endBytes?: number; speechBytes?: number; previewBytes?: number; wakeSilenceMs?: number; noSpeech?: boolean };
 
+// "Wait for a command" (Eugene, 2026-12-16, beta 1.0.393: "it only listens for about 2 seconds then goes back to stand
+// by ... 5s 10s 15s?"): how long Jarvis waits for speech after the "say a command" cue shows on the glasses. Seconds;
+// 5 by default. The 1.0.392-393 wait was 1.5 s from the wake word, which the cue (120-895 ms) mostly used up.
+export const WAKE_WAIT_SECONDS = [3, 5, 10, 15] as const;
+export function parseWakeWait(value: string | null | undefined) {
+  const seconds = Number(value);
+  return (WAKE_WAIT_SECONDS as readonly number[]).includes(seconds) ? seconds : 5;
+}
+// Room for the cue in a paced command buffer: the cue is painted 120-1015 ms after the wake in the bridge logs.
+const CUE_ALLOWANCE_MS = 2000;
+
 export function parseWakeFollowUp(value: string | null | undefined) {
   return value === 'off' ? 0 : value === '5' ? 5 : value === '15' ? 15 : 8;
 }
@@ -25,7 +36,12 @@ export type WakeTimings = Partial<Record<'wakeDelay' | 'wakePacket' | 'cue' | 'c
 type Timings = WakeTimings;
 type WakeDeps = {
   mic: (open: boolean) => Promise<boolean>;
-  packet: (id: string, action: WakeAction, pcm: Uint8Array) => Promise<WakePacket>;
+  // wait: with 'capture' of a paced wake command, the no-onset deadline as a byte offset in the command buffer (0 until
+  // the cue shows); bridge/wake-word.mjs WAKE_FRAMES.
+  packet: (id: string, action: WakeAction, pcm: Uint8Array, options?: { wait?: number }) => Promise<WakePacket>;
+  // "Wait for a command" in ms, or 0 when the bridge cannot pace a capture (no capabilities.wakeWait): then the bridge's
+  // own 1.5 s from the wake and the 2.5 s cap from the wake apply, as in 1.0.392.
+  waitMs?: () => number;
   transcribe: (pcm: Uint8Array, preview?: boolean) => Promise<string>;
   phaseChanged: (phase: WakePhase) => void | Promise<void>;
   command: (command: WakeCommand | undefined, active: () => boolean, failed: boolean, heard: string, inFollowUp: boolean) => Promise<boolean | void>;
@@ -56,6 +72,9 @@ type Session = {
   nextCaption?: number;
   wokeAt: number;
   stages: Timings;
+  // A paced wake command (waitMs > 0): the wait chosen at the wake, and its deadline in the buffer once the cue showed.
+  waitMs?: number;
+  waitBytes?: number;
 };
 
 export function createWakeWord(deps: WakeDeps) {
@@ -65,6 +84,8 @@ export function createWakeWord(deps: WakeDeps) {
   let timer: ReturnType<typeof setTimeout> | undefined;
   let detectorWrites = Promise.resolve();
   const buffer = new Uint8Array(BUFFER_BYTES);
+  // The last measured cue delay (wake to the cue painted), used when a cue paint is skipped.
+  let lastCueDelay = 500;
 
   function setPhase(value: WakePhase) {
     if (phase === value) return;
@@ -139,10 +160,28 @@ export function createWakeWord(deps: WakeDeps) {
     }).catch(error => { if (session === owner) deps.error(error); });
   }
 
+  // The wait for a command starts when the cue is on the glasses: the speaker waits for it before speaking. A phase
+  // change whose handler returns no promise painted nothing (the cue was skipped): then the wait starts at the wake
+  // plus the last measured cue delay.
+  function startWaiting(owner: Session, cueDelay: number) {
+    if (!owner.waitMs || owner.followUntil !== undefined) return;
+    owner.waitBytes = Math.ceil((cueDelay + owner.waitMs) * PCM_BYTES_PER_MS);
+    // The safety cap: the wait plus the longest command, from the cue. The bridge ends a command 2.5 s after its
+    // onset, so this fires only if the bridge goes quiet.
+    clearTimeout(owner.commandTimer);
+    const remaining = owner.wokeAt + cueDelay + owner.waitMs + COMMAND_MS - performance.now();
+    owner.commandTimer = setTimeout(() => { void finishCommand(owner); }, Math.max(0, remaining));
+  }
+
   function watchCommandCue(owner: Session, next: 'command' | 'followup') {
-    void Promise.resolve(setPhase(next)).then(() => {
-      owner.stages.cue = performance.now() - owner.wokeAt;
+    const shown = setPhase(next);
+    const painted = typeof (shown as Promise<void> | undefined)?.then === 'function';
+    void Promise.resolve(shown).then(() => {
+      const delay = performance.now() - owner.wokeAt;
+      owner.stages.cue = delay;
+      if (painted) lastCueDelay = delay;
       if (!capturing(owner)) return;
+      if (next === 'command') startWaiting(owner, painted ? delay : lastCueDelay);
       owner.lastAudio = performance.now();
       watchCommandAudio(owner);
     }).catch(error => retry(owner, error));
@@ -280,7 +319,8 @@ export function createWakeWord(deps: WakeDeps) {
     owner.capturedSent += size;
     owner.pending = true;
     try {
-      const result = await deps.packet(owner.id, 'capture', audio.subarray(offset, offset + size));
+      const paced = owner.waitMs && owner.followUntil === undefined ? { wait: owner.waitBytes ?? 0 } : undefined;
+      const result = await deps.packet(owner.id, 'capture', audio.subarray(offset, offset + size), paced);
       if (!currentCapture()) return;
       if (owner.followUntil !== undefined && owner.startBytes === undefined && result.startBytes !== undefined) {
         owner.startBytes = result.startBytes;
@@ -324,12 +364,18 @@ export function createWakeWord(deps: WakeDeps) {
         owner.stages.wakePacket = owner.wokeAt - sent;
         if (result.wakeSilenceMs !== undefined) owner.stages.wakeDelay = result.wakeSilenceMs + owner.stages.wakePacket;
         clearTimeout(owner.audioTimer);
-        owner.commandAudio = new Uint8Array(COMMAND_MS * PCM_BYTES_PER_MS);
+        // A paced command (bridge with capabilities.wakeWait) holds the cue, the wait and the longest command.
+        const waitMs = Math.max(0, deps.waitMs?.() ?? 0);
+        owner.waitMs = waitMs || undefined;
+        owner.waitBytes = undefined;
+        const lengthMs = waitMs ? CUE_ALLOWANCE_MS + waitMs + COMMAND_MS : COMMAND_MS;
+        owner.commandAudio = new Uint8Array(lengthMs * PCM_BYTES_PER_MS);
         owner.nextCaption = CAPTION_MS * PCM_BYTES_PER_MS;
         // Preserve command onset that arrived during the detection request.
         owner.commandAudio.set(buffer.subarray(0, owner.filled));
         owner.captureOnBridge = result.capture;
-        owner.commandTimer = setTimeout(() => { void finishCommand(owner); }, COMMAND_MS);
+        // Until the cue shows (startWaiting), the cap allows for the cue as well.
+        owner.commandTimer = setTimeout(() => { void finishCommand(owner); }, lengthMs);
         watchCommandCue(owner, 'command');
         void capture(owner);
         return;
