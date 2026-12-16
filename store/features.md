@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-15. Current beta: **1.0.392**. Finance publication uses the approved 1.0.300 build and its `store/screenshots/portal-1298/` set. The copy below describes the seven released styles.
+Updated: 2026-12-15. Current beta: **1.0.393**. Finance publication uses the approved 1.0.300 build and its `store/screenshots/portal-1298/` set. The copy below describes the seven released styles.
 
 Open this file when you update a release in Even Hub:
 
@@ -828,5 +828,5 @@ Novedades desde 1.0.233: la pantalla HUD ofrece siete estilos y muestra la hora,
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.392: Hey Jarvis acts about half a second after you stop speaking instead of waiting 2.5 s; a wake with no speech goes quietly back to standby; saying Hey Jarvis again while it listens gets a random reply and keeps listening.
+1.0.393: Fixed: after an update, Hey Jarvis could stay stuck on "Listening paused: the Even app is hidden" until the app was force-closed. It now re-checks by itself, and a tap on the status line resumes it.
 <!-- whatsnew:end -->

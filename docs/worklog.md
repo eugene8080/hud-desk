@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-16 UTC beta 1.0.393 (bridge unchanged, 1.0.392): merged worker wake-visible (Codex GPT-6.2 Sol, 73b22797): the phone-visible flag was read once at load and changed only on visibilitychange, which the Even WebView can skip after an update; now a live check, refresh on interaction, a status tap re-check, and a diagnostics line naming the fallback. Open: real Even app update-and-reopen check.
+
 2026-12-16 UTC worker wake-visible (`task_023194291cd3`). Hey Jarvis now reads phone visibility live and rechecks on phone focus,
 pageshow, pointer/touch/click (including a tap on the paused status), glasses foreground events, and every two
 seconds during a phone foreground pause. A stale pagehide clears on a new visible reading or a visible phone
