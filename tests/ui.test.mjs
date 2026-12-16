@@ -6725,6 +6725,97 @@ test('Jarvis asks for a company and requires consent before leaving the selected
   assert.ok(h.diagPages.some(line => /Stock decision chosen.*listing=\[FNDX\].*provider=twelve-data/.test(line)));
 });
 
+// Eugene, 2026-12-15 (beta 1.0.383, Bloomberg): Google opened foreign lines, Facebook offered leveraged ETPs, and
+// "Open the stock chart for" (name cut off) opened a private company unasked. Rows as the bridge returns them
+// (described by Bloomberg's type, company and primary listing; tests/stock-lookup-primary.test.mjs has the ranking).
+test('Jarvis stock lookup asks for a cut-off name, confirms an inferred listing, and uses Jev\'s three answers', async () => {
+  const provider = { id: 'bloomberg', name: 'Bloomberg', source: 'Bloomberg', delayNote: '', where: 'bridge' };
+  const described = (symbol, name, company, primary, composite, type = 'Common Stock', group = type) =>
+    ({ symbol, name, type, group, company, primary, composite });
+  const rows = {
+    Facebook: [described('META US Equity', 'Meta Platforms Inc Class A (U.S.)', '2', 'META US Equity', 'US'),
+      described('3FB LN Equity', 'Leverage Shares 3x Facebook ETP (London)', '7', '3FB LN Equity', 'LN', 'ETP', 'Mutual Fund')],
+    Alphabet: [described('GOOGL US Equity', 'Alphabet Inc Class A Common Shares (U.S.)', '1', 'GOOGL US Equity', 'US'),
+      described('ABEA GY Equity', 'Alphabet Inc (Xetra)', '1', 'GOOGL US Equity', 'GR')],
+    'Alphabet SW': [described('GOOGL SW Equity', 'Alphabet Inc (Switzerland)', '1', 'GOOGL US Equity', 'SW')],
+  };
+  for (const jev of [false, true]) {
+    const searched = [], asked = [];
+    let answer;
+    const h = await harness(2, true, 'tap', '', 0, false, '', '', '', {
+      ...wakePaging, paired: true, elements: jevSettingsFixture().elements,
+      capabilities: { modules: ['coding', 'markets'], markets: { providers: [provider] }, wakeWord: true, wakeFollowUp: true,
+        ...(jev && { wakeIntent: true, wakeJev: true }) },
+      storage: { ...wakePaging.storage, code: 'eho1.fixture.code', lang: 'en', 'markets-source': 'bloomberg',
+        'wake-understanding': jev ? 'jev' : 'off' },
+      markets: {
+        settings: async () => ({ provider: 'bloomberg', providers: [provider], watchlist: [], watchlists: { bloomberg: [] }, max: 30 }),
+        lookup: async request => {
+          const term = request.exchange ? `${request.query} ${request.exchange}` : request.query;
+          searched.push(term);
+          return rows[term] ?? [];
+        },
+        lookupQuote: async () => undefined,
+      },
+      wakeWord: async (_id, action) => ({
+        detected: action === 'score', capture: action === 'score' || action === 'follow',
+        ...(action === 'capture' && { startBytes: 0, speechBytes: 2560, endBytes: 5120 }),
+      }),
+      wakeJevKey: async () => ({ saved: true, calls: asked.length }),
+      wakeJev: async request => {
+        asked.push(request);
+        return { calls: asked.length, result: answer(request) };
+      },
+    });
+    const say = async text => {
+      h.api.transcribe = async () => ({ text });
+      h.audio(5120); await h.flush();
+      h.audio(5120); await h.flush();
+    };
+    const decisions = () => h.diagPages.filter(line => line.startsWith('Stock decision '));
+    await say('Open the stock chart for.');
+    assert.match(container(h, 'jarvis-caption').content, /Which company/, 'cut-off name');
+    assert.deepEqual(searched, [], 'no search for command words');
+    assert.match(decisions().at(-1), /^Stock decision ask-company .*query=\[\]/);
+    await h.debounce();
+
+    if (!jev) {
+      // Bloomberg's first row for Facebook is META US; its name lacks the spoken word, so the glasses ask first.
+      await say('Open the stock chart for Facebook.');
+      assert.deepEqual(searched, ['Facebook']);
+      assert.match(decisions().at(-1), /^Stock decision ask-listing .*listing=\[META US Equity\].*candidates=1$/);
+      assert.match(h.pages.at(-1).textObject.map(item => item.content).join(' '), /Meta Platforms/);
+      await say('Yes');
+      assert.match(decisions().at(-1), /^Stock decision chosen .*listing=\[META US Equity\] provider=bloomberg candidates=1$/);
+      continue;
+    }
+    // Jev: one request, three questions. Facebook -> Meta chosen at 97%.
+    answer = request => ({ first: 'STOCK_1', second: 'NONE_OF_THE_ABOVE', confidence: 97, alternative: 2,
+      market: 'UNSPECIFIED', names_company: 98, _ids: request.choices.map(choice => choice.id) });
+    await say('Open the stock chart for Facebook.');
+    assert.equal(asked.length, 1);
+    assert.deepEqual([...asked[0].choices].map(choice => choice.id), ['STOCK_1', 'NONE_OF_THE_ABOVE']);
+    assert.ok(asked[0].markets.some(row => row.id === 'SW') && asked[0].markets.at(-1).id === 'UNSPECIFIED');
+    assert.match(asked[0].namesCompany, /company/);
+    assert.ok(decisions().some(line => /^Stock decision understanding-jev-1 .*listing=\[META US Equity\].*market=UNSPECIFIED names=98 candidates=1$/.test(line)));
+    assert.match(decisions().at(-1), /^Stock decision chosen .*listing=\[META US Equity\]/);
+    await h.debounce();
+    // Jev says no company is named: ask instead of opening Bloomberg's guess.
+    answer = () => ({ first: 'STOCK_1', second: 'NONE_OF_THE_ABOVE', confidence: 97, alternative: 2, market: 'UNSPECIFIED', names_company: 10 });
+    await say('Open the stock chart for Facebook.');
+    assert.match(decisions().at(-1), /^Stock decision ask-company .*names=10 candidates=1$/);
+    await h.debounce();
+    // Jev hears a market the parser missed and the search did not cover: one more search in that market, then its line opens.
+    answer = () => ({ first: 'STOCK_1', second: 'NONE_OF_THE_ABOVE', confidence: 60, alternative: 30, market: 'SW', names_company: 99 });
+    searched.length = 0;
+    rows.Alphabet.push(described('GOOG US Equity', 'Alphabet Inc Class C Common Shares (U.S.)', '3', 'GOOG US Equity', 'US'));
+    await say('Open the stock chart for Alphabet.');
+    assert.deepEqual(searched, ['Alphabet', 'Alphabet SW']);
+    assert.ok(decisions().some(line => /^Stock decision market-search .*market=SW/.test(line)));
+    assert.match(decisions().at(-1), /^Stock decision chosen .*listing=\[GOOGL SW Equity\]/);
+  }
+});
+
 // Eugene, 2026-12-15 (beta 1.0.382, Bloomberg): "I wanted to show the entire page that I would normally get if I
 // added it to my watchlist". A spoken lookup opens what a watchlist pick opens: the company view with every page.
 // "Chart" starts on the watchlist's first page (the price chart); "page" starts at the overview. A source that says

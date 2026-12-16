@@ -94,6 +94,27 @@ source name can override it for a single lookup. If the source has no match, Jar
 from another source. The phone caches the last 30 opened securities per source and a public company directory for
 local name matching. The directory refreshes on demand after 30 days. [Twelve Data reference directory](https://support.twelvedata.com/en/articles/5620513-how-to-find-all-available-symbols-at-twelve-data)
 
+### Spoken lookup
+
+On Bloomberg the bridge worker (`bridge/markets-bloomberg.py`, op `lookup`) sends one `instrumentListRequest` (equity
+yellow key, 50 results). It then sends one `ReferenceDataRequest` for those rows with the fields below. It also adds up
+to 10 primary listings that the search did not return. A failed reference request leaves the plain rows, ranked by name.
+The fields were checked with `FieldInfoRequest` on the live Terminal on 2026-12-15:
+
+| Field | Description (FLDS) | Use |
+|---|---|---|
+| `SECURITY_TYP` | Security Type (`Common Stock`, `ETP`, `Equity WRT`, `ADR`, `Private Comp`) | keep shares only |
+| `SECURITY_TYP2` | Security Type 2 (`Common Stock`, `Mutual Fund`, `Warrant`, `Option`, `Depositary Receipt`, `REIT`, `Unit`) | keep shares only |
+| `ID_BB_COMPANY` | Bloomberg Company Identifier (Int32) | one listing per company |
+| `EQY_PRIM_SECURITY_TICKER` | Primary Security Ticker | the primary listing |
+| `EQY_PRIM_SECURITY_COMP_EXCH` | Primary Security Composite Exchange Code | the primary listing |
+| `COMPOSITE_EXCH_CODE` | Composite Exchange Code (ABEA GY → GR, GOOGL UW → US) | the line in a market |
+
+A live check of the old top-12 explained the problem. For “Alphabet” the search ranked GOOGL US first, but the
+ranking preferred “Alphabet Inc (Tradegate)”, whose name was an exact issuer match. For “Facebook” META US came
+first and leveraged ETPs followed; META's name did not contain the spoken word, so only the ETPs remained. A
+lookup now takes about 1.3 to 2.8 s on the Terminal (live, 2026-12-15), one search and one reference request.
+
 ## Intraday price
 
 Opening any ticker, an index or a stock, starts on the intraday chart (2026-12-11). Page 1 is that line, with

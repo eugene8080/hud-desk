@@ -30,10 +30,10 @@ import { calendarError, eventReviewLines, pendingEvent } from './ai-calendar';
 import { applyPage, extraDimmingLabel, getLang, LANG_AUTO, LANG_NAMES, parseLangPref, resolveLang, setLang, t as tr, type Key, type Lang, type LangPref } from './i18n';
 import { buildPowerLevelTimeline, createWakeWord, parseWakeFollowUp, POWER_LEVEL_HOLD_MS, POWER_LEVEL_OVERLOAD, randomPowerLevel, wakeCommandLabel, wakeNumberCorrection, wakeVocabulary, WAKE_COMMAND_PHRASES, WAKE_NUMBER_PHRASES, WAKE_STOCK_PHRASES, type WakeCommand, type WakePhase } from './wake-word';
 import { intentFailureFromError, intentMessages, isPhoneUnderstanding, parseUnderstanding, readIntentFailure, understandStock,
-  understandVoice, type IntentFailure, type IntentProvider, type IntentRanking, type IntentScreen, type Understanding } from './voice-intent';
+  understandVoice, STOCK_MARKET_NONE, type IntentFailure, type IntentProvider, type IntentRanking, type IntentScreen, type Understanding } from './voice-intent';
 import { createKeyField, type KeyFieldHandle } from './phone-key-field';
 import { VOICE_JARVIS_ORDER, voiceCommandRows, type VoiceJarvisId } from './voice-commands';
-import { marketLookupText, marketMatchExchange, parseMarketLookup, resolveMarketLookup, spokenMarketExchange, spokenMarketSources,
+import { defaultStockMarket, marketLookupText, marketMatchExchange, parseMarketLookup, sameStockMarket, resolveMarketLookup, spokenMarketExchange, spokenMarketSources,
   type MarketLookup, type MarketLookupTrace, type MarketMatch } from './markets-lookup';
 import { batteryRate, createWakeBattery } from './wake-word-battery';
 import { BATTERY_GROUPS, BATTERY_SAMPLE_MS, batteryPercent, createBatteryRecorder, createBatteryStore, summarizeBatteryLog } from './battery-log';
@@ -10883,7 +10883,8 @@ type ActiveUnderstanding = Exclude<Understanding, 'off'>;
 let lastUnderstanding: { mode: ActiveUnderstanding; when: number; heard: string; ranking?: IntentRanking; failure?: IntentFailure } | undefined;
 
 function wakeIntentProvider(mode: Understanding): IntentProvider | undefined {
-  if (mode === 'local' && wakeIntentReady) return request => api.wakeIntent(intentMessages(request), request.choices.map(choice => choice.id));
+  if (mode === 'local' && wakeIntentReady) return request => api.wakeIntent(intentMessages(request), request.choices.map(choice => choice.id),
+    request.markets?.map(row => row.id));
   if (isPhoneUnderstanding(mode) && phoneAiAvailable()) return request => phoneAi.voiceIntent(request, mode);
   if (mode === 'jev' && wakeJevReady && wakeJevKey?.saved) {
     const revision = connectionRevision;
@@ -12370,8 +12371,9 @@ async function runSpokenStock(lookup: MarketLookup, prompt: NonNullable<typeof w
     log(`Stock lookup ${stage} provider=${searched} query=[${query}] count=${count} error=${error}`);
   const providerOrder = demoConnection ? ['demo'] : deskMarkets.stockProviders(provider);
   const transcript = heard.replace(/[\p{Cc}\p{Cf}]/gu, ' ').slice(0, 600);
-  const decision = (status: string, request = lookup, listing = '', listingProvider = '') =>
-    log(`Stock decision ${status} raw=[${transcript.slice(0, 180)}] query=[${marketLookupText(request)}] order=[${providerOrder.join(',')}] listing=[${listing}] provider=${listingProvider}`);
+  // extra: the understanding answers and the candidate count (market=, names=, candidates=), for the bridge log.
+  const decision = (status: string, request = lookup, listing = '', listingProvider = '', extra = '') =>
+    log(`Stock decision ${status} raw=[${transcript.slice(0, 180)}] query=[${marketLookupText(request)}] order=[${providerOrder.join(',')}] listing=[${listing}] provider=${listingProvider}${extra ? ' ' + extra : ''}`);
   const label = (id: string) => spokenMarketSources[id as keyof typeof spokenMarketSources]
     ?? (id === COMBINED ? 'Twelve Data + FMP' : marketsProviders.find(provider => provider.id === id)?.name ?? id);
   const guide = async (hint: string) => {
@@ -12419,24 +12421,54 @@ async function runSpokenStock(lookup: MarketLookup, prompt: NonNullable<typeof w
       : await deskMarkets.lookupSpoken(lookup, provider, valid, trace, visibleStockVocabulary(provider));
     if (!valid()) return false;
     if (result) {
+      const candidates = result.candidates ?? result.matches;
+      const counted = `candidates=${candidates.length}`;
       const choose = (match: MarketMatch, alive: () => boolean) => {
-        decision('chosen', result.lookup, match.symbol, result.provider);
+        decision('chosen', result.lookup, match.symbol, result.provider, counted);
         return open(match, result.provider, alive);
       };
-      if (!result.fallbackFrom && result.matches.length > 1) {
+      // An inferred listing (its name lacks the spoken words: Facebook -> Meta Platforms) is never opened unasked.
+      const inferred = result.matches.length === 1 && !!result.matches[0].inferred;
+      let offered = result.matches;
+      if (!result.fallbackFrom && (result.matches.length > 1 || inferred)) {
         const mode = wakeUnderstanding;
         const understand = wakeIntentProvider(mode);
         if (understand && mode !== 'off') {
           const call = ++stockUnderstandingCalls[mode];
-          const selectedMatch = await understandStock(transcript, result.matches, result.preferences ?? {}, understand).catch(() => undefined);
-          decision(`understanding-${mode}-${call}`, result.lookup, selectedMatch?.symbol, result.provider);
-          if (!valid()) return false;
-          const foreignOverUS = selectedMatch && !result.lookup.exchange && marketMatchExchange(selectedMatch) !== 'US'
-            && result.matches.some(match => marketMatchExchange(match) === 'US' && !match.depositary);
-          if (selectedMatch && !foreignOverUS && mode === wakeUnderstanding) return choose(selectedMatch, active);
+          // One call, three questions on the same transcript (voice-intent.ts understandStock): the listing among
+          // every collapsed candidate, the market named, and whether a company is named at all.
+          const verdict = await understandStock(transcript, candidates, result.preferences ?? {}, understand).catch(() => undefined);
+          const selectedMatch = verdict?.match;
+          decision(`understanding-${mode}-${call}`, result.lookup, selectedMatch?.symbol, result.provider,
+            `market=${verdict?.market ?? '-'} names=${verdict?.namesCompany ?? '-'} ${counted}`);
+          if (!valid() || mode !== wakeUnderstanding) return false;
+          if (verdict?.namesCompany !== undefined && verdict.namesCompany < 50) {
+            decision('ask-company', result.lookup, '', result.provider, `names=${verdict.namesCompany} ${counted}`);
+            return guide(tr('wakeStockWhichCompany'));
+          }
+          const spokenMarket = verdict?.market && verdict.market !== STOCK_MARKET_NONE && !result.lookup.exchange
+            ? verdict.market : undefined;
+          if (spokenMarket) {
+            const local = candidates.filter(match => sameStockMarket(marketMatchExchange(match), spokenMarket));
+            // The search returned no line in the market named: search again in that market (once: the new
+            // lookup has an exchange, so this branch cannot repeat).
+            if (!local.length) {
+              decision('market-search', result.lookup, '', result.provider, `market=${spokenMarket} ${counted}`);
+              return runSpokenStock({ ...lookup, exchange: spokenMarket }, prompt, active, heard);
+            }
+            if (selectedMatch && local.includes(selectedMatch)) return choose(selectedMatch, active);
+            offered = local;
+          } else {
+            const home = defaultStockMarket(result.preferences);
+            const foreignOverHome = selectedMatch && !result.lookup.exchange && marketMatchExchange(selectedMatch) !== home
+              && candidates.some(match => marketMatchExchange(match) === home && !match.depositary);
+            if (selectedMatch && !foreignOverHome) return choose(selectedMatch, active);
+          }
         }
       }
-      if (result.fallbackFrom || result.phonetic || result.matches.length > 1) {
+      // A single listing is opened directly only when nothing about it needs the user's word.
+      const narrowed = offered !== result.matches;
+      if (result.fallbackFrom || result.phonetic || offered.length > 1 || inferred || narrowed) {
         const heading = result.fallbackFrom ? tr('wakeStockFallback', label(result.fallbackFrom), label(result.provider)) : undefined;
         const pickListings = (origin: NonNullable<typeof wakePrompt>, matches: MarketMatch[], alive: () => boolean): Promise<boolean> => {
           const shown = matches.slice(0, 3);
@@ -12446,9 +12478,9 @@ async function runSpokenStock(lookup: MarketLookup, prompt: NonNullable<typeof w
             return `${name.slice(0, 24)} · ${ticker}${venue}`;
           });
           decision(result.fallbackFrom ? 'ask-source' : 'ask-listing', result.lookup,
-            shown.map(match => match.symbol).join(','), result.provider);
+            shown.map(match => match.symbol).join(','), result.provider, counted);
           return offerWakeChoice(origin, names, alive, (i, confirmed) => choose(shown[i], confirmed), {
-            heading, stocks: shown, approveOne: !!result.fallbackFrom && matches.length === 1,
+            heading, stocks: shown, approveOne: (!!result.fallbackFrom || inferred || narrowed) && matches.length === 1,
             market: async (exchange, confirmed) => {
               if (!sameSource() || !wakePrompt) return false;
               const filtered = matches.filter(match => marketMatchExchange(match) === exchange);
@@ -12458,7 +12490,7 @@ async function runSpokenStock(lookup: MarketLookup, prompt: NonNullable<typeof w
             },
           });
         };
-        return pickListings(prompt, result.matches, active);
+        return pickListings(prompt, offered, active);
       }
       return await choose(result.matches[0], active);
     }

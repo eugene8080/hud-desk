@@ -45,7 +45,12 @@ async function fixture(t, { timeoutMs, keyFile } = {}) {
       probabilities, confidence: preset === 'close' ? .31 : .95 };
     if (preset === 'invalid-distribution') answer.probabilities.reader = .8;
     res.setHeader('content-type', 'application/json');
-    res.end(JSON.stringify({ answers: { command: answer } }));
+    const companions = body.questions.market ? {
+      market: { type: 'choice', choice: 'UNSPECIFIED', confidence: .9,
+        probabilities: Object.fromEntries(Object.keys(body.questions.market.criteria).map(id => [id, id === 'UNSPECIFIED' ? 1 : 0])) },
+      names_company: { type: 'noul', noul: .97 },
+    } : {};
+    res.end(JSON.stringify({ answers: { command: answer, ...companions } }));
   }));
   const file = keyFile ?? join(dir, 'key');
   const options = { keyFile: file, timeoutMs, transport: (url, init) => {
@@ -99,15 +104,30 @@ test('Jev counts a stock listing Choice with the same saved key and its own none
   choosePreset('stock');
   const { understandStock } = appLoader()('voice-intent');
   const alphabet = { symbol: 'GOOG US Equity', name: 'Alphabet Class C' };
-  assert.equal(await understandStock('Alphabet class C', [alphabet, { symbol: 'GOOGL US Equity', name: 'Alphabet Class A' }],
-    { watchlist: [alphabet.symbol] }, async input => (await jev.decide(input)).result), alphabet);
+  const verdict = await understandStock('Alphabet class C', [alphabet, { symbol: 'GOOGL US Equity', name: 'Alphabet Class A' }],
+    { watchlist: [alphabet.symbol] }, async input => (await jev.decide(input)).result);
+  assert.equal(verdict.match, alphabet);
+  assert.equal(verdict.market, 'UNSPECIFIED');
+  assert.equal(verdict.namesCompany, 97);
+  // One System One call carries all three questions on the same state.
   assert.deepEqual(await jev.settings(), { saved: true, calls: 1 });
   const { state, questions } = requests[0].body;
   assert.equal(state.transcript, 'Alphabet class C');
+  assert.deepEqual(Object.keys(questions), ['command', 'market', 'names_company']);
   assert.equal(questions.command.type, 'choice');
   assert.match(questions.command.instructions, /NONE_OF_THE_ABOVE/);
   assert.match(questions.command.criteria.STOCK_1, /GOOG US Equity.*watchlist yes/);
   assert.equal(Object.keys(questions.command.criteria).length, 3);
+  assert.equal(questions.market.type, 'choice');
+  assert.match(questions.market.criteria.SW, /Swiss/);
+  assert.ok(Object.hasOwn(questions.market.criteria, 'UNSPECIFIED'));
+  assert.equal(questions.names_company.type, 'noul');
+  assert.match(questions.names_company.instructions, /company/);
+  // Market options only travel with a stock request, and a bad market list is refused before any call.
+  assert.equal((await jev.decide({ ...request, markets: [{ id: 'US', label: 'US' }, { id: 'UNSPECIFIED', label: 'none' }] })).reason, 'invalid');
+  assert.equal((await jev.decide({ ...requests[0].body.state, choices: Object.entries(questions.command.criteria)
+    .map(([id, label]) => ({ id, label })), markets: [{ id: 'us', label: 'lower case' }] })).reason, 'invalid');
+  assert.deepEqual(await jev.settings(), { saved: true, calls: 1 });
 });
 
 test('Jev rejects requests outside the Choice limit and falls back on malformed replies, denial or timeout', async t => {

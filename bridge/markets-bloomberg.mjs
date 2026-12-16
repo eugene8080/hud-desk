@@ -75,8 +75,23 @@ export function bloombergStockListing(row) {
   const raw = typeof row?.symbol === 'string' ? row.symbol.trim().replace(/\s*<equity>$/i, ' Equity') : '';
   if (!/^[A-Za-z0-9][A-Za-z0-9./-]* [A-Za-z0-9]{2} Equity$/i.test(raw) || typeof row?.name !== 'string') return;
   const symbol = bloombergSecurity(raw);
-  if (symbol) return { symbol, name: row.name.slice(0, 96) };
+  if (!symbol) return;
+  // The worker's description of the row (markets-bloomberg.py LOOKUP_FIELDS). Each field is optional and passed on
+  // only in its expected shape, so a stray value cannot reach the glasses or the ranking.
+  const listing = { symbol, name: row.name.slice(0, 96) };
+  const label = value => typeof value === 'string' && /^[A-Za-z0-9 .&/()-]{1,40}$/.test(value) ? value : undefined;
+  const type = label(row.type), group = label(row.group);
+  const company = typeof row.company === 'string' && /^\d{1,12}$/.test(row.company) ? row.company : undefined;
+  const primary = typeof row.primary === 'string' && /^[A-Za-z0-9./*-]{1,20} [A-Za-z0-9]{2}$/.test(row.primary)
+    ? bloombergSecurity(row.primary + ' Equity') : undefined;
+  const composite = typeof row.composite === 'string' && /^[A-Za-z0-9]{2}$/.test(row.composite) ? row.composite.toUpperCase() : undefined;
+  return { ...listing, ...(type && { type }), ...(group && { group }), ...(company && { company }),
+    ...(primary && { primary }), ...(composite && { composite }) };
 }
+
+// Rows the lookup route passes on: the worker asks Bloomberg for 50 (markets-bloomberg.py LOOKUP_RESULTS) and adds
+// up to 10 primary listings.
+export const BLOOMBERG_LOOKUP_ROWS = 60;
 
 // The fields of a watchlist row (one BDP for the whole list). Checked against the live Terminal with a field search
 // (FieldInfoRequest) on the date in docs/markets.md; the time of the last trade comes from LAST_UPDATE_DT + TIME,
@@ -888,7 +903,7 @@ export function createBloombergProvider({
     available: async () => !!await locate(),
     async lookup(query) {
       const { results } = await run({ op: 'lookup', query });
-      return (Array.isArray(results) ? results : []).slice(0, 12).map(bloombergStockListing).filter(Boolean);
+      return (Array.isArray(results) ? results : []).slice(0, BLOOMBERG_LOOKUP_ROWS).map(bloombergStockListing).filter(Boolean);
     },
     async quote(symbols) {
       const { data, utc } = await bdp(symbols, QUOTE_FIELDS);
