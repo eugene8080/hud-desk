@@ -28,8 +28,11 @@ import { AI_DEFAULT_ENGINE_KEY, aiColumns, aiContextLabel, aiContextSources, aiC
 import type { AiEngineChoice, NewsOverview, PictureEngine, ProcessingModel } from './api';
 import { calendarError, eventReviewLines, pendingEvent } from './ai-calendar';
 import { applyPage, extraDimmingLabel, getLang, LANG_AUTO, LANG_NAMES, parseLangPref, resolveLang, setLang, t as tr, type Key, type Lang, type LangPref } from './i18n';
-import { buildPowerLevelTimeline, createWakeWord, parseWakeFollowUp, parseWakeWait, pickWakeAck, POWER_LEVEL_HOLD_MS, POWER_LEVEL_OVERLOAD, randomPowerLevel, wakeCommandLabel, wakeNumberCorrection, wakeVocabulary, WAKE_COMMAND_PHRASES, WAKE_NUMBER_PHRASES, type WakeCommand, type WakePhase, wakeTimingLine } from './wake-word';
+import { buildPowerLevelTimeline, createWakeWord, parseWakeFollowUp, parseWakeWait, pickWakeAck, POWER_LEVEL_HOLD_MS, POWER_LEVEL_MAX, POWER_LEVEL_OVERLOAD, randomPowerLevel, wakeCommandLabel, wakeNumberCorrection, wakeVocabulary, WAKE_COMMAND_PHRASES, WAKE_NUMBER_PHRASES, type WakeCommand, type WakePhase, wakeTimingLine } from './wake-word';
 import { createPowerLevelSound } from './power-level-sound';
+import { createPowerExplosionSound } from './power-level-explosion-sound';
+import { createPowerExplosion, isPowerExplosionCancel, POWER_BUILDUP_FRAME_MS, POWER_BUILDUP_MS, POWER_EXPLOSION_MS, POWER_EXTERNAL_BUILDUP_GRACE_MS,
+  POWER_STATIC_MS, TAKEOVER_CAPTURE, TAKEOVER_TILES, type TakeoverLayout } from './power-level-explosion';
 import { intentFailureFromError, intentMessages, parseUnderstanding, readIntentFailure, understandVoice, voiceIntentAutoRunScore,
   type ActiveUnderstanding, type IntentAction, type IntentFailure, type IntentProvider, type IntentRanking, type IntentScreen, type Understanding } from './voice-intent';
 import { createKeyField, type KeyFieldHandle } from './phone-key-field';
@@ -10859,6 +10862,78 @@ const powerLevelSound = createPowerLevelSound(
   () => typeof window.AudioContext === 'function' ? new window.AudioContext() : undefined,
   line => diag(line, true, POWER_LEVEL_SOUND_KEY),
 );
+// Power level 200,000,000 (docs/power-explosion.md): overload, explosion, static, cancelled by 'exit', 'stop', 'back' or
+// 'cancel' without the wake word, or a ring double-click. The sequence covers the glasses through the screen timeout's
+// cover (screen-timeout.ts), so the app keeps painting its page underneath and that page comes back exactly.
+const powerExplosionSound = createPowerExplosionSound(() => powerLevelSound.context(), line => diag(line, true, POWER_LEVEL_SOUND_KEY));
+const powerExplosion = createPowerExplosion({
+  now: () => performance.now(),
+  sleep: ms => new Promise(resolve => setTimeout(resolve, ms)),
+  cover: layout => screenTimeout.cover(powerTakeoverPage(layout)),
+  async write(layout, index, pixels) {
+    const tile = TAKEOVER_TILES[layout][index];
+    const result = await screenTimeout.coverImage(new ImageRawDataUpdate({ containerID: tile.containerID,
+      containerName: tile.containerName, imageData: scaleGlassPixels(pixels, inkLevel) }));
+    return result === ImageRawDataUpdateResult.success;
+  },
+  uncover: restore => screenTimeout.uncover(restore),
+  phase: powerExplosionPhase,
+  buildupFrame: index => powerExplosionBuildupSound?.(index),
+  cancelExternal() {
+    cancelHudJarvisAnimations();
+    void clearWakeCaption(true, true);
+  },
+  log: powerExplosionLog,
+});
+// Phase lines go to the phone diagnostics, the console and the bridge log, so a G2 run can be lined up with the
+// bridge's [wake-word] capture lines (did the explosion sound reach the glasses microphone?).
+function powerExplosionLog(line: string) {
+  diag(line, true, 'power-explosion');
+  console.info(line);
+  if (!demoConnection) void api.diagPage(`[power-explosion] ${line}`).catch(() => {});
+}
+let powerExplosionBuildupSound: ((index: number) => void) | undefined;
+
+function powerTakeoverPage(layout: TakeoverLayout) {
+  const tiles = TAKEOVER_TILES[layout];
+  return new RebuildPageContainer({
+    containerTotalNum: 1 + tiles.length,
+    textObject: [new TextContainerProperty({ ...TAKEOVER_CAPTURE, content: ' ', textColor: 0, isEventCapture: 1 })],
+    imageObject: tiles.map(tile => new ImageContainerProperty({ ...tile })),
+  });
+}
+
+function powerExplosionPhase(phase: 'buildup' | 'explosion' | 'static' | 'end', detail: { own: boolean; end?: string }) {
+  powerExplosionLog(`Power level explosion: ${phase}${detail.end ? ` (${detail.end})` : ''}`);
+  if (phase === 'buildup') {
+    // One cancel-only window for the whole run, with no wake word (wake-word.ts openWindow).
+    wakeWord.openWindow(performance.now() + POWER_BUILDUP_MS + (detail.own ? 0 : POWER_EXTERNAL_BUILDUP_GRACE_MS)
+      + POWER_EXPLOSION_MS + POWER_STATIC_MS + 1000);
+    // Computing the 10 s of explosion samples takes a moment: after the first build-up frames are on their way.
+    setTimeout(() => { if (powerExplosion.active()) powerExplosionSound.prepare(); }, 400);
+    if (detail.own) powerExplosionBuildupSound = powerLevelSound.start(POWER_LEVEL_MAX, POWER_BUILDUP_FRAME_MS);
+    return;
+  }
+  if (phase === 'explosion') {
+    powerExplosionBuildupSound = undefined;
+    powerLevelSound.stopCommand();
+    // The HUD drew the build-up in its Jarvis panel: close it under the cover, so the restored page is the plain HUD.
+    if (!detail.own) void clearWakeCaption(true, true);
+    powerExplosionSound.play('explosion');
+    return;
+  }
+  if (phase === 'static') { powerExplosionSound.play('static'); return; }
+  powerExplosionBuildupSound = undefined;
+  powerLevelSound.stopCommand();
+  powerExplosionSound.stop();
+  wakeWord.closeWindow();
+}
+
+// Start the 200,000,000 sequence. ownBuildup false: the HUD's Jarvis panel animates the build-up and calls explode().
+function beginPowerExplosion(ownBuildup: boolean) {
+  if (powerExplosion.active()) return;
+  void powerExplosion.begin(ownBuildup)?.then(end => powerExplosionLog(`Power level explosion ended: ${end}`));
+}
 const WAKE_UNDERSTANDING_KEY = 'wake-understanding';
 let wakeUnderstanding: Understanding = 'local';
 let wakeIntentReady = false;
@@ -11843,6 +11918,7 @@ function paintWakeSteadyHome() {
 // pre-mounted backing image and text). The follow-up countdown without words stays in the small standby slot.
 let wakeCaptionPending: object | undefined;
 function showWakeCaption(view: JarvisView, expires = false) {
+  if (powerExplosion.active()) return Promise.resolve();
   clearTimeout(wakeCaptionTimer);
   const owner = current, page = glassesState.items;
   const hint = view.phase === 'awake' && wakePrompt?.owner === owner ? wakePrompt.actionHint ?? '' : '';
@@ -12105,7 +12181,9 @@ function runPowerLevelEasterEgg(owner: TextScreen, value: number, menuPowerFallb
       };
     };
     const finalState = stateAt(timeline.length - 1);
+    const explodes = value >= POWER_LEVEL_MAX;
     const scheduleAutoHide = (caption: WakeCaption) => {
+      if (explodes) { powerExplosion.explode(); return; }
       powerLevelSound.stopCommand();
       if (wakeCaption === caption && current === owner && glassesState.items === page) {
         clearTimeout(wakeCaptionTimer);
@@ -12115,7 +12193,8 @@ function runPowerLevelEasterEgg(owner: TextScreen, value: number, menuPowerFallb
 
     if (isTwoBandHud(owner)) {
       const fastImg = page.find(item => item.kind === 'image' && item.name === 'hud-fast');
-      if (!fastImg || fastImg.kind !== 'image' || !fastImg.data) return;
+      if (!fastImg || fastImg.kind !== 'image' || !fastImg.data) { if (explodes) beginPowerExplosion(true); return; }
+      if (explodes) beginPowerExplosion(false);
       owner.twinJarvisOpen = true;
       owner.twinJarvisState = finalState;
       const caption: WakeCaption = wakeCaption?.page === page ? wakeCaption : wakeCaption = { page, edits: [] };
@@ -12144,11 +12223,13 @@ function runPowerLevelEasterEgg(owner: TextScreen, value: number, menuPowerFallb
       return;
     }
 
-    if (!isSingleTileJarvis(owner) || !hudJarvisSupportsPower(styleId)) return;
+    // A HUD with no power readout still explodes at 200M, with the takeover's own build-up.
+    if (!isSingleTileJarvis(owner) || !hudJarvisSupportsPower(styleId)) { if (explodes) beginPowerExplosion(true); return; }
     const customHud = isCustomTileHud();
     const defs = customHud ? hudTileDefs() : FINE_TILE_IDS;
     const images = defs.map(tile => page.find(item => item.name === tile.containerName));
-    if (!images.every(img => img?.kind === 'image' && img.data)) return;
+    if (!images.every(img => img?.kind === 'image' && img.data)) { if (explodes) beginPowerExplosion(true); return; }
+    if (explodes) beginPowerExplosion(false);
     const fineImgs = images as (Extract<typeof page[number], { kind: 'image' }> & { data: number[] })[];
     const jIdx = singleTileJarvisIndex();
     const cleanMounted = fineImgs.map((img, i) => (i === jIdx && owner.jarvisBaseTile2 ? owner.jarvisBaseTile2 : Array.from(img.data)));
@@ -12223,7 +12304,7 @@ function updateWakeFollowCaption(seconds?: number) {
   clearTimeout(wakeFollowCaptionTimer);
   wakeFollowSeconds = seconds;
   renderWakeStatus();
-  if (seconds === undefined) return;
+  if (seconds === undefined || powerExplosion.active()) return;
   const ready = wakeCue;
   void ready?.then(() => {
     if (ready !== wakeCue || wakeWord.phase() !== 'followup' || wakeFollowSeconds !== seconds) return;
@@ -12308,6 +12389,15 @@ async function clearWakeMarks(prompt: NonNullable<typeof wakePrompt>) {
 }
 
 function wakePhaseChanged(phase: WakePhase) {
+  // The power level explosion's cancel window: no prompt, numbers or popup on the page underneath (it is restored as
+  // it was), only the phone's status line.
+  if (powerExplosion.active()) {
+    if (phase !== 'followup' && phase !== 'command') { wakeCueRevision++; wakeCue = undefined; }
+    clearTimeout(wakeFollowCaptionTimer);
+    clearTimeout(wakeChatterTimer);
+    renderWakeStatus();
+    return;
+  }
   const openingCue = phase === 'command' || phase === 'followup';
   // Restore before Jarvis targets and the transcribed command use the mounted page.
   const restored = phase === 'command' ? screenTimeout.activity() : undefined;
@@ -12494,6 +12584,15 @@ function nextWakeAck() {
 
 async function runWakeCommand(command: WakeCommand | undefined, active: () => boolean, failed: boolean, heard: string,
   inFollowUp = false, resolved = false, intentBadge = ''): Promise<boolean | void> {
+  // During the power level explosion only the cancel words act; everything else heard (the explosion sound itself if the
+  // glasses microphone picks it up) is ignored and the cancel window stays open.
+  if (powerExplosion.active()) {
+    if (isPowerExplosionCancel(heard)) {
+      powerExplosionLog(`Power level explosion: cancelled by voice ("${heard.trim()}")`);
+      void powerExplosion.cancel();
+    } else powerExplosionLog(`Power level explosion: heard "${heard.trim()}" (ignored, ${powerExplosion.phase() ?? 'ending'})`);
+    return false;
+  }
   await wakeCue;
   if (wakeChoice && current === wakeChoice.picker) {
     const choice = wakeChoice;
@@ -12577,6 +12676,13 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
           && isSingleTileJarvis(prompt.owner) && hudJarvisSupportsPower(hudHome.style().id)
           && typeof changed === 'number') {
           void runPowerLevelEasterEgg(prompt.owner, changed);
+          return true;
+        }
+        // 200,000,000 on any other surface: the takeover draws the build-up too.
+        if (command === 'powerLevel' && typeof changed === 'number' && changed >= POWER_LEVEL_MAX) {
+          wakeLastResult = undefined;
+          void clearWakeCaption();
+          beginPowerExplosion(true);
           return true;
         }
         const label = typeof changed === 'string' ? changed : intentBadge ? wakeIntentLabel(command) : wakeCommandLabel(command);
@@ -12724,7 +12830,7 @@ async function dispatchWakeCommand(command: WakeCommand, prompt: NonNullable<typ
     case 'ack': return false;
     case 'powerLevel': {
       const value = randomPowerLevel();
-      if (s.kind === 'text' && s.hud && (isSingleTileJarvis(s) || isTwoBandHud(s))) return value;
+      if (value >= POWER_LEVEL_MAX || s.kind === 'text' && s.hud && (isSingleTileJarvis(s) || isTwoBandHud(s))) return value;
       const formatted = value.toLocaleString('en-US');
       return value >= POWER_LEVEL_OVERLOAD ? `POWER LEVEL ${formatted} · OVERLOAD` : `POWER LEVEL ${formatted}`;
     }
@@ -13353,6 +13459,13 @@ function onEvent(e: EvenHubEvent, fromGlasses = true) {
   const type = ev?.eventType ?? OsEventTypeList.CLICK_EVENT;
   const physicalInput = !!e.menuItemClickEvent || (!!ev && (
     type <= OsEventTypeList.DOUBLE_CLICK_EVENT || type === OsEventTypeList.LONG_PRESS_EVENT || type === OsEventTypeList.LONG_PRESS_RELEASE_EVENT));
+  if (fromGlasses && !e.audioEvent && physicalInput && powerExplosion.active()) {
+    if ([e.sysEvent, e.textEvent, e.listEvent].some(event => event?.eventType === OsEventTypeList.DOUBLE_CLICK_EVENT)) {
+      powerExplosionLog('Power level explosion: cancelled by double-click');
+      void powerExplosion.cancel();
+    }
+    return;
+  }
   if (fromGlasses && !e.audioEvent && physicalInput && screenTimeout.consumeInput()) return;
   if (headMotionSession) {
     if (systemType === OsEventTypeList.SYSTEM_EXIT_EVENT || systemType === OsEventTypeList.ABNORMAL_EXIT_EVENT
@@ -13376,6 +13489,7 @@ function onEvent(e: EvenHubEvent, fromGlasses = true) {
     }
   }
   if (systemType === OsEventTypeList.SYSTEM_EXIT_EVENT || systemType === OsEventTypeList.ABNORMAL_EXIT_EVENT) {
+    void powerExplosion.cancel(false);
     screenTimeout.stop();
     wakeForegroundRevision++;
     setWakeGlassesForeground('exited', systemType === OsEventTypeList.SYSTEM_EXIT_EVENT ? 'SYSTEM_EXIT' : 'ABNORMAL_EXIT');
@@ -13396,6 +13510,8 @@ function onEvent(e: EvenHubEvent, fromGlasses = true) {
     return;
   }
   if (systemType === OsEventTypeList.FOREGROUND_EXIT_EVENT) {
+    // Another app takes the glasses: end the sequence; FOREGROUND_ENTER repaints the page as usual.
+    void powerExplosion.cancel(false);
     wakeForegroundRevision++;
     if (wakeGlassesForeground !== 'exited') setWakeGlassesForeground('background', 'FOREGROUND_EXIT');
     wakeHoldPending = false;

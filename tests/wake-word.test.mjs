@@ -326,25 +326,29 @@ test('secret power-level easter egg matches phrases, stays hidden from shown com
   for (const reject of ['what is his power level today', 'power level up now']) {
     assert.equal(matchWakeCommand(reject), undefined, reject);
   }
-  // Multi-tier generator covers 0 .. 200,000,000, skewed so high readings (>= 9M) are rare (~15%) but possible.
-  let seenLow = false, seenMid = false, highCount = 0;
+  // Multi-tier generator covers 1 .. 200,000,000 (never 0); about 1 in 10 lands exactly on 200,000,000 (the explosion),
+  // and the rest keep the earlier skew, so high readings (>= 9M) stay rare (~15% of the rest).
+  let seenLow = false, seenMid = false, highCount = 0, maxCount = 0;
   const totalSamples = 400;
   let seq = 0;
   const deterministic = () => ((seq++ * 0.0371) % 1);
   for (let i = 0; i < totalSamples; i++) {
     const v = randomPowerLevel(deterministic);
-    assert.ok(Number.isInteger(v) && v >= 0 && v <= POWER_LEVEL_MAX, `in-range integer: ${v}`);
-    if (v <= 5_000) seenLow = true;
+    assert.ok(Number.isInteger(v) && v >= 1 && v <= POWER_LEVEL_MAX, `in-range integer: ${v}`);
+    if (v === POWER_LEVEL_MAX) maxCount++;
+    else if (v <= 5_000) seenLow = true;
     else if (v < POWER_LEVEL_OVERLOAD) seenMid = true;
     else highCount++;
   }
-  assert.ok(seenLow && seenMid && highCount > 0, 'covers low, mid, and overload tiers');
-  const highRate = highCount / totalSamples;
+  assert.ok(seenLow && seenMid && highCount > 0 && maxCount > 0, 'covers low, mid, overload and 200M');
+  const highRate = highCount / (totalSamples - maxCount);
   assert.ok(highRate >= 0.10 && highRate <= 0.22, `skewed high rate near ~15% (got ${(highRate * 100).toFixed(1)}%)`);
   assert.equal(POWER_LEVEL_OVERLOAD, 9_000_000);
   assert.equal(POWER_LEVEL_HOLD_MS, 3000);
-  assert.equal(randomPowerLevel(() => 0), 0, 'reaches exact lower bound 0');
-  assert.equal(randomPowerLevel(() => 1 - 1e-12), POWER_LEVEL_MAX, 'reaches exact upper bound 200,000,000');
+  const lowest = [0];
+  assert.equal(randomPowerLevel(() => lowest.length > 1 ? 0 : (lowest.push(0), 0.1)), 1, 'the lowest reading is 1, never 0');
+  assert.equal(randomPowerLevel(() => 0), POWER_LEVEL_MAX, 'a first draw under 0.1 reads exactly 200,000,000');
+  assert.equal(randomPowerLevel(() => 1 - 1e-12), POWER_LEVEL_MAX - 1, 'the overload tier stops one below 200,000,000');
   const jitter = powerLevelJitterSamples(8, deterministic);
   assert.equal(jitter.length, 8);
   assert.ok(jitter.every(v => Number.isInteger(v) && v >= 10 && v <= POWER_LEVEL_MAX));

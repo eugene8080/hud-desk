@@ -34,6 +34,38 @@ test covers all five engines. Fake Ollama covers selection, override, labels, se
 and retry. The glasses UI test covers the three Ollama error messages. Bridge files changed. A
 paired G2 check and beta release remain with the coordinator.
 
+2026-12-16 UTC worker power-explosion (Claude Opus 5.5, task `task_14d8e1637737`), branch
+`eugene8080/power-explosion`, not released, no push, no bridge restart (brief). Power level 200,000,000
+([power-explosion.md](power-explosion.md)). Readings now 1 .. 200,000,000, never 0; 1 in 10 is exactly 200M
+(`POWER_LEVEL_EXPLOSION_SHARE`); 9M .. 199,999,999 unchanged. At 200M the counter pegs over the last 10% of the scan,
+OVERLOAD flashes every 4th frame down to every frame, the beeps speed up to 45 ms apart into a continuous rising tone
+(`power-level-sound.ts`). Then a 10 s full-screen explosion (flash held 0.4 s so all four tiles show it, billowing
+fireball, three shockwave rings, debris, rising smoke, embers) with a synthesised explosion sound (crack, boom, rumble,
+debris; `power-level-explosion-sound.ts`, samples through Web Audio), then 5 s of TV static in the two Sodium Visor
+band rectangles (288 x 144 at y 72; numbers copied from the private sodium-band.ts) with a faint hiss, then the page
+underneath comes back. HUD styles with a power readout draw the build-up in their Jarvis panel; every other surface
+gets a band build-up from the takeover. Cancel at any phase: exit/stop/back/cancel without the wake word (a held
+follow-up window, `wakeWord.openWindow`/`closeWindow`) or a ring double-click; other ring input is swallowed, other
+words are logged and ignored. The takeover is a cover in `screen-timeout.ts` (`cover`/`coverImage`/`uncover`): app
+writes go to the mirror only, the timeout pauses, uncover rebuilds the latest logical page. Phase lines and every
+utterance heard during the sequence go to the bridge log (`[power-explosion]`). Tests: `tests/power-explosion.test.mjs`
+(18: distribution over 20,000 draws, 200M timeline and sound, 10/10/5 s sequence, cancel words, layouts valid for the
+SDK, renderers, sound, controller run and cancel in each phase, HUD explode() and grace, cover/uncover, held wake
+window); `tests/ui.test.mjs` +1 (200M on a list: band takeover, mic open, double-click restores the list); the harness
+keeps other power level readings below 200M (`options.powerRandom`); `tests/wake-word.test.mjs` updated for 1..200M.
+Checks on the tree merged with main 1.0.395 (one import conflict, `parseWakeWait`, resolved): tsc clean, app build
+passed, full suite 2,426 pass, 2 skipped, 0 fail. Simulator (own: fixture 8841, automation 9941, CDP 9361, WebView2
+`.local/power-explosion-webview`; `scripts/check-power-explosion-simulator.mjs`): HUD full run done, restore difference
+0.10 (HUD iris/clock animation); Coding list cancelled by voice 'stop' in the explosion, restore 0.00; HUD cancelled by
+double-click in the build-up, 0.06. Simulator write rate: 284 tile writes in 10 s (explosion, four tiles), 82 in 5 s
+(static); on the G2 at ~150 ms per write expect about 1.6 full-screen passes a second. Previews
+[power-explosion/strip.png](power-explosion/strip.png), [boom.gif](power-explosion/boom.gif) (48 KB) and the WAV
+(`scripts/render-power-explosion-preview.mjs`, 25 s, kept out of git) sent to Eugene's Telegram. Bridge not changed.
+NOT done: G2 hardware run (frame rate, flash, whether the phone's explosion sound reaches the glasses microphone: read
+the `[power-explosion]` and `[wake-word]` lines in the bridge log); private two-band HUD styles (Sodium Visor and
+others) are absent from this worktree, so their path (`isTwoBandHud`, external build-up then explode()) was checked by
+type only; voice cancel is covered by the simulator, not by a UI-harness test.
+
 2026-12-16 UTC beta 1.0.395 (bridge 1.0.395): merged worker jarvis-capture-wait (Claude Opus, a217b873). Eugene on 1.0.393/394: Jarvis listened about 1.5 s then went back to standby; the log showed 8 of 9 wakes ending no-speech at 1.52 s while he waited for the cue. Now Wait for a command 3/5/10/15 s (default 5) from the cue paint, command cap 2.5 s from speech onset, wakeWait capability. Open: G2 check.
 
 2026-12-16 UTC worker jarvis-capture-wait (Claude Opus 5.5, task `task_ef3c1ee8045d`), branch
