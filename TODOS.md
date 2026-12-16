@@ -20,7 +20,8 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
 
 - [ ] **Promo videos for public 1.0.300 (Eugene, 2026-12-15).** Tour (16:9) and Short (9:16) of HUD home and
   Markets, captured from tag v1.0.300 with Demo data; worker video-300g (Gemini). Then Eugene uploads to
-  YouTube. Goal: traffic for the Finance entry and FMP sign-ups.
+  YouTube. Goal: traffic for the Finance entry and FMP sign-ups. Tour PUBLISHED 2026-12-15 with description:
+  https://youtu.be/UrxNhBCVZ6w (not promoted yet). Short: open.
 
 - [ ] **Hey Even read-only pilot (2026-12-14).** After integration, check Custom Agent Save, summaries,
   a follow-up, revocation and switching back to Even Agent on the paired phone and G2. See docs/even-agent.md.
@@ -99,9 +100,10 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   (workspace) and switching mid-chat'). Open: merge and beta (coordinator), then Eugene's live check.
 
 - [ ] **Promo videos for 1.0.300 (2026-12-15).** Tour approved (synced, B-Normal); 4K in %OneDrive%\Documents
-  Personal\HUD Desk exports\Promo 1.0.300\ with youtube-description.txt. Open: Eugene uploads to YouTube; add the
-  link to the FMP draft and the description; FMP affiliate link into the description when FMP sends it; the Short
-  (re-render in B-Normal with synced cuts) when he asks.
+  Personal\HUD Desk exports\Promo 1.0.300\ with youtube-description.txt. DONE 2026-12-15: on YouTube with the
+  description (https://youtu.be/UrxNhBCVZ6w; affiliate placeholder line removed), link in the FMP draft (unsent).
+  Open: promotion (Reddit/Discord) when Eugene asks; FMP affiliate link into the description when FMP sends it;
+  thumbnail pick; the Short (re-render in B-Normal with synced cuts) when he asks.
 
 - [ ] **Windows temp-file races in tests (2026-12-11).** Under full parallel load with workers running suites:
   tests/markets.test.mjs fails cleanup with ENOTEMPTY (rmdir of a markets-cache temp folder while cache writes
