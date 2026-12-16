@@ -4624,7 +4624,7 @@ function cancelHudJarvisAnimations() {
 
 function hudJarvisVisible() {
   return !glassesAway() && !wakeGlassesDisconnected() && wakeGlassesForeground === 'foreground'
-    && wakePhoneVisible && wakePageActive;
+    && document.visibilityState === 'visible' && wakePageActive;
 }
 
 function canAnimateSingleTileJarvis(s: Screen | null | undefined): s is TextScreen {
@@ -10860,7 +10860,8 @@ let wakeLastResult: { heard: string; result: string; until: number } | undefined
 let wakeGlassesForeground: 'foreground' | 'background' | 'exited' = 'foreground';
 let wakeForegroundRevision = 0;
 let wakePageActive = true;
-let wakePhoneVisible = document.visibilityState !== 'hidden';
+let wakeLastPhoneVisible = document.visibilityState === 'visible';
+let wakePhoneRecheck: ReturnType<typeof setInterval> | undefined;
 type WakeTile = { id: number; name: string; x: number; y: number; w: number; h: number; base?: number[]; painted?: number[] };
 type WakeText = { id: number; name: string; before: string; painted: string };
 type WakeTarget = () => unknown;
@@ -11202,7 +11203,7 @@ const batteryLog = createBatteryRecorder({
       foreground: wakeGlassesForeground === 'foreground' && current !== null && !disconnected,
       jarvis: wakeEnabled,
       listening: phase === 'listening' || phase === 'followup',
-      visible: wakePhoneVisible && wakePageActive,
+      visible: document.visibilityState === 'visible' && wakePageActive,
       worn: status?.isWearing ?? null,
       charging: status?.isCharging ?? null,
       inCase: status?.isInCase ?? null,
@@ -11295,7 +11296,7 @@ function wakeForeground() {
 }
 function wakeForegroundPause(): Key | undefined {
   if (wakeGlassesForeground === 'exited') return 'wakePausedAppClosed';
-  if (!wakePhoneVisible) return 'wakePausedPhoneHidden';
+  if (document.visibilityState !== 'visible') return 'wakePausedPhoneHidden';
   if (!wakePageActive) return 'wakePausedPageHidden';
   if (wakeGlassesForeground === 'background') return 'wakePausedGlassesBackground';
 }
@@ -11309,12 +11310,31 @@ function confirmWakeForeground(cause: string, revision = wakeForegroundRevision)
   // A real exit ends the session even if the host drains more input or writes.
   if (revision !== wakeForegroundRevision || wakeGlassesForeground !== 'background') return;
   setWakeGlassesForeground('foreground', cause);
-  reconcileWakeWord();
+  reconcileWakeWord(cause);
 }
 function setWakePageActive(active: boolean, cause: string) {
   if (wakePageActive === active) return;
   wakePageActive = active;
   diag(`Hey Jarvis foreground: page ${active ? 'shown' : 'hidden'} (${cause})`, true);
+}
+function refreshWakePhoneForeground(cause: string, pageShown = false) {
+  const visible = document.visibilityState === 'visible';
+  const visibilityChanged = wakeLastPhoneVisible !== visible;
+  wakeLastPhoneVisible = visible;
+  // A visible reading alone after pagehide can be stale. Require a new visible
+  // edge or direct evidence from the phone page before clearing that pause.
+  const pageResumed = !wakePageActive && visible && cause !== 'pagehide' && (visibilityChanged || pageShown);
+  if (pageResumed) wakePageActive = true;
+  if (visibilityChanged || pageResumed) {
+    const state = visibilityChanged ? `phone ${visible ? 'visible' : 'hidden'}` : 'page shown';
+    diag(`Hey Jarvis foreground: ${state} (${cause})`, true);
+  }
+}
+function checkWakePhoneInteraction(event: Event) {
+  if (!event.isTrusted) return;
+  const onStatus = event.target === $('wake-status');
+  if (!onStatus && wakeLastPhoneVisible === (document.visibilityState === 'visible') && wakePageActive) return;
+  reconcileWakeWord(onStatus ? 'status tap' : event.type, true);
 }
 function wakeGlassesDisconnected(status = glassesStatus) {
   return status?.connectType === DeviceConnectType.Connecting || status?.connectType === DeviceConnectType.Disconnected
@@ -11329,7 +11349,8 @@ function wakePauseReason(): Key | undefined {
   if (holding || wakeHoldPending || wakeDictationRequests || manualMicClosing || recording || cancelCapture || composing
     || (current.kind === 'text' && current.voice)) return 'wakePausedBusy';
 }
-function reconcileWakeWord() {
+function reconcileWakeWord(cause = 'foreground check', pageShown = false) {
+  refreshWakePhoneForeground(cause, pageShown);
   if (headMotionSession && motionPause(headMotionSession.mounting)) {
     const previous = stopHeadMotionTest();
     if (previous) current = headMotionRestore = previous;
@@ -11340,10 +11361,19 @@ function reconcileWakeWord() {
     if (current === previous) resumeHeadMotionPage(previous);
   }
   syncHeadMotionHud();
-  const allowed = wakeEnabled && wakeReady && !wakePauseReason();
+  const pause = wakePauseReason();
+  const allowed = wakeEnabled && wakeReady && !pause;
   wakeWord.update(allowed);
-  if (wakePauseReason() && !wakeReady && wakeWord.phase() !== 'idle') wakeWord.interrupt();
-  if (wakeChoice && wakePauseReason()) void finishWakeChoice(wakeChoice, -1);
+  if (pause && !wakeReady && wakeWord.phase() !== 'idle') wakeWord.interrupt();
+  if (wakeChoice && pause) void finishWakeChoice(wakeChoice, -1);
+  if (wakeEnabled && wakeReady && (pause === 'wakePausedPhoneHidden' || pause === 'wakePausedPageHidden')) {
+    wakePhoneRecheck ??= setInterval(() => {
+      if (wakeLastPhoneVisible !== (document.visibilityState === 'visible')) reconcileWakeWord('paused timer');
+    }, 2000);
+  } else if (wakePhoneRecheck !== undefined) {
+    clearInterval(wakePhoneRecheck);
+    wakePhoneRecheck = undefined;
+  }
   const mode = wakeBattery.mode();
   if ((mode === 'on' && !allowed) || (mode === 'off' && (wakeEnabled || !wakeForeground() || wakeGlassesDisconnected() || glassesAway()))) {
     wakeBattery.interrupt();
@@ -13283,7 +13313,7 @@ function onEvent(e: EvenHubEvent, fromGlasses = true) {
     if (wakeGlassesForeground !== 'exited') setWakeGlassesForeground('background', 'FOREGROUND_EXIT');
     wakeHoldPending = false;
     stopBootAnimation('FOREGROUND_EXIT');
-    reconcileWakeWord();
+    reconcileWakeWord('FOREGROUND_EXIT');
     resetGlassHold();
     return;
   }
@@ -13291,7 +13321,7 @@ function onEvent(e: EvenHubEvent, fromGlasses = true) {
   if (systemType === OsEventTypeList.FOREGROUND_ENTER_EVENT) {
     setWakeGlassesForeground('foreground', 'FOREGROUND_ENTER');
     const restoringHeadMotion = headMotionRestore && current === headMotionRestore;
-    reconcileWakeWord();
+    reconcileWakeWord('FOREGROUND_ENTER');
     // A cancelled recording is already returning to and repainting its underlying page.
     if (voiceClosing || restoringHeadMotion) return;
     const screen = current;
@@ -15342,21 +15372,21 @@ async function main() {
   document.getElementById('black-screen')?.addEventListener('click', () => cover?.show());
   window.addEventListener('pageshow', ensureKeyFocus);
   // A focus event alone does not prove that keys arrive (1.0.83 on G2), so it leaves the label as is.
-  window.addEventListener('focus', ensureKeyFocus);
+  window.addEventListener('focus', () => {
+    reconcileWakeWord('focus', true);
+    ensureKeyFocus();
+  });
   window.addEventListener('blur', () => { wakeKeys.clear(); loseKeys(); });
   // Capture: runs before the tapped control's own click (reconnectTap).
   document.addEventListener?.('click', reconnectTap, true);
+  document.addEventListener?.('pointerdown', checkWakePhoneInteraction, { capture: true, passive: true });
+  document.addEventListener?.('touchstart', checkWakePhoneInteraction, { capture: true, passive: true });
+  document.addEventListener?.('click', checkWakePhoneInteraction, true);
   document.addEventListener?.('visibilitychange', () => {
     const visible = document.visibilityState === 'visible';
-    const phoneVisible = document.visibilityState !== 'hidden';
-    if (wakePhoneVisible !== phoneVisible) {
-      wakePhoneVisible = phoneVisible;
-      diag(`Hey Jarvis foreground: phone ${phoneVisible ? 'visible' : 'hidden'} (visibilitychange)`, true);
-    }
     // Either lifecycle signal can be missing when the Even WebView unlocks.
-    if (visible) setWakePageActive(true, 'visibilitychange');
     if (!visible) wakeHoldPending = false;
-    reconcileWakeWord();
+    reconcileWakeWord('visibilitychange', visible);
     // Shown again (the phone unlocked): the page takes the focus (ensureKeyFocus) and asks for the screen
     // again. Keys come back only if the Even app gives the WebView the focus; when they were in use, the banner
     // asks for a tap anywhere (a touch gives the focus back). A key that arrives first hides it.
@@ -15377,11 +15407,10 @@ async function main() {
     bootPhoneEvents?.add('pagehide');
     setWakePageActive(false, 'pagehide');
     wakeHoldPending = false;
-    reconcileWakeWord();
+    reconcileWakeWord('pagehide');
   });
   window.addEventListener('pageshow', () => {
-    setWakePageActive(true, 'pageshow');
-    reconcileWakeWord();
+    reconcileWakeWord('pageshow', true);
   });
   // Settings > Bluetooth keyboard: keep the screen on (saved on the phone, on unless switched off). Read after
   // the listeners above, so no key waits for the phone's storage.
