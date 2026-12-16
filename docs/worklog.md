@@ -38,6 +38,13 @@ default with a one-line hint, the camera route only where it returned a photo (r
 Save on the PC before Download when sharing is unavailable. Checks: see the worker report. NOT done: no beta, no push,
 no copy into the main checkout's private folder (the coordinator places it; steps in the report).
 
+2026-12-16 UTC worker ci-green. Main run 49895416172 reached the 60-second limits in two Windows
+PowerShell fallback tests and the eight-second limit in the pipe test, which had no shell output.
+The tests now invoke Windows PowerShell directly with profile loading and interaction disabled,
+surface spawn errors, and allow up to three minutes on CI. The pipe test waits for stdout and stderr
+to close, then asks the fixture process to echo a byte over loopback to prove it is still running.
+All 11 restart fallback tests passed on local Windows PowerShell 5.1. Production code is unchanged.
+
 2026-12-16 UTC beta 1.0.402 (bridge unchanged, 1.0.397): premium feature work (private library, not in this repo).
 
 2026-12-16 UTC worker (Claude Opus 5.5, task `task_032fa1af6314`): premium feature work; its record is in the private
