@@ -7,6 +7,11 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.400 — 2026-12-16
+
+- Power level: the sound no longer cuts out just before 200,000,000; the boom now lands with the explosion on the glasses.
+- New: Overlay. Choose Camera in Settings > Glasses preview, or open the full-screen Overlay, to see the power level HUD over your phone camera, then capture a photo to share or save.
+
 ## 1.0.399 — 2026-12-16
 
 - Power level: the overload explosion looks like a real fireball now, and the static screen at the end is gone; the hiss plays as the cloud fades.

@@ -13,6 +13,17 @@ export const CHANGELOG_URL = "https://eugene8080.github.io/hud-desk/changelog.ht
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "1.0.400",
+    "anchor": "v1-0-400",
+    "date": "2026-12-16",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "Power level: the sound no longer cuts out just before 200,000,000; the boom now lands with the explosion on the glasses.",
+      "New: Overlay. Choose Camera in Settings > Glasses preview, or open the full-screen Overlay, to see the power level HUD over your phone camera, then capture a photo to share or save."
+    ]
+  },
+  {
     "version": "1.0.399",
     "anchor": "v1-0-399",
     "date": "2026-12-16",
@@ -104,17 +115,6 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     "paragraphs": [],
     "items": [
       "New glasses screen timeout (Settings > Glasses display): the glasses show a blank page after the time you choose, and the next touch brings the page back without acting on it. The default is Never."
-    ]
-  },
-  {
-    "version": "1.0.390",
-    "anchor": "v1-0-390",
-    "date": "2026-12-16",
-    "publicRelease": false,
-    "paragraphs": [],
-    "items": [
-      "Jarvis understands looser wording through TypeSafe Jev or a local model on your PC.",
-      "Removed: the OpenRouter nano option for Jarvis Understanding (a saved choice becomes Off)."
     ]
   }
 ];

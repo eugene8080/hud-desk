@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-16 UTC beta 1.0.400 (bridge unchanged, 1.0.397): merged explosion-2 follow-up (Claude Opus, aa3d961e): Eugene heard the audio cut out just before 200M on the G2. Causes: clearWakeCaption stopped the build-up sound when the explosion took over the HUD, and the build-up tones ran on the nominal 145 ms clock while the boom started before the first explosion tile showed. Now no stop on caption clear during the sequence, build-up steps on acknowledged frames and holds its top tone, boom at the first acknowledged explosion tile; one AudioContext; stop reasons logged. Sound content unchanged. Open: G2 check. Also merged ci-green (Codex GPT-6.2 Sol, f5309caf; Windows CI short temp paths and Edge DevTools start race; branch run 49875401093 passed) and overlay (Claude Opus, b535f008; phone camera Overlay view, mockup 01/03 art cut into layers and upscaled 2x with FlashVSR Base from the video-pipeline repo, live icosphere, capture with Share / Download / Save on the PC). Open: Even app camera permission, share sheet and download behaviour; art still soft (540-wide source).
+
 2026-12-16 UTC worker explosion-2 (Claude Opus 5.5, task `task_1ec5864def14`), branch `eugene8080/explosion-2`, not
 released, no push, no bridge restart (brief); bridge/ unchanged. Eugene on beta 1.0.399 (G2): "the audio always cuts
 out just before the 200m number refreshes onto the screen"; then (via the coordinator) "the software is causing the
