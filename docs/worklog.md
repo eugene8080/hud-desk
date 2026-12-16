@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-16 UTC beta 1.0.399 (bridge unchanged, 1.0.397): merged worker explosion-2 (Claude Opus, 4d2db7a9): Eugene found the explosion cloud too cartoon-like and the static screen too slow; now a centre glow, a 4-octave noise cloud that rises and erodes into particles, no static phase, hiss cross-faded into the fade. Simulator 8.1 passes/s; open: G2 frame rate and level curve.
+
 2026-12-16 UTC worker explosion-2 (Claude Opus 5.5, task `task_56177bceaaa6`), branch `eugene8080/explosion-2`, not
 released, no push, no bridge restart (brief); bridge/ unchanged. Eugene on betas 1.0.396-1.0.398: the cloud was "too
 cartoon like", the first cloud's edges "too sharp", and the static screen "loads too slowly". Done: the explosion

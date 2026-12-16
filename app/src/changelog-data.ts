@@ -13,6 +13,16 @@ export const CHANGELOG_URL = "https://eugene8080.github.io/hud-desk/changelog.ht
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "1.0.399",
+    "anchor": "v1-0-399",
+    "date": "2026-12-16",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "Power level: the overload explosion looks like a real fireball now, and the static screen at the end is gone; the hiss plays as the cloud fades."
+    ]
+  },
+  {
     "version": "1.0.398",
     "anchor": "v1-0-398",
     "date": "2026-12-16",
@@ -105,18 +115,6 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     "items": [
       "Jarvis understands looser wording through TypeSafe Jev or a local model on your PC.",
       "Removed: the OpenRouter nano option for Jarvis Understanding (a saved choice becomes Off)."
-    ]
-  },
-  {
-    "version": "1.0.389",
-    "anchor": "v1-0-389",
-    "date": "2026-12-16",
-    "publicRelease": false,
-    "paragraphs": [],
-    "items": [
-      "Hey Jarvis is now for navigation only: open modules, pages and rows by voice. Anything else gets 'Not a navigation command'.",
-      "Removed: stock lookup and price questions by voice, and sending a spoken question to AI Chat.",
-      "Shorter listening window, and clearer labels while Jarvis waits."
     ]
   }
 ];
