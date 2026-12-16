@@ -1221,6 +1221,9 @@ export const ko: Record<Key, string> = {
   localCloudVoiceModelPlace: '더 큰 Whisper 모델이 이 PC에 없습니다. 브리지 폴더의 {1}에 {0}을(를) 두세요(약 {2} MB).',
   localCloudVoiceModelNeed: '더 큰 Whisper 모델이 이 PC에 없습니다({0} MB). 버튼을 눌렀을 때만 다운로드합니다.',
   localCloudVoiceOpenRouter: '클라우드 · OpenRouter',
+  localCloudVoiceAudioModel: '오디오 모델',
+  localCloudVoiceDefault: '{0} (기본값)',
+  localCloudVoiceAudioPrice: '오디오 {0}/100만',
   // Library folders (2026-12-05; app/src/reader-browse.ts, app/src/phone-library.ts): the glasses' Browse and the phone.
   readerBrowse: 'PC 폴더 둘러보기',
   readerBrowseHead: '라이브러리',

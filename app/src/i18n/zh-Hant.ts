@@ -1223,6 +1223,9 @@ export const zhHant: Record<Key, string> = {
   localCloudVoiceModelPlace: '本機沒有更大的 Whisper 模型。請將 {0} 放到 bridge 目錄下的 {1}（約 {2} MB）。',
   localCloudVoiceModelNeed: '本機沒有更大的 Whisper 模型（{0} MB）。只有按按鈕才會開始下載。',
   localCloudVoiceOpenRouter: '雲端 · OpenRouter',
+  localCloudVoiceAudioModel: '音訊模型',
+  localCloudVoiceDefault: '{0}（預設）',
+  localCloudVoiceAudioPrice: '音訊 {0}/百萬',
   // Library folders (2026-12-05; app/src/reader-browse.ts, app/src/phone-library.ts): the glasses' Browse and the phone.
   readerBrowse: '瀏覽電腦資料夾',
   readerBrowseHead: '書庫',

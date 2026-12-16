@@ -166,8 +166,7 @@ include stock names and tickers from the watchlist, opening history and current 
 labels stay out of the prompt. On a miss, a whole-utterance alias
 like “end” or “number end” can suggest 10 only when target 10 is visible. The prompt requires an explicit ring
 or voice selection. “Stop listening” still ends the session. The same alias can annotate a visible choice in the
-intent provider's candidate list. The transcriber hint reaches Whisper, the bridge's cloud audio chat models and
-OpenRouter transcription endpoints that support provider-specific prompts.
+intent provider's candidate list. The transcriber hint reaches Whisper, the bridge's cloud audio chat models (Gemini and OpenRouter — OpenRouter voice uses its own audio-capable model setting under **Settings → Local or cloud AI → Voice to text**, defaulting to `google/gemini-3.5-flash-lite` at $0.30/M audio input, $0.30/M text input, $2.50/M output checked 2026-12-16 UTC, independent of AI Chat's chat model, while reusing AI Chat's OpenRouter key on the PC) and OpenRouter transcription endpoints that support provider-specific prompts.
 
 ### Number recognition measurement
 
