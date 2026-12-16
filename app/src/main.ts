@@ -38,6 +38,7 @@ import type { MarketLookup } from './markets-lookup';
 import { batteryRate, createWakeBattery } from './wake-word-battery';
 import { BATTERY_GROUPS, BATTERY_SAMPLE_MS, batteryPercent, createBatteryRecorder, createBatteryStore, summarizeBatteryLog } from './battery-log';
 import { markWakeTiles, standbyForRoom, paintMarketWakeHome, paintPixelListWakeHome, paintPixelTextWakeHome, pixelTextWakeSlot, WAKE_HOME_LIST_NATIVE, WAKE_HOME_LIST_PIXEL, WAKE_HOME_TEXT_NATIVE, WAKE_HOME_TEXT_SLOT_NATIVE } from './wake-targets';
+import { followupSlotText, hudJarvisStateOf, jarvisOneLine, jarvisPopupBacking, jarvisPopupLines, paintJarvisPopupTiles, JARVIS_POPUP, JARVIS_POPUP_NATIVE, JARVIS_POPUP_PIXEL_TEXT, type JarvisView } from './jarvis-display';
 import { guardErrorScreen } from './guard-error';
 import { runG2SpeedTest } from './g2-speed-test';
 import { createHeadMotionTest, mountHeadMotionTest } from './head-motion-test';
@@ -255,22 +256,35 @@ function rebuildPage(page: object, kind = pageKind(current), shouldRun?: () => b
     // Pixel pages (lists, readers, Markets detail, HUD) paint Jarvis directly into their own pixel home with no native overlay.
     const isPixelPage = (first.imageObject?.length ?? 0) >= 4 || (current?.kind === 'text' && !!current.hud);
     const isNativeReader = current?.kind === 'text' && !!current.reader && !current.fine && !current.voice;
-    const available = Math.min(8 - (first.textObject?.length ?? 0), 12 - (first.containerTotalNum ?? 0));
+    const texts = first.textObject?.length ?? 0;
+    const images = first.imageObject?.length ?? 0;
+    const total = first.containerTotalNum ?? 0;
+    const available = Math.min(PAGE_LIMITS.texts - texts, PAGE_LIMITS.containersTotal - total);
     if (kind !== 'boot' && wakeHomeOn() && !isPixelPage && available > 0) {
-      const reserved = first.toJson() as PageLike;
-      const layers = [...reserved.imageObject ?? [], ...reserved.textObject ?? [], ...reserved.listObject ?? []];
-      const highest = layers.reduce((max, item) => Math.max(max, Number(item.zOrderIndex ?? 0)), -1);
-      let z = highest + 1;
-      for (const layer of layers) if (layer.zOrderIndex === undefined) layer.zOrderIndex = z++;
-      const home = isNativeReader ? WAKE_TEXT_HOME : WAKE_LIST_HOME;
-      const initial = wakeInitialHomeContent(current);
-      const overlay = new TextContainerProperty({ ...home, content: initial, zOrderIndex: z }).toJson();
-      reserved.textObject = [...reserved.textObject ?? [], overlay];
-      reserved.containerTotalNum = layers.length + 1;
-      const overlayPage = RebuildPageContainer.fromJson(fitOutgoing(`rebuild (${kind})`, reserved));
-      if (await glassesTransport.rebuildPageContainer(overlayPage)) {
-        confirmWakeForeground('page rebuild', foregroundRevision);
-        return true;
+      // Phase 3 (docs/jarvis-navigation.md): besides the small standby slot, a native page pre-mounts the Jarvis popup,
+      // an unwritten black image and an empty borderless text above it. Neither shows until written
+      // (docs/jarvis-popup-spike.md section 2). Pages without room for both keep the slot alone.
+      const withPopup = available >= 2 && images < PAGE_LIMITS.images && total + 3 <= PAGE_LIMITS.containersTotal;
+      for (const popup of withPopup ? [true, false] : [false]) {
+        const reserved = first.toJson() as PageLike;
+        const layers = [...reserved.imageObject ?? [], ...reserved.textObject ?? [], ...reserved.listObject ?? []];
+        const highest = layers.reduce((max, item) => Math.max(max, Number(item.zOrderIndex ?? 0)), -1);
+        let z = highest + 1;
+        for (const layer of layers) if (layer.zOrderIndex === undefined) layer.zOrderIndex = z++;
+        const home = isNativeReader ? WAKE_TEXT_HOME : WAKE_LIST_HOME;
+        const initial = wakeInitialHomeContent(current);
+        const overlay = new TextContainerProperty({ ...home, content: initial, zOrderIndex: z++ }).toJson();
+        reserved.textObject = [...reserved.textObject ?? [], overlay];
+        if (popup) {
+          reserved.imageObject = [...reserved.imageObject ?? [], new ImageContainerProperty({ ...JARVIS_POPUP_BACKING, zOrderIndex: z++ }).toJson()];
+          reserved.textObject.push(new TextContainerProperty({ ...JARVIS_POPUP_TEXT, zOrderIndex: z++ }).toJson());
+        }
+        reserved.containerTotalNum = layers.length + (popup ? 3 : 1);
+        const overlayPage = RebuildPageContainer.fromJson(fitOutgoing(`rebuild (${kind})`, reserved));
+        if (await glassesTransport.rebuildPageContainer(overlayPage)) {
+          confirmWakeForeground('page rebuild', foregroundRevision);
+          return true;
+        }
       }
     }
     const fitted = fitOutgoing(`rebuild (${kind})`, json);
@@ -10870,11 +10884,18 @@ const WAKE_LIST_HOME = { containerID: 9, containerName: 'jarvis-caption', xPosit
   width: WAKE_HOME_LIST_NATIVE.width, height: NATIVE_LINE + 1, content: ' ', paddingLength: 0, isEventCapture: 0 };
 const WAKE_TEXT_HOME = { containerID: 9, containerName: 'jarvis-caption', xPosition: WAKE_HOME_TEXT_NATIVE.x, yPosition: WAKE_HOME_TEXT_NATIVE.y,
   width: WAKE_HOME_TEXT_NATIVE.width, height: NATIVE_LINE + 1, content: ' ', paddingLength: 0, isEventCapture: 0 };
-const WAKE_RESULT_MS = 1500;
+// The native Jarvis popup (phase 3): a black bordered image behind a borderless text, both mounted unwritten.
+const JARVIS_POPUP_BACKING = { containerID: 10, containerName: 'jarvis-pop-bg', xPosition: JARVIS_POPUP.x, yPosition: JARVIS_POPUP.y,
+  width: JARVIS_POPUP.width, height: JARVIS_POPUP.height };
+const JARVIS_POPUP_TEXT = { containerID: 11, containerName: 'jarvis-pop', xPosition: JARVIS_POPUP.x, yPosition: JARVIS_POPUP.y,
+  width: JARVIS_POPUP.width, height: JARVIS_POPUP.height, content: ' ', paddingLength: JARVIS_POPUP_NATIVE.padding,
+  borderWidth: 0, isEventCapture: 0 };const WAKE_RESULT_MS = 1500;
 const WAKE_CHATTER_MS = 800;
 type WakeCaption = {
   page: typeof glassesState.items; edits: WakeText[]; tiles?: WakeTile[];
   menuPowerFallbackRevision?: number;
+  // The popup on screen (phase 3): pixel pages hold its frames in tiles; native pages hold whether the backing is written.
+  popup?: { kind: 'pixel' | 'native'; view: JarvisView; backing?: boolean };
 };
 let wakeCaption: WakeCaption | undefined;
 let wakeCaptionWrites = Promise.resolve();
@@ -10887,6 +10908,7 @@ let wakePrompt: { owner: Screen; module: GlassModule; page: typeof glassesState.
 type WakeChoice = { picker?: Screen; prompt: NonNullable<typeof wakePrompt>; timer?: ReturnType<typeof setTimeout>;
   run: (index: number, active: () => boolean) => Promise<boolean | void>; labels: string[] };
 let wakeChoice: WakeChoice | undefined;
+type WakePromptState = NonNullable<typeof wakePrompt>;
 const understandingName = { local: 'Ollama', jev: 'Jev', 'jev-openrouter': 'Jev Router' };
 let lastUnderstanding: { mode: ActiveUnderstanding; when: number; heard: string; ranking?: IntentRanking; failure?: IntentFailure } | undefined;
 
@@ -11149,7 +11171,7 @@ const wakeWord = createWakeWord({
   caption: text => {
     const ready = wakeCue;
     void ready?.then(() => {
-      if (ready === wakeCue && wakePrompt && (wakeWord.phase() === 'command' || wakeWord.phase() === 'followup')) void showWakeCaption(text);
+      if (ready === wakeCue && wakePrompt && (wakeWord.phase() === 'command' || wakeWord.phase() === 'followup')) void showWakeCaption({ phase: 'heard', words: text });
     }).catch(() => {});
   },
   phaseChanged: wakePhaseChanged,
@@ -11598,54 +11620,63 @@ function queueWakeCaption(write: () => Promise<void>) {
   return wakeCaptionWrites;
 }
 
-function wakePageRightCounter(screen: TextScreen): string {
-  if (!screen.reader) return '';
-  if (screen.fine) {
-    const page = screen.offset ?? 0;
-    const where = screen.refreshing ? tr('refreshing') : tr('pageCounter', page + 1, readerLayout(screen).length);
-    return documentLocation(screen, page, text => fineCells(text, screen.fine!) <= fineLayout(screen.fine!).columns) ?? where;
-  }
-  return readerHint(screen, screen.reportedSeconds, true).trim();
+// The HUD panel draws the shared view: row 1 the state, row 2 the newest words, and the right tag ("LIVE" while
+// listening, the seconds in the follow-up window).
+function hudStateFor(view: JarvisView): HudJarvisState {
+  const state = hudJarvisStateOf(view);
+  const right = view.phase === 'followup' ? (view.right ?? '').toUpperCase()
+    : state.mode === 'live' && !state.status ? 'LIVE' : '';
+  return { ...state, right: right || undefined };
 }
 
-function formatWakeHomeText(heard: string, result: string | undefined, maxPx: number, measure: (s: string) => number, actionHint = ''): string {
-  const status = result?.replace(/\s+/g, ' ').trim();
-  const message = heard.trim().replace(/\s+/g, ' ');
-  if (!message && !status) {
-    const idle = actionHint ? `Jarvis · ${actionHint}` : tr('wakeAwake');
-    return clipToWidth(idle, maxPx, measure);
-  }
-  if (!message && status) {
-    const scored = Object.values(understandingName).some(name => status.startsWith(name + ' ')
-      && /^\d+% · /.test(status.slice(name.length + 1)));
-    if (scored) return clipToWidth(status, maxPx, measure);
-    // Follow-up countdown ('Listening · 8s' -> 'Jarvis · 8s') or plain status ('Not a command' -> 'Jarvis: Not a command').
-    const prefix = status.startsWith('·') || /^\d/.test(status) || status.startsWith('…') ? 'Jarvis · ' : 'Jarvis: ';
-    const clean = status.replace(/^·\s*/, '');
-    // A status that fits only without the prefix ("Not a navigation command" in the 280 px list home) drops it
-    // rather than losing its end.
-    if (measure(prefix + clean) > maxPx && measure(clean) <= maxPx) return clean;
-    return clipToWidth(prefix + clean, maxPx, measure);
-  }
-  const label = 'Jarvis: ';
-  const suffix = status ? ` · ${status}` : '';
-  const room = maxPx - measure(label + suffix);
-  if (room >= measure('aaa…')) {
-    return clipToWidth(label + clipToWidth(message, room, measure) + suffix, maxPx, measure);
-  }
-  return clipToWidth(label + (status || message), maxPx, measure);
+// The pixel font of the popup on a pixel-drawn page: the page's own font, else the reader or list font the user chose
+// for pixel pages, else Terminus (Markets detail, help pages).
+function jarvisPopupFont(owner: Screen | null): FineFont {
+  if (owner?.fine) return owner.fine;
+  if (readerText !== 'native') return readerText;
+  if (listText !== 'native') return listText;
+  return 'terminus';
+}
+
+// Close the native popup: its backing image cannot be removed in place (docs/jarvis-popup-spike.md section 2), so the
+// same screen is rebuilt; the screen object keeps its scroll position and selection, and the rebuilt page mounts the
+// popup containers unwritten again. A live wake prompt (follow-up window) gets its numbered targets painted again.
+async function closeNativeJarvisPopup(owner: Screen) {
+  const prompt = wakePrompt?.owner === owner && !wakePrompt.closing ? wakePrompt : undefined;
+  // show() leaves a screen with a live wake prompt alone; the prompt is reopened on the rebuilt page below.
+  if (prompt) { prompt.closing = true; wakePrompt = undefined; }
+  await show(owner, false, true);
+  if (!prompt || current !== owner || wakePrompt) return;
+  const phase = wakeWord.phase();
+  if (phase !== 'command' && phase !== 'followup') return;
+  const fresh: WakePromptState = { owner, module: prompt.module, page: glassesState.items, tiles: [], texts: [],
+    targets: [], targetLabels: [], writes: Promise.resolve() };
+  wakePrompt = fresh;
+  fresh.writes = paintWakeTargets(fresh);
+  await fresh.writes.catch(error => diag((error as Error).message));
 }
 
 function clearWakeCaption(restoreSteady = true, immediate = false) {
   powerLevelSound.stopCommand();
   clearTimeout(wakeCaptionTimer);
   clearTimeout(wakeChatterTimer);
+  wakeCaptionPending = undefined;
   return queueWakeCaption(async () => {
     const caption = wakeCaption;
     wakeCaption = undefined;
     if (!caption || glassesState.items !== caption.page) return;
     const owner = current;
-    // Restore any temporarily yielded text containers (VOICE / HINT on native text pages).
+    if (caption.popup?.kind === 'native' && owner) {
+      if (caption.popup.backing) {
+        await closeNativeJarvisPopup(owner);
+        return;
+      }
+      const popText = caption.page.find(item => item.name === JARVIS_POPUP_TEXT.containerName);
+      if (popText?.kind === 'text' && popText.content.trim()) {
+        await upgradeText(new TextContainerUpgrade({ containerID: popText.id, containerName: popText.name, content: ' ' }));
+      }
+    }
+    // Restore the native slot texts this caption changed.
     for (const edit of caption.edits.reverse()) {
       if (glassesState.items !== caption.page) return;
       if (edit.name === WAKE_LIST_HOME.containerName) continue;
@@ -11798,33 +11829,35 @@ function paintWakeSteadyHome() {
   });
 }
 
-function showWakeCaption(heard: string, result?: string, expires = false, dim = false) {
+// One Jarvis frame on the surface on screen (phase 3 of docs/jarvis-navigation.md). The HUD draws it in its style's
+// panel; every other surface opens the centred popup (pixel pages paint it into their tiles, native pages write the
+// pre-mounted backing image and text). The follow-up countdown without words stays in the small standby slot.
+let wakeCaptionPending: object | undefined;
+function showWakeCaption(view: JarvisView, expires = false) {
   clearTimeout(wakeCaptionTimer);
   const owner = current, page = glassesState.items;
-  const actionHint = wakePrompt?.owner === owner ? wakePrompt.actionHint ?? '' : '';
+  const hint = view.phase === 'awake' && wakePrompt?.owner === owner ? wakePrompt.actionHint ?? '' : '';
+  const shown: JarvisView = hint ? { ...view, hint } : view;
+  const request = {};
+  wakeCaptionPending = request;
   return queueWakeCaption(async () => {
+    // Coalesce transcript updates: a newer frame queued behind this one replaces it (a G2 tile write takes ~150 ms).
+    if (wakeCaptionPending !== request) return;
+    wakeCaptionPending = undefined;
     if (current !== owner || glassesState.items !== page) return;
     if (owner?.kind === 'list' && hideListWakeHome(owner)) return;
     if (owner?.kind === 'text' && owner.hud && owner.hudPage !== page) return;
     const caption: WakeCaption = wakeCaption?.page === page ? wakeCaption : wakeCaption = { page, edits: [] };
+    const armExpiry = () => {
+      if (expires) wakeCaptionTimer = setTimeout(() => { if (wakeCaption === caption) void clearWakeCaption(); }, WAKE_RESULT_MS);
+    };
+    const hud = owner?.kind === 'text' && !!owner.hud;
 
     // 0. Two-band HUD caption animation updates only the fast image container.
     if (owner?.kind === 'text' && owner.hud && isTwoBandHud(owner)) {
       const fastImg = page.find(item => item.kind === 'image' && item.name === 'hud-fast');
       if (fastImg?.kind === 'image' && fastImg.data) {
-        const msg = heard.trim().replace(/\s+/g, ' ');
-        const st = result?.replace(/\s+/g, ' ').trim();
-        const isFollow = wakeWord.phase() === 'followup' && !msg;
-        const rightTag = isFollow && wakeFollowSeconds !== undefined
-          ? wakeFollowSecondsUnit(wakeFollowSeconds).toUpperCase()
-          : !expires && !st ? 'LIVE' : undefined;
-        const body = msg ? (st ? `${msg} · ${st}` : msg) : (isFollow ? (dim ? '…' : tr('wakeFollowNext')) : st ?? tr('wakeSpeak'));
-        const jarvisState: HudJarvisState = {
-          mode: isFollow ? 'followup' : expires ? 'final' : 'live',
-          text: body,
-          right: rightTag,
-          dim,
-        };
+        const jarvisState = hudStateFor(shown);
         owner.twinJarvisState = jarvisState;
         owner.twinJarvisBeat = (owner.twinJarvisBeat ?? 0) + 1;
         const animator = ensureTwinFastAnimator(owner);
@@ -11843,37 +11876,27 @@ function showWakeCaption(heard: string, result?: string, expires = false, dim = 
         }
         caption.tiles = [{ ...fastImg, base: Array.from(fastImg.data), painted: finalFast }];
         syncTwinIrisLoop();
-        if (expires) wakeCaptionTimer = setTimeout(() => { if (wakeCaption === caption) void clearWakeCaption(); }, WAKE_RESULT_MS);
+        armExpiry();
         return;
       }
     }
 
-    // 1. Pixel pages (pixel lists, pixel text pages, Markets detail, HUD)
-    const customHud = owner?.kind === 'text' && !!owner.hud && isCustomTileHud();
+    // 1. Pixel pages (HUD, pixel lists and readers, Markets detail, help and utility pages)
+    const customHud = hud && isCustomTileHud();
     const captionDefs = customHud ? hudTileDefs() : FINE_TILE_IDS;
     const images = captionDefs.map(tile => page.find(item => item.name === tile.containerName));
     if (images.every(img => img?.kind === 'image' && img.data)) {
       const fineImgs = images as (Extract<typeof page[number], { kind: 'image' }> & { data: number[] })[];
       const oldMap = new Map((caption.tiles ?? []).map(t => [t.name, t]));
+      // The latest underlying frame: a tile still showing what this caption painted keeps its base; a tile the page
+      // repainted since is the new base.
       const bases = fineImgs.map(img => {
         const old = oldMap.get(img.name);
         return old?.painted && sameWakePixels(img.data, old.painted) ? old.base! : Array.from(img.data);
       });
       let nextTiles: number[][] | undefined;
       if (owner?.kind === 'text' && owner.hud) {
-        const msg = heard.trim().replace(/\s+/g, ' ');
-        const st = result?.replace(/\s+/g, ' ').trim();
-        const isFollow = wakeWord.phase() === 'followup' && !msg;
-        const rightTag = isFollow && wakeFollowSeconds !== undefined
-          ? wakeFollowSecondsUnit(wakeFollowSeconds).toUpperCase()
-          : !expires && !st ? 'LIVE' : undefined;
-        const body = msg ? (st ? `${msg} · ${st}` : msg) : (isFollow ? (dim ? '…' : tr('wakeFollowNext')) : st ?? tr('wakeSpeak'));
-        const jarvisState: HudJarvisState = {
-          mode: isFollow ? 'followup' : expires ? 'final' : 'live',
-          text: body,
-          right: rightTag,
-          dim,
-        };
+        const jarvisState = hudStateFor(shown);
         // The animator serializes the iris tile and the steady Prism companion tile.
         if (isSingleTileJarvis(owner)) {
           owner.singleTileJarvisState = jarvisState;
@@ -11883,7 +11906,7 @@ function showWakeCaption(heard: string, result?: string, expires = false, dim = 
             const clean = singleTileJarvisBases(owner);
             const painted = showPrismJarvis(owner, page, jarvisState);
             caption.tiles = [2, 3].map(i => ({ ...fineImgs[i], base: clean[i], painted: painted[i] }));
-            if (expires) wakeCaptionTimer = setTimeout(() => { if (wakeCaption === caption) void clearWakeCaption(); }, WAKE_RESULT_MS);
+            armExpiry();
             return;
           }
           const jIdx = singleTileJarvisIndex();
@@ -11918,24 +11941,24 @@ function showWakeCaption(heard: string, result?: string, expires = false, dim = 
           }
           syncSingleTileJarvisLoop();
           caption.tiles = [{ ...fineImgs[jIdx], base: owner.jarvisBaseTile2 ?? cleanMounted[jIdx], painted: finalTile2 }];
-          if (expires) wakeCaptionTimer = setTimeout(() => { if (wakeCaption === caption) void clearWakeCaption(); }, WAKE_RESULT_MS);
+          armExpiry();
           return;
         }
         const painted = hudHome.paintJarvis(customHud ? composeHudTiles(bases, captionDefs) : bases, jarvisState, undefined, inkLevel, false, undefined, undefined, tr('wakeStandby'), tr('wakeStandbyShort'));
         nextTiles = customHud ? sliceHudTiles(painted, captionDefs) : painted;
-      } else if (owner?.kind === 'list' && owner.fine) {
-        const line = formatWakeHomeText(heard, result, 256, fineMeasure(owner.fine));
-        nextTiles = paintPixelListWakeHome(bases, owner.fine, line, inkByte(), dim, inkLevel);
-      } else if (owner?.kind === 'text' && owner.tickerView) {
-        const line = formatWakeHomeText(heard, result, 560, s => s.length * 6, actionHint);
-        nextTiles = paintMarketWakeHome(bases, line, inkByte(), dim, false, inkLevel);
-      } else if (owner?.kind === 'text' && owner.fine && owner.reader) {
-        const right = wakePageRightCounter(owner);
-        const layout = fineLayout(owner.fine);
-        const unit = Math.round(layout.textWidth / layout.columns);
-        const avail = Math.max(40, layout.textWidth - (right ? (fineCells(right, owner.fine) + 1) * unit : 0));
-        const line = formatWakeHomeText(heard, result, avail, fineMeasure(owner.fine), actionHint);
-        nextTiles = paintPixelTextWakeHome(bases, owner.fine, line, right, inkByte(), dim, false, inkLevel);
+      } else if (shown.phase === 'followup' && !shown.words) {
+        // The follow-up countdown stays in the small standby slot; painting it over the bases also closes a popup.
+        caption.popup = undefined;
+        const text = followupSlotText(shown);
+        if (owner?.kind === 'list' && owner.fine) nextTiles = paintPixelListWakeHome(bases, owner.fine, text, inkByte(), !!shown.dim, inkLevel);
+        else if (owner?.kind === 'text' && owner.tickerView) nextTiles = paintMarketWakeHome(bases, text, inkByte(), !!shown.dim, true, inkLevel);
+        else if (owner?.kind === 'text' && owner.fine && owner.reader) nextTiles = paintPixelTextWakeHome(bases, owner.fine, text, '', inkByte(), !!shown.dim, true, inkLevel);
+        else nextTiles = bases;
+      } else {
+        const font = jarvisPopupFont(owner);
+        const lines = jarvisPopupLines(shown, JARVIS_POPUP_PIXEL_TEXT.width, fineMeasure(font));
+        nextTiles = paintJarvisPopupTiles(bases, lines, font, inkByte(), inkLevel, !!shown.dim);
+        caption.popup = { kind: 'pixel', view: shown };
       }
       if (nextTiles) {
         const updated: WakeTile[] = [];
@@ -11948,52 +11971,75 @@ function showWakeCaption(heard: string, result?: string, expires = false, dim = 
             if (outcome === ImageRawDataUpdateResult.success) updated.push({ ...img, base: bases[i], painted: nextTiles[i] });
             else if (prev) updated.push(prev);
           } else if (prev) {
-            updated.push(prev);
+            updated.push({ ...prev, base: bases[i], painted: nextTiles[i] });
+          } else {
+            updated.push({ ...img, base: bases[i], painted: nextTiles[i] });
           }
         }
         caption.tiles = updated;
       }
-      if (expires) wakeCaptionTimer = setTimeout(() => { if (wakeCaption === caption) void clearWakeCaption(); }, WAKE_RESULT_MS);
+      armExpiry();
       return;
     }
 
-    // 2. Native pages (lists/Action Menu: Row 0 middle; text pages: bottom status bar)
+    // 2. Native pages: the pre-mounted popup (black bordered image + borderless text); the slot keeps standby and the
+    // follow-up countdown.
     const homeItem = page.find(item => item.name === WAKE_LIST_HOME.containerName);
-    if (!homeItem || homeItem.kind !== 'text') return;
-    const isNativeReader = owner?.kind === 'text' && !!owner.reader && !owner.fine && !owner.voice;
-    if (isNativeReader) {
-      // Yield VOICE and shorten HINT to Pg X/Y once per active caption (body lines 1..9 & head stay 100% untouched!).
-      const voiceItem = page.find(item => item.kind === 'text' && item.name === VOICE.containerName);
-      if (voiceItem?.kind === 'text' && voiceItem.content.trim() && !caption.edits.some(e => e.name === VOICE.containerName)) {
-        const before = voiceItem.content;
-        if (await upgradeText(new TextContainerUpgrade({ containerID: voiceItem.id, containerName: voiceItem.name, content: ' ' }))) {
-          caption.edits.push({ id: voiceItem.id, name: voiceItem.name, before, painted: ' ' });
-        }
+    const popText = page.find(item => item.name === JARVIS_POPUP_TEXT.containerName);
+    const popImage = page.find(item => item.name === JARVIS_POPUP_BACKING.containerName);
+    if (shown.phase === 'followup' && !shown.words) {
+      if (caption.popup?.kind === 'native' && caption.popup.backing && owner) {
+        wakeCaption = undefined;
+        await closeNativeJarvisPopup(owner);
+        if (current === owner) void showWakeCaption(shown, expires);
+        return;
       }
-      const hintItem = page.find(item => item.kind === 'text' && item.name === HINT.containerName);
-      if (hintItem?.kind === 'text' && !caption.edits.some(e => e.name === HINT.containerName)) {
-        const compact = readerHint(owner, owner.reportedSeconds, true);
-        if (compact !== hintItem.content) {
-          const before = hintItem.content;
-          if (await upgradeText(new TextContainerUpgrade({ containerID: hintItem.id, containerName: hintItem.name, content: compact }))) {
-            caption.edits.push({ id: hintItem.id, name: hintItem.name, before, painted: compact });
-          }
-        }
+      if (homeItem?.kind !== 'text') return;
+      const room = owner?.kind === 'text' && owner.reader && !owner.fine && !owner.voice ? WAKE_HOME_TEXT_SLOT_NATIVE.width : wakeListHomeRoom(owner);
+      const slot = clipToWidth(followupSlotText(shown), room, glassWidth);
+      const content = owner?.kind === 'text' && owner.reader && !owner.fine && !owner.voice ? wakeSlotCentered(slot) : wakeCentered(slot, room);
+      const before = homeItem.content;
+      if (content !== before && await upgradeText(new TextContainerUpgrade({ containerID: homeItem.id, containerName: homeItem.name, content }))) {
+        const existing = caption.edits.find(e => e.name === homeItem.name);
+        if (existing) existing.painted = content;
+        else caption.edits.push({ id: homeItem.id, name: homeItem.name, before, painted: content });
       }
+      armExpiry();
+      return;
     }
-    if (current !== owner || glassesState.items !== page) return;
-    const maxPx = isNativeReader
-      ? Math.max(120, VOICE.width - (glassWidth(readerHint(owner, owner.reportedSeconds, true).trim()) + 14))
-      : wakeListHomeRoom(owner);
-    const content = formatWakeHomeText(heard, result, maxPx, glassWidth, isNativeReader ? actionHint : '');
+    if (popText?.kind === 'text' && popImage?.kind === 'image') {
+      if (!(caption.popup?.kind === 'native' && caption.popup.backing)) {
+        const outcome = await glassesTransport.updateImageRawData(new ImageRawDataUpdate({ containerID: popImage.id,
+          containerName: popImage.name, imageData: jarvisPopupBacking(inkByte(), inkLevel) }), page);
+        if (outcome !== ImageRawDataUpdateResult.success) return;
+        caption.popup = { kind: 'native', view: shown, backing: true };
+      }
+      if (current !== owner || glassesState.items !== page) return;
+      const content = jarvisPopupLines(shown, JARVIS_POPUP_NATIVE.maxPx, glassWidth, JARVIS_POPUP_NATIVE.lines).join('\n');
+      if (popText.content !== content) await upgradeText(new TextContainerUpgrade({ containerID: popText.id, containerName: popText.name, content }));
+      if (caption.popup) caption.popup.view = shown;
+      armExpiry();
+      return;
+    }
+    // A native page without room for the popup keeps one line in its slot.
+    if (homeItem?.kind !== 'text') return;
+    const room = owner?.kind === 'text' && owner.reader && !owner.fine && !owner.voice ? VOICE.width - 14 : wakeListHomeRoom(owner);
+    const content = jarvisOneLine(shown, room, glassWidth);
     const before = homeItem.content;
     if (content !== before && await upgradeText(new TextContainerUpgrade({ containerID: homeItem.id, containerName: homeItem.name, content }))) {
       const existing = caption.edits.find(e => e.name === homeItem.name);
       if (existing) existing.painted = content;
       else caption.edits.push({ id: homeItem.id, name: homeItem.name, before, painted: content });
     }
-    if (expires) wakeCaptionTimer = setTimeout(() => { if (wakeCaption === caption) void clearWakeCaption(); }, WAKE_RESULT_MS);
+    armExpiry();
   });
+}
+
+// The standby slot of a native reader, centred on x 288 (wakeInitialHomeContent uses the same placement).
+function wakeSlotCentered(label: string): string {
+  const targetX = WAKE_HOME_TEXT_SLOT_NATIVE.x + Math.floor((WAKE_HOME_TEXT_SLOT_NATIVE.width - glassWidth(label)) / 2);
+  const offset = Math.max(0, targetX - WAKE_TEXT_HOME.xPosition);
+  return ' '.repeat(Math.floor(offset / glassWidth(' '))) + label;
 }
 
 function wakeFollowSecondsUnit(seconds: number) {
@@ -12149,7 +12195,7 @@ function runPowerLevelEasterEgg(owner: TextScreen, value: number, menuPowerFallb
 
 function showWakeResult(heard: string, result: string) {
   wakeLastResult = { heard, result, until: performance.now() + WAKE_RESULT_MS };
-  return showWakeCaption(heard, result, true);
+  return showWakeCaption({ phase: 'result', words: heard, result }, true);
 }
 
 function showWakeFollowChatter() {
@@ -12157,8 +12203,7 @@ function showWakeFollowChatter() {
   wakeLastResult = undefined;
   wakeChatterUntil = performance.now() + WAKE_CHATTER_MS;
   const seconds = wakeFollowSeconds;
-  const tag = seconds !== undefined ? `… · ${wakeFollowSecondsUnit(seconds)}` : '…';
-  void showWakeCaption('', tag, false, true);
+  void showWakeCaption({ phase: 'followup', dim: true, right: seconds !== undefined ? wakeFollowSecondsUnit(seconds) : '' });
   wakeChatterTimer = setTimeout(() => {
     wakeChatterUntil = 0;
     if (wakeWord.phase() === 'followup' && wakeFollowSeconds !== undefined) updateWakeFollowCaption(wakeFollowSeconds);
@@ -12176,12 +12221,12 @@ function updateWakeFollowCaption(seconds?: number) {
     const result = wakeLastResult;
     const remaining = (result?.until ?? 0) - performance.now();
     if (result && remaining > 0) {
-      void showWakeCaption(result.heard, result.result);
+      void showWakeCaption({ phase: 'result', words: result.heard, result: result.result });
       wakeFollowCaptionTimer = setTimeout(() => updateWakeFollowCaption(seconds), Math.ceil(remaining));
     } else if (wakeChatterUntil > performance.now()) {
-      void showWakeCaption('', `… · ${wakeFollowSecondsUnit(seconds)}`, false, true);
+      void showWakeCaption({ phase: 'followup', dim: true, right: wakeFollowSecondsUnit(seconds) });
     } else {
-      void showWakeCaption('', wakeFollowLabel(seconds));
+      void showWakeCaption({ phase: 'followup', state: tr('wakeFollowNext'), right: wakeFollowSecondsUnit(seconds) });
     }
   }).catch(() => {});
 }
@@ -12197,8 +12242,26 @@ async function closeWakePrompt(prompt: NonNullable<typeof wakePrompt>, keepCapti
   if (!keepCaption && prompt.owner === current && current.kind === 'list' && current.fine) void paintWakeSteadyHome();
 }
 
+// A pixel popup drawn over numbered tiles holds the numbered frame as its base. Hand it the clean frame instead, so the
+// popup's next frame and its close restore the page without the numbers (the marks under the box are not visible
+// until then).
+function rebaseJarvisPopup(prompt: WakePromptState) {
+  return queueWakeCaption(async () => {
+    const caption = wakeCaption;
+    if (!caption || caption.page !== prompt.page || caption.popup?.kind !== 'pixel') return;
+    for (const tile of prompt.tiles) {
+      const entry = caption.tiles?.find(t => t.name === tile.name);
+      if (entry?.base && tile.painted && tile.base && sameWakePixels(entry.base, tile.painted)) {
+        entry.base = tile.base;
+        tile.painted = undefined;
+      }
+    }
+  });
+}
+
 async function clearWakeMarks(prompt: NonNullable<typeof wakePrompt>) {
   const isMounted = () => current === prompt.owner && glassesState.items === prompt.page;
+  await rebaseJarvisPopup(prompt);
   if (prompt.owner.kind === 'text' && prompt.owner.hud && hudHome.style().id === 'prism-chassis') {
     if (isMounted()) {
       const state = prompt.owner.singleTileJarvisState
@@ -12264,7 +12327,12 @@ function wakePhaseChanged(phase: WakePhase) {
     const revision = ++wakeCueRevision;
     const opening = (async () => {
       if (restored) await restored;
-      if (wakeCaption && phase === 'command') await clearWakeCaption(false);
+      // A native popup still open on this page (the acknowledgement of a repeated wake word) is reused by the new
+      // command window: closing it would rebuild the page only to open it again. Pixel popups close first, because the
+      // numbered tiles are painted from the page's current pixels.
+      const keepNativePopup = wakeCaption?.popup?.kind === 'native' && wakeCaption.page === glassesState.items;
+      if (keepNativePopup) clearTimeout(wakeCaptionTimer);
+      else if (wakeCaption && phase === 'command') await clearWakeCaption(false);
       await wakeDeadline(pending, 12_000, 'Previous page load timed out');
       if (revision !== wakeCueRevision || !current) return;
       const owner = current;
@@ -12290,7 +12358,11 @@ function wakePhaseChanged(phase: WakePhase) {
       wakePrompt = prompt;
       prompt.writes = paintWakeTargets(prompt);
       await prompt.writes;
-      if (wakePrompt === prompt && wakeWord.phase() === 'command') void showWakeCaption('');
+      if (wakePrompt === prompt && wakeWord.phase() === 'command') {
+        // Right after an acknowledgement of a repeated wake word, the popup keeps it under the prompt (1.0.392).
+        const ack = wakeLastResult && wakeLastResult.until > performance.now() ? wakeLastResult.result : '';
+        void showWakeCaption({ phase: 'awake', state: tr('wakeSpeak'), ...(ack && { hint: ack }) });
+      }
     })();
     return wakeCue = opening;
   } else if (phase === 'idle' || phase === 'unavailable') {
@@ -12464,7 +12536,7 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
       && glassesState.items === prompt.page && activeModule === prompt.module && mode === wakeUnderstanding && !wakePauseReason();
     const start = performance.now();
     // A slow provider must not look like a missed command: the transcript and "Understanding…" until it answers.
-    void showWakeCaption(heard, tr('wakeIntentThinking'));
+    void showWakeCaption({ phase: 'understanding', state: tr('wakeIntentThinking'), words: heard });
     try {
       const verdict = await timeWakeWork('understand', understandVoice(heard, wakeIntentScreen(prompt), understand, inFollowUp, voiceIntentAutoRunScore[mode]));
       if (!stillCurrent()) return;
@@ -12499,7 +12571,13 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
           return true;
         }
         const label = typeof changed === 'string' ? changed : intentBadge ? wakeIntentLabel(command) : wakeCommandLabel(command);
-        void showWakeResult(intentBadge ? '' : heard, withBadge(label));
+        // Phase 3: the HUD shows the result in its panel. Elsewhere a navigation replaces the popup with the new page,
+        // and a command that stays on the page closes it, unless it returns a note to read ("Page 5 (last page)").
+        if (current?.kind === 'text' && current.hud || typeof changed === 'string') void showWakeResult(intentBadge ? '' : heard, withBadge(label));
+        else {
+          wakeLastResult = undefined;
+          void clearWakeCaption();
+        }
         if (command === 'stop' && parsed !== 'stop') wakeWord.interrupt();
         return true;
       }

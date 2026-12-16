@@ -1,6 +1,6 @@
 # Hey Jarvis: navigation only (design, 2026-12-16)
 
-Updated: 2026-12-16
+Updated: 2026-12-16 (phase 3)
 
 This replaces the earlier direction in [voice-commands.md](voice-commands.md) where Jarvis also looked up stocks,
 answered price questions, acted on mail and handed sentences to AI Chat. Those parts are removed by this design.
@@ -75,8 +75,8 @@ A wake followed by no speech goes back to standby with nothing shown.
 
 ## One display on every surface
 
-- Jarvis draws only in one reserved line on each surface (HUD, module lists, Reader list, open article, long-press
-  menus, Markets, Coding, AI Chat), never over content.
+- Superseded by the Display decision below (2026-12-16): a centred popup on every surface except the HUD, and the
+  HUD's own panel. The small slot of each surface keeps the standby label and the follow-up countdown only.
 - States: `Jarvis ...` while listening; the live words heard, updated while speaking; then the result or
   **Not a navigation command**.
 - Labels (Eugene, 2026-12-16: an idle label that read like "Jarvis listening" made people say a navigation word
@@ -113,6 +113,32 @@ A wake followed by no speech goes back to standby with nothing shown.
 | --- | --- | --- |
 | 1 | Audit every surface in the simulator: what Jarvis shows, where it overlaps; screenshots | dispatched 2026-12-16 |
 | 2 | Strip Jarvis to navigation; remove lookup, price, mail and AI paths; Not a navigation command; voice commands page and docs | done 2026-12-16 (branch jarvis-strip, commit 7c676f4c; docs/worklog.md) |
-| 3 | Centred popup on all surfaces except the HUD; reworked HUD panel in place; golden images (after 2) | open |
+| 3 | Centred popup on all surfaces except the HUD; reworked HUD panel in place; golden images (after 2) | done 2026-12-16 (branch jarvis-display; see Phase 3 result) |
 | 4 | Speed: short capture, constrained recognition, measured | open |
 | 5 | Jev fan-out for paraphrases ("take me to my emails") over the navigation list | open |
+
+## Phase 3 result (2026-12-16, branch jarvis-display)
+
+- Code: one state formatter and one popup renderer in `app/src/jarvis-display.ts` (`JarvisView`, `jarvisPopupLines`,
+  `paintJarvisPopupTiles`, `jarvisPopupBacking`, `hudJarvisStateOf`); `showWakeCaption` and `clearWakeCaption` in
+  `app/src/main.ts` route every frame; the HUD rows in `app/src/hud-home/styles/jarvis-panel.ts`.
+- Popup: 276 x 96 at (150, 96). Line 1 (JARVIS and the state) sits above the tile seam at y 144 and the words below it,
+  so a transcript update rewrites the two bottom tiles only; frames are coalesced (a newer frame replaces a queued one).
+  A state too long for line 1 in the native font (French "Dites une commande") moves to line 2.
+- Native pages mount the popup (image `jarvis-pop-bg` ID 10, text `jarvis-pop` ID 11) with the standby slot when the
+  page has room for three more containers; otherwise the slot alone, which then shows one line. A pixel popup over
+  numbered rows is rebased to the clean rows when the numbers close.
+- Results: a command that opens another page shows no result (the new page replaces the popup); a command that stays
+  on the page closes the popup, unless it returns a note (`Page 5 (last page)`). The HUD still shows every result.
+- Tests: `tests/jarvis-display.test.mjs` (formatter, nine-language fit in the popup and every HUD panel, goldens per
+  HUD style x 9 states and popup goldens on a pixel list, pixel reader, Markets detail and the ? page in
+  `tests/golden/jarvis/`); native popups in `tests/ui.test.mjs`.
+- Simulator (`scripts/check-jarvis-display-simulator.mjs`): the popup on 10 surfaces and the panel on 7 HUD styles,
+  [screenshots](jarvis-display/). Mean difference between the capture before the wake and after the popup closed:
+  0.00 on the native Coding, Email, Reader and Markets lists, the native reader page, the ? page, Markets detail and
+  the Terminus list; 0.13 to 0.18 on the Coding readers (only the animated footer activity text differs; the body and
+  page counter are identical after the rebuild); 0.03 to 0.09 on the HUD styles (the iris animation).
+- Open: G2 hardware latency of the four-tile popup and of the native rebuild on close (the simulator cannot measure
+  either; earlier G2 diagnostics measured about 150 ms per tile write); the Prism dock holds only the last two or three
+  words of a long sentence; private two-band styles receive `status` and `keepEnd` but their renderers are not in
+  the public repo and were not checked.

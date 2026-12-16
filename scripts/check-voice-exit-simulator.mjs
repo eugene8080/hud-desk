@@ -86,8 +86,8 @@ async function say(phrase) {
 await mkdir(out, { recursive: true });
 const start = `${fixture}/?code=demo`;
 if (page.url === start) await cdp('Page.reload'); else await cdp('Page.navigate', { url: start });
-// The phone's status line while Jarvis listens: 'Listening', or '[Hey Jarvis] to wake...' since the standby label.
-await until(() => evaluate(`/^(?:Listening|\\[Hey Jarvis\\] to wake)/.test(document.getElementById('wake-status')?.textContent ?? '')`), 'Listening');
+// The phone's status line while Jarvis listens: 'Listening', '[Hey Jarvis] to wake...', or since 1.0.389 the standby label.
+await until(() => evaluate(`/^(?:Listening|\\[Hey Jarvis\\] to wake|Standby)/.test(document.getElementById('wake-status')?.textContent ?? '')`), 'Listening');
 
 const report = [];
 for (const exit of ['exit', 'close', 'go back']) {

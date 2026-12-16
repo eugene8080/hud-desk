@@ -55,9 +55,8 @@ low score, an invalid result, a timeout or any other error answer **Not a naviga
 nine languages) on one line and end the command; nothing is sent to AI Chat, a Claude or Codex session or Markets.
 The 1.0.388 setting **Send unmatched questions to AI Chat** was removed; a stored value is ignored.
 
-The glasses show the Understanding provider and its score when it runs a command. **Not a navigation command**
-carries no score: in the 280 px home of a native list it fits only on its own (its "Jarvis: " prefix is dropped there).
-The confirmation picker shows each offered choice's score. **Last result** in Hey Jarvis Settings shows the latest
+Since phase 3 (2026-12-16) the glasses show no score: a navigation closes the Jarvis popup (the new page replaces it)
+and **Not a navigation command** shows in the popup without one. The confirmation picker shows each offered choice's score. **Last result** in Hey Jarvis Settings shows the latest
 unmatched utterance checked during the current app session, the provider and time, and the top two choices with
 scores or a short reason why classification was unavailable. The phone keeps that line in memory.
 
@@ -144,12 +143,28 @@ measurements are in this file's git history (before commit `7c676f4c`).
 
 ## What the glasses show (since 2026-12-16)
 
-Idle, the wake detector is waiting: **Standby · say Hey Jarvis**, or **Jarvis standby** where that does not fit. After
-the wake word: **Jarvis: say a command**. In the follow-up window, when no wake word is needed: **Next command? 8s**.
-The idle label never says "listening": people read "Jarvis listening" as "speak now" and said a navigation word
-without the wake word (Eugene, 2026-12-16). Details: [jarvis-navigation.md](jarvis-navigation.md), "One display on
-every surface".
+Idle, the wake detector is waiting: **Standby · say Hey Jarvis**, or **Jarvis standby** where that does not fit, in
+each surface's small standby slot. The idle label never says "listening": people read "Jarvis listening" as "speak
+now" and said a navigation word without the wake word (Eugene, 2026-12-16).
 
+After the wake word (phase 3 of [jarvis-navigation.md](jarvis-navigation.md), 2026-12-16):
+
+- **Every surface except the HUD: a centred popup**, a bordered box over the page (276 x 96 px at x 150, y 96). Line 1
+  is **JARVIS · Say a command**, then **JARVIS** with the words heard so far on lines 2 and 3: the newest words, with a
+  left ellipsis when older words no longer fit, so a long sentence always shows what Jarvis heard last. With
+  Understanding running, line 1 reads **JARVIS · Understanding…**. A result replaces the words: **Not a navigation
+  command**, **Could not run command**, or a note such as **Page 5 (last page)**; it shows for 1.5 s, then the popup
+  closes. A command that opens another page closes the popup at once (the new page replaces it); a command that stays
+  on the page closes it too. Numbered rows stay visible to the left of the box.
+- **The HUD: each style's Jarvis panel**, row 1 **JARVIS** and the state (LIVE, Understanding…, the follow-up seconds),
+  row 2 the newest words with a left ellipsis; a result takes the panel. Prism Chassis shows the same on its one-line
+  dock.
+- **Follow-up window** (no wake word needed): **Next command? 8s** in the standby slot; words spoken in the window open
+  the popup.
+
+Pixel pages paint the popup into their own image tiles and resend the tiles underneath to close it. Native-text pages
+show it with a black image behind a text box (both mounted, unwritten, with the page) and are rebuilt at the same
+position and selection to close it. Screenshots: [jarvis-display/](jarvis-display/).
 ## Capture since 2026-12-16 (navigation only)
 
 Commands are one to three words, so capture is short (`bridge/wake-word.mjs` createEndpoint, `app/src/wake-word.ts`):
