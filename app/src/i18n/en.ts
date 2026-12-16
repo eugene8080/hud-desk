@@ -1717,6 +1717,8 @@ export const en = {
   wakePausedBusy: "Listening paused: another action is in progress",
   wakeIdleAnim: "Animate idle Jarvis mark",
   wakeIdleAnimHint: "Spins the Jarvis mark on the HUD while in standby. Turn off to save glasses battery.",
+  powerLevelSound: "Power level sound",
+  powerLevelTest: "Test sound",
   batteryLogTitle: "Battery log",
   batteryLogHint: "Keeps 14 days of readings on this phone. Compare glasses drain in Diagnostics.",
   batteryLogOn: "Logging is on.",

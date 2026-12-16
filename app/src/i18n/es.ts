@@ -1681,6 +1681,8 @@ export const es: Record<Key, string> = {
   wakePausedBusy: "Escucha en pausa: hay otra acción en curso",
   wakeIdleAnim: "Animar el icono de Jarvis en espera",
   wakeIdleAnimHint: "Gira el icono de Jarvis en el HUD en espera. Desactívalo para ahorrar batería en las gafas.",
+  powerLevelSound: "Sonido del nivel de poder",
+  powerLevelTest: "Probar sonido",
   batteryLogTitle: "Registro de batería",
   batteryLogHint: "Guarda las lecturas 14 días en este teléfono. Consulta el consumo de las gafas en Diagnóstico.",
   batteryLogOn: "Registro activado.",

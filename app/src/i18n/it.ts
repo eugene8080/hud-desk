@@ -1681,6 +1681,8 @@ export const it: Record<Key, string> = {
   wakePausedBusy: "Ascolto in pausa: è in corso un’altra azione",
   wakeIdleAnim: "Anima il simbolo Jarvis in attesa",
   wakeIdleAnimHint: "Fa ruotare il simbolo Jarvis sull’HUD in attesa. Disattiva per risparmiare la batteria degli occhiali.",
+  powerLevelSound: "Suono del livello di potenza",
+  powerLevelTest: "Prova il suono",
   batteryLogTitle: "Registro batteria",
   batteryLogHint: "Conserva i dati per 14 giorni su questo telefono. Confronta il consumo degli occhiali in Diagnostica.",
   batteryLogOn: "Registrazione attiva.",
