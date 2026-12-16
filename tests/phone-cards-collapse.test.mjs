@@ -9,6 +9,7 @@ import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { appLoader } from './app-loader.mjs';
+import { devToolsPort } from './chromium-test.mjs';
 import { loadI18n } from './load-i18n.mjs';
 
 const { parseHTML } = createRequire(import.meta.url)('linkedom');
@@ -129,12 +130,7 @@ test('real browser 390 px: Connection card matches title font/weight/alignment, 
 
   let socket;
   try {
-    const devToolsFile = join(profile, 'DevToolsActivePort');
-    for (let i = 0; !existsSync(devToolsFile); i++) {
-      if (i === 200 || proc.exitCode !== null) throw new Error('Browser did not start');
-      await new Promise(r => setTimeout(r, 50));
-    }
-    const [port] = readFileSync(devToolsFile, 'utf8').split(/\r?\n/);
+    const port = await devToolsPort(profile, proc);
     const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
     socket = new WebSocket(targets.find(x => x.type === 'page').webSocketDebuggerUrl);
     await once(socket, 'open');

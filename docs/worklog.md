@@ -20,7 +20,10 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 fixture's PDF conversion was still running at the 15-second polling deadline. The fixture now awaits
 the Reader's conversion queue and pending writes through its existing `idle()` hook, and closes the
 Reader before removing its temporary files. The share assertions still check the original PDF metadata
-and bytes. All 16 Chat share tests passed locally. Only tests and this log changed.
+and bytes. All 16 Chat share tests passed locally. On Windows run 49885718036 the Chat share test
+passed, but the Connection card geometry test hit the same Edge port-file lock as the compact layout
+test had in run 49868795393. Both geometry tests now share the port reader that retries while the
+file is absent or locked. Only tests and this log changed.
 
 2026-12-16 UTC beta 1.0.400 (bridge unchanged, 1.0.397): merged explosion-2 follow-up (Claude Opus, aa3d961e): Eugene heard the audio cut out just before 200M on the G2. Causes: clearWakeCaption stopped the build-up sound when the explosion took over the HUD, and the build-up tones ran on the nominal 145 ms clock while the boom started before the first explosion tile showed. Now no stop on caption clear during the sequence, build-up steps on acknowledged frames and holds its top tone, boom at the first acknowledged explosion tile; one AudioContext; stop reasons logged. Sound content unchanged. Open: G2 check. Also merged ci-green (Codex GPT-6.2 Sol, f5309caf; Windows CI short temp paths and Edge DevTools start race; branch run 49875401093 passed) and overlay (Claude Opus, b535f008; phone camera Overlay view, mockup 01/03 art cut into layers and upscaled 2x with FlashVSR Base from the video-pipeline repo, live icosphere, capture with Share / Download / Save on the PC). Open: Even app camera permission, share sheet and download behaviour; art still soft (540-wide source).
 
