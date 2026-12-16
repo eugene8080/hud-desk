@@ -1,10 +1,6 @@
-import { parseMarketLookup, type MarketLookup } from './markets-lookup';
-
 export type WakeAction = 'start' | 'score' | 'capture' | 'follow' | 'stop';
 export type WakePhase = 'idle' | 'starting' | 'listening' | 'command' | 'followup' | 'transcribing' | 'unavailable';
-// resume (bridge 1.0.388+): the bridge keeps counting capture packets after an end, so the app may hold an end whose
-// transcript is unfinished ("Open the stock chart for") and keep listening.
-export type WakePacket = { detected: boolean; capture?: boolean; startBytes?: number; endBytes?: number; speechBytes?: number; previewBytes?: number; wakeSilenceMs?: number; resume?: boolean };
+export type WakePacket = { detected: boolean; capture?: boolean; startBytes?: number; endBytes?: number; speechBytes?: number; previewBytes?: number; wakeSilenceMs?: number };
 
 export function parseWakeFollowUp(value: string | null | undefined) {
   return value === 'off' ? 0 : value === '5' ? 5 : value === '15' ? 15 : 8;
@@ -14,17 +10,15 @@ const FRAME_BYTES = 2560; // 80 ms of mono 16 kHz PCM16.
 const PACKET_BYTES = 2 * FRAME_BYTES;
 const BUFFER_BYTES = 32 * FRAME_BYTES;
 const PCM_BYTES_PER_MS = 32;
-// The longest command after the wake word (bridge/wake-word.mjs MAX_CAPTURE_FRAMES). 4 s cut long commands
-// ("stock chart for Google on Bloomberg") when the speaker waited for the cue; silence still ends short ones at once.
-export const COMMAND_MS = 7000;
-// How long an end is held when its transcript stops on an unfinished phrase (wakeNeedsMore): a pause before the
-// company name ("Open the stock chart for ... Facebook") is a pause, not the end.
-export const WAKE_HOLD_MS = 1200;
+// The longest command after the wake word (bridge/wake-word.mjs MAX_CAPTURE_FRAMES). Jarvis is navigation only
+// (docs/jarvis-navigation.md): every command is one to three words, so 2.5 s holds the longest ("previous module")
+// with room for a late start; the bridge's 448 ms of silence ends most of them well before the cap.
+export const COMMAND_MS = 2500;
 const CAPTION_MS = 1500;
 export const WAKE_AUDIO_TIMEOUT_MS = 3000;
 const EMPTY = new Uint8Array(0);
 
-export type WakeTimings = Partial<Record<'wakeDelay' | 'wakePacket' | 'cue' | 'capture' | 'speechEnd' | 'endpoint' | 'hold' | 'audio' | 'transcribe' | 'match' | 'page', number>>;
+export type WakeTimings = Partial<Record<'wakeDelay' | 'wakePacket' | 'cue' | 'capture' | 'speechEnd' | 'endpoint' | 'audio' | 'transcribe' | 'match' | 'page', number>>;
 type Timings = WakeTimings;
 type WakeDeps = {
   mic: (open: boolean) => Promise<boolean>;
@@ -56,8 +50,6 @@ type Session = {
   capturedSent: number;
   captureOnBridge?: boolean;
   preview?: { size: number; pending: boolean; text: Promise<string | undefined> };
-  // An end held because its transcript was unfinished: the bridge's end offset, when the hold expires, and since when.
-  hold?: { endBytes: number; until: number; since: number };
   nextCaption?: number;
   wokeAt: number;
   stages: Timings;
@@ -164,7 +156,7 @@ export function createWakeWord(deps: WakeDeps) {
 
   function beginFollowing(owner: Session, deadline: number) {
     const now = performance.now();
-    Object.assign(owner, { followUntil: deadline, startBytes: undefined, wokeAt: now, stages: {}, preview: undefined, hold: undefined,
+    Object.assign(owner, { followUntil: deadline, startBytes: undefined, wokeAt: now, stages: {}, preview: undefined,
       filled: 0, capturedSent: 0, pending: true, captureOnBridge: false,
       commandAudio: new Uint8Array(Math.ceil(deadline - now + COMMAND_MS + 160) * PCM_BYTES_PER_MS) });
     watchCommandCue(owner, 'followup');
@@ -213,7 +205,6 @@ export function createWakeWord(deps: WakeDeps) {
     const captureEnd = performance.now();
     stages.capture = captureEnd - owner.wokeAt;
     stages.audio = pcm.length / PCM_BYTES_PER_MS;
-    if (owner.hold) stages.hold = captureEnd - owner.hold.since;
     if (endpoint?.speechBytes !== undefined) {
       stages.speechEnd = (endpoint.speechBytes - start) / PCM_BYTES_PER_MS;
       stages.endpoint = Math.max(0, stages.capture - stages.speechEnd);
@@ -272,33 +263,6 @@ export function createWakeWord(deps: WakeDeps) {
     }).catch(() => undefined).finally(() => { preview.pending = false; });
   }
 
-  // An end whose words stop mid-phrase ("Open the stock chart for", "Stock chart for Google on...") is held for
-  // WAKE_HOLD_MS while capture goes on: the bridge returns the same end while the speaker stays silent, and a later
-  // one when speech starts again. The transcript of the held audio becomes the preview, so the final end with the
-  // same audio needs no second transcription, and a complete command ends as fast as before.
-  async function holdForMore(owner: Session, end: WakePacket): Promise<boolean> {
-    if (end.endBytes === undefined || !owner.commandAudio) return false;
-    const held = owner.hold;
-    if (held && held.endBytes === end.endBytes) return performance.now() < held.until;
-    const start = owner.startBytes ?? 0;
-    const size = Math.min(owner.filled, end.endBytes);
-    const even = size - size % 2;
-    if (even - start < 8000) return false; // Under 250 ms of audio: a short command, never unfinished.
-    let preview = owner.preview;
-    if (!preview || preview.size !== even) {
-      const pending = { size: even, pending: true, text: Promise.resolve<string | undefined>(undefined) };
-      pending.text = deps.transcribe(owner.commandAudio.subarray(start, even), true)
-        .catch(() => undefined).finally(() => { pending.pending = false; });
-      owner.preview = preview = pending;
-    }
-    const text = await preview.text;
-    if (!capturing(owner) || !text || !wakeNeedsMore(text)) return false;
-    const now = performance.now();
-    owner.hold = { endBytes: end.endBytes, until: now + WAKE_HOLD_MS, since: held?.since ?? now };
-    deps.caption?.(text);
-    return true;
-  }
-
   async function capture(owner: Session) {
     if (owner.pending || !owner.captureOnBridge || !owner.commandAudio) return;
     const audio = owner.commandAudio;
@@ -320,13 +284,7 @@ export function createWakeWord(deps: WakeDeps) {
         owner.commandTimer = setTimeout(() => { void finishCommand(owner); }, COMMAND_MS);
       }
       if (result.endBytes !== undefined) {
-        if (result.resume && await holdForMore(owner, result)) {
-          if (!currentCapture()) return;
-          owner.pending = false;
-          void capture(owner);
-          return;
-        }
-        if (currentCapture()) void finishCommand(owner, result);
+        void finishCommand(owner, result);
         return;
       }
       if (result.previewBytes !== undefined) previewCommand(owner, result.previewBytes);
@@ -336,7 +294,7 @@ export function createWakeWord(deps: WakeDeps) {
     } catch (error) {
       if (!currentCapture()) return;
       if (owner.followUntil !== undefined) { retry(owner, error); return; }
-      // The local four-second cap still works if an old bridge or a dropped packet interrupts VAD.
+      // The local capture cap still works if an old bridge or a dropped packet interrupts VAD.
       owner.captureOnBridge = false;
       deps.error(error);
     }
@@ -356,7 +314,6 @@ export function createWakeWord(deps: WakeDeps) {
       owner.pending = false;
       if (result.detected) {
         owner.wokeAt = performance.now();
-        owner.hold = undefined;
         owner.preview = undefined;
         owner.stages.wakePacket = owner.wokeAt - sent;
         if (result.wakeSilenceMs !== undefined) owner.stages.wakeDelay = result.wakeSilenceMs + owner.stages.wakePacket;
@@ -435,34 +392,34 @@ export function createWakeWord(deps: WakeDeps) {
 
 // The whole-phrase grammar. The first alias of each command is the one the phone's Hey Jarvis card and the
 // glasses' voice commands page (voice-commands.ts, '?' page 2) show, so those lists come from this table.
-// Voice additions of 2026-12-15 (docs/voice-commands.md, keyboard-to-voice review): back, next / previous module,
-// menu, recent, commands, archive and star. Each is a short fixed phrase with no free text; 'star' and 'menu' are
-// four letters, so the one-edit tolerance below never turns 'start' or 'many' into them.
+// Jarvis is navigation only (Eugene, 2026-12-16, docs/jarvis-navigation.md "Command set"): modules, moving, numbered
+// rows, reader position, refresh, menus and stop. Stock lookups, price questions, archive / star mail, new chat and
+// AI Chat hand-off were removed; anything else ends at "Not a navigation command".
+// Each is a short fixed phrase with no free text; 'menu' is four letters, so the one-edit tolerance below never turns
+// 'many' into it.
 // Shown phrases (2026-12-15, docs/voice-commands.md "Short or longer phrases"): local Whisper (base.en) on 816 Windows
 // voice clips recognised a multi-word form better than the one-word form for stop, refresh, menu, commands, reader,
-// archive, the HUD and numbers, so that form comes first; the one-word form stays an accepted alias. 'hud' and
-// 'back to hud' were heard as 'heart' / 'hard' (7 of 24 at best): 'go home' (22 of 24) is shown. 'star' is heard as
-// 'stop' or 'start' in every form tried: 'star this mail' is shown, and 'start this mail' / 'star this male' (its
-// usual mishearings, safe because 'this mail' fixes the meaning) are accepted, as the number words accept 'to' / 'for'.
+// the HUD and numbers, so that form comes first; the one-word form stays an accepted alias. 'hud' and 'back to hud'
+// were heard as 'heart' / 'hard' (7 of 24 at best): 'go home' (22 of 24) is shown.
 export const WAKE_COMMANDS = {
   coding: ['coding', 'code', 'open coding', 'open code'], email: ['email', 'e mail', 'open email', 'open e mail'],
   chat: ['messaging', 'messages', 'open messaging', 'open messages'], reader: ['open reader', 'reader'],
   ai: ['ai chat', 'a i chat', 'open ai chat', 'open a i chat'], markets: ['markets', 'open markets'],
   hud: ['go home', 'home screen', 'back to hud', 'hud', 'h u d', 'back to h u d'], next: ['next', 'next page'],
-  previous: ['previous', 'previous page', 'last page'], newChat: ['new chat'],
+  previous: ['previous', 'previous page', 'last page'],
   refresh: ['refresh page', 'refresh'], stop: ['stop listening', 'stop', 'done', 'thanks'],
   back: ['back', 'go back', 'exit', 'close', 'cancel', 'go out', 'close this', 'exit this'], nextModule: ['next module'], previousModule: ['previous module'],
   menu: ['open menu', 'menu'], recent: ['recent', 'recent places'], commands: ['voice commands', 'commands', 'help'],
-  archive: ['archive mail', 'archive'], star: ['star this mail', 'star', 'start this mail', 'star this male'],
 } as const;
 export const WAKE_SECRET_COMMANDS = {
-  powerLevel: ['detect power level', 'check power level', 'scan power level', 'read power level', 'measure power level', 'power level'],
+  // 'detect power' and 'detect level' (Eugene, 2026-12-16): short forms of 'detect power level'.
+  powerLevel: ['detect power level', 'check power level', 'scan power level', 'read power level', 'measure power level', 'power level',
+    'detect power', 'detect level'],
 } as const;
 const COMMANDS = WAKE_COMMANDS;
 export type WakeCommandName = keyof typeof WAKE_COMMANDS;
 export type WakeSecretCommandName = keyof typeof WAKE_SECRET_COMMANDS;
-export type WakeCommand = WakeCommandName | WakeSecretCommandName | { select: number } | { page: number } | { percent: number }
-  | { stock: MarketLookup };
+export type WakeCommand = WakeCommandName | WakeSecretCommandName | { select: number } | { page: number } | { percent: number };
 export const POWER_LEVEL_MAX = 200_000_000;
 export const POWER_LEVEL_OVERLOAD = 9_000_000;
 export const POWER_LEVEL_BUILD_FRAMES = 50;
@@ -604,11 +561,6 @@ export function powerLevelJitterSamples(count = 8, rand: () => number = Math.ran
 // The numbered forms, as the phone card and the voice commands page write them.
 // '<N>' marks the spoken number, as the Hey Even rows write '<name>' (Eugene, 2026-12-15).
 export const WAKE_NUMBER_PHRASES = { select: 'number <N> · <N>', page: 'page <N>', percent: '<N> percent' } as const;
-export const WAKE_STOCK_PHRASES = [
-  'stock chart for <company>', '<ticker> chart', 'stock page for <ticker> US',
-  'find a stock', 'stock chart for Google on Bloomberg',
-  'stock chart for Tencent from Twelve Data', 'stock page for Oracle from F M P',
-] as const;
 export const WAKE_COMMAND_PHRASES = Object.values(COMMANDS).map(([phrase]) => phrase);
 const NUMBER_WORDS = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten',
   'eleven', 'twelve', 'thirteen', 'fourteen', 'fifteen', 'sixteen', 'seventeen', 'eighteen', 'nineteen', 'twenty'];
@@ -637,7 +589,9 @@ export function wakeNumberCorrection(text: string, visibleTargets: number): numb
   if (value !== undefined && value <= visibleTargets) return value;
 }
 
-export function wakeVocabulary(commands: ReadonlySet<string>, targetCount: number, securities: readonly string[] = []) {
+// The transcription prompt: the commands that apply on this screen and the visible row numbers, so Whisper leans
+// toward them. Navigation only: no security names (Jarvis does no lookups since 2026-12-16).
+export function wakeVocabulary(commands: ReadonlySet<string>, targetCount: number) {
   const names = Object.entries(WAKE_COMMANDS).filter(([id]) => commands.has(id)).map(([, aliases]) => aliases[0]);
   const numbers = Array.from({ length: Math.max(0, Math.min(99, targetCount)) }, (_, i) => {
     const n = i + 1;
@@ -645,16 +599,8 @@ export function wakeVocabulary(commands: ReadonlySet<string>, targetCount: numbe
     const tens = NUMBER_TENS[Math.floor(n / 10) - 2];
     return n % 10 ? tens + ' ' + NUMBER_WORDS[n % 10] : tens;
   });
-  const stocks = [...new Set(securities.map(value => value.trim()).filter(Boolean))];
-  let vocabulary = '';
-  for (const stock of stocks) {
-    if (vocabulary.length + stock.length > 260) continue;
-    vocabulary += (vocabulary ? ', ' : '') + stock;
-  }
-  // Put the securities before the commands so a long numbered page cannot push
-  // the ticker vocabulary past the transcription endpoint's prompt limit.
-  return (vocabulary ? `Stocks: ${vocabulary}. ` : '') + `Glasses commands: ${[...names, ...(commands.has('page') ? ['page number'] : []),
-    ...(commands.has('percent') ? ['percent'] : []), ...(commands.has('markets') ? ['stock chart', 'stock page'] : [])].join(', ')}.`
+  return `Glasses commands: ${[...names, ...(commands.has('page') ? ['page number'] : []),
+    ...(commands.has('percent') ? ['percent'] : [])].join(', ')}.`
     + (numbers.length ? ` Numbered choices: ${numbers.join(', ')}.` : '');
 }
 
@@ -678,14 +624,14 @@ function wakeNumber(text: string, max: number): number | undefined {
 
 // The diagnostic line for one spoken command, also written to the bridge log (docs/voice-commands.md, "Long
 // commands"). total: wake word heard to command done (capture + transcribe + match + page). The wake stages in the
-// order they happen, then the work after the transcript (understand, lookup, stockUnderstand, open) and the
+// order they happen, then the work after the transcript (understand) and the
 // transcript itself, control characters removed, at most 120 characters. withText false (the bridge log copy): the
 // word count instead of the words, as the bridge does not log transcripts (store/privacy-and-terms.md).
 export function wakeTimingLine(command: WakeCommand | undefined, stages: WakeTimings, work: Record<string, number>, heard: string,
   withText = true) {
   const label = command ? wakeCommandLabel(command).replaceAll(' ', '-') : 'unmatched';
   const total = (stages.capture ?? 0) + (stages.transcribe ?? 0) + (stages.match ?? 0) + (stages.page ?? 0);
-  const order = ['wakeDelay', 'wakePacket', 'cue', 'capture', 'speechEnd', 'endpoint', 'hold', 'audio', 'transcribe', 'match', 'page'] as const;
+  const order = ['wakeDelay', 'wakePacket', 'cue', 'capture', 'speechEnd', 'endpoint', 'audio', 'transcribe', 'match', 'page'] as const;
   const parts = [`total=${Math.round(total)}ms`,
     ...order.filter(stage => stages[stage] !== undefined).map(stage => `${stage}=${Math.round(stages[stage]!)}ms`),
     ...Object.entries(work).map(([stage, ms]) => `${stage}=${Math.round(ms)}ms`)];
@@ -701,7 +647,6 @@ export function wakeCommandLabel(command: WakeCommand): string {
   }
   if ('select' in command) return `select ${command.select}`;
   if ('page' in command) return `page ${command.page}`;
-  if ('stock' in command) return 'stock lookup';
   return `${command.percent}%`;
 }
 
@@ -722,21 +667,6 @@ function wakePhrase(text: string) {
     .replace(/[^a-z0-9% ]/g, ' ').replace(/\s+/g, ' ').trim()
     .replace(/^(?:hey jarvis |please )+/, '').replace(/ please$/, '')
     .replace(/^(?:open|go to|switch to) (?:the )?(?=\S)/, 'open ');
-}
-
-// Words a spoken command does not end on: a preposition, an article, a verb or the noun before the name ("stock
-// chart for", "price of", "on"). A transcript ending on one, or on Whisper's trailing "...", was cut in a pause.
-const UNFINISHED_WORDS = new Set(('a an the my me and or to of for on in at from with using via about through '
-  + 'chart charts page pages price prices quote quotes stock stocks share shares open show find').split(' '));
-
-// True when a transcript stops mid-phrase, so capture should go on (wake-word.ts holdForMore). A complete glasses
-// command ("next page", "open menu", "go back") never counts, nor does one word alone (a number alias such as "for").
-export function wakeNeedsMore(text: string): boolean {
-  const command = matchWakeCommand(text);
-  if (command !== undefined && !(typeof command === 'object' && 'stock' in command)) return false;
-  const words = wakePhrase(text).split(' ').filter(Boolean);
-  if (words.length < 2) return false;
-  return /(?:\.\.\.|…)\s*$/.test(text.trim()) || UNFINISHED_WORDS.has(words[words.length - 1]);
 }
 
 export function matchWakeCommand(text: string): WakeCommand | undefined {
@@ -773,7 +703,5 @@ export function matchWakeCommand(text: string): WakeCommand | undefined {
       approximate = command;
     }
   }
-  if (approximate) return approximate;
-  const stock = parseMarketLookup(text);
-  if (stock) return { stock };
+  return approximate;
 }

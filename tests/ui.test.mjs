@@ -4383,7 +4383,7 @@ test('Jarvis stays hidden while switching modules and a wake closes the strip be
   await h.tap();
   assert.match(container(h, 'head').content, /Coding\s+\[Email\]/);
   await sayWake(h, 'unmatched fixture utterance');
-  assert.match(caption(), /^Jarvis:/);
+  assert.equal(caption(), 'Not a navigation command');
   assert.match(container(h, 'head').content, /^\[Email(?: |\])/);
   assert.doesNotMatch(container(h, 'head').content, /Coding/);
 });
@@ -6475,9 +6475,9 @@ test('Jarvis numbers visible native rows and selects the exact row without repai
   assert.match(container(h, 'body').content, /3\. Session 0[\s\S]+4\. Session 1/);
   assert.equal(h.transcriptions.length, 0);
   const cue = h.pages.length;
-  h.audio(224000 /* COMMAND_MS 7 s of 16 kHz PCM16 fills the command buffer */);
+  h.audio(80000 /* COMMAND_MS 2.5 s of 16 kHz PCM16 fills the command buffer */);
   await h.flush();
-  assert.deepEqual(h.transcriptions.map(pcm => pcm.length), [224000]);
+  assert.deepEqual(h.transcriptions.map(pcm => pcm.length), [80000]);
   assert.equal(h.pages.length, cue + 1, 'the target follows the Jarvis cue without repainting the source list');
   assert.match(h.pages.at(-1).textObject[1].content, /Content terminal-1/);
   assert.equal(h.mic.at(-1), false);
@@ -6496,7 +6496,7 @@ test('Jarvis Understanding skips exact commands and executes a valid high-confid
     ...wakePaging, capabilities: { wakeWord: true, wakeIntent: true },
     wakeIntent: async (messages, ids) => {
       calls.push({ request: JSON.parse(messages[1].content), ids: [...ids] });
-      return { first: 'previous', second: 'UNKNOWN', confidence: 97, alternative: 3 };
+      return { first: 'previous', second: 'NOT_NAVIGATION', confidence: 97, alternative: 3 };
     },
   });
   await sayWake(h, 'Next page.');
@@ -6512,47 +6512,46 @@ test('Jarvis Understanding skips exact commands and executes a valid high-confid
   assert.match(h.elements.get('wake-intent-last').textContent, /Last result · .+ · Ollama · “Turn back one sheet\.” · .+ 97% · .+ 3%/);
 });
 
-// 2026-12-16, Eugene: "what is the price of Bitcoin" opened the Claude workspace and started a session ("I don't think
-// users will appreciate it burning tokens randomly"). A price question is Markets; AI Chat needs "ask Claude ..." or a
-// confirmation on the glasses, even with 'Send unmatched questions to AI Chat' on and Understanding answering it.
-test('Jarvis never starts an AI Chat session unasked: price questions are Markets, chat needs an explicit ask or a tap', async () => {
-  const setup = async follow => {
-    const fake = fakeAi(), calls = [];
+// 2026-12-16, Eugene: "strip it down to the bare bones and use JARVIS only for navigation. not even to open stock
+// pages" (docs/jarvis-navigation.md). Lookups, price questions, mail actions, "ask Claude ..." and new chat all end at
+// "Not a navigation command": no AI Chat session, no phone AI request, no Markets lookup. With Understanding on, the
+// only outbound request is the local classifier, whose choices are navigation commands plus NOT_NAVIGATION.
+const NOT_NAVIGATION_SENTENCES = ["what's happening with NVIDIA", 'why is nvidia share price dropping', 'look up nvidia',
+  'what is the price of bitcoin', 'ask Claude what time it is', 'archive mail', 'new chat'];
+for (const understanding of ['off', 'local']) {
+  test(`Jarvis: lookups, price questions, mail actions and AI requests end at Not a navigation command (Understanding ${understanding})`, async () => {
+    const fake = fakeAi(), intents = [], phoneFetches = [], lookups = [];
+    const markets = demoMarketsSource();
+    const lookup = markets.lookup;
+    markets.lookup = async (...args) => { lookups.push(args); return lookup ? lookup(...args) : []; };
     const h = await harness(25, true, 'tap', '', 0, false, '', '', '', {
-      ...wakePaging, ai: fake.api,
-      // A follow-up window keeps the confirmation open for the tap (as the Understanding picker test).
-      ...(follow && { wakeWord: async (id, action) => action === 'follow' ? { capture: true } : wakePaging.wakeWord(id, action) }),
-      capabilities: { wakeWord: true, wakeIntent: true, modules: ['coding', 'ai', 'markets'], ai: ['local', 'claude'] },
-      storage: { ...wakePaging.storage, 'wake-chat-fallback': 'on' },
+      ...wakePaging, ai: fake.api, markets,
+      capabilities: { wakeWord: true, wakeIntent: true, modules: ['coding', 'email', 'ai', 'markets'], ai: ['local', 'claude'] },
+      // A stored 'Send unmatched questions to AI Chat' from 1.0.388 is ignored.
+      storage: { ...wakePaging.storage, 'wake-understanding': understanding, 'wake-chat-fallback': 'on' },
+      phoneAiBackend: new Map(),
+      phoneAiFetch: async (url, init) => { phoneFetches.push([url, init?.body]); return Response.json({ data: [] }); },
       wakeIntent: async (messages, ids) => {
-        calls.push({ transcript: JSON.parse(messages[1].content).transcript, ids: [...ids] });
-        return { first: 'FALLBACK_CHAT', second: 'UNKNOWN', confidence: 98, alternative: 2 };
+        intents.push({ system: messages[0].content, ids: [...ids] });
+        return { first: 'NOT_NAVIGATION', second: ids[0], confidence: 97, alternative: 3 };
       },
     });
-    return { h, calls, created: () => fake.calls.filter(call => call[0] === 'create').length };
-  };
-  const plain = await setup(false);
-  for (const text of ['What is the price of Bitcoin?', 'Price of ether.', 'How is gold doing?']) {
-    await sayWake(plain.h, text, false);
-    assert.equal(plain.created(), 0, `${text} starts no AI session`);
-  }
-  assert.equal(plain.calls.length, 0, 'the grammar reads price questions; no Understanding call');
-  // Asked by name: sent without Understanding or a confirmation.
-  const named = await setup(false);
-  await sayWake(named.h, 'Ask Claude what the price of bitcoin is.', false);
-  assert.equal(named.calls.length, 0, 'no Understanding call for an explicit ask');
-  assert.equal(named.created(), 1);
-  // Understanding answers FALLBACK_CHAT at 98%: the glasses ask, nothing is sent until a tap.
-  const unclear = await setup(true);
-  await sayWake(unclear.h, 'What is the weather?', false);
-  assert.equal(unclear.calls.length, 1);
-  assert.ok(unclear.calls[0].ids.includes('MARKETS_LOOKUP'), 'the request offers a Markets lookup');
-  assert.equal(unclear.created(), 0, 'an unclear question is never sent by itself');
-  assert.match(unclear.h.pages.at(-1).textObject.map(box => box.content).join('\n'), /1\. Send to AI Chat\?/);
-  await unclear.h.tap();
-  await unclear.h.flush();
-  assert.equal(unclear.created(), 1, 'a tap on the confirmation sends it');
-});
+    assert.equal(h.elements.get('wake-chat-fallback'), undefined, 'the AI Chat fallback setting is gone');
+    for (const text of NOT_NAVIGATION_SENTENCES) {
+      await sayWake(h, text);
+      assert.match(container(h, 'jarvis-caption').content, /Not a navigation command/, text);
+    }
+    assert.equal(fake.calls.filter(call => call[0] === 'create' || call[0] === 'send').length, 0, 'no AI Chat session or message');
+    assert.deepEqual(phoneFetches.filter(([, body]) => body), [], 'no phone AI request');
+    assert.deepEqual(lookups, [], 'no Markets lookup');
+    assert.equal(intents.length, understanding === 'local' ? NOT_NAVIGATION_SENTENCES.length : 0);
+    for (const { system, ids } of intents) {
+      assert.ok(ids.includes('NOT_NAVIGATION'));
+      for (const removed of ['FALLBACK_CHAT', 'MARKETS_LOOKUP', 'UNKNOWN', 'archive', 'star', 'newChat']) assert.ok(!ids.includes(removed), removed);
+      assert.doesNotMatch(system, /FALLBACK_CHAT|AI Chat/);
+    }
+  });
+}
 
 test('Jarvis puts both Understanding scores in the picker and shows the top score on retry', async () => {
   let answer = { first: 'previous', second: 'commands', confidence: 56, alternative: 44 };
@@ -6569,10 +6568,12 @@ test('Jarvis puts both Understanding scores in the picker and shows the top scor
   assert.match(h.pages.at(-1).textObject.map(box => box.content).join('\n'), /1\. .+ 56%[\s\S]+2\. .+ 44%/);
   await h.tap();
   assert.match(container(h, 'jarvis-caption').content, /Ollama 56%/);
-  answer = { first: 'UNKNOWN', second: 'commands', confidence: 40, alternative: 30 };
+  answer = { first: 'NOT_NAVIGATION', second: 'commands', confidence: 40, alternative: 30 };
   await h.debounce();
   await sayWake(h, 'Perhaps something over there.');
-  assert.match(container(h, 'jarvis-caption').content, /Ollama 40% · Say that again/);
+  // No score badge on this line (it must fit the 280 px home); the phone's Last result keeps the scores.
+  assert.equal(container(h, 'jarvis-caption').content, 'Not a navigation command');
+  assert.match(h.elements.get('wake-intent-last').textContent, /40%/);
 });
 
 function jevSettingsFixture() {
@@ -6602,7 +6603,7 @@ test('Jarvis shows bridge-held TypeSafe key controls and only sends unmatched sp
     wakeJev: async request => {
       transcripts.push(request.transcript);
       if (blocked) return { calls: transcripts.length, result: null, reason: 'http', status: 429 };
-      return { calls: transcripts.length, result: { first: 'previous', second: 'UNKNOWN', confidence: 98, alternative: 2 } };
+      return { calls: transcripts.length, result: { first: 'previous', second: 'NOT_NAVIGATION', confidence: 98, alternative: 2 } };
     },
   });
   const press = async name => {
@@ -6707,7 +6708,7 @@ test('Jarvis Jev Router uses the AI Chat key and falls back on a timeout, invali
       assert.ok(requests[0].init.signal);
       assert.equal(JSON.parse(requests[0].init.body).model, 'typesafe/jev-router');
     }
-    assert.match(container(h, 'jarvis-caption').content, /Say that again|Not a command/);
+    assert.match(container(h, 'jarvis-caption').content, /Not a navigation command/);
     const last = h.elements.get('wake-intent-last').textContent;
     assert.ok(last.includes(`Jev Router · “Turn back one sheet.” · ${reason}`), last);
     assert.deepEqual(bridgeRequests, []);
@@ -6727,267 +6728,6 @@ async function sayWake(h, text, restartListener = true) {
   await h.flush();
 }
 
-test('Jarvis asks for a company and requires consent before leaving the selected Markets source', async () => {
-  const provider = { id: 'bloomberg', name: 'Bloomberg', source: 'Bloomberg', delayNote: '', where: 'bridge' };
-  const reads = [];
-  const h = await harness(2, true, 'tap', '', 0, false, '', '', '', {
-    ...wakePaging, paired: true,
-    capabilities: { modules: ['coding', 'markets'], markets: { providers: [provider] }, wakeWord: true, wakeFollowUp: true },
-    storage: { ...wakePaging.storage, code: 'eho1.fixture.code', lang: 'en', 'markets-source': 'bloomberg', 'markets-twelve-key': 'fixture-twelve' },
-    markets: {
-      settings: async () => ({ provider: 'bloomberg', providers: [provider], watchlist: [], watchlists: { bloomberg: [] }, max: 30 }),
-      lookup: async () => [], lookupQuote: async () => undefined,
-    },
-    wakeWord: async (_id, action) => ({
-      detected: action === 'score', capture: action === 'score' || action === 'follow',
-      ...(action === 'capture' && { startBytes: 0, speechBytes: 2560, endBytes: 5120 }),
-    }),
-    marketFetch: async url => {
-      reads.push(url.pathname);
-      if (url.pathname === '/stocks') return Response.json({ data: [] });
-      if (url.pathname === '/symbol_search') return Response.json({ data: [{
-        symbol: 'FNDX', instrument_name: 'Invented Foundry', exchange: 'NYSE', instrument_type: 'Common Stock',
-      }] });
-      return Response.json({ name: 'Invented Foundry', close: '44.12', currency: 'USD', last_quote_at: 1768509900 });
-    },
-  });
-  h.api.transcribe = async () => ({ text: 'Find a stock' });
-  h.audio(5120); await h.flush();
-  h.audio(5120); await h.flush();
-  assert.match(container(h, 'jarvis-caption').content, /Which company/);
-  h.api.transcribe = async () => ({ text: 'Invented Foundry' });
-  h.audio(5120); await h.flush();
-  assert.match(h.pages.at(-1).textObject.map(item => item.content).join(' '), /Not found on Bloomberg.*Open on Twelve Data/);
-  assert.ok(!reads.includes('/quote'));
-  assert.equal(h.storage.get('markets-source'), 'bloomberg');
-  h.api.transcribe = async () => ({ text: 'Yes' });
-  h.audio(5120); await h.flush();
-  assert.ok(reads.includes('/quote'));
-  assert.equal(h.storage.get('markets-source'), 'bloomberg');
-  assert.ok(h.diagPages.some(line => /Stock decision chosen.*listing=\[FNDX\].*provider=twelve-data/.test(line)));
-});
-
-// Eugene, 2026-12-15 (beta 1.0.383, Bloomberg): Google opened foreign lines, Facebook offered leveraged ETPs, and
-// "Open the stock chart for" (name cut off) opened a private company unasked. Rows as the bridge returns them
-// (described by Bloomberg's type, company and primary listing; tests/stock-lookup-primary.test.mjs has the ranking).
-test('Jarvis stock lookup asks for a cut-off name, confirms an inferred listing, and uses Jev\'s three answers', async () => {
-  const provider = { id: 'bloomberg', name: 'Bloomberg', source: 'Bloomberg', delayNote: '', where: 'bridge' };
-  const described = (symbol, name, company, primary, composite, type = 'Common Stock', group = type) =>
-    ({ symbol, name, type, group, company, primary, composite });
-  const rows = {
-    Facebook: [described('META US Equity', 'Meta Platforms Inc Class A (U.S.)', '2', 'META US Equity', 'US'),
-      described('3FB LN Equity', 'Leverage Shares 3x Facebook ETP (London)', '7', '3FB LN Equity', 'LN', 'ETP', 'Mutual Fund')],
-    Alphabet: [described('GOOGL US Equity', 'Alphabet Inc Class A Common Shares (U.S.)', '1', 'GOOGL US Equity', 'US'),
-      described('ABEA GY Equity', 'Alphabet Inc (Xetra)', '1', 'GOOGL US Equity', 'GR')],
-    'Alphabet SW': [described('GOOGL SW Equity', 'Alphabet Inc (Switzerland)', '1', 'GOOGL US Equity', 'SW')],
-  };
-  for (const jev of [false, true]) {
-    const searched = [], asked = [];
-    let answer;
-    const h = await harness(2, true, 'tap', '', 0, false, '', '', '', {
-      ...wakePaging, paired: true, elements: jevSettingsFixture().elements,
-      capabilities: { modules: ['coding', 'markets'], markets: { providers: [provider] }, wakeWord: true, wakeFollowUp: true,
-        ...(jev && { wakeIntent: true, wakeJev: true }) },
-      storage: { ...wakePaging.storage, code: 'eho1.fixture.code', lang: 'en', 'markets-source': 'bloomberg',
-        'wake-understanding': jev ? 'jev' : 'off' },
-      markets: {
-        settings: async () => ({ provider: 'bloomberg', providers: [provider], watchlist: [], watchlists: { bloomberg: [] }, max: 30 }),
-        lookup: async request => {
-          const term = request.exchange ? `${request.query} ${request.exchange}` : request.query;
-          searched.push(term);
-          return rows[term] ?? [];
-        },
-        lookupQuote: async () => undefined,
-      },
-      wakeWord: async (_id, action) => ({
-        detected: action === 'score', capture: action === 'score' || action === 'follow',
-        ...(action === 'capture' && { startBytes: 0, speechBytes: 2560, endBytes: 5120 }),
-      }),
-      wakeJevKey: async () => ({ saved: true, calls: asked.length }),
-      wakeJev: async request => {
-        asked.push(request);
-        return { calls: asked.length, result: answer(request) };
-      },
-    });
-    const say = async text => {
-      h.api.transcribe = async () => ({ text });
-      h.audio(5120); await h.flush();
-      h.audio(5120); await h.flush();
-    };
-    const decisions = () => h.diagPages.filter(line => line.startsWith('Stock decision '));
-    await say('Open the stock chart for.');
-    assert.match(container(h, 'jarvis-caption').content, /Which company/, 'cut-off name');
-    assert.deepEqual(searched, [], 'no search for command words');
-    assert.match(decisions().at(-1), /^Stock decision ask-company .*query=\[\]/);
-    await h.debounce();
-
-    if (!jev) {
-      // Bloomberg's first row for Facebook is META US; its name lacks the spoken word, so the glasses ask first.
-      await say('Open the stock chart for Facebook.');
-      assert.deepEqual(searched, ['Facebook']);
-      assert.match(decisions().at(-1), /^Stock decision ask-listing .*listing=\[META US Equity\].*candidates=1$/);
-      assert.match(h.pages.at(-1).textObject.map(item => item.content).join(' '), /Meta Platforms/);
-      await say('Yes');
-      assert.match(decisions().at(-1), /^Stock decision chosen .*listing=\[META US Equity\] provider=bloomberg candidates=1$/);
-      continue;
-    }
-    // Jev: one request, three questions. Facebook -> Meta chosen at 97%.
-    answer = request => ({ first: 'STOCK_1', second: 'NONE_OF_THE_ABOVE', confidence: 97, alternative: 2,
-      market: 'UNSPECIFIED', names_company: 98, _ids: request.choices.map(choice => choice.id) });
-    await say('Open the stock chart for Facebook.');
-    assert.equal(asked.length, 1);
-    assert.deepEqual([...asked[0].choices].map(choice => choice.id), ['STOCK_1', 'NONE_OF_THE_ABOVE']);
-    assert.ok(asked[0].markets.some(row => row.id === 'SW') && asked[0].markets.at(-1).id === 'UNSPECIFIED');
-    assert.match(asked[0].namesCompany, /company/);
-    assert.ok(decisions().some(line => /^Stock decision understanding-jev-1 .*listing=\[META US Equity\].*market=UNSPECIFIED names=98 class=- candidates=1$/.test(line)));
-    assert.match(decisions().at(-1), /^Stock decision chosen .*listing=\[META US Equity\]/);
-    await h.debounce();
-    // Jev says no company is named: ask instead of opening Bloomberg's guess.
-    answer = () => ({ first: 'STOCK_1', second: 'NONE_OF_THE_ABOVE', confidence: 97, alternative: 2, market: 'UNSPECIFIED', names_company: 10 });
-    await say('Open the stock chart for Facebook.');
-    assert.match(decisions().at(-1), /^Stock decision ask-company .*names=10 candidates=1$/);
-    await h.debounce();
-    // Jev hears a market the parser missed and the search did not cover: one more search in that market, then its line opens.
-    answer = () => ({ first: 'STOCK_1', second: 'NONE_OF_THE_ABOVE', confidence: 60, alternative: 30, market: 'SW', names_company: 99 });
-    searched.length = 0;
-    rows.Alphabet.push(described('GOOG US Equity', 'Alphabet Inc Class C Common Shares (U.S.)', '3', 'GOOG US Equity', 'US'));
-    await say('Open the stock chart for Alphabet.');
-    assert.deepEqual(searched, ['Alphabet', 'Alphabet SW']);
-    assert.ok(decisions().some(line => /^Stock decision market-search .*market=SW/.test(line)));
-    assert.match(decisions().at(-1), /^Stock decision chosen .*listing=\[GOOGL SW Equity\]/);
-    await h.debounce();
-    // Asset classes (2026-12-16): live Jev answered "US 10 year treasury" with class=bond and market=US. The class
-    // keeps the bond candidates; the market does not re-search, because a bond has no venue.
-    rows['US 10 year treasury'] = [
-      described('MARDJU1T Index', 'US-Japan 10 Year Treasury Spread', undefined, undefined, undefined, 'Index', 'Index'),
-      described('MARDCU1T Index', 'US-Canada 10 Year Treasury Spread', undefined, undefined, undefined, 'Index', 'Index'),
-      described('CT10 Govt', 'Current United States 10 Year Government Note', '349063', undefined, undefined, 'US GOVERNMENT', 'Note'),
-      described('GT10 Govt', 'Generic United States 10 Year Government Note', undefined, undefined, undefined, 'US GOVERNMENT', 'Note'),
-    ];
-    answer = request => ({ first: request.choices.find(choice => /CT10 Govt/.test(choice.label)).id, second: 'STOCK_1',
-      confidence: 38, alternative: 20, market: 'US', names_company: 97, asset_class: 'BOND' });
-    searched.length = 0;
-    await say('Open the stock chart for US 10 year treasury.');
-    assert.deepEqual(searched, ['US 10 year treasury']);
-    assert.ok(asked.at(-1).assetClasses.some(row => row.id === 'BOND'));
-    assert.ok(decisions().some(line => /^Stock decision understanding-jev-\d+ .*class=bond/.test(line)));
-    assert.ok(!decisions().some(line => /market-search .*market=US/.test(line)));
-    assert.match(decisions().at(-1), /^Stock decision ask-listing .*listing=\[CT10 Govt,GT10 Govt\]/);
-  }
-});
-
-// Eugene, 2026-12-15 (beta 1.0.382, Bloomberg): "I wanted to show the entire page that I would normally get if I
-// added it to my watchlist". A spoken lookup opens what a watchlist pick opens: the company view with every page.
-// "Chart" starts on the watchlist's first page (the price chart); "page" starts at the overview. A source that says
-// company: false still opens the quote and chart detail. Demo company data behind an invented Bloomberg provider.
-// The diagnostics name each page as it is drawn: "Markets page N: rendered". One swipe down from the first page draws
-// page 2: the start page is one less than the first page a swipe draws, the count is the last page reached.
-async function walkTickerPages(h) {
-  const drawn = () => Number([...h.elements.get('diag').textContent.matchAll(/Markets page (\d+): rendered/g)].at(-1)?.[1] ?? 0);
-  const frame = JSON.stringify(shownTiles(h));
-  await h.scroll('down'); await h.flush();
-  // A view of one page draws nothing on a swipe.
-  if (JSON.stringify(shownTiles(h)) === frame) return { start: 1, pages: 1 };
-  const start = drawn() - 1;
-  let last = drawn();
-  for (let i = 0; i < 15; i++) {
-    await h.scroll('down'); await h.flush();
-    if (drawn() === last) break;
-    last = drawn();
-  }
-  return { start, pages: last };
-}
-for (const company of [true, false]) {
-  test(`Jarvis stock lookup opens the watchlist's view (company ${company}): same pages, chart or overview first`, async () => {
-    const markets = demoMarketsSource();
-    const provider = { id: 'bloomberg', name: 'Bloomberg', source: 'Bloomberg', delayNote: '', where: 'bridge', company };
-    const match = { symbol: 'FBKM US Equity', name: 'Fabrikam Instruments', exchange: 'US' };
-    const settings = markets.settings;
-    Object.assign(markets, {
-      settings: async () => ({ ...await settings(), provider: 'bloomberg', providers: [provider] }),
-      lookup: async () => [match],
-      lookupQuote: async symbol => symbol === match.symbol ? { symbol, name: match.name, last: 131.4 } : undefined,
-    });
-    const h = await harness(2, true, 'tap', '', 0, false, '', '', '', {
-      ...wakePaging, paired: true, markets,
-      capabilities: { modules: ['coding', 'markets'], markets: { providers: [provider] }, wakeWord: true },
-      storage: { ...wakePaging.storage, code: 'eho1.fixture.code', lang: 'en', 'markets-source': 'bloomberg', 'list-text': 'native' },
-    });
-    const walk = () => walkTickerPages(h);
-    // The watchlist pick: FBKM is row 4.
-    await h.phone().setModule('markets');
-    await h.flush();
-    await h.pickRow(4);
-    await h.flush();
-    const opened = markets.calls.at(-1)[0];
-    assert.equal(opened, company ? 'company' : 'detail');
-    const watch = await walk();
-    assert.equal(watch.start, 1, 'the watchlist opens on page 1');
-    if (company) assert.ok(watch.pages >= 8, `company view has its full page set (${watch.pages})`);
-    await h.back(); await h.flush();
-    await h.phone().setModule('coding'); await h.flush();
-    for (const [spoken, chart] of [['Stock chart for FBKM US equity', true], ['Stock page for FBKM US equity', false]]) {
-      const before = markets.calls.length;
-      await sayWake(h, spoken);
-      await h.flush();
-      assert.equal(h.phone().modules().selected, 'markets', spoken);
-      assert.deepEqual(markets.calls.slice(before).filter(call => call[0] !== 'quotes').map(call => call[0]),
-        [opened], `${spoken}: the same read as the watchlist pick`);
-      const heard = await walk();
-      assert.equal(heard.pages, watch.pages, `${spoken}: every page the watchlist shows`);
-      if (!company || chart) assert.equal(heard.start, 1, `${spoken}: starts on the watchlist's first page`);
-      else assert.ok(heard.start > 1, `${spoken}: starts at the overview after the chart (${heard.start})`);
-      await h.back(); await h.flush();
-      await h.phone().setModule('coding'); await h.flush();
-    }
-  });
-}
-
-test('Jarvis stock lookup on FMP opens the company view with the watchlist page set, chart first', async () => {
-  const seen = [];
-  const h = await harness(2, true, 'tap', '', 0, false, '', '', '', {
-    ...wakePaging, paired: true, capabilities: { modules: ['coding', 'markets'], wakeWord: true },
-    storage: { ...wakePaging.storage, code: 'eho1.fixture.code', lang: 'en', 'markets-source': 'fmp', 'markets-fmp-key': 'invented-fmp-key',
-      'markets-fmp-list': '["NWTQ"]', 'list-text': 'native' },
-    marketFetch: async url => {
-      const p = url.pathname;
-      seen.push(p);
-      const quote = { symbol: 'NWTQ', name: 'Northwind Devices', price: 120.5, change: 2.5, changePercentage: 2.12, previousClose: 118,
-        marketCap: 120_500_000_000, exchange: 'NASDAQ', timestamp: 1796916300 };
-      if (p === '/stable/batch-quote' || p === '/stable/quote') return Response.json([quote]);
-      if (p === '/stable/search-symbol' || p === '/stable/search-name') return Response.json([{ symbol: 'NWTQ', name: 'Northwind Devices', exchange: 'NASDAQ', currency: 'USD' }]);
-      if (p === '/stable/profile') return Response.json([{ symbol: 'NWTQ', companyName: 'Northwind Devices', currency: 'USD', exchange: 'NASDAQ', marketCap: 120_500_000_000 }]);
-      if (p === '/stable/income-statement') return Response.json([
-        { date: '2026-09-26', fiscalYear: '2026', reportedCurrency: 'USD', revenue: 48_000_000_000, operatingIncome: 14_400_000_000, epsDiluted: 11.2, weightedAverageShsOutDil: 1_000_000_000 },
-      ]);
-      if (p === '/stable/balance-sheet-statement') return Response.json([{ date: '2026-09-26', reportedCurrency: 'USD', netDebt: -8_000_000_000 }]);
-      if (p === '/stable/analyst-estimates') return Response.json([{ date: '2027-09-25', revenueAvg: 53_000_000_000, ebitAvg: 15_900_000_000, epsAvg: 12.4, numAnalystsEps: 32 }]);
-      if (p === '/stable/earnings') return Response.json([{ date: '2027-01-28', epsActual: null, epsEstimated: 3.25 }, { date: '2026-10-29', epsActual: 3.15, epsEstimated: 3.05 }]);
-      if (p === '/stable/revenue-product-segmentation') return Response.json([{ date: '2026-09-26', fiscalYear: 2026, data: { Hardware: 26_000_000_000, Cloud: 22_000_000_000 } }]);
-      if (p === '/stable/historical-chart/5min') return Response.json([
-        { date: '2026-12-10 10:25:00', open: 120, high: 121, low: 119.5, close: 120.5, volume: 10000 },
-        { date: '2026-12-10 09:30:00', open: 119, high: 120.2, low: 118.8, close: 120.0, volume: 20000 },
-      ]);
-      return Response.json([]);
-    },
-  });
-  await h.phone().setModule('markets');
-  await h.flush();
-  await h.pickRow(1);
-  await h.flush();
-  assert.equal(h.pages.at(-1).imageObject?.length, 4, 'the watchlist opens the company view');
-  const watch = await walkTickerPages(h);
-  assert.ok(watch.pages > 2, `more than quote and chart (${watch.pages})`);
-  await h.back(); await h.flush();
-  await h.phone().setModule('coding'); await h.flush();
-  await sayWake(h, 'Stock chart for NWTQ');
-  await h.flush();
-  assert.equal(h.phone().modules().selected, 'markets');
-  // FMP serves the company read from its own day cache: the diagnostics name the view that opened.
-  assert.match(h.elements.get('diag').textContent, /Stock chart for NWTQ[\s\S]*Markets NWTQ company:/, 'the spoken chart lookup opens the company view');
-  assert.deepEqual(await walkTickerPages(h), { start: 1, pages: watch.pages }, 'chart first, every page');
-});
-
 test('Jarvis home fits a native line on native lists/text, omits native overlays on pixel pages, and keeps long captions on one line', async () => {
   const h = await harness(5, true, 'tap', '', 0, false, '', '', '', {
     ...wakePaging, capabilities: { wakeWord: true },
@@ -7004,7 +6744,7 @@ test('Jarvis home fits a native line on native lists/text, omits native overlays
   checkNativeListHome();
   await sayWake(h, 'Wide words\nthat go past the available width. '.repeat(12));
   const caption = container(h, 'jarvis-caption');
-  assert.equal(caption.content, 'Jarvis: Not a command');
+  assert.equal(caption.content, 'Not a navigation command');
   assert.ok(nativeWidth(caption.content) <= caption.width - 2 * caption.paddingLength);
   await h.phone().setMenuFont('terminus');
   assert.ok(h.pages.at(-1).textObject.every(box => !box.containerName.startsWith('jarvis-')), 'pixel list paints Jarvis directly in Row 0 middle');
@@ -7269,14 +7009,15 @@ test('Hey Jarvis resumes after 30 mixed commands, including a wake during a load
     }
   }
 
-  for (const [phrase, note] of [['Say hello', 'Not a command'], ['Next page', 'Could not run command']]) {
+  // "Not a navigation command" fits the 280 px list home only without the "Jarvis: " prefix.
+  for (const [phrase, note] of [['Say hello', 'Not a navigation command'], ['Next page', 'Jarvis: Could not run command']]) {
     const owner = pageText();
     text = phrase;
     if (phrase === 'Next page') h.api.threads = async () => { throw new Error('fixture failure'); };
     await cue();
     h.audio(5120);
     await h.flush();
-    assert.equal(container(h, 'jarvis-caption').content, `Jarvis: ${note}`);
+    assert.equal(container(h, 'jarvis-caption').content, note);
     await runTimer(1500);
     assert.equal(pageText(), owner, 'failure returns to the source page');
     await runTimer(0);
@@ -7562,7 +7303,7 @@ test('Jarvis home anchors in Row 0 middle on lists/Action Menu and bottom status
   const captionWrites = h.upgrades.slice(upgradesBefore);
   assert.equal(container(h, 'menu-count').content, countBefore, 'list right count is never touched');
   assert.ok(captionWrites.every(u => u.containerName !== 'menu-count'), 'menu-count never repaints during Jarvis');
-  assert.equal(container(h, 'jarvis-caption').content, 'Jarvis: Not a command');
+  assert.equal(container(h, 'jarvis-caption').content, 'Not a navigation command');
   // Action Menu: Row 0 middle home, items shifted to y32 so row 1 is never truncated.
   await h.key(',', { ctrlKey: true });
   const actionHome = container(h, 'jarvis-caption');
@@ -7581,11 +7322,12 @@ test('Jarvis home anchors in Row 0 middle on lists/Action Menu and bottom status
   const textWrites = h.upgrades.slice(textUpgradesBefore);
   assert.equal(container(h, 'body').content, bodyBefore, 'reader body text is 100% untouched');
   assert.ok(textWrites.every(u => u.containerName !== 'body' && u.containerName !== 'head'), 'body and head never repaint');
-  assert.equal(container(h, 'jarvis-caption').content, 'Jarvis: Not a command');
+  // The text-page home is 464 px wide: the prefix stays.
+  assert.equal(container(h, 'jarvis-caption').content, 'Jarvis: Not a navigation command');
   assert.match(container(h, 'hint').content, /Pg\d+\/\d+/);
 });
 
-test('Jarvis follow-up chatter shows dim ellipsis in the home without flashing Not a command or repainting targets', async () => {
+test('Jarvis follow-up chatter shows dim ellipsis in the home without flashing Not a navigation command or repainting targets', async () => {
   let followOn = false;
   let chatter = false;
   const h = await harness(25, true, 'tap', '', 0, false, '', '', '', {
@@ -7617,7 +7359,7 @@ test('Jarvis follow-up chatter shows dim ellipsis in the home without flashing N
   assert.equal(h.pages.length, pagesBefore, 'no page rebuild on follow-up chatter');
   assert.equal(container(h, 'body').content, numberedBody, 'numbered targets stay intact without flashing');
   assert.ok(chatterWrites.every(u => u.containerName === 'jarvis-caption'), 'ONLY the Jarvis home updates on follow-up chatter');
-  assert.doesNotMatch(container(h, 'jarvis-caption').content, /Not a command/i, 'never flashes Not a command in follow-up');
+  assert.doesNotMatch(container(h, 'jarvis-caption').content, /Not a (?:navigation )?command/i, 'never flashes Not a navigation command in follow-up');
   assert.match(container(h, 'jarvis-caption').content, /…/, 'shows subtle ellipsis in the home');
 });
 

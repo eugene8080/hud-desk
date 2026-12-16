@@ -114,3 +114,18 @@ test('the labels have one line per Hey Jarvis row in every language, and keys pa
     assert.match(d.keysAll.split('\n').at(-1), /\t\? · (?:Right|→)$/, `${lang} keys page names the turn to page 2`);
   }
 });
+
+// Navigation only (Eugene, 2026-12-16, docs/jarvis-navigation.md): the page lists no stock lookups, mail actions or
+// new chat, and the "Not a navigation command" answer fits one line of the 280 px list home in every language.
+test('the Hey Jarvis rows are navigation only, and Not a navigation command fits the list home in every language', () => {
+  const rows = voiceCommandRows(true).join('\n');
+  assert.doesNotMatch(rows, /stock|archive|star this|new chat|ticker|Bloomberg/i);
+  assert.ok(!voiceCommandRows(false).some(row => /^# /.test(row) && row !== '# Hey Jarvis'), 'one section without Hey Even');
+  const textExports = load('text');
+  const { WAKE_HOME_LIST_NATIVE } = load('wake-targets');
+  for (const lang of i18n.LANGS) {
+    const text = i18n.dictionaryFor(lang).wakeNotNavigation;
+    assert.ok(text && !text.includes('\n'), lang);
+    assert.ok(textExports.glassTextWidth(text, () => 21) <= WAKE_HOME_LIST_NATIVE.width, `${lang}: ${text}`);
+  }
+});

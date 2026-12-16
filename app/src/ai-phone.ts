@@ -626,7 +626,7 @@ export class PhoneAi {
           model: mode === 'jev-openrouter' ? VOICE_INTENT_JEV_MODEL : VOICE_INTENT_MODEL,
           messages: intentMessages(request), temperature: 0, max_tokens: 96,
           provider: { require_parameters: true, data_collection: 'deny' },
-          response_format: { type: 'json_schema', json_schema: { name: 'jarvis_intent', strict: true, schema: intentSchema(request.choices, request.markets, request.assetClasses) } },
+          response_format: { type: 'json_schema', json_schema: { name: 'jarvis_intent', strict: true, schema: intentSchema(request.choices) } },
         }),
       });
       if (!response.ok) return { reason: 'http', status: response.status };

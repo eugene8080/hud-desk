@@ -76,7 +76,7 @@ function bloomberg(requests = []) {
   } };
 }
 const lookup = (phrase, preferences = {}) => {
-  const parsed = matchWakeCommand(phrase)?.stock ?? parseMarketLookup(phrase);
+  const parsed = parseMarketLookup(phrase);
   assert.ok(parsed, phrase);
   return resolveMarketLookup(parsed, [bloomberg()], () => {}, () => true, { preferences: () => preferences });
 };
@@ -113,11 +113,12 @@ test('logged phrases resolve to the primary listing, Facebook to Meta, and a spo
 test('a cut-off stock sentence asks for the company instead of searching its command words', async () => {
   for (const phrase of ['Open the stock chart for', 'Open the stock chart for.', 'Open the stock chart.', 'Open the stock chart for me',
     'Show me the stock page for', 'stock chart for the']) {
-    const parsed = matchWakeCommand(phrase)?.stock;
+    const parsed = parseMarketLookup(phrase);
     assert.ok(parsed, phrase);
     assert.equal(parsed.query, '', phrase);
+    assert.equal(matchWakeCommand(phrase), undefined, phrase);
   }
-  assert.equal(matchWakeCommand('Open the stock chart for')?.stock.view, 'chart');
+  assert.equal(parseMarketLookup('Open the stock chart for')?.view, 'chart');
   // Single words that are tickers stay searchable.
   for (const word of ['ON', 'OPEN', 'ME', 'A']) assert.equal(commandWordsOnly(word), false, word);
   assert.equal(parseMarketLookup('stock chart for ON').query, 'ON');

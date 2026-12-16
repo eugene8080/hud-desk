@@ -4,22 +4,18 @@
 // Bloomberg rows: tests/fixtures/bloomberg-lookup-asset-classes.json, recorded from the live Terminal through the
 // worktree's worker (public instruments). Twelve Data and FMP rows: the documented response shapes of
 // /symbol_search and /stable/search-name (no key on the PC; fixture-tested only).
+// The Hey Jarvis asset_class question was removed with Jarvis's lookups on 2026-12-16 (docs/jarvis-navigation.md);
+// the parse and resolve tests below cover typed search in Markets.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
-import { mkdtemp, rm } from 'node:fs/promises';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import { bloombergStockListing } from '../bridge/markets-bloomberg.mjs';
-import { createJevIntent } from '../bridge/jev-intent.mjs';
-import { createVoiceIntent } from '../bridge/voice-intent.mjs';
 import { appLoader } from './app-loader.mjs';
 
 const load = appLoader({ globals: { AbortSignal } });
 const classes = load('markets-asset-class');
 const { bloombergClass, twelveClass, fmpClass, symbolClass, priceDigits, rememberAssetClass, assetClassOf, forgetAssetClasses } = classes;
 const { parseMarketLookup, resolveMarketLookup, marketSearchTerm, rankedMarketMatches } = load('markets-lookup');
-const { understandStock, stockAssetClasses } = load('voice-intent');
 const { instrumentPrice } = load('markets');
 const { companyCandidate } = load('markets-company');
 // Values made inside the app's VM have that realm's prototypes; compare their plain JSON form.
@@ -225,74 +221,4 @@ test('FMP and Twelve Data listings collapse per issuer by name when the issuer t
   same(rankedMarketMatches({ query: 'Alphabet', ticker: false, view: 'page' }, rows).map(match => match.symbol), ['GOOGL', 'GOOG']);
   // A spoken market keeps that market's line.
   same(rankedMarketMatches({ query: 'Alphabet', ticker: false, exchange: 'SW', view: 'page' }, rows).map(match => match.symbol), ['GOOGL.SW']);
-});
-
-test('Understanding asks asset_class in the same request and the answer narrows the candidates', async () => {
-  const candidates = [
-    { symbol: 'XAU Curncy', name: 'Gold United States Dollar Spot', assetClass: 'commodity' },
-    { symbol: 'GOLD US Equity', name: 'Gold.com Inc (U.S.)', assetClass: 'equity', exchange: 'US' },
-  ];
-  same(stockAssetClasses(candidates).map(row => row.id), ['EQUITY', 'COMMODITY', 'UNSPECIFIED']);
-  assert.equal(stockAssetClasses([candidates[0]]), undefined);
-  let request;
-  const verdict = await understandStock('chart for gold', candidates, {}, async sent => {
-    request = sent;
-    return { first: 'STOCK_1', second: 'STOCK_2', confidence: 96, alternative: 3, market: 'UNSPECIFIED', names_company: 99, asset_class: 'COMMODITY' };
-  });
-  assert.equal(verdict.assetClass, 'commodity');
-  assert.equal(verdict.match.symbol, 'XAU Curncy');
-  assert.match(request.choices[0].label, /XAU Curncy \| commodity \| no venue/);
-  assert.match(request.namesCompany, /cryptocurrency/);
-  // An id outside the offered list is ignored.
-  const odd = await understandStock('chart for gold', candidates, {}, async () => ({ first: 'STOCK_1', second: 'STOCK_2',
-    confidence: 60, alternative: 30, market: 'UNSPECIFIED', names_company: 99, asset_class: 'BOND' }));
-  assert.equal(odd.assetClass, undefined);
-});
-
-test('Jev: asset_class is a fourth question in the same TypeSafe request, and its answer comes back', async t => {
-  const dir = await mkdtemp(join(tmpdir(), 'asset-class-jev-'));
-  t.after(() => rm(dir, { recursive: true, force: true }));
-  const sent = [];
-  const jev = createJevIntent({ keyFile: join(dir, 'typesafe-key'), transport: async (_url, init) => {
-    sent.push(JSON.parse(init.body));
-    return Response.json({ answers: {
-      command: { type: 'choice', choice: 'STOCK_1', confidence: .97, probabilities: { STOCK_1: .97, NONE_OF_THE_ABOVE: .03 } },
-      market: { type: 'choice', choice: 'UNSPECIFIED' }, names_company: { type: 'noul', noul: .99 },
-      asset_class: { type: 'choice', choice: 'COMMODITY' } } });
-  } });
-  assert.deepEqual(await jev.save({ key: 'fixture-typesafe-key' }), { saved: true, calls: 0 });
-  const request = { transcript: 'chart for gold', module: 'markets', page: 'stock lookup',
-    choices: [{ id: 'STOCK_1', label: 'Gold United States Dollar Spot | XAU Curncy | commodity' }, { id: 'NONE_OF_THE_ABOVE', label: 'none' }],
-    markets: [{ id: 'US', label: 'United States' }, { id: 'UNSPECIFIED', label: 'none named' }],
-    assetClasses: [{ id: 'COMMODITY', label: 'Commodity' }, { id: 'EQUITY', label: 'Company shares' }, { id: 'UNSPECIFIED', label: 'not said' }] };
-  const answer = await jev.decide(request);
-  same(Object.keys(sent[0].questions), ['command', 'market', 'names_company', 'asset_class']);
-  assert.equal(sent[0].questions.asset_class.type, 'choice');
-  assert.equal(sent[0].questions.asset_class.criteria.COMMODITY, 'Commodity');
-  assert.equal(answer.result.asset_class, 'COMMODITY');
-  assert.equal(answer.result.first, 'STOCK_1');
-  // Without the market question there is no class question; a malformed class list fails the request.
-  assert.equal((await jev.decide({ ...request, assetClasses: [{ id: 'commodity', label: 'x' }] })).reason, 'invalid');
-});
-
-test('Ollama: asset_class joins the JSON format next to market and names_company', async () => {
-  const calls = [];
-  const transport = async (url, init) => {
-    const path = new URL(url).pathname;
-    calls.push([path, init?.body ? JSON.parse(init.body) : undefined]);
-    if (path === '/api/tags') return Response.json({ models: [{ name: 'tiny:latest', size: 1 }] });
-    if (path === '/api/show') return Response.json({ model_info: { 'general.architecture': 'llama' }, capabilities: ['completion'] });
-    return Response.json({ done_reason: 'stop', message: { content: JSON.stringify({ first: 'STOCK_1', second: 'NONE_OF_THE_ABOVE',
-      confidence: 97, alternative: 2, market: 'UNSPECIFIED', names_company: 99, asset_class: 'CRYPTO' }) } });
-  };
-  const intent = createVoiceIntent({ transport });
-  const answer = await intent({ messages: [{ role: 'system', content: 'x' }, { role: 'user', content: 'y' }],
-    ids: ['STOCK_1', 'NONE_OF_THE_ABOVE'], markets: ['US', 'UNSPECIFIED'], assetClasses: ['CRYPTO', 'INDEX', 'UNSPECIFIED'] });
-  assert.equal(answer.asset_class, 'CRYPTO');
-  const format = calls.find(([path]) => path === '/api/chat')[1].format;
-  same(format.properties.asset_class.enum, ['CRYPTO', 'INDEX', 'UNSPECIFIED']);
-  assert.ok(format.required.includes('asset_class'));
-  same(await intent({ messages: [{ role: 'system', content: 'x' }, { role: 'user', content: 'y' }],
-    ids: ['STOCK_1', 'NONE_OF_THE_ABOVE'], markets: ['US', 'UNSPECIFIED'], assetClasses: ['crypto'] }),
-  { error: 'invalid intent request', reason: 'invalid' });
 });

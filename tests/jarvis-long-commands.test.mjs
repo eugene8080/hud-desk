@@ -1,9 +1,9 @@
-// Long Hey Jarvis commands (2026-12-16, docs/voice-commands.md "Long commands"). Eugene: "'stock chart for google on
-// bloomberg' sometimes it takes 5-6 tries"; "when i enter the voice commands menu with jarvis, there doesn't seem to
-// be a way to exit from there with a voice command?". The bridge log of that day had the commands cut at "Open the
-// stock chart for..." and "Open the stock page for", and a follow-up "Facebook" heard as "Book.".
-// Covered here: the unfinished-phrase test and the hold it drives, the 7 s capture and the longer end after long
-// speech on the bridge, the 400 ms pre-roll of a reply, spoken sources and lead-ins, the exit words, the timing line.
+// Hey Jarvis capture and the navigation-only path. History: beta 1.0.388 (2026-12-16) made capture long for stock
+// lookups (7 s cap, 640 ms end after 1.2 s of speech, a hold for unfinished phrases). The same day Eugene stripped
+// Jarvis to navigation only (docs/jarvis-navigation.md): "strip it down to the bare bones and use JARVIS only for
+// navigation. not even to open stock pages". Commands are one to three words, so capture is short again: 2.5 s cap,
+// 440 ms end of speech, no hold. Covered here: the exit words, the short bridge endpoint, the app's single end, the
+// timing line, and the sentences that are not navigation.
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
@@ -14,50 +14,8 @@ import { createWakeWord } from '../bridge/wake-word.mjs';
 import { appLoader } from './app-loader.mjs';
 
 const load = appLoader();
-const { matchWakeCommand, wakeNeedsMore, wakeTimingLine, COMMAND_MS, WAKE_HOLD_MS } = load('wake-word');
-
-// The transcripts in the bridge log of 2026-12-16 (Stock decision raw=[...]) and the forms the brief names.
-test('the logged cut-off transcripts count as unfinished; complete commands and one word do not', () => {
-  for (const text of ['Open the stock chart for...', 'Open the stock page for', 'Stock chart for Google on...',
-    'Stock chart for Google on', 'price of', 'Can I see the stock chart for', 'Show me the']) {
-    assert.equal(wakeNeedsMore(text), true, text);
-  }
-  for (const text of ['Stock chart on Google from Bloomberg.', 'Stock chart for Google on Bloomberg.', 'Price of bitcoin.',
-    'Open the reader.', 'next', 'Next page.', 'open menu', 'go back', 'Exit.', 'Book.', 'for', 'four', '', 'Stop listening.']) {
-    assert.equal(wakeNeedsMore(text), false, text);
-  }
-});
-
-test('a spoken source is a provider choice, not part of the name', () => {
-  const stock = text => matchWakeCommand(text)?.stock;
-  const cases = {
-    'Stock chart for Google on Bloomberg.': ['Google', 'bloomberg'],
-    'Stock chart on Google from Bloomberg.': ['Google', 'bloomberg'],
-    'stock chart for google with twelve data': ['google', 'twelve-data'],
-    'Stock chart for Google using Bloomberg': ['Google', 'bloomberg'],
-    'Stock chart for Google using the Bloomberg terminal.': ['Google', 'bloomberg'],
-    'Stock chart for Google via FMP.': ['Google', 'fmp'],
-    'Stock chart for Google on Blumberg.': ['Google', 'bloomberg'],
-    'Stock chart for Google from 12 data.': ['Google', 'twelve-data'],
-    'Price of bitcoin from F M P.': ['bitcoin', 'fmp'],
-    // The source itself cut off: the preposition is dropped, the name stays clean.
-    'Stock chart for Google on...': ['Google', undefined],
-    // Lead-ins (they went to Understanding before).
-    'I want the stock chart for Google on Bloomberg.': ['Google', 'bloomberg'],
-    'Can I see the stock chart for Google?': ['Google', undefined],
-    "I'd like the price of bitcoin.": ['bitcoin', undefined],
-  };
-  for (const [text, [query, source]] of Object.entries(cases)) {
-    const lookup = stock(text);
-    assert.ok(lookup, text);
-    assert.equal(lookup.query, query, text);
-    assert.equal(lookup.source, source, text);
-  }
-  // A ticker that is also a preposition stays a ticker after "for".
-  assert.equal(stock('stock chart for ON')?.query, 'ON');
-  // A market is still a market, not a source.
-  assert.equal(stock('stock chart for HSBC in London')?.exchange, 'LN');
-});
+const wake = load('wake-word');
+const { matchWakeCommand, wakeTimingLine, COMMAND_MS } = wake;
 
 test('exit, close and cancel go back; "open the X" opens X; sentences still match nothing', () => {
   for (const text of ['Exit.', 'Close.', 'Cancel.', 'Go back.', 'back', 'close this', 'Hey Jarvis, exit.']) {
@@ -100,37 +58,30 @@ async function detectorSession(run) {
   }
 }
 
-test('after 1.2 s of speech the bridge waits 640 ms of silence, not 480 ms', () => detectorSession(async ({ send }) => {
-  await send(true, 18); // 72 frames, 1.44 s.
-  assert.equal((await send(false, 6)).endBytes, undefined, '480 ms is a pause inside a long command');
-  const end = await send(false, 2);
+test('the bridge ends a command after 440 ms of silence, short or long, with no resumable end', () => detectorSession(async ({ send }) => {
+  await send(true, 18); // 72 frames, 1.44 s: no longer a reason to wait longer.
+  assert.equal((await send(false, 5)).endBytes, undefined, '400 ms is not yet the end');
+  const end = await send(false, 1);
   assert.equal(end.endBytes, (72 + 8) * 640);
-  assert.equal(end.resume, true);
+  assert.equal(end.speechBytes, 72 * 640);
+  assert.equal(end.resume, undefined, 'the unfinished-phrase hold is gone');
 }));
 
-test('a short command still ends after 480 ms of silence', () => detectorSession(async ({ send }) => {
+test('a short command ends after 440 ms of silence', () => detectorSession(async ({ send }) => {
   await send(true, 4); // 16 frames, 320 ms.
-  const end = await send(false, 6);
+  assert.equal((await send(false, 5)).endBytes, undefined);
+  const end = await send(false, 1);
   assert.equal(end.endBytes, (16 + 8) * 640);
 }));
 
-test('speech that goes on past 4 s still ends by silence (7 s capture)', () => detectorSession(async ({ send }) => {
-  assert.equal(COMMAND_MS, 7000);
-  await send(true, 75); // 300 frames, 6 s.
-  const end = await send(false, 8);
-  assert.equal(end.endBytes, (300 + 8) * 640);
-}));
-
-test('a held end moves when speech starts again', () => detectorSession(async ({ send }) => {
-  await send(true, 6); // 24 frames.
-  const first = await send(false, 6);
-  assert.equal(first.endBytes, (24 + 8) * 640);
-  assert.equal((await send(false, 1)).endBytes, first.endBytes, 'silence repeats the same end');
-  await send(true, 5); // The company name after the pause: 20 more frames at frames 53 to 72.
-  // First speech to last now spans 72 frames (over 1.2 s), so the end needs 640 ms of silence.
-  assert.equal((await send(false, 6)).endBytes, undefined);
-  const second = await send(false, 2);
-  assert.equal(second.endBytes, (72 + 8) * 640);
+test('capture stops at 2.5 s in the app and on the bridge', () => detectorSession(async ({ send }) => {
+  assert.equal(COMMAND_MS, 2500);
+  assert.equal(wake.WAKE_HOLD_MS, undefined);
+  assert.equal(wake.wakeNeedsMore, undefined);
+  // 125 VAD frames (2.5 s) of speech: the bridge counts no more, so silence after it adds nothing either.
+  await send(true, 40); // 160 frames.
+  const after = await send(false, 10);
+  assert.equal(after.endBytes, undefined, 'no end is computed past the 2.5 s cap: the app cap ends it');
 }));
 
 // The app controller (app/src/wake-word.ts) with a scripted bridge and transcriber.
@@ -162,110 +113,54 @@ function controller({ transcripts, replies }) {
   };
 }
 
-test('an unfinished transcript holds the end and the rest of the command is heard', async () => {
-  const end = bytes => ({ detected: false, endBytes: bytes, speechBytes: bytes - 5120, resume: true });
-  // Packets: 1-4 speech, 5 the first end (after "for"), 6-7 the company name, 8 the second end.
-  const app = controller({
-    replies: n => n === 5 ? end(20480) : n === 8 ? end(35840) : undefined,
-    transcripts: size => size === 20480 ? 'Open the stock chart for' : 'Open the stock chart for Facebook.',
-  });
-  app.wake.update(true);
-  await app.flush();
-  await app.feed(); // The wake packet.
-  for (let i = 0; i < 8; i++) await app.feed();
-  assert.deepEqual(app.heard, ['Open the stock chart for Facebook.']);
-  assert.deepEqual(app.transcribed, [20480, 35840], 'one transcription per end, the second reused as the final');
-  assert.ok(app.captions.includes('Open the stock chart for'), 'the glasses show what was heard while it waits');
-  app.wake.update(false);
-});
-
-test('a held end gives up after WAKE_HOLD_MS of silence and runs what was heard', async () => {
-  const end = { detected: false, endBytes: 20480, speechBytes: 15360, resume: true };
-  const app = controller({ replies: n => n >= 5 ? end : undefined, transcripts: () => 'Open the stock chart for' });
-  app.wake.update(true);
-  await app.flush();
-  await app.feed();
-  for (let i = 0; i < 5; i++) await app.feed();
-  assert.deepEqual(app.heard, [], 'held');
-  await app.tick(WAKE_HOLD_MS - 200);
-  await app.feed();
-  assert.deepEqual(app.heard, [], 'still held');
-  await app.tick(400);
-  await app.feed();
-  assert.deepEqual(app.heard, ['Open the stock chart for'], 'the "Which company?" path takes over');
-  assert.deepEqual(app.transcribed, [20480], 'no second transcription of the same audio');
-  assert.ok(app.timings[0].hold >= WAKE_HOLD_MS, 'the hold is in the timing line');
-  app.wake.update(false);
-});
-
-test('a complete command ends at the first end, with no hold', async () => {
-  const app = controller({
-    replies: n => n === 5 ? { detected: false, endBytes: 20480, speechBytes: 15360, resume: true } : undefined,
-    transcripts: () => 'Stock chart for Google on Bloomberg.',
-  });
-  app.wake.update(true);
-  await app.flush();
-  await app.feed();
-  for (let i = 0; i < 5; i++) await app.feed();
-  assert.deepEqual(app.heard, ['Stock chart for Google on Bloomberg.']);
-  assert.deepEqual(app.transcribed, [20480]);
-  assert.equal(app.timings[0].hold, undefined);
-  app.wake.update(false);
-});
-
-test('an end without resume (an older bridge) is never held', async () => {
-  const app = controller({
-    replies: n => n === 5 ? { detected: false, endBytes: 20480, speechBytes: 15360 } : undefined,
-    transcripts: () => 'Open the stock chart for',
-  });
-  app.wake.update(true);
-  await app.flush();
-  await app.feed();
-  for (let i = 0; i < 5; i++) await app.feed();
-  assert.deepEqual(app.heard, ['Open the stock chart for']);
-  app.wake.update(false);
+test('the first end runs the command: one transcription, no hold, even for an end marked resume by an old bridge', async () => {
+  for (const resume of [undefined, true]) {
+    const app = controller({
+      replies: n => n === 5 ? { detected: false, endBytes: 20480, speechBytes: 15360, ...(resume && { resume }) } : undefined,
+      transcripts: () => 'Open the stock chart for',
+    });
+    app.wake.update(true);
+    await app.flush();
+    await app.feed();
+    for (let i = 0; i < 5; i++) await app.feed();
+    assert.deepEqual(app.heard, ['Open the stock chart for']);
+    assert.deepEqual(app.transcribed, [20480]);
+    assert.equal(app.timings[0].hold, undefined);
+    app.wake.update(false);
+  }
 });
 
 test('the timing line has the total, each stage, the work after the transcript and the transcript', () => {
-  const line = wakeTimingLine({ stock: { query: 'Google', ticker: false, view: 'chart', source: 'bloomberg' } },
-    { cue: 310.4, capture: 3400.2, speechEnd: 2700, endpoint: 700.2, hold: 1250, audio: 3300, transcribe: 401.6, match: 0.4, page: 5200 },
-    { lookup: 2100.3, stockUnderstand: 900, open: 2000 }, 'Stock chart for Google\u0007 on Bloomberg.');
-  assert.equal(line, 'Hey Jarvis stock-lookup total=9002ms cue=310ms capture=3400ms speechEnd=2700ms endpoint=700ms hold=1250ms '
-    + 'audio=3300ms transcribe=402ms match=0ms page=5200ms lookup=2100ms stockUnderstand=900ms open=2000ms '
-    + 'heard=[Stock chart for Google on Bloomberg.]');
+  const line = wakeTimingLine('nextModule',
+    { cue: 310.4, capture: 1400.2, speechEnd: 900, endpoint: 500.2, hold: 1250, audio: 1300, transcribe: 401.6, match: 0.4, page: 300 },
+    { understand: 420.3 }, 'Next\u0007 module.');
+  // 'hold' is no longer a stage: a stray value is not printed.
+  assert.equal(line, 'Hey Jarvis next-module total=2102ms cue=310ms capture=1400ms speechEnd=900ms endpoint=500ms '
+    + 'audio=1300ms transcribe=402ms match=0ms page=300ms understand=420ms heard=[Next module.]');
   assert.match(wakeTimingLine(undefined, {}, {}, ''), /^Hey Jarvis unmatched total=0ms heard=\[\]$/);
   // The bridge log's copy carries the word count, not the words (the bridge does not log transcripts).
   assert.equal(wakeTimingLine('back', { capture: 100 }, {}, 'Go back.', false), 'Hey Jarvis back total=100ms capture=100ms words=2');
 });
 
-// 2026-12-16: "what is the price of Bitcoin" started a Claude session (no grammar form; Understanding had no Markets
-// choice; FALLBACK_CHAT ran unconfirmed). Price questions are Markets; only a named AI is an explicit AI request.
-test('price questions route to Markets, not AI; only "ask Claude / the AI" is an explicit AI request', () => {
-  const { marketLookupFromSentence } = load('markets-lookup');
-  const { explicitAiRequest, intentChoices } = appLoader({ globals: { AbortSignal } })('voice-intent');
-  const markets = {
-    'What is the price of Bitcoin?': 'bitcoin', "What's the price of ether?": 'ether', 'Price of ether.': 'ether',
-    'How is gold doing?': 'gold', "How's Tesla trading today?": 'tesla', 'How much is bitcoin worth?': 'bitcoin',
-    'What is the current price of gold?': 'gold', 'Tell me the price of bitcoin.': 'bitcoin',
-  };
-  for (const [text, query] of Object.entries(markets)) {
-    assert.equal(matchWakeCommand(text)?.stock?.query.toLowerCase(), query, text);
-    assert.equal(explicitAiRequest(text), false, text);
-  }
-  for (const text of ['What is the weather?', 'How are you doing?', 'How is the market doing?', 'How is my watchlist doing?',
-    'What time is it?', 'Ask Claude what the price of bitcoin is.']) {
+// Navigation only (docs/jarvis-navigation.md): lookups, price questions, mail actions, AI requests and new chat match no
+// command. With Understanding, a classifier answering NOT_NAVIGATION ends there too; nothing else is offered.
+const NOT_NAVIGATION_SENTENCES = ["what's happening with NVIDIA", 'why is nvidia share price dropping', 'look up nvidia',
+  'what is the price of bitcoin', 'ask Claude what time it is', 'archive mail', 'new chat'];
+
+test('lookups, price questions, mail actions, AI requests and new chat are not navigation commands', async () => {
+  const { understandVoice, intentChoices } = appLoader({ globals: { AbortSignal } })('voice-intent');
+  const screen = { module: 'email', page: 'open mail', commands: new Set(['coding', 'email', 'ai', 'markets', 'back', 'hud']),
+    targets: [] };
+  for (const text of NOT_NAVIGATION_SENTENCES) {
     assert.equal(matchWakeCommand(text), undefined, text);
+    assert.equal(matchWakeCommand(`Hey Jarvis, ${text}.`), undefined, text);
+    const offered = [...intentChoices(screen, text)].map(choice => choice.id);
+    assert.deepEqual(offered, ['back', 'hud', 'coding', 'email', 'ai', 'markets', 'NOT_NAVIGATION'], text);
+    const verdict = await understandVoice(text, screen,
+      async () => ({ first: 'NOT_NAVIGATION', second: 'markets', confidence: 97, alternative: 3 }));
+    assert.equal(verdict.kind, 'retry', text);
   }
-  for (const text of ['Ask Claude what the price of bitcoin is.', 'ask the AI why the sky is blue', 'Hey Jarvis, ask ChatGPT about it',
-    'Tell Codex to run the tests']) assert.equal(explicitAiRequest(text), true, text);
-  for (const text of ['What is the weather?', 'Can you ask him later', 'Claude, what is up', 'ask about the price']) {
-    assert.equal(explicitAiRequest(text), false, text);
-  }
-  // Understanding picked Markets for a sentence the grammar missed: the name is what is left after question words.
-  assert.equal(marketLookupFromSentence("How's bitcoin looking today?").query.toLowerCase(), 'bitcoin');
-  assert.equal(marketLookupFromSentence('What about the price?').query, '', 'no name: "Which company?"');
-  // The Markets choice is offered whenever Markets is a module on this screen.
-  const screen = { module: 'coding', page: 'module list', commands: new Set(['markets', 'coding']), targets: [] };
-  assert.ok(intentChoices(screen, 'what is bitcoin at', true).some(choice => choice.id === 'MARKETS_LOOKUP'));
-  assert.ok(!intentChoices({ ...screen, commands: new Set(['coding']) }, 'x', true).some(choice => choice.id === 'MARKETS_LOOKUP'));
+  // The grammar has no lookup, mail or chat command left; 'power level' stays hidden but works.
+  for (const removed of ['newChat', 'archive', 'star']) assert.equal(wake.WAKE_COMMANDS[removed], undefined, removed);
+  assert.equal(wake.WAKE_STOCK_PHRASES, undefined);
 });
