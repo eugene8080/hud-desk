@@ -1728,6 +1728,13 @@
       <section class="card" id="help-card" aria-labelledby="help-title">
         <h4 class="card-t"><button type="button" class="card-toggle" id="set-help-toggle" aria-expanded="false" aria-controls="set-help-fold"><span class="card-tt" id="help-title" data-i18n="helpTitle">Help</span><span class="chev" aria-hidden="true"></span></button></h4>
         <div id="set-help-fold" hidden>
+        <!-- What's new (2026-12-16): CHANGELOG.md's newest versions, bundled at build time (whats-new.ts draws them). -->
+        <details id="whats-new">
+          <summary data-i18n="whatsNewTitle">What's new</summary>
+          <p class="note" id="whats-new-english" data-i18n="whatsNewEnglish" hidden>The changes are listed in English.</p>
+          <div id="whats-new-list"></div>
+          <p><a id="whats-new-full" href="https://eugene8080.github.io/hud-desk/changelog.html" target="_blank" rel="noopener" data-i18n="whatsNewFull">Full changelog</a></p>
+        </details>
         <details>
           <summary data-i18n="setupTitle">Getting started on your PC</summary>
           <p data-i18n="pageIntro"></p>

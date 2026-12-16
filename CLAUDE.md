@@ -98,6 +98,9 @@ the BETA channel only: public Even Hub publication still needs his explicit requ
 When bridge/ changed, set BRIDGE_VERSION in bridge/version.mjs and LATEST_BRIDGE_VERSION in
 app/src/bridge-version.ts to the release's app version (2026-12-04: self-hosters see 'Bridge update
 available' from it; update-beta.mjs refuses otherwise; `--bridge-unchanged` only for an edit they can skip).
+User changelog (Eugene, 2026-12-16): before the upload run `npm run changelog:add -- <version> "<change>" [...]` (user words, no
+internal detail); it writes CHANGELOG.md, the README, site/changelog.html, the app's What's new and features.md's what's new
+(docs/changelog.md); beta:update refuses a version without an entry.
 Bridge restarts no longer need his approval (Eugene, 2026-12-04: "you don't need to ask me about restarting
 the bridge in the future"): after a release whose bridge part should go live, run `npm run bridge:restart`
 (it checks ownership and health), check `/api/capabilities` bridgeVersion, and report it. Simulator or

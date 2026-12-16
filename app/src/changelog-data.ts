@@ -1,0 +1,121 @@
+// Generated from CHANGELOG.md by scripts/changelog.mjs. Do not edit by hand: edit CHANGELOG.md and run npm run changelog.
+// Settings > Help > What's new draws these entries (app/src/whats-new.ts); the text stays English in every language.
+export type ChangelogEntry = {
+  version: string;
+  anchor: string;
+  date: string;
+  publicRelease: boolean;
+  paragraphs: string[];
+  items: string[];
+};
+
+export const CHANGELOG_URL = "https://eugene8080.github.io/hud-desk/changelog.html";
+
+export const CHANGELOG: readonly ChangelogEntry[] = [
+  {
+    "version": "1.0.394",
+    "anchor": "v1-0-394",
+    "date": "2026-12-16",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "Hey Jarvis has a new look: a centred box on every screen shows what it heard and the result, without covering or erasing the page.",
+      "On the HUD home, the Jarvis panel shows its state and your newest words on separate rows."
+    ]
+  },
+  {
+    "version": "1.0.393",
+    "anchor": "v1-0-393",
+    "date": "2026-12-16",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "Fixed: Hey Jarvis could stay on 'Even app is hidden' after an app update."
+    ]
+  },
+  {
+    "version": "1.0.392",
+    "anchor": "v1-0-392",
+    "date": "2026-12-16",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "Jarvis notices the end of a command more reliably, and a wake word with nothing after it ends after 1.5 seconds.",
+      "Saying the wake word again while Jarvis listens now gets a reply."
+    ]
+  },
+  {
+    "version": "1.0.391",
+    "anchor": "v1-0-391",
+    "date": "2026-12-16",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "New glasses screen timeout (Settings > Glasses display): the glasses show a blank page after the time you choose, and the next touch brings the page back without acting on it. The default is Never."
+    ]
+  },
+  {
+    "version": "1.0.390",
+    "anchor": "v1-0-390",
+    "date": "2026-12-16",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "Jarvis understands looser wording through TypeSafe Jev or a local model on your PC.",
+      "Removed: the OpenRouter nano option for Jarvis Understanding (a saved choice becomes Off)."
+    ]
+  },
+  {
+    "version": "1.0.389",
+    "anchor": "v1-0-389",
+    "date": "2026-12-16",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "Hey Jarvis is now for navigation only: open modules, pages and rows by voice. Anything else gets 'Not a navigation command'.",
+      "Removed: stock lookup and price questions by voice, and sending a spoken question to AI Chat.",
+      "Shorter listening window, and clearer labels while Jarvis waits."
+    ]
+  },
+  {
+    "version": "1.0.388",
+    "anchor": "v1-0-388",
+    "date": "2026-12-16",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "Hey Jarvis accepts longer commands, tells you which source answered, and stops with a spoken exit word.",
+      "AI Chat starts from a voice command only when you ask for it or confirm."
+    ]
+  },
+  {
+    "version": "1.0.387",
+    "anchor": "v1-0-387",
+    "date": "2026-12-16",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "Markets lookup finds securities in every asset class (stocks, indexes, currencies, commodities and more)."
+    ]
+  },
+  {
+    "version": "1.0.386",
+    "anchor": "v1-0-386",
+    "date": "2026-12-16",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "Spoken stock lookups open the company's primary listing."
+    ]
+  },
+  {
+    "version": "1.0.385",
+    "anchor": "v1-0-385",
+    "date": "2026-12-16",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "Voice-to-text through OpenRouter uses its own audio model."
+    ]
+  }
+];

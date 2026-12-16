@@ -23,7 +23,8 @@ Open this file when you update a release in Even Hub:
   characters (`npm run beta:update` refuses longer text).
 
 Rule for every agent: each beta release updates this file in the release commit: the feature list,
-"Paste: what's new", and the description block when a listed feature changed. See `CLAUDE.md`,
+"Paste: what's new", and the description block when a listed feature changed. `npm run changelog:add` writes
+"Paste: what's new" from the same text as the user changelog (`CHANGELOG.md`, `docs/changelog.md`). See `CLAUDE.md`,
 "Release policy".
 
 ## Feature list

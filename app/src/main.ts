@@ -52,6 +52,7 @@ import { formatReset, RESET_MODES, resetModeLabel, usageProviders, usageSections
 import { filterAgents, agentFilterName, codingThreads, originLabel, originToggleRow, nextSessionOrigin, parseSessionOrigin, SESSION_ORIGIN_KEY, workspaceScopes, workspaceSections, toggleWorkspace, workspaceSummary, pruneFilter, availableAgent, availableWorkspaces, type PickerRow, type SessionOrigin, type WorkspaceScope, type WorkspaceSelections } from './filters';
 import { createPhone, keepInPlace, type Connection, type GlassesList, type ListModule } from './phone';
 import { bridgeUpdateAvailable } from './bridge-version';
+import { createWhatsNew, type WhatsNew } from './whats-new';
 import { PHONE_CHAT_PAGE } from './phone-chat';
 import { fitHeader, keyButtonClass, KEY_WARN_KEY, type KeyState } from './phone-header';
 import { AWAKE_TEXT, createAwakeVideo, createKeyAwake, KEY_AWAKE_KEY, type AwakeStatus, type WakeLockLike } from './key-awake';
@@ -538,6 +539,8 @@ function reconcileSessionFilters(threads: Thread[], catalog?: Workspace[]) {
   }
 }
 let phone: ReturnType<typeof createPhone> | null = null;
+// Settings > Help > What's new and the one-time 'Updated to ...' note (whats-new.ts).
+let whatsNew: WhatsNew | null = null;
 // The phone page's Appearance: Light, Dark or System (app/src/theme.ts), set up once the bridge is up.
 let theme: ReturnType<typeof createTheme> | null = null;
 declare const __APP_VERSION__: string;
@@ -14487,6 +14490,7 @@ function useLang(saved: string | null | undefined) {
   syncPickRows();
   showKeyFocus(); // its aria-label, title and hint are not data-i18n texts
   showKeyAwake(); // Settings > Bluetooth keyboard's status line
+  whatsNew?.render(); // the note's text and the 'listed in English' line
   theme?.render(); // the Appearance card's "Following your phone: ..." line
   strip?.render(); // its caption and the canvas's description
   phoneHud?.render(); // Settings > HUD home's translated selects and slot labels
@@ -15123,6 +15127,16 @@ async function main() {
       if (store === prefs) mailSignatureOn = on;
     },
   });
+  // What's new (Eugene, 2026-12-16): the last-seen version lives in the phone's storage, outside the demo namespace;
+  // a stored pairing code marks a phone that used HUD Desk before this note existed.
+  whatsNew = createWhatsNew(document, {
+    // typeof: the controller tests run main.ts without Vite's define (an undeclared name would throw).
+    version: typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '',
+    store: pairingStore,
+    previousInstall: async () => Boolean(await pairingStore.get('code')),
+    open: () => phone?.revealSetting('whats-new') ?? false,
+  });
+  void whatsNew.check();
   const langSelect = document.getElementById('lang') as HTMLSelectElement;
   langSelect.value = langPref;
   syncPickRows();

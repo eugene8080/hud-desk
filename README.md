@@ -16,6 +16,26 @@ Watch it: [4-minute tour](https://www.youtube.com/watch?v=HtZRN_1xOh0) · [57-se
 
 See [current work](TODOS.md), [beta setup and release history](docs/beta-install.md) and the [feature list](store/features.md).
 
+## What's new
+
+<!-- changelog:start -->
+### 1.0.394 (2026-12-16)
+
+- Hey Jarvis has a new look: a centred box on every screen shows what it heard and the result, without covering or erasing the page.
+- On the HUD home, the Jarvis panel shows its state and your newest words on separate rows.
+
+### 1.0.393 (2026-12-16)
+
+- Fixed: Hey Jarvis could stay on 'Even app is hidden' after an app update.
+
+### 1.0.392 (2026-12-16)
+
+- Jarvis notices the end of a command more reliably, and a wake word with nothing after it ends after 1.5 seconds.
+- Saying the wake word again while Jarvis listens now gets a reply.
+
+Every version: [CHANGELOG.md](CHANGELOG.md) and the [changelog on the website](https://eugene8080.github.io/hud-desk/changelog.html).
+<!-- changelog:end -->
+
 ## Set up on your PC
 
 Run the one-command setup, then paste the pairing code into HUD Desk on your phone. The bridge runs on your computer and connects through your private Tailscale network; the phone needs Tailscale too. Use a phone build that supports address-carrying pairing codes (1.0.94 or later). [Windows setup](docs/self-host.md) · [macOS setup](docs/self-host-macos.md) (not yet run on a real Mac)

@@ -14,6 +14,8 @@ Nothing in it is built: plain HTML, CSS, a little JavaScript, images and one fon
 - `site/privacy.html`: generated from `store/privacy-and-terms.md` by
   `scripts/build-site-privacy.mjs`. After you change the Markdown, run `npm run site:privacy`.
   `tests/site.test.mjs` fails while the two differ.
+- `site/changelog.html`: generated from `CHANGELOG.md` by `scripts/changelog.mjs` (`npm run changelog`);
+  `tests/changelog.test.mjs` fails while it is stale. Linked from the menu and the footer. See `docs/changelog.md`.
 - `site/style.css`, `site/site.js` (rotators, module tabs, copy buttons, click-to-load tour; no
   network calls of its own), `site/favicon.svg` (the app icon's pixels in green).
 - `site/img/video/tour-poster.jpg`: local 1280x720 poster for the tour (frame from the 1.0.233
