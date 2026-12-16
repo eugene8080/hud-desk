@@ -54,6 +54,23 @@ equity); `XAU Curncy` shows "XAU" as its currency because Bloomberg's SPOT rows 
 the phone Add choice buttons are plain buttons with no design pass and no phone preview; "US 10 year treasury" without Understanding offers the
 spread indices, not CT10 Govt.
 
+2026-12-16 UTC worker reader-video (Claude Opus 5.5, task `task_9aa55923feef`), branch `eugene8080/reader-video`, docs and
+scripts only, not rendered. Wrote `docs/video/storyboard-reader.md` (16:9 tour R01-R17, 2:35 planned; 9:16 Short S1-S8,
+52 s; Phase A stills and Phase B capture/render shot plan with source, data and S/M/L size per shot) and
+`docs/video/narration-reader.md` (17 lines, each at most 2.3 words a second, checked by count; captions and note lines).
+Every step checked at tag `v1.0.300`: Clipped / Feed / PC Library tabs, preload, `j`/`k` next document, Contents,
+Keep on phone, Location row, airplane-mode Reader, Send to a chat. Left out as beta-only: the Metered tab, the Paused
+state, Reddit feeds. Found: Send to a chat has no comment field (1.0.300 and main); the tour adds the comment as a
+Messaging voice reply. Ran Ask AI once on the local Ollama model `qwen4-35b-a3b-ctx128k` through the bridge's AI Chat code
+(`scripts/video-reader-ask.mjs`, new): Holmes, whole EPUB (581,185 characters, over the window, long-document path
+`mode=relevant`), *In "The Red-Headed League", how did Holmes solve the crime?*, answered in 127 s, four correct steps
+and one misattributed detail. Invented annual report (`scripts/video-reader-report.py`, new: Contoso Optics, figures
+computed so the statements tie): at Effort Default it failed twice with `answer too long` (the model's thinking counts
+against the 4,096-token answer cap, bridge/ai-engines.mjs, the same at `v1.0.300`); at Effort Off it answered in 8 s,
+figures right except "inventory nearly doubled" (+49 %). Answers cached in this worktree's `.local/store-assets/reader/`
+(gitignored); quotes in the storyboard. Not done: no capture, render, narration audio (no ElevenLabs credits spent),
+upload, beta or push (brief); the offline capture recipe (stop the fixture after the phone sync) is untried. Open for
+Eugene: story, PDF choice, narrated or music, Short 9:16 or 16:9, and whether the Default-effort failure is fixed first.
 2026-12-15 UTC beta 1.0.386 (bridge 1.0.386): merged worker stock-lookup-3 (Claude Opus, 325c9c63): Bloomberg lookup reads 50 rows plus one BDP, keeps shares only, one listing per company (primary, or the watchlist market, else US); Understanding asks security, market and names_company in one request; command words alone ask Which company. Root cause: the app ranking (exact-issuer preference picked Tradegate lines; Meta dropped for not containing facebook), not speech-to-text or Jev. Open: his G2 check.
 
 2026-12-15 UTC worker stock-lookup-3 (Claude Opus 5.5, task `task_1c93b8b20401`), branch `eugene8080/stock-lookup-3`,
