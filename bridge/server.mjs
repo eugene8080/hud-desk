@@ -977,7 +977,7 @@ async function handle(req, res, token, routes, capabilities, mail, chat, private
         const packet = await raw(req, MAX_WAKE_WORD_BYTES).catch(() => null);
         if (!packet) return send(res, 413, { error: 'Audio packet too large' });
         res.setHeader('cache-control', 'no-store');
-        // wait (after 1.0.393): the app's no-onset deadline for a wake capture, bridge/wake-word.mjs WAKE_FRAMES.
+        // wait (after 1.0.394): the app's no-onset deadline for a wake capture, bridge/wake-word.mjs WAKE_FRAMES.
         const waitText = url.searchParams.get('wait');
         const wait = waitText === null ? undefined : /^\d{1,9}$/.test(waitText) ? Number(waitText) : Number.NaN;
         return send(res, 200, await wakeWord.request(url.searchParams.get('id'), url.searchParams.get('action'), packet, { wait }));

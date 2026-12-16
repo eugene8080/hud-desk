@@ -31,7 +31,7 @@ app paces only such a bridge. (2) The wait starts when the cue paint resolves (`
 the phase handler painted nothing, at wake + the last measured cue delay (500 ms before any). (3) A paced wake capture
 runs up to 20 s on the bridge and ends 2.5 s after the detected onset (end `cap`), 440 ms end unchanged; the app's
 safety cap is cue + wait + 2.5 s (before the cue: 2 s allowance + wait + 2.5 s); the command buffer holds that. (4)
-Follow-up window unchanged. A capture without `wait` (an app of 1.0.393 or older) keeps 1.5 s and 2.5 s from the wake.
+Follow-up window unchanged. A capture without `wait` (an app of 1.0.394 or older) keeps 1.5 s and 2.5 s from the wake.
 The capture level line gains `wait=` for paced captures. Tests: `tests/wake-capture.test.mjs` +8 (onset at 1.4 / 4 / 9 s
 with 3 / 5 / 10 / 15 s at the G2 floor of 350 RMS: found when before cue + wait, `no-speech` within 80 ms of cue + wait
 otherwise; no give-up before a late cue; cap 2.5 s after the found onset for onsets at 1.4 and 4 s; legacy 1.5 s;
@@ -44,6 +44,8 @@ acknowledges a repeated wake word ..." (jarvis-capture) failed about 1 run in 12
 `sayWake` feeds two packets, and in a follow-up window the second packet could start a further reply and a third
 acknowledgement equal to the first; follow-up replies now feed one packet (0 failures in 30 runs). A test artefact,
 not a product race. After merging main 9476f014: full suite 2,407 pass, 0 fail, 2 skipped.
+
+2026-12-16 UTC beta 1.0.394 (bridge unchanged, 1.0.392): merged worker jarvis-display (Claude Opus, a63500d0): phase 3. Centred popup 276x96 at (150,96) on every surface except the HUD (pixel pages restore tiles exactly; native pages pre-mount IDs 10/11 and rebuild on close); HUD panel two rows (state, newest words). 83 goldens. Open: G2 check (native close flicker, four-tile latency); Large/Larger HUD sizes; private two-band renderers; Prism dock shows 2-3 words; Markets standby reads 'Jarvis' alone; wide pixel-list count loses its left end at standby.
 
 2026-12-16 UTC worker jarvis-display (Claude Opus 5.5, task `task_ec66f601b1e7`), branch `eugene8080/jarvis-display`,
 not released. Phase 3 of [jarvis-navigation.md](jarvis-navigation.md) (Display decision): a centred popup on every

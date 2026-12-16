@@ -680,7 +680,7 @@ export const api = {
   choice: (handle: string, menuId: string, value: string, text?: string) => call<{ sent: string }>('POST', '/api/choice', text === undefined ? { handle, menuId, value } : { handle, menuId, value, text }),
   replies: () => call<string[]>('GET', '/api/replies'),
   reply: (handle: string, index: number) => call<{ sent: string }>('POST', '/api/reply', { handle, index }),
-  // options.wait: a paced wake capture's no-onset deadline in bytes (bridges after 1.0.393, capabilities.wakeWait).
+  // options.wait: a paced wake capture's no-onset deadline in bytes (bridges after 1.0.394, capabilities.wakeWait).
   wakeWord: (id: string, action: WakeAction, pcm: Uint8Array, options?: { wait?: number }) =>
     call<WakePacket>('POST', `/api/wake-word?id=${encodeURIComponent(id)}&action=${action}${options?.wait !== undefined ? `&wait=${options.wait}` : ''}`,
       pcm, action === 'start' ? 7500 : 2500, action === 'stop'),

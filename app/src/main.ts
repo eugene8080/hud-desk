@@ -10870,7 +10870,7 @@ let wakeIdleAnimOn = true;
 let wakeReady = false;
 let wakeFollowUpReady = false;
 let wakeFollowUpSeconds = parseWakeFollowUp(null);
-// The paired bridge paces a wake capture by the wait (capabilities.wakeWait, bridges after 1.0.393).
+// The paired bridge paces a wake capture by the wait (capabilities.wakeWait, bridges after 1.0.394).
 let wakeWaitReady = false;
 let wakeWaitSeconds = parseWakeWait(null);
 let wakeFollowSeconds: number | undefined;

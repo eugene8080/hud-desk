@@ -171,8 +171,8 @@ Commands are one to three words, so capture is short (`bridge/wake-word.mjs` cre
 
 - **End of speech:** 440 ms of silence (22 VAD frames of 20 ms), for every command.
 - **Longest command:** 2.5 s from the speech onset (`COMMAND_MS`, bridge `MAX_CAPTURE_FRAMES` 125; the bridge ends
-  the command there, end `cap`). Until 1.0.393 it counted from the wake word, which cut a late start short (1.0.393:
-  onset at 1.4 s, cut at 2.4 s). A bridge or app of 1.0.393 or older keeps the count from the wake.
+  the command there, end `cap`). Until 1.0.394 it counted from the wake word, which cut a late start short (1.0.393:
+  onset at 1.4 s, cut at 2.4 s). A bridge or app of 1.0.394 or older keeps the count from the wake.
 - **No hold:** the unfinished-phrase hold (`WAKE_HOLD_MS`, `wakeNeedsMore`) and the bridge's `resume` flag were
   removed; no navigation command has a pause inside it. An end that an older bridge still marks `resume` runs at once.
 - **Follow-up reply:** keeps 400 ms before the detected onset, as before.

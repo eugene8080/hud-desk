@@ -54,7 +54,7 @@ const NO_ONSET_FRAMES = 75;
 // command buffer = the moment the cue showed on the glasses + the chosen 3, 5, 10 or 15 s (0 until the cue shows: no
 // deadline yet). Such a wake capture runs up to WAKE_FRAMES and ends 2.5 s after the speech ONSET, not after the
 // wake, so a speaker who waits for the cue is not cut short (1.0.393 session 4: onset at 1.4 s, cut at 2.4 s).
-// Without `wait` (an app of 1.0.393 or older) the 1.5 s from the wake and the 2.5 s from the wake still apply.
+// Without `wait` (an app of 1.0.394 or older) the 1.5 s from the wake and the 2.5 s from the wake still apply.
 const WAKE_FRAMES = 1000;
 export const MAX_WAKE_WAIT_BYTES = WAKE_FRAMES * VAD_FRAME_BYTES;
 // The level trace (HUD_DESK_WAKE_LEVELS=1) keeps the highest frame RMS of each 80 ms.

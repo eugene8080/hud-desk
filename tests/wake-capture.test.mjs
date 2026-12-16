@@ -346,7 +346,7 @@ test('a paced command is capped 2.5 s after its onset, not after the wake', () =
     assert.ok(cutAt >= found + 2500 && cutAt <= found + 2520, `onset ${found}: cut at ${cutAt}`);
     assert.equal(end.noSpeech, undefined);
   }
-  // Without `wait` (an app of 1.0.393 or older) a wake capture keeps the 1.0.392 limits: 1.5 s, and 2.5 s from the wake.
+  // Without `wait` (an app of 1.0.394 or older) a wake capture keeps the 1.0.392 limits: 1.5 s, and 2.5 s from the wake.
   const old = replay(createEndpoint({ floor: warmFloor(350) }), clip([noise(2500, 0, seeded(52))], 350, seeded(53)));
   assert.equal(old.at <= 1600 && old.noSpeech, true);
 });
