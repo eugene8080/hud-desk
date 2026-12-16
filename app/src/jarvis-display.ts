@@ -95,6 +95,9 @@ export function keepStart(text: string, maxPx: number, measure: Measure): string
 // The last line always ends with the last word heard, so a growing sentence always changes the visible text.
 export function wrapNewest(text: string, maxPx: number, measure: Measure, maxLines: number): string[] {
   const words = tokens(text, maxPx, measure);
+  // While the whole sentence fits, it wraps from its start and reads naturally ("take me to the" / "home screen").
+  const natural = wrapStart(text, maxPx, measure, maxLines);
+  if (natural.join(' ') === words.join(' ')) return natural;
   const lines: string[] = [];
   let i = words.length;
   while (lines.length < maxLines && i > 0) {
@@ -124,16 +127,20 @@ export function wrapStart(text: string, maxPx: number, measure: Measure, maxLine
 export function jarvisPopupLines(view: JarvisView, maxPx: number, measure: Measure, lines = JARVIS_POPUP_LINES): string[] {
   const state = clean(view.state);
   const right = clean(view.right);
-  const headText = [JARVIS_LABEL, state, right].filter(Boolean).join(' · ');
-  const head = keepStart(headText, maxPx, measure);
-  const room = Math.max(1, lines - 1);
   const result = clean(view.result);
-  if (result) return [keepStart(JARVIS_LABEL, maxPx, measure), ...wrapStart(result, maxPx, measure, room)];
+  if (result) return [keepStart(JARVIS_LABEL, maxPx, measure), ...wrapStart(result, maxPx, measure, Math.max(1, lines - 1))];
+  // "JARVIS · state" on line 1 where it fits (all English states do); a longer translation ("Dites une commande" in
+  // the native font) moves the state to line 2 rather than losing its end.
+  const stateText = [state, right].filter(Boolean).join(' · ');
+  const oneLine = [JARVIS_LABEL, stateText].filter(Boolean).join(' · ');
+  const head = measure(oneLine) <= maxPx || !stateText ? [keepStart(oneLine, maxPx, measure)]
+    : [JARVIS_LABEL, ...wrapStart(stateText, maxPx, measure, Math.max(1, lines - 2))];
+  const room = Math.max(1, lines - head.length);
   const words = clean(view.words);
-  if (words) return [head, ...wrapNewest(words, maxPx, measure, room)];
+  if (words) return [...head, ...wrapNewest(words, maxPx, measure, room)];
   const hint = clean(view.hint);
-  if (hint) return [head, ...wrapStart(hint, maxPx, measure, room)];
-  return [head];
+  if (hint) return [...head, ...wrapStart(hint, maxPx, measure, room)];
+  return head;
 }
 
 // One whole frame of the popup on a pixel page: base tiles with the box and its lines drawn on top. Pixels outside the

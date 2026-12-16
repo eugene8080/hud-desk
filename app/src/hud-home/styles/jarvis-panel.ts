@@ -791,7 +791,8 @@ function paintPrismJarvisTiles(
   const prefix = power || state.mode === 'listening' ? '' : state.status?.trim() ? `${state.status.trim()} ` : 'Jarvis: ';
   const dockLine = (measure: (s: string) => number, maxW: number): string => {
     if (!prefix) return label;
-    if (state.result) return measure(prefix + label) <= maxW ? prefix + label : label;
+    // A result or a prompt that fits only without the prefix drops it rather than losing its end.
+    if (!state.keepEnd) return measure(prefix + label) <= maxW ? prefix + label : label;
     const room = maxW - measure(prefix);
     return prefix + (state.keepEnd ? fitTextEnd(measure, label, room) : label);
   };
@@ -816,6 +817,12 @@ function paintPrismJarvisTiles(
     const tagW = tagText ? Math.ceil(draw.measureText(tagText).width) : 0;
     const maxBodyW = power ? Math.min(286 - textX, textW - (tagW ? tagW + 6 : 0)) : textW - (tagW ? tagW + 6 : 0);
     const line = dockLine(s => draw.measureText(s).width, maxBodyW);
+    // A result or prompt wider than the one-line dock ("Impossible d’exécuter la commande", 2026-12-16) is drawn in a
+    // smaller cap rather than losing its end; words keep their end instead (keepEnd).
+    if (!idleStandby && !power && !state.keepEnd) {
+      const lineW = draw.measureText(line).width;
+      if (lineW > maxBodyW) draw.font = fontCss('blexmono', Math.max(4.4, cap * maxBodyW / lineW * 0.98), 400);
+    }
     const idleShort = idleStandby && draw.measureText(line).width > maxBodyW ? (opts.standbyShort?.trim() || STANDBY_SHORT) : line;
     const body = fitText(draw, idleShort, maxBodyW);
     if (!idleStandby && !power) opts.onText?.({ row: 2, text: idleShort, shown: body, width: draw.measureText(body).width, maxW: maxBodyW });
