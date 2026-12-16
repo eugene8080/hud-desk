@@ -15,6 +15,7 @@ import { TWELVE_DATA, TWELVE_DATA_DELAY, TWELVE_DATA_SOURCE } from './markets-tw
 import { FMP, FMP_DELAY, FMP_SOURCE } from './markets-fmp';
 import { COMBINED, COMBINED_DELAY, COMBINED_NAME, COMBINED_SOURCE } from './markets-combined';
 import { indexDisplayName, isMarketIndex } from './markets-intraday';
+import { assetClassOf, listedClass, priceDigits } from './markets-asset-class';
 import { marketMarker } from './markets-read';
 
 // ---- Shapes: app/src/markets-contract.ts (shared with HUD Markets, app/src/markets-entry.ts) ----
@@ -96,7 +97,7 @@ export function marketColumns(quote: MarketQuote, marker = marketMarker(quote), 
   const owner = quote.provider ?? provider;
   if (quote.dailyLimitReset || quote.retrySeconds !== undefined || quote.cached || quote.error?.startsWith('twelve-') || quote.error?.startsWith('fmp-')) {
     const title = `${displaySymbol(quote.symbol)} · ${marketQuoteStatus(quote, owner)}`;
-    return { ...state, title, right: ok(quote.last) ? formatPrice(quote.last) : '' };
+    return { ...state, title, right: ok(quote.last) ? instrumentPrice(quote.symbol, quote.last) : '' };
   }
   const title = quote.name ? `${displaySymbol(quote.symbol)}  ${quote.name}` : displaySymbol(quote.symbol);
   if (quote.error || !ok(quote.last)) {
@@ -104,7 +105,7 @@ export function marketColumns(quote: MarketQuote, marker = marketMarker(quote), 
     return { ...state, title, right };
   }
   const pct = ok(quote.changePct) ? ` ${formatPct(quote.changePct)}` : '';
-  return { ...state, title, right: `${formatPrice(quote.last)}${pct}` };
+  return { ...state, title, right: `${instrumentPrice(quote.symbol, quote.last)}${pct}` };
 }
 
 // ---- Times ----
@@ -280,8 +281,15 @@ export function intradayFacts(view: IntradayView): string[] {
   ].filter(Boolean);
 }
 
-export const intradayPrice = (view: IntradayView, value: number) =>
-  / Curncy$|^[A-Z]{3}\/[A-Z]{3}(?::|$)|^[A-Z]{6}=X$/.test(view.symbol) ? fixed(value, 4) : formatPrice(value);
+// Price digits by asset class (markets-asset-class.ts priceDigits): Bitcoin 44,281.53, EURUSD 1.0842, USDJPY 155.23,
+// an index 2 digits. Shares, ETFs and funds keep the watchlist rule (formatPrice). Before asset classes every Curncy
+// showed 4 digits (Bitcoin 44281.5300).
+export const instrumentPrice = (symbol: string, value: number) => {
+  const assetClass = assetClassOf(symbol);
+  return listedClass(assetClass) || assetClass === 'other' ? formatPrice(value) : fixed(value, priceDigits(value, assetClass));
+};
+
+export const intradayPrice = (view: IntradayView, value: number) => instrumentPrice(view.symbol, value);
 
 export function intradaySource(view: IntradayView, provider: string, error?: string): string {
   return sourceLine({ ok: true, provider, source: view.source, asOf: view.asOf, delayNote: view.delayNote ?? '',
@@ -352,7 +360,7 @@ export function detailLines(detail: MarketDetail, now = Date.now()): string[] {
   }
   else {
     const change = [ok(quote.change) ? formatChange(quote.change) : '', ok(quote.changePct) ? formatPct(quote.changePct) : ''].filter(Boolean).join('  ');
-    lines.push(`${formatPrice(quote.last)}${quote.currency ? ` ${quote.currency}` : ''}${change ? `  ${change}` : ''}`);
+    lines.push(`${instrumentPrice(detail.symbol, quote.last)}${quote.currency ? ` ${quote.currency}` : ''}${change ? `  ${change}` : ''}`);
     const trade = tradeText(quote.time, now);
     const index = isMarketIndex(detail.symbol);
     const showCap = !index && ok(quote.marketCap) && quote.marketCap > 0;

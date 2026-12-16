@@ -69,11 +69,16 @@ export function bloombergSecurity(input) {
   return security.length <= MAX_SECURITY_LENGTH ? security : null;
 }
 
+// The yellow keys a lookup row may carry besides Equity (the worker searches every asset class since 2026-12-15) and
+// the ticker each must have: one or two parts, as instrumentListRequest answers them ('XBTUSD Curncy', 'SPX Index',
+// 'CT10 Govt', 'GCA Comdty').
+const LOOKUP_OTHER = /^[A-Za-z0-9][A-Za-z0-9./-]*(?: [A-Za-z0-9][A-Za-z0-9./-]*)? (?:Index|Curncy|Comdty|Govt|Corp|Mtge|Muni|Pfd|M-Mkt)$/i;
+
 export function bloombergStockListing(row) {
-  // Instruments returns parse keys such as AVAV US<equity>. The pricing API
-  // expects AVAV US Equity. Option contracts also carry the equity tag.
+  // Instruments returns parse keys such as AVAV US<equity>; the worker turns them into AVAV US Equity (an older worker
+  // passes the parse key through). Option contracts also carry the equity tag and fail the two-part form.
   const raw = typeof row?.symbol === 'string' ? row.symbol.trim().replace(/\s*<equity>$/i, ' Equity') : '';
-  if (!/^[A-Za-z0-9][A-Za-z0-9./-]* [A-Za-z0-9]{2} Equity$/i.test(raw) || typeof row?.name !== 'string') return;
+  if (!(/^[A-Za-z0-9][A-Za-z0-9./-]* [A-Za-z0-9]{2} Equity$/i.test(raw) || LOOKUP_OTHER.test(raw)) || typeof row?.name !== 'string') return;
   const symbol = bloombergSecurity(raw);
   if (!symbol) return;
   // The worker's description of the row (markets-bloomberg.py LOOKUP_FIELDS). Each field is optional and passed on
@@ -85,13 +90,16 @@ export function bloombergStockListing(row) {
   const primary = typeof row.primary === 'string' && /^[A-Za-z0-9./*-]{1,20} [A-Za-z0-9]{2}$/.test(row.primary)
     ? bloombergSecurity(row.primary + ' Equity') : undefined;
   const composite = typeof row.composite === 'string' && /^[A-Za-z0-9]{2}$/.test(row.composite) ? row.composite.toUpperCase() : undefined;
+  // CRNCY and BASE_CRNCY: the two sides of a pair (app/src/markets-asset-class.ts bloombergClass).
+  const currencyCode = value => typeof value === 'string' && /^[A-Za-z0-9]{2,6}$/.test(value) ? value.toUpperCase() : undefined;
+  const currency = currencyCode(row.currency), base = currencyCode(row.base);
   return { ...listing, ...(type && { type }), ...(group && { group }), ...(company && { company }),
-    ...(primary && { primary }), ...(composite && { composite }) };
+    ...(primary && { primary }), ...(composite && { composite }), ...(currency && { currency }), ...(base && { base }) };
 }
 
-// Rows the lookup route passes on: the worker asks Bloomberg for 50 (markets-bloomberg.py LOOKUP_RESULTS) and adds
+// Rows the lookup route passes on: the worker asks Bloomberg for 100 (markets-bloomberg.py LOOKUP_RESULTS) and adds
 // up to 10 primary listings.
-export const BLOOMBERG_LOOKUP_ROWS = 60;
+export const BLOOMBERG_LOOKUP_ROWS = 110;
 
 // The fields of a watchlist row (one BDP for the whole list). Checked against the live Terminal with a field search
 // (FieldInfoRequest) on the date in docs/markets.md; the time of the last trade comes from LAST_UPDATE_DT + TIME,

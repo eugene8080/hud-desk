@@ -33,8 +33,9 @@ import { intentFailureFromError, intentMessages, isPhoneUnderstanding, parseUnde
   understandVoice, STOCK_MARKET_NONE, type IntentFailure, type IntentProvider, type IntentRanking, type IntentScreen, type Understanding } from './voice-intent';
 import { createKeyField, type KeyFieldHandle } from './phone-key-field';
 import { VOICE_JARVIS_ORDER, voiceCommandRows, type VoiceJarvisId } from './voice-commands';
-import { defaultStockMarket, marketLookupText, marketMatchExchange, parseMarketLookup, sameStockMarket, resolveMarketLookup, spokenMarketExchange, spokenMarketSources,
-  type MarketLookup, type MarketLookupTrace, type MarketMatch } from './markets-lookup';
+import { defaultStockMarket, marketLookupText, marketMatchExchange, matchFacts, parseMarketLookup, sameStockMarket, resolveMarketLookup, spokenMarketExchange, spokenMarketSources,
+  STOCK_CHOICE_LIMIT, type MarketLookup, type MarketLookupTrace, type MarketMatch } from './markets-lookup';
+import { listedClass, rememberAssetClass } from './markets-asset-class';
 import { batteryRate, createWakeBattery } from './wake-word-battery';
 import { BATTERY_GROUPS, BATTERY_SAMPLE_MS, batteryPercent, createBatteryRecorder, createBatteryStore, summarizeBatteryLog } from './battery-log';
 import { markWakeTiles, paintMarketWakeHome, paintPixelListWakeHome, paintPixelTextWakeHome, pixelTextWakeSlot, WAKE_HOME_LIST_NATIVE, WAKE_HOME_LIST_PIXEL, WAKE_HOME_TEXT_NATIVE, WAKE_HOME_TEXT_SLOT_NATIVE } from './wake-targets';
@@ -10884,7 +10885,7 @@ let lastUnderstanding: { mode: ActiveUnderstanding; when: number; heard: string;
 
 function wakeIntentProvider(mode: Understanding): IntentProvider | undefined {
   if (mode === 'local' && wakeIntentReady) return request => api.wakeIntent(intentMessages(request), request.choices.map(choice => choice.id),
-    request.markets?.map(row => row.id));
+    request.markets?.map(row => row.id), request.assetClasses?.map(row => row.id));
   if (isPhoneUnderstanding(mode) && phoneAiAvailable()) return request => phoneAi.voiceIntent(request, mode);
   if (mode === 'jev' && wakeJevReady && wakeJevKey?.saved) {
     const revision = connectionRevision;
@@ -12396,6 +12397,8 @@ async function runSpokenStock(lookup: MarketLookup, prompt: NonNullable<typeof w
     const origin = wakePrompt;
     if (!origin || !alive() || !sameSource()) return false;
     origin.dispatching = true;
+    // The class the provider reported decides the company view, the price digits and the chart (markets-asset-class.ts).
+    rememberAssetClass(match.symbol, matchFacts(match).assetClass);
     try {
       if (activeModule !== 'markets') { selectModule('markets'); cancelModuleSwitch(); }
       const stillValid = () => alive() && wakePrompt === origin && !origin.closing && !wakePauseReason();
@@ -12440,16 +12443,20 @@ async function runSpokenStock(lookup: MarketLookup, prompt: NonNullable<typeof w
           const verdict = await understandStock(transcript, candidates, result.preferences ?? {}, understand).catch(() => undefined);
           const selectedMatch = verdict?.match;
           decision(`understanding-${mode}-${call}`, result.lookup, selectedMatch?.symbol, result.provider,
-            `market=${verdict?.market ?? '-'} names=${verdict?.namesCompany ?? '-'} ${counted}`);
+            `market=${verdict?.market ?? '-'} names=${verdict?.namesCompany ?? '-'} class=${verdict?.assetClass ?? '-'} ${counted}`);
           if (!valid() || mode !== wakeUnderstanding) return false;
           if (verdict?.namesCompany !== undefined && verdict.namesCompany < 50) {
             decision('ask-company', result.lookup, '', result.provider, `names=${verdict.namesCompany} ${counted}`);
             return guide(tr('wakeStockWhichCompany'));
           }
+          // The kind of instrument the speaker meant ("chart for gold" -> commodity): only candidates of that class
+          // stay, when there are any (docs/markets.md, "Asset classes").
+          const ofClass = verdict?.assetClass ? candidates.filter(match => matchFacts(match).assetClass === verdict.assetClass) : [];
+          const pool = ofClass.length ? ofClass : candidates;
           const spokenMarket = verdict?.market && verdict.market !== STOCK_MARKET_NONE && !result.lookup.exchange
             ? verdict.market : undefined;
           if (spokenMarket) {
-            const local = candidates.filter(match => sameStockMarket(marketMatchExchange(match), spokenMarket));
+            const local = pool.filter(match => sameStockMarket(marketMatchExchange(match), spokenMarket));
             // The search returned no line in the market named: search again in that market (once: the new
             // lookup has an exchange, so this branch cannot repeat).
             if (!local.length) {
@@ -12460,9 +12467,17 @@ async function runSpokenStock(lookup: MarketLookup, prompt: NonNullable<typeof w
             offered = local;
           } else {
             const home = defaultStockMarket(result.preferences);
-            const foreignOverHome = selectedMatch && !result.lookup.exchange && marketMatchExchange(selectedMatch) !== home
-              && candidates.some(match => marketMatchExchange(match) === home && !match.depositary);
-            if (selectedMatch && !foreignOverHome) return choose(selectedMatch, active);
+            // A foreign listing chosen over a home-market one asks first. An instrument without a venue (a pair, an
+            // index, a commodity) is never foreign.
+            const foreignOverHome = selectedMatch && !result.lookup.exchange && listedClass(matchFacts(selectedMatch).assetClass)
+              && marketMatchExchange(selectedMatch) !== home
+              && pool.some(match => marketMatchExchange(match) === home && !match.depositary);
+            if (selectedMatch && pool.includes(selectedMatch) && !foreignOverHome) return choose(selectedMatch, active);
+            if (ofClass.length && ofClass.length !== candidates.length) {
+              // One named instrument of the class asked for opens; otherwise the class's own shortlist is offered.
+              if (ofClass.length === 1 && !ofClass[0].inferred) return choose(ofClass[0], active);
+              offered = ofClass.slice(0, STOCK_CHOICE_LIMIT);
+            }
           }
         }
       }

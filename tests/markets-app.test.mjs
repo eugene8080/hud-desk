@@ -29,7 +29,8 @@ const axes = load('markets-chart-axes.ts', { require: name => (name === './i18n'
 const intraday = load('markets-intraday.ts', { require: () => axes });
 const twelve = load('markets-twelve-data.ts', { URL, AbortSignal, require: () => intraday });
 const fmp = load('markets-fmp.ts', { URL, AbortSignal, require: () => intraday });
-const imports = { './i18n': i18n, './markets-chart-axes': axes, './markets-twelve-data': twelve, './markets-fmp': fmp, './markets-intraday': intraday };
+const imports = { './markets-asset-class': load('markets-asset-class.ts', {}), './i18n': i18n, './markets-chart-axes': axes, './markets-twelve-data': twelve, './markets-fmp': fmp, './markets-intraday': intraday };
+imports['./markets-lookup'] = load('markets-lookup.ts', { require: name => imports[name] });
 imports['./markets-combined'] = load('markets-combined.ts', { URL, AbortSignal, require: name => imports[name] });
 imports['./coding-read'] = load('coding-read.ts');
 const marks = imports['./markets-read'] = load('markets-read.ts', { require: name => imports[name] });

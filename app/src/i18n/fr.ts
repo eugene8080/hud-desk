@@ -1496,6 +1496,7 @@ export const fr: Record<Key, string> = {
   marketsRemoved: "{0} retiré",
   marketsEmptyPhone: "Aucun ticker pour l'instant. Ajoutez-en un ci-dessous.",
   marketsFull: "{0} tickers au maximum",
+  marketsAddPick: "Plusieurs résultats. Touchez-en un pour l’ajouter :",
   marketsPhoneChoice: "Twelve Data (téléphone, votre clé)",
   marketsBloombergChoice: "Bloomberg (via votre PC)",
   marketsDemoChoice: "Données de démo (mode démo)",

@@ -2,6 +2,7 @@ import type { DailySeriesView, IntradayView, MarketDetail, MarketQuote } from '.
 import type { MarketsCache } from './markets-cache';
 import { thinIntradayPoints } from './markets-intraday';
 import { marketSearchTerm, twelveLookupSymbol, type MarketLookup, type MarketMatch } from './markets-lookup';
+import { listedClass, twelveClass } from './markets-asset-class';
 
 function numeric(value: unknown): number | undefined {
   if (typeof value !== 'number' && (typeof value !== 'string' || !value.trim())) return undefined;
@@ -478,15 +479,23 @@ export function createTwelveDataReader(request: typeof fetch = fetch, now = Date
         if (!response.ok || error) throw new Error('twelve-unavailable');
         const data = (result as { data?: unknown } | null)?.data;
         if (!Array.isArray(data)) return [];
+        // Every instrument type the search returns (asset classes, 2026-12-16): its instrument_type gives the class
+        // (markets-asset-class.ts twelveClass). A listed security keeps its venue suffix (0700:HKEX); a pair, a
+        // cryptocurrency or an index is quoted by its plain symbol (BTC/USD), which Twelve Data prices from its
+        // default source, so the same pair from several crypto exchanges becomes one row.
         return data.flatMap((row): MarketMatch[] => {
           if (typeof row?.symbol !== 'string' || typeof row?.instrument_name !== 'string') return [];
           const exchange = typeof row.exchange === 'string' ? row.exchange : '';
           const mic = typeof row.mic_code === 'string' ? row.mic_code : '';
           const country = typeof row.country === 'string' ? row.country : '';
-          const symbol = twelveDataSymbol(twelveLookupSymbol(row.symbol, exchange, mic, country));
-          return symbol && /stock|equity|adr|depositary/i.test(row.instrument_type ?? '')
-            ? [{ symbol, name: row.instrument_name.slice(0, 96), exchange: exchange || mic || country,
-              ...(/adr|depositary/i.test(row.instrument_type) && { depositary: true }) }] : [];
+          const facts = twelveClass(row.instrument_type, row.symbol);
+          if (!facts) return [];
+          const listed = listedClass(facts.assetClass) || facts.assetClass === 'other';
+          const symbol = twelveDataSymbol(listed ? twelveLookupSymbol(row.symbol, exchange, mic, country) : row.symbol);
+          return symbol ? [{ symbol, name: row.instrument_name.slice(0, 96), exchange: listed ? exchange || mic || country : '',
+            assetClass: facts.assetClass, ...(facts.derivative && { derivative: true }),
+            ...(facts.base && { pairBase: facts.base }), ...(facts.quote && { pairQuote: facts.quote }),
+            ...(/adr|depositary/i.test(row.instrument_type) && { depositary: true }) }] : [];
         });
       });
     },

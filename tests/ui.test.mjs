@@ -40,7 +40,7 @@ const marketModules = Object.create(null);
 marketModules['./markets-lookup'] = appLoader()('markets-lookup');
 marketModules['./markets-voice-directory'] = appLoader()('markets-voice-directory');
 marketModules['./markets-synthetic.mjs'] = synthetic;
-for (const name of ['coding-read', 'phone-key-field', 'markets-cache', 'markets-read', 'markets-chart-axes', 'markets-intraday', 'markets-twelve-data', 'markets-fmp', 'markets-combined', 'markets-desk', 'markets']) {
+for (const name of ['markets-asset-class', 'coding-read', 'phone-key-field', 'markets-cache', 'markets-read', 'markets-chart-axes', 'markets-intraday', 'markets-twelve-data', 'markets-fmp', 'markets-combined', 'markets-desk', 'markets']) {
   const exports = {};
   const source = ts.transpileModule(readFileSync(new URL(`../app/src/${name}.ts`, import.meta.url), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -6797,7 +6797,7 @@ test('Jarvis stock lookup asks for a cut-off name, confirms an inferred listing,
     assert.deepEqual([...asked[0].choices].map(choice => choice.id), ['STOCK_1', 'NONE_OF_THE_ABOVE']);
     assert.ok(asked[0].markets.some(row => row.id === 'SW') && asked[0].markets.at(-1).id === 'UNSPECIFIED');
     assert.match(asked[0].namesCompany, /company/);
-    assert.ok(decisions().some(line => /^Stock decision understanding-jev-1 .*listing=\[META US Equity\].*market=UNSPECIFIED names=98 candidates=1$/.test(line)));
+    assert.ok(decisions().some(line => /^Stock decision understanding-jev-1 .*listing=\[META US Equity\].*market=UNSPECIFIED names=98 class=- candidates=1$/.test(line)));
     assert.match(decisions().at(-1), /^Stock decision chosen .*listing=\[META US Equity\]/);
     await h.debounce();
     // Jev says no company is named: ask instead of opening Bloomberg's guess.

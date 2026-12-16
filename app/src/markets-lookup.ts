@@ -1,11 +1,33 @@
+import { bloombergClass, listedClass, symbolClass, type AssetClass, type ClassFacts } from './markets-asset-class';
+
 export type SpokenMarketProvider = 'bloomberg' | 'twelve-data' | 'fmp';
-export type MarketLookup = { query: string; ticker: boolean; exchange?: string; source?: SpokenMarketProvider; view: 'chart' | 'page' };
-// type / group / company / primary / composite come from Bloomberg's description of a search row
+// `guessed`: the ticker reading came only from the word's shortness ("gold", "ether": speech recognition lowercases
+// tickers, so a short lowercase word may be one). Such a lookup also ranks instruments whose names match.
+export type MarketLookup = { query: string; ticker: boolean; exchange?: string; source?: SpokenMarketProvider; view: 'chart' | 'page';
+  guessed?: boolean };
+// type / group / company / primary / composite / currency / base come from Bloomberg's description of a search row
 // (bridge/markets-bloomberg.py LOOKUP_FIELDS: SECURITY_TYP, SECURITY_TYP2, ID_BB_COMPANY, the primary security's
-// ticker and composite exchange, COMPOSITE_EXCH_CODE). `inferred` marks a listing kept only because the provider ranked
-// it high although its name does not contain the spoken words (Facebook -> Meta Platforms): it is never opened unasked.
+// ticker and composite exchange, COMPOSITE_EXCH_CODE, CRNCY, BASE_CRNCY). `inferred` marks a listing kept only because
+// the provider ranked it high although its name does not contain the spoken words (Facebook -> Meta Platforms): it is
+// never opened unasked. assetClass / derivative / pairBase / pairQuote: the normalised class (markets-asset-class.ts),
+// set by the Twelve Data and FMP adapters from their own metadata and by the ranking for Bloomberg rows.
 export type MarketMatch = { symbol: string; name: string; exchange?: string; depositary?: boolean; type?: string; group?: string;
-  company?: string; primary?: string; composite?: string; inferred?: boolean };
+  company?: string; primary?: string; composite?: string; inferred?: boolean; currency?: string; base?: string;
+  assetClass?: AssetClass; derivative?: boolean; pairBase?: string; pairQuote?: string };
+
+// A row's class facts: what its provider adapter set, else Bloomberg's description, else the symbol's form.
+export function matchFacts(match: MarketMatch): ClassFacts {
+  if (match.assetClass) return { assetClass: match.assetClass, ...(match.derivative && { derivative: true }),
+    ...(match.pairBase && { base: match.pairBase }), ...(match.pairQuote && { quote: match.pairQuote }) };
+  return bloombergClass(match) ?? { assetClass: symbolClass(match.symbol) };
+}
+
+// The row with its class facts written on it (what the glasses, the watchlist and the Understanding labels read).
+export function classifiedMatch(match: MarketMatch): MarketMatch {
+  const facts = matchFacts(match);
+  return { ...match, assetClass: facts.assetClass, ...(facts.derivative && { derivative: true }),
+    ...(facts.base && { pairBase: facts.base }), ...(facts.quote && { pairQuote: facts.quote }) };
+}
 export type MarketLookupTrace = { provider: string; query: string; count: number; error: string; stage: 'search' | 'direct' };
 export type MarketLookupResult = {
   provider: string;
@@ -72,6 +94,10 @@ export const stockMarketNames: Record<string, string> = {
 const COMMAND_WORDS = new Set('a an the me my for of on in stock stocks share shares chart charts page pages open show quote price ticker symbol company up please'.split(' '));
 const COMMAND_ALONE = new Set('the for of stock stocks chart charts page pages quote price ticker symbol company'.split(' '));
 
+// The app's own screens and lists, which "open X" means before any instrument (voice-commands.ts and wake-word.ts
+// own those commands; a misheard one must not become a market lookup).
+const APP_WORDS = /\b(?:a\.? ?i\.?|ai|chats?|coding|code|e-?mails?|mail|inbox|messag\w*|reader|news|markets?|menu|settings?|watchlists?|home|history|help|commands?|screens?|modules?|lists?|workspaces?|sessions?|pages?|options?|targets?|numbers?)\b/i;
+
 export function commandWordsOnly(query: string) {
   const words = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
   return words.length > 0 && words.every(word => COMMAND_WORDS.has(word)) && (words.length > 1 || COMMAND_ALONE.has(words[0]));
@@ -100,7 +126,16 @@ export function parseMarketLookup(input: string, guided = false): MarketLookup |
   if (/^(?:find|look up|search for) (?:a |the )?stock$/i.test(text)) return { query: '', ticker: false, view: 'page', ...(source && { source }) };
   const action = /^(?:(?:open|show|bring|pull)(?: up)?(?: me)?(?: up)? |take me to |let me see )(?:the |a )?/i;
   const body = text.replace(action, '');
-  const requested = /^(stock charts?|stock pages?|charts?)(?: for| of| on) (.+)$/i.exec(body);
+  // "price of bitcoin", "quote for EURUSD", "chart for gold": every asset class, not only stocks (2026-12-16).
+  const requested = /^(stock charts?|stock pages?|charts?|prices?|quotes?)(?: for| of| on) (.+)$/i.exec(body);
+  // "open ether", "open gold": the verb open and one or two words that are not a glasses command (those matched
+  // before this parser runs, wake-word.ts matchWakeCommand), not the app's own screens and not command words alone.
+  // Other verbs ("show", "bring up", "pull up") stay with the screens: "Bring up the watchlist", "Pull up the
+  // investments screen". Possessives and pointers ("open my mail", "open the second option") name something else.
+  const opened = /^open /i.test(text) && body !== text && !/^(?:stock|chart|page|price|quote)s?\b/i.test(body)
+    && !/\b(?:my|your|our|his|her|their|this|that|these|those|it|next|previous|last|first|second|third)\b/i.test(body)
+    && !APP_WORDS.test(body)
+    && /^[\p{L}\p{N}][\p{L}\p{N}.&'’-]*(?: [\p{L}\p{N}][\p{L}\p{N}.&'’-]*)?$/u.test(body) && !commandWordsOnly(body);
   const find = /^(?:find|look up|search for) (?:the )?stock (?:for )?(.+)$/i.exec(text);
   const stock = body !== text ? /^stock (?:for )?(.+)$/i.exec(body) : null;
   const tail = /^(.+?) (?:stock )?chart$/i.exec(body);
@@ -108,7 +143,7 @@ export function parseMarketLookup(input: string, guided = false): MarketLookup |
   const bare = /^[a-z\d./-]+ (?:[a-z][ .-]+)?[a-z]{1,2}$/i.test(text) && spokenMarketExchange(text.slice(text.indexOf(' ') + 1))
     || spelledTicker(text) || /^google$/i.test(text)
     || /^[a-z0-9]{6,8}$/i.test(text) && gluedMarketLookup({ query: text, ticker: true, view: 'page' });
-  let query = (requested?.[2] ?? stock?.[1] ?? tail?.[1] ?? find?.[1] ?? (equity || bare || guided ? text : undefined))
+  let query = (requested?.[2] ?? stock?.[1] ?? tail?.[1] ?? find?.[1] ?? (opened ? body : undefined) ?? (equity || bare || guided ? text : undefined))
     ?.replace(/^(?:the )?(?:(?:ticker|symbol|company)(?: symbol)? )/i, '').trim();
   // A stock command whose name was cut off: ask "Which company?" (runSpokenStock) instead of searching the words.
   if (query && (requested || stock || find || tail) && commandWordsOnly(query)) {
@@ -135,13 +170,15 @@ export function parseMarketLookup(input: string, guided = false): MarketLookup |
   if (spelled) query = spelled;
   // Speech recognition often lowercases short tickers. Longer single words
   // keep name search unless the user actually dictated ticker form.
-  const named = !!(requested || stock || find || guided) && /^\p{Lu}\p{Ll}+$/u.test(query);
-  const ticker = !!spelled || yellow || !named && /^[a-z0-9]{1,5}$/i.test(query)
-    || /^[a-z\d]+[.-][a-z\d]{1,3}$/i.test(query);
-  if (!requested && !stock && !equity && !find && !guided && !bare && !ticker && !exchange
+  const named = !!(requested || stock || find || guided || opened) && /^\p{Lu}\p{Ll}+$/u.test(query);
+  const shapedTicker = !!spelled || yellow || /^[a-z\d]+[.-][a-z\d]{1,3}$/i.test(query);
+  const ticker = shapedTicker || !named && /^[a-z0-9]{1,5}$/i.test(query);
+  // Only the word's length says ticker: a lowercase word of three to five letters ("gold", "ether") may be a name too.
+  const guessed = ticker && !shapedTicker && /^[a-z]{3,5}$/.test(query);
+  if (!requested && !stock && !equity && !find && !guided && !opened && !bare && !ticker && !exchange
     && normalize(query) !== 'google' && !gluedMarketLookup({ query, ticker, view: 'chart' })) return;
-  if (!requested && !stock && !equity && !find && !guided && !/^[a-z0-9.\- ]{1,60}$/i.test(query)) return;
-  return { query: ticker ? query.toUpperCase() : query, ticker, exchange,
+  if (!requested && !stock && !equity && !find && !guided && !opened && !/^[a-z0-9.\- ]{1,60}$/i.test(query)) return;
+  return { query: ticker ? query.toUpperCase() : query, ticker, exchange, ...(guessed && { guessed: true }),
     ...(source && { source }), view: tail || /charts?$/i.test(requested?.[1] ?? '') ? 'chart' : 'page' };
 }
 
@@ -220,17 +257,37 @@ export function defaultStockMarket(preferences: MarketPreferences = {}) {
   return best;
 }
 
-// Bloomberg's SECURITY_TYP / SECURITY_TYP2 words for lines that are not the company's shares: ETPs and leveraged
-// notes ("Leverage Shares 3x Facebook ETP", group "Mutual Fund"), warrants ("Equity WRT"), options, preferreds,
-// rights, private companies ("Private Comp"). Kept when the user asked for such a product.
-const NON_EQUITY = /\b(?:ETP|ETF|ETN|Fund|Option|WRT|Warrant|Right|Pref|Preferred|Private|Note|Cert|Index|Future|Bond)\b/i;
-const PRODUCT_WORDS = /\b(?:etfs?|etps?|etns?|funds?|warrants?|preferreds?|prefs?|options?|leveraged|inverse|[23] ?x)\b/i;
+// Words that ask for a product rather than an issuer's shares or the instrument itself ("Facebook 3x ETP").
+const PRODUCT_WORDS = /\b(?:etfs?|etps?|etns?|funds?|warrants?|preferreds?|prefs?|options?|futures?|leveraged|inverse|[23] ?x)\b/i;
 
-function equityLine(match: MarketMatch) {
-  // An undescribed row (FMP, Twelve Data, an older bridge, a failed BDP) is ranked by name as before.
-  if (!match.company) return true;
-  if (!match.type && !match.group) return false;
-  return !NON_EQUITY.test(`${match.type ?? ''} ${match.group ?? ''}`);
+// Which rows a lookup keeps, by class (docs/markets.md, "Asset classes"). Without product words: no options, warrants,
+// preferreds, swaps or private companies (class other), and a described Bloomberg equity-key row only when its type is
+// known. ETFs and funds stay, ranked as trackers below anything whose own name matches (scoredMarketMatches).
+function keptRow(match: MarketMatch, facts: ClassFacts, products: boolean) {
+  if (products) return true;
+  if (facts.assetClass === 'other') return false;
+  // An undescribed row (an older bridge, a failed BDP) is ranked by name as before.
+  return !(match.company && !match.type && !match.group);
+}
+
+// The instrument a tracker or a derivative is about outranks it when the words match equally well: the index before
+// its ETFs, spot gold before its futures.
+const tracker = (facts: ClassFacts) => facts.assetClass === 'etf' || facts.assetClass === 'fund';
+
+// Class nouns some providers end an instrument's name with ("S&P 500 INDEX", "Euro United States Dollar Spot"). The
+// spoken name rarely says them, so they are ignored when comparing the whole name.
+const CLASS_NOUNS = /(?:\s+(?:index|spot|cross|composite|price))+$/i;
+
+// Every spoken word starts a word of the name, in the spoken order ("euro dollar" -> "Euro / United States Dollar
+// Cross"): 2 in order and from the name's first word, 1 in order, 0 in any order, -1 not all present.
+function wordOrder(spoken: string, name: string) {
+  const words = spoken.toLowerCase().normalize('NFKD').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  const named = name.toLowerCase().normalize('NFKD').split(/[^\p{L}\p{N}]+/u).filter(Boolean);
+  if (words.length < 2) return -1;
+  const at = words.map(word => named.findIndex(part => part.startsWith(word)));
+  if (at.some(index => index < 0)) return -1;
+  const ordered = at.every((index, i) => i === 0 || index > at[i - 1]);
+  return ordered ? (at[0] === 0 ? 2 : 1) : 0;
 }
 
 type Ranked = { match: MarketMatch; rank: number };
@@ -247,7 +304,9 @@ function collapseListings(lookup: MarketLookup, rows: readonly MarketMatch[], ho
   const companies = new Map<string, Ranked[]>();
   const out: Ranked[] = [];
   rows.forEach((match, rank) => {
-    if (!match.company) out.push({ match, rank });
+    // Only listed securities collapse by issuer: Bloomberg gives every currency cross one shared ID_BB_COMPANY
+    // (305221 for XBTUSD, EURUSD and XAUUSD alike), so a pair, an index or a future keeps its own row here.
+    if (!match.company || !listedClass(matchFacts(match).assetClass)) out.push({ match, rank });
     else {
       const group = companies.get(match.company) ?? [];
       group.push({ match, rank });
@@ -286,42 +345,116 @@ export function scoredMarketMatches(lookup: MarketLookup, matches: readonly Mark
   if (!wanted) return [];
   const home = defaultStockMarket(preferences);
   const products = PRODUCT_WORDS.test(lookup.query);
+  // A guessed ticker ("gold") is scored as a name: an exact ticker counts, but no more than a name that starts with
+  // the word, and Bloomberg's order breaks the tie (XAU Curncy before GOLD US for "gold").
+  const tickerMode = lookup.ticker && !lookup.guessed;
   const valid = matches.filter(match => typeof match?.symbol === 'string' && typeof match.name === 'string'
-    && (products || equityLine(match)));
-  const unique = new Map<string, { match: MarketMatch; score: number }>();
-  for (const { match, rank } of collapseListings(lookup, valid, home)) {
+    && keptRow(match, matchFacts(match), products));
+  const unique = new Map<string, { match: MarketMatch; score: number; rank: number; capped: boolean }>();
+  for (const { match: row, rank } of collapseListings(lookup, valid, home)) {
+    const match = classifiedMatch(row);
+    const facts = matchFacts(match);
+    const listed = listedClass(facts.assetClass);
     const market = marketMatchExchange(match);
     if (lookup.exchange && !sameMarket(market, lookup.exchange)) continue;
     const ticker = tickerKey(match.symbol.split(/[ :]/)[0]), root = tickerKey(marketTicker(match.symbol));
     const name = normalize(match.name);
     const exactTicker = ticker === wantedTicker || root === wantedTicker;
-    const issuer = normalize(match.name.replace(/\s*\([^()]+\)$/, '')
+    // A listed security's trailing parenthesis is its venue ("Alphabet Inc (Tradegate)"); on an index it is a variant
+    // ("S&P 500 (TR)") and stays part of the name.
+    const issuer = normalize((listed ? match.name.replace(/\s*\([^()]+\)$/, '') : match.name).replace(CLASS_NOUNS, '')
       .replace(/(?:[,\s]+(?:inc\.?|corp\.?|corporation|company|holdings?|group|ltd\.?|limited|plc))+$/i, ''));
+    // A pair is named by its base before " / " ("Bitcoin / United States Dollar Cross" is bitcoin, priced in dollars).
+    const pairBase = facts.base && /\s\/\s/.test(match.name) ? normalize(match.name.split(/\s\/\s/)[0]) : '';
     const depositary = match.depositary || /depositary|depository|\b[AG]DR\b|unsponsored/i.test(match.name);
+    const order = wordOrder(lookup.query, match.name);
     // A domestic ordinary share is preferred to a receipt. Among equally plausible
     // equity listings, prioritize the home market, the watchlist, and then opening history.
-    const named = lookup.ticker && exactTicker ? 105 : name === wanted || issuer === wanted ? 104
-      : name.startsWith(wanted) ? 90 : exactTicker ? 87 : name.includes(wanted) ? 76 : ticker.startsWith(wanted) ? 65 : 0;
-    // A described common stock the provider ranked high is kept even when its name differs from the words spoken
-    // (Bloomberg's first row for "Facebook" is META US). It scores below any name match and is marked inferred.
-    // When the user named a product ("Facebook 3x ETP") the inferred rows are the products, not the shares.
-    const inferred = !named && !!match.company && !lookup.ticker && (products ? !equityLine(match) : equityLine(match));
+    // Separate spoken words found as words in the same order from the name's start ("euro dollar" -> "Euro / United
+    // States Dollar Cross") outrank the words run together inside a longer name ("... Eurodollar Rates").
+    let named = tickerMode && exactTicker ? 105 : name === wanted || issuer === wanted || pairBase === wanted ? 104
+      : name.startsWith(wanted) ? 90 : order === 2 ? 88 : exactTicker ? 87 : name.includes(wanted) ? 76
+        : order === 1 ? 74 : order === 0 ? 60 : ticker.startsWith(wanted) ? 65 : 0;
+    // A tracker (ETF, fund) whose name holds the words ranks below the instrument it tracks and below an inferred
+    // issuer (Facebook -> META, not "Leverage Shares 3x Facebook ETP"), unless its ticker was spoken or a product was
+    // asked for. A future or forward ranks below the spot instrument with the same name.
+    const capped = !!named && !products && !exactTicker && tracker(facts);
+    if (capped) named = Math.min(named, 40);
+    if (named && !products && facts.derivative) named = Math.max(1, named - 20);
+    // A described row the provider ranked high is kept even when its name differs from the words spoken
+    // (Bloomberg's first row for "Facebook" is META US; for "US 10 year treasury" CT10 Govt). It scores below any
+    // name match and is marked inferred. When the user named a product ("Facebook 3x ETP") the inferred rows are the
+    // products, not the shares. Trackers and derivatives are never inferred.
+    const described = !!(match.company || match.type || match.group || row.assetClass);
+    const inferred = !named && !tickerMode && described && (products
+      ? tracker(facts) || facts.assetClass === 'other'
+      : !tracker(facts) && !facts.derivative && (!listed || !!match.company));
     const relevance = named || (inferred ? Math.max(1, 60 - rank) : 0);
     if (!relevance) continue;
-    const preferredHome = !lookup.exchange && market === home && !depositary;
-    const score = relevance + (preferredHome ? 10 : 0) + (match.symbol.endsWith(` ${home} Equity`) ? 2 : 0)
+    // An instrument without a venue (a pair, an index, a commodity, a bond) counts as being in the home market.
+    const preferredHome = !lookup.exchange && (listed ? market === home && !depositary : true);
+    const score = relevance + (preferredHome ? 10 : 0) + (!listed || match.symbol.endsWith(` ${home} Equity`) ? 2 : 0)
       - (depositary ? 13 : 0) + (preferences.watchlist?.includes(match.symbol) ? 5 : 0)
       + (preferences.recent?.includes(match.symbol) ? 3 : 0);
     const kept = inferred ? { ...match, inferred: true } : match;
-    if (score && score > (unique.get(match.symbol)?.score ?? 0)) unique.set(match.symbol, { match: kept, score });
+    if (score && score > (unique.get(match.symbol)?.score ?? 0)) unique.set(match.symbol, { match: kept, score, rank, capped });
   }
-  const ranked = [...unique.values()].sort((a, b) => b.score - a.score);
+  // Trackers found only by name are a last resort: with any other row they leave the candidate list too (an equity
+  // lookup's candidates stay shares only, as before asset classes; "S&P 500" offers SPX, not its ETFs).
+  const rows = [...unique.values()];
+  const others = rows.some(row => !row.capped);
+  const ranked = rows.filter(row => !others || !row.capped).sort((a, b) => b.score - a.score || a.rank - b.rank);
   // Bloomberg can return the same US stock on the composite and several US
   // venues. Preserve distinct issuers and foreign listings.
   const listingKey = (match: MarketMatch) => match.symbol.split(' ')[0] + ':' + normalize(match.name.replace(/\s*\([^()]+\)$/, ''));
   const us = new Set(ranked.filter(({ match }) => / US Equity$/.test(match.symbol)).map(({ match }) => listingKey(match)));
-  return ranked.filter(({ match }) => !(/ U[NWQAPV] Equity$/.test(match.symbol) && us.has(listingKey(match))))
-    .slice(0, STOCK_CANDIDATE_LIMIT);
+  return collapseByClass(lookup, ranked.filter(({ match }) => !(/ U[NWQAPV] Equity$/.test(match.symbol) && us.has(listingKey(match)))), home)
+    .slice(0, STOCK_CANDIDATE_LIMIT).map(({ match, score }) => ({ match, score }));
+}
+
+// The quote currency a pair is preferred in when two pairs of one base score the same (XBTUSD over XBTEUR). Fixed at
+// USD: a watchlist entry is a bare symbol, so its quote currency is not known without a lookup behind it.
+const PREFERRED_QUOTE = 'USD';
+
+// The per-class rules after scoring (docs/markets.md, "Asset classes"), one place, by metadata, never by name:
+//   equity, etf, fund  one line per issuer. Bloomberg rows were collapsed by ID_BB_COMPANY (collapseListings). Rows
+//                      without a company id (FMP, Twelve Data) collapse by issuer name: when the issuer has a line in
+//                      the home market, its lines in other markets drop out (a spoken market keeps them).
+//   fx, crypto, commodity pairs   one pair per base asset (XBT, EUR, XAU): the best score, then the pair quoted in
+//                      USD, then spot over a future, then the provider's order.
+//   index              the index itself: trackers and futures already rank below it (scoredMarketMatches).
+type Scored = { match: MarketMatch; score: number; rank: number };
+function collapseByClass(lookup: MarketLookup, ranked: Scored[], home: string): Scored[] {
+  const pairKey = (match: MarketMatch) => {
+    const facts = matchFacts(match);
+    return facts.base && ['fx', 'crypto', 'commodity'].includes(facts.assetClass) ? `${facts.assetClass}:${facts.base}` : undefined;
+  };
+  const better = (a: Scored, b: Scored) => {
+    if (a.score !== b.score) return a.score > b.score;
+    const usd = (row: Scored) => matchFacts(row.match).quote === PREFERRED_QUOTE ? 1 : 0;
+    if (usd(a) !== usd(b)) return usd(a) > usd(b);
+    const spot = (row: Scored) => matchFacts(row.match).derivative ? 0 : 1;
+    if (spot(a) !== spot(b)) return spot(a) > spot(b);
+    return a.rank < b.rank;
+  };
+  const pairs = new Map<string, Scored>();
+  for (const row of ranked) {
+    const key = pairKey(row.match);
+    if (key && (!pairs.has(key) || better(row, pairs.get(key)!))) pairs.set(key, row);
+  }
+  // Issuers seen in the home market, for rows without a company id.
+  const issuerKey = (match: MarketMatch) => normalize(match.name.replace(/\s*\([^()]+\)$/, '')
+    .replace(/(?:[,\s]+(?:inc\.?|corp\.?|corporation|company|co\.?|holdings?|group|ltd\.?|limited|plc|ag|sa|se|nv))+$/i, ''));
+  const loose = (match: MarketMatch) => !match.company && listedClass(matchFacts(match).assetClass);
+  // A depositary receipt in the home market does not count: the issuer's own shares abroad stay (0700:HKEX, not TCEHY).
+  const atHome = new Set(lookup.exchange ? [] : ranked.filter(({ match }) => loose(match) && !match.depositary
+    && marketMatchExchange(match) === home).map(({ match }) => issuerKey(match)));
+  return ranked.filter(row => {
+    const key = pairKey(row.match);
+    if (key) return pairs.get(key) === row;
+    if (loose(row.match) && atHome.has(issuerKey(row.match))) return marketMatchExchange(row.match) === home;
+    return true;
+  }).sort((a, b) => b.score - a.score || a.rank - b.rank);
 }
 
 export function rankedMarketMatches(lookup: MarketLookup, matches: readonly MarketMatch[], preferences: MarketPreferences = {}) {
@@ -403,9 +536,10 @@ export async function resolveMarketLookup(lookup: MarketLookup, providers: reado
       const exact = rows.filter(row => typeof row?.symbol === 'string' && (tickerKey(marketTicker(row.symbol)) === tickerKey(request.query)
         || tickerKey(row.symbol.split(/[ :]/)[0]) === tickerKey(request.query)));
       const preferences = options.preferences?.(provider.id);
-      const pool = request.ticker && (strict || exact.length) ? exact : rows;
+      // A guessed ticker ("gold") keeps every row: the exact-ticker lines compete with instruments named by the word.
+      const pool = request.ticker && (strict || exact.length) && !(request.guessed && !strict) ? exact : rows;
       const matches = rankedMarketMatches(request, pool, preferences);
-      if (matches.length && (!request.ticker || exact.length)) {
+      if (matches.length && (!request.ticker || exact.length || request.guessed && !matches.every(match => match.inferred))) {
         pools.set(request, scoredMarketMatches(request, pool, preferences).map(({ match }) => match));
         return matches;
       }

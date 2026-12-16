@@ -283,8 +283,8 @@ test('Twelve Data symbol discovery preserves a foreign venue and debits one cred
     ] });
   });
   const matches = await reader.lookup(parseMarketLookup('700 HK equity'), 'fake-twelve-key');
-  assert.equal(matches.length, 1);
-  assert.equal(matches[0].symbol, '700:HKEX');
+  // Every instrument type is kept and classed from instrument_type (asset classes, 2026-12-16); the ranking narrows.
+  assert.deepEqual(matches.map(match => [match.symbol, match.assetClass]), [['700:HKEX', 'equity'], ['700', 'bond']]);
   assert.equal(rankedMarketMatches(parseMarketLookup('700 HK equity'), matches).length, 1);
   assert.equal(reader.creditsToday(), 1);
 });

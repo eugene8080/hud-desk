@@ -26,6 +26,7 @@ export function loadCompanyModules(globals = {}) {
   imports['./fine-text'] = load('fine-text.ts', { Uint8ClampedArray });
   imports['./markets-chart-axes'] = load('markets-chart-axes.ts');
   imports['./markets-intraday'] = load('markets-intraday.ts');
+  imports['./markets-asset-class'] = load('markets-asset-class.ts');
   imports['./markets-lookup'] = load('markets-lookup.ts');
   imports['./markets-voice-directory'] = load('markets-voice-directory.ts');
   imports['./markets-twelve-data'] = load('markets-twelve-data.ts', { URL, AbortSignal });
