@@ -1,17 +1,13 @@
-import { jarvisPhrase, VOICE_JARVIS_ORDER, type VoiceJarvisId } from './voice-commands';
+import { VOICE_JARVIS_ORDER, type VoiceJarvisId } from './voice-commands';
 import { matchWakeCommand, wakeNumberCorrection, type WakeCommand } from './wake-word';
 
-export const VOICE_INTENT_MODEL = 'openai/gpt-4.1-nano';
 export const VOICE_INTENT_JEV_MODEL = 'typesafe/jev-router';
-export type PhoneUnderstanding = 'openrouter' | 'jev-openrouter';
-export type Understanding = 'local' | 'jev' | PhoneUnderstanding | 'off';
-
-export function isPhoneUnderstanding(value: string | null | undefined): value is PhoneUnderstanding {
-  return value === 'openrouter' || value === 'jev-openrouter';
-}
+export type Understanding = 'local' | 'jev' | 'jev-openrouter' | 'off';
+export type ActiveUnderstanding = Exclude<Understanding, 'off'>;
 
 export function parseUnderstanding(value: string | null | undefined): Understanding {
-  return value === 'jev' || value === 'off' || isPhoneUnderstanding(value) ? value : 'local';
+  if (value === 'openrouter') return 'off';
+  return value === 'jev' || value === 'off' || value === 'jev-openrouter' ? value : 'local';
 }
 export type IntentRequest = {
   transcript: string;
@@ -46,7 +42,7 @@ export function intentFailureFromError(error: unknown): IntentFailure {
   return readIntentFailure(error) ?? { reason: name === 'TimeoutError' ? 'timeout' : name === 'SyntaxError' ? 'invalid' : 'unavailable' };
 }
 
-const meanings: Partial<Record<VoiceJarvisId, string>> = {
+const meanings: Record<VoiceJarvisId, string> = {
   markets: 'Open the Markets watchlist or holdings list, with no particular security named',
   coding: 'Open Coding sessions or coding workspaces',
   email: 'Open the Email inbox list',
@@ -58,7 +54,20 @@ const meanings: Partial<Record<VoiceJarvisId, string>> = {
   next: 'Turn forward one page in the current view',
   previous: 'Turn back one page in the current view',
   recent: 'Show recently visited places or items',
+  nextModule: 'Switch to the next module or app section in the navigation order',
+  previousModule: 'Switch to the previous module or app section in the navigation order',
+  refresh: 'Reload or update the content of the current screen',
+  menu: 'Open the current screen’s actions and options, like a long-press or context menu',
+  commands: 'Open the help page listing voice commands and keyboard shortcuts (command list, command menu, shortcuts, help)',
+  stop: 'End the current Jarvis listening session and stop taking voice commands for this turn',
+  select: 'Open the visible row numbered <N> (choose item <N> from the list)',
+  page: 'Jump directly to page <N> in the current document or paged view',
+  percent: 'Jump to the <N> percent position in the current document',
 };
+
+// Calibrated separately because Ollama reports its own scores and PC Jev reports Choice probabilities.
+// See the paraphrase benchmark in docs/voice-commands.md.
+export const voiceIntentAutoRunScore: Record<ActiveUnderstanding, number> = { local: 88, jev: 87, 'jev-openrouter': 94 };
 
 export type IntentScreen = {
   module: string;
@@ -90,26 +99,29 @@ export function intentChoices(screen: IntentScreen, text: string): IntentChoice[
   if (/\bzero\b|(?<!\d)0(?!\d)/.test(text.toLowerCase())) numbers.add(0);
   const slots = (id: 'page' | 'percent', max: number, min: number): IntentChoice[] =>
     [...numbers].filter(n => n >= min && n <= max).map(n => ({
-      id: `${id}_${n}`, label: jarvisPhrase(id).replace('<N>', String(n)),
+      id: `${id}_${n}`, label: meanings[id].replace('<N>', String(n)),
       action: id === 'page' ? { page: n } : { percent: n },
     }));
 
   return [...VOICE_JARVIS_ORDER.flatMap((id): IntentChoice[] => {
     if (!screen.commands.has(id)) return [];
-    if (id === 'select') return screen.targets.map((target, i) => ({
-      id: `select_${i + 1}`, label: `Open numbered option ${i + 1}${target ? `: ${target}` : ''}`
-        + (correction === i + 1 ? ' (possible speech recognition variant of this number)' : ''),
-      action: { select: i + 1 }, confirm: true,
-    }));
+    if (id === 'select') return screen.targets.map((target, i) => {
+      const number = i + 1;
+      const meaning = meanings[id].replaceAll('<N>', String(number));
+      const correctionHint = correction === number ? ' (possible speech recognition variant of this number)' : '';
+      // PC Jev accepts choice labels of at most 180 characters, including speech-recognition hints.
+      const targetLabel = target ? `: ${target}`.slice(0, 180 - meaning.length - correctionHint.length) : '';
+      return { id: `select_${number}`, label: meaning + targetLabel + correctionHint, action: { select: number }, confirm: true };
+    });
     if (id === 'page') return slots(id, screen.lastPage ?? 0, 1);
     if (id === 'percent') return slots(id, 100, 0);
-    return [{ id, label: meanings[id] ?? jarvisPhrase(id), action: id }];
+    return [{ id, label: meanings[id], action: id }];
   }), { id: NOT_NAVIGATION, label: 'Not a request to move between screens: a question, a lookup, a stock or price, a mail '
     + 'action, a request for an AI, unclear or incidental speech, or several commands' }];
 }
 
 export async function understandVoice(text: string, screen: IntentScreen, provider: IntentProvider,
-  followUp = false): Promise<Verdict> {
+  followUp = false, minConfidence = voiceIntentAutoRunScore.local): Promise<Verdict> {
   const invalid = { kind: 'retry', failure: { reason: 'invalid' } } as const;
   if (!text.trim() || text.length > 600) return invalid;
   const choices = intentChoices(screen, text);
@@ -125,8 +137,16 @@ export async function understandVoice(text: string, screen: IntentScreen, provid
   if (!best || !next || next === best || !score(confidence) || !score(alternative)
     || confidence < alternative || confidence + alternative > 100) return invalid;
   const ranking: IntentRanking = [{ ...best, score: confidence }, { ...next, score: alternative }];
-  if (next.action && best.action && confidence >= 42 && confidence - alternative <= 20) return { kind: 'confirm', choices: ranking, ranking };
-  if (!best.action || confidence < 94 || confidence - alternative < 30) return { kind: 'retry', ranking };
+  // A shared number can produce both choices. Reject a classifier that swaps the spoken unit.
+  const saysPage = /\bpages?\b/i.test(text);
+  const saysPercent = /\bper\s*cent\b|%/i.test(text);
+  const matchesUnit = ({ id }: IntentChoice) => !(saysPage && !saysPercent && id.startsWith('percent_'))
+    && !(saysPercent && !saysPage && id.startsWith('page_'));
+  if (!matchesUnit(best)) return { kind: 'retry', ranking };
+  if (next.action && best.action && matchesUnit(next) && confidence >= 42 && confidence - alternative <= 20) {
+    return { kind: 'confirm', choices: ranking, ranking };
+  }
+  if (!best.action || confidence < minConfidence || confidence - alternative < 30) return { kind: 'retry', ranking };
   if (best.confirm || followUp) return { kind: 'confirm', choices: [ranking[0]], ranking };
   return { kind: 'run', choice: ranking[0], ranking };
 }

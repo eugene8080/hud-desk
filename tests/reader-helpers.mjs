@@ -1,14 +1,15 @@
 // Shared set-up for the Reader tests (2026-11-30): a bridge on a free port with a Reader in a
 // temporary library, stub engines, and polling helpers. Synthetic data only.
-import { mkdtempSync, readFileSync, existsSync, writeFileSync } from 'node:fs';
-import { rm } from 'node:fs/promises';
+import { mkdtempSync, readFileSync, existsSync, realpathSync, writeFileSync } from 'node:fs';
+import { lstat, mkdir, opendir, realpath, rm } from 'node:fs/promises';
 import { request } from 'node:http';
 import { once } from 'node:events';
 import { tmpdir } from 'node:os';
-import { join } from 'node:path';
+import { join, parse, relative, sep } from 'node:path';
 import { after } from 'node:test';
 import { fileURLToPath } from 'node:url';
 import { createBridge } from '../bridge/server.mjs';
+import { validateReaderFolder } from '../bridge/reader-folder-settings.mjs';
 
 export const TOKEN = 'reader-fixture-token';
 export const PRIVATE_HOST = 'device.example.test';
@@ -29,6 +30,27 @@ after(() => rm(fixtureRoot, { recursive: true, force: true, maxRetries: 5 }));
 process.env.CLAUDE_CONFIG_DIR = join(fixtureRoot, 'claude');
 export function tempDir(_t, name = 'hud-reader-test-') {
   return mkdtempSync(join(fixtureRoot, name));
+}
+
+// Present OS temp fixtures to the real folder validator under a synthetic top-level path.
+// This keeps the checks on fixture descendants without requiring a writable folder outside AppData
+// on Windows or /private on macOS. Filesystem operations still use the real temp folder.
+const temp = realpathSync(tmpdir());
+const tempPrefix = temp.endsWith(sep) ? temp : temp + sep;
+const virtualTemp = join(parse(temp).root, 'HudReaderTest');
+const tempPath = path => join(temp, relative(virtualTemp, path));
+const fixtureFolderIo = {
+  lstat: path => lstat(tempPath(path)),
+  mkdir: path => mkdir(tempPath(path)),
+  opendir: path => opendir(tempPath(path)),
+  realpath: async path => join(virtualTemp, relative(temp, await realpath(tempPath(path)))),
+};
+export async function validateTempReaderFolder(path, options) {
+  if (typeof path !== 'string' || !path.startsWith(tempPrefix)) {
+    return validateReaderFolder(path, { repo: fileURLToPath(new URL('..', import.meta.url)), ...options });
+  }
+  const validated = await validateReaderFolder(virtualTemp + sep + path.slice(tempPrefix.length), { ...options, io: fixtureFolderIo });
+  return tempPath(validated);
 }
 
 // A folder-intake fixture has its own empty News configuration, so starting it needs no public feeds.

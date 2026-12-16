@@ -1,7 +1,7 @@
 import type { AiCatalog, AiDetail, AiEngine, AiEngineChoice, AiItem, AiQuota, AiSettings, AiSummary, api } from './api';
 import { createIndexedDbBackend, type OfflineBackend } from './offline-store';
 import { maskApiKey } from './phone-key-field';
-import { intentFailureFromError, intentMessages, intentSchema, parseIntentJson, VOICE_INTENT_JEV_MODEL, VOICE_INTENT_MODEL, type IntentRequest, type PhoneUnderstanding } from './voice-intent';
+import { intentFailureFromError, intentMessages, intentSchema, parseIntentJson, VOICE_INTENT_JEV_MODEL, type IntentRequest } from './voice-intent';
 
 export const PHONE_AI = 'openrouter-phone';
 export const PHONE_AI_KEY_URL = 'https://openrouter.ai/keys';
@@ -616,14 +616,14 @@ export class PhoneAi {
     return this.transcriber === PHONE_AI_TRANSCRIBER_AUDIO && this.modelSupportsAudio(model) ? 'audio' : 'transcribe';
   }
 
-  async voiceIntent(request: IntentRequest, mode: PhoneUnderstanding = 'openrouter'): Promise<unknown> {
+  async voiceIntent(request: IntentRequest): Promise<unknown> {
     if (!this.keySaved) return { reason: 'missing-key' };
     try {
       const response = await this.fetcher(ROOT + '/chat/completions', {
         method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10_000),
         headers: { Authorization: 'Bearer ' + this.requireKey(), 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          model: mode === 'jev-openrouter' ? VOICE_INTENT_JEV_MODEL : VOICE_INTENT_MODEL,
+          model: VOICE_INTENT_JEV_MODEL,
           messages: intentMessages(request), temperature: 0, max_tokens: 96,
           provider: { require_parameters: true, data_collection: 'deny' },
           response_format: { type: 'json_schema', json_schema: { name: 'jarvis_intent', strict: true, schema: intentSchema(request.choices) } },

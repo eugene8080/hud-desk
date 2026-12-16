@@ -43,9 +43,11 @@ The choices are the navigation commands that apply on the current screen plus **
 lookups, stocks and prices, mail actions, requests for an AI, unclear or incidental speech, several commands). The
 providers are classifiers over this closed list: they return two IDs and two scores, never text.
 
-The app checks the two highest-ranked IDs and their scores before acting. Ollama and both OpenRouter options use
+The app checks the two highest-ranked IDs and their scores before acting. Ollama and Jev Router use
 constrained JSON with model-reported scores. For TypeSafe Jev through the PC, the bridge converts the two highest
-Choice probabilities to the same 0–100 scale. A score of at least 94 with a margin of at least 30 can run a command.
+Choice probabilities to the same 0–100 scale. Automatic navigation requires a score of at least 87 for PC Jev,
+88 for Ollama, or 94 for Jev Router, with a margin of at least 30 in each case. An inferred page or percentage
+choice must agree with the unit explicitly spoken.
 Close actionable scores (top score at least 42 and margin at most 20) open a two-choice picker. Inferred numbered
 selections and inferred actions during a follow-up window require confirmation even at a high score. Use the ring to
 select a row or say its selection number. A double-click cancels. The picker expires in 12 seconds. NOT_NAVIGATION, a
@@ -63,9 +65,10 @@ scores or a short reason why classification was unavailable. The phone keeps tha
 | --- | --- | --- |
 | **Local model (PC)** | On the paired PC in loopback Ollama. Uses the smallest installed completion model by default. | None |
 | **TypeSafe Jev (through your PC)** | The paired bridge sends unmatched transcripts, screen context and available command choices to TypeSafe. | Paste a TypeSafe key into the Hey Jarvis card and choose **Save on PC**. The phone shows **Saved on PC** with **Replace** and **Remove key**. |
-| **OpenRouter (phone)** | The phone sends unmatched transcripts and command choices to OpenRouter and its model provider, using `openai/gpt-4.1-nano`. | **AI Chat → On this phone** |
 | **TypeSafe Jev (OpenRouter, phone)** | The phone uses `typesafe/jev-router` on OpenRouter for unmatched transcripts and command choices, including when the PC bridge is absent. | **AI Chat → On this phone** |
 | **Off** | Built-in phrases and visible-number correction remain available. | None |
+
+A saved **OpenRouter (phone)** Understanding setting changes to **Off** when the app starts.
 
 Set `HUD_DESK_VOICE_INTENT_MODEL` on the bridge to choose another installed Ollama model. The separate
 transcription setting controls where the audio goes. With no PC bridge, **Speak a command** can send audio to
@@ -80,10 +83,9 @@ Jarvis on the built-in command path. A missing key makes no call. TypeSafe lists
 tokens with free output as of 2026-12-15. [TypeSafe API](https://docs.typesafe.ai/api/system-one) ·
 [Choice](https://docs.typesafe.ai/primitives/choice) · [Pricing](https://typesafe.ai/pricing)
 
-Both phone options use the saved AI Chat OpenRouter key directly from phone storage. The key goes only to OpenRouter.
+TypeSafe Jev on the phone uses the saved AI Chat OpenRouter key directly from phone storage. The key goes only to OpenRouter.
 With no key, a timeout or an invalid response, Jarvis uses the built-in command path. Jev Router selects the serving
-model for each request and the cost varies with that model. [Jev Router model and pricing](https://openrouter.ai/typesafe/jev-router) ·
-[GPT-4.1 Nano model and pricing](https://openrouter.ai/openai/gpt-4.1-nano)
+model for each request and the cost varies with that model. [Jev Router model and pricing](https://openrouter.ai/typesafe/jev-router)
 
 ### Classifier measurement
 
@@ -95,11 +97,41 @@ correctly. It ran 46 correct actions, offered six confirmations containing the c
 times, including two cold-load timeouts. There were zero wrong automatic actions in this fixture. Median classifier
 latency was 502 ms, p95 was 704 ms and the first request reached the 10,064 ms timeout. The sample measures
 decision latency and false actions on invented transcripts. It does not establish a population false-action rate.
-OpenRouter was checked with a strict-schema fake response and a successful browser preflight. No existing key
-was available to the benchmark runner, so live OpenRouter latency and accuracy remain open. The same runner
-accepts `--openrouter` with an explicitly configured `OPENROUTER_API_KEY` to run the paid replay.
-Jev's request, ranking, credential controls, call counting and error paths were checked against a fake HTTP
-server. Live Jev measurements await a TypeSafe key.
+Jev Router was checked with a strict-schema fixture response. The runner accepts `--openrouter` with an explicitly
+configured `OPENROUTER_API_KEY` to run the paid replay on `typesafe/jev-router`. Live latency and accuracy remain open.
+PC Jev's request, ranking, credential controls, call counting and error paths were checked against a fake HTTP
+server before the live paraphrase measurement below.
+
+#### Navigation paraphrases (2026-12-16)
+
+The [160-utterance fixture](../tests/fixtures/jarvis-paraphrases.json) contains 120 invented navigation paraphrases
+across all 20 supported command types and 40 other utterances. Both providers received the same fixture contexts
+and transcript text so this measures classification, including where the app's grammar would already match a phrase.
+PC Jev used the running bridge's saved credential, and local Ollama used `qwen3.8-27b-ctx32k:latest`. Only the fixture
+utterances and synthetic screen context were sent. Retry includes the expected rejection of non-navigation speech.
+
+| Provider | Descriptions and decision policy | Correct runs | Retry | Confirm | Wrong runs | Median ms |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| PC Jev | Prior labels, score ≥94 | 49 | 102 | 9 | 0 | 230 |
+| PC Jev | Expanded labels, score ≥94 | 60 | 93 | 7 | 0 | 231 |
+| PC Jev | Expanded labels, score ≥87 and unit check | 79 | 74 | 7 | 0 | 231 |
+| Ollama | Prior labels, score ≥94 | 84 | 70 | 6 | 0 | 513 |
+| Ollama | Expanded labels, score ≥94 | 93 | 60 | 6 | 1 | 547 |
+| Ollama | Expanded labels, score ≥88 and unit check | 94 | 60 | 6 | 0 | 547 |
+
+The final rows replay the recorded provider scores through the app decision policy. The old PC Jev labels
+retried “command list,” “keyboard shortcuts,” and “command menu.” With the new help-page description PC Jev
+ranked the right command at 98, 96, and 90 respectively, and Ollama ranked it at 98, 96, and 98. Ollama also
+gave `percent_100` a score of 98 for “jump to page one hundred.” The unit check rejects that action. Sweeping
+the score cutoff with the 30-point margin and the unit check gave the most correct automatic actions with zero
+wrong actions at 87 for PC Jev and 88 for Ollama. Every confirmation in the final rows included the expected
+command. These are in-fixture results for one Ollama model and one run per description set.
+
+Run `node scripts/benchmark-voice-intent.mjs --paraphrases` for Ollama or add `--jev` for the running local bridge.
+The Jev run takes the bridge's configured private host in `HUD_BENCHMARK_BRIDGE_HOST` and the path to its pairing
+token file in `HUD_BENCHMARK_BRIDGE_TOKEN_FILE`. It connects over loopback and reads only the bridge's key status
+before classification. `--legacy-labels` sends the original choice labels and `--legacy-threshold` applies the old
+94-point cutoff. Both flags use the current unit check.
 
 ## Stocks by voice (removed 2026-12-16)
 

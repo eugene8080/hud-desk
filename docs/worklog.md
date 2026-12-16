@@ -16,6 +16,20 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-16 UTC worker jarvis-classifiers (Codex GPT-6.2 Sol, task `task_4e27f590507f`). Removed standalone
+OpenRouter Understanding and persisted Off for its saved setting. Kept Local model, PC Jev, phone Jev Router and Off.
+Scoped the shared phone help keys to Jev Router in all nine locales. The `--openrouter` benchmark now uses
+`typesafe/jev-router` and completed all 83 fixture requests with a stub transport. Added descriptions for every
+Jarvis command and replayed 120 navigation paraphrases and 40 other utterances through the running bridge's Jev
+and local Ollama, before and after the descriptions. Final decision replay at score 87 for PC Jev and 88 for Ollama,
+with the 30-point margin and explicit page/percent check, gave 79 and 94 correct runs and zero wrong runs for both.
+All three reported help phrases ran on both providers in replay. Phone Jev Router keeps score 94. Measurements and
+commands are in [docs/voice-commands.md](voice-commands.md). TypeScript, the app build and the full suite passed
+(2,336 passed, 2 skipped, 0 failed). Concurrent test runs beside this worktree created transient export folders.
+A scoped rerun recorded all 18 export and library fixture allocations in OS temp and verified their cleanup at
+exit (44 passed). No matching directories remained beside the worktree or in OS temp. No bridge code, beta upload,
+push, or bridge restart in this worker.
+
 2026-12-16 UTC beta 1.0.389 (bridge 1.0.389): merged workers jarvis-strip (Claude Opus, 8d18910e), jarvis-audit (Codex GPT-6.2 Sol, 325582a6, docs only) and jarvis-popup-spike (Codex GPT-6.2 Sol, 7817adc7, docs and fixture only). Design: docs/jarvis-navigation.md (Eugene: Jarvis navigation only). jarvis-strip removed stock lookup, price questions, archive/star, new chat, ask-Claude, FALLBACK_CHAT, MARKETS_LOOKUP and the Send to AI Chat confirm and setting; Understanding offers navigation commands plus NOT_NAVIGATION; capture 2.5 s cap, 440 ms end, no hold; standby labels; detect power / detect level. Not done: simulator voice-exit check; voice-only Markets helpers left for a Markets task; phase 3 display (centred popup, HUD panel rework) open.
 
 2026-12-16 UTC worker jarvis-strip (Claude Opus 5.5, task `task_37e87b15d81b`), branch `eugene8080/jarvis-strip`,

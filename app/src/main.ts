@@ -29,8 +29,8 @@ import type { AiEngineChoice, NewsOverview, PictureEngine, ProcessingModel } fro
 import { calendarError, eventReviewLines, pendingEvent } from './ai-calendar';
 import { applyPage, extraDimmingLabel, getLang, LANG_AUTO, LANG_NAMES, parseLangPref, resolveLang, setLang, t as tr, type Key, type Lang, type LangPref } from './i18n';
 import { buildPowerLevelTimeline, createWakeWord, parseWakeFollowUp, POWER_LEVEL_HOLD_MS, POWER_LEVEL_OVERLOAD, randomPowerLevel, wakeCommandLabel, wakeNumberCorrection, wakeVocabulary, WAKE_COMMAND_PHRASES, WAKE_NUMBER_PHRASES, type WakeCommand, type WakePhase, wakeTimingLine } from './wake-word';
-import { intentFailureFromError, intentMessages, isPhoneUnderstanding, parseUnderstanding, readIntentFailure,
-  understandVoice, type IntentAction, type IntentFailure, type IntentProvider, type IntentRanking, type IntentScreen, type Understanding } from './voice-intent';
+import { intentFailureFromError, intentMessages, parseUnderstanding, readIntentFailure, understandVoice, voiceIntentAutoRunScore,
+  type ActiveUnderstanding, type IntentAction, type IntentFailure, type IntentProvider, type IntentRanking, type IntentScreen, type Understanding } from './voice-intent';
 import { createKeyField, type KeyFieldHandle } from './phone-key-field';
 import { VOICE_JARVIS_ORDER, voiceCommandRows, type VoiceJarvisId } from './voice-commands';
 import type { MarketLookup } from './markets-lookup';
@@ -10869,13 +10869,12 @@ let wakePrompt: { owner: Screen; module: GlassModule; page: typeof glassesState.
 type WakeChoice = { picker?: Screen; prompt: NonNullable<typeof wakePrompt>; timer?: ReturnType<typeof setTimeout>;
   run: (index: number, active: () => boolean) => Promise<boolean | void>; labels: string[] };
 let wakeChoice: WakeChoice | undefined;
-const understandingName = { local: 'Ollama', jev: 'Jev', openrouter: 'OpenRouter', 'jev-openrouter': 'Jev Router' };
-type ActiveUnderstanding = Exclude<Understanding, 'off'>;
+const understandingName = { local: 'Ollama', jev: 'Jev', 'jev-openrouter': 'Jev Router' };
 let lastUnderstanding: { mode: ActiveUnderstanding; when: number; heard: string; ranking?: IntentRanking; failure?: IntentFailure } | undefined;
 
 function wakeIntentProvider(mode: Understanding): IntentProvider | undefined {
   if (mode === 'local' && wakeIntentReady) return request => api.wakeIntent(intentMessages(request), request.choices.map(choice => choice.id));
-  if (isPhoneUnderstanding(mode) && phoneAiAvailable()) return request => phoneAi.voiceIntent(request, mode);
+  if (mode === 'jev-openrouter' && phoneAiAvailable()) return request => phoneAi.voiceIntent(request);
   if (mode === 'jev' && wakeJevReady && wakeJevKey?.saved) {
     const revision = connectionRevision;
     return async request => {
@@ -10889,7 +10888,7 @@ function wakeIntentProvider(mode: Understanding): IntentProvider | undefined {
   }
 }
 
-const phoneWakeAvailable = () => isPhoneUnderstanding(wakeUnderstanding) && !wakeReady && phoneAiAvailable()
+const phoneWakeAvailable = () => wakeUnderstanding === 'jev-openrouter' && !wakeReady && phoneAiAvailable()
   && !['off', 'bridge'].includes(phoneAi.transcriber ?? '');
 
 function renderVoiceUnderstanding() {
@@ -10913,8 +10912,8 @@ function renderVoiceUnderstanding() {
   const hint = $('wake-understanding-hint');
   if (hint) hint.textContent = tr(wakeUnderstanding === 'local'
     ? wakeIntentReady ? 'wakeIntentLocalHint' : 'wakeIntentLocalUnavailable'
-    : isPhoneUnderstanding(wakeUnderstanding)
-      ? phoneAiAvailable() ? 'wakeIntentRouterHint' : 'wakeIntentRouterKey'
+    : wakeUnderstanding === 'jev-openrouter'
+      ? phoneAiAvailable() ? 'wakeIntentJevRouterHint' : 'wakeIntentJevRouterKey'
       : wakeUnderstanding === 'jev' && wakeJevReady ? 'wakeIntentJevHint' : 'wakeIntentOffHint');
   const routerPrice = $('wake-jev-router-price');
   if (routerPrice) routerPrice.hidden = wakeUnderstanding !== 'jev-openrouter';
@@ -12376,7 +12375,7 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
   const badgeFor = (score: number) => mode === 'off' ? '' : `${understandingName[mode]} ${score}%`;
   const withBadge = (label: string) => intentBadge ? `${intentBadge} · ${label}` : label;
   if (attempted && !understand) {
-    const missing = isPhoneUnderstanding(mode) && !demoConnection || mode === 'jev' && wakeJevReady && wakeJevKey?.saved === false;
+    const missing = mode === 'jev-openrouter' && !demoConnection || mode === 'jev' && wakeJevReady && wakeJevKey?.saved === false;
     recordUnderstanding(mode, heard, { failure: { reason: missing ? 'missing-key' : 'unavailable' } });
   }
   // Understanding runs only for a paraphrase of a navigation command (docs/jarvis-navigation.md): its choices are the
@@ -12390,7 +12389,7 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
     // A slow provider must not look like a missed command: the transcript and "Understanding…" until it answers.
     void showWakeCaption(heard, tr('wakeIntentThinking'));
     try {
-      const verdict = await timeWakeWork('understand', understandVoice(heard, wakeIntentScreen(prompt), understand, inFollowUp));
+      const verdict = await timeWakeWork('understand', understandVoice(heard, wakeIntentScreen(prompt), understand, inFollowUp, voiceIntentAutoRunScore[mode]));
       if (!stillCurrent()) return;
       recordUnderstanding(mode, heard, { ranking: verdict.ranking, failure: verdict.kind === 'retry' ? verdict.failure : undefined });
       if (verdict.ranking) intentBadge = badgeFor(verdict.ranking[0].score);
@@ -14407,6 +14406,7 @@ async function loadPreferences() {
   wakeEnabled = (await prefs.get(WAKE_WORD_KEY)) === 'on';
   const understanding = await prefs.get(WAKE_UNDERSTANDING_KEY);
   wakeUnderstanding = parseUnderstanding(understanding);
+  if (understanding === 'openrouter') await prefs.set(WAKE_UNDERSTANDING_KEY, wakeUnderstanding).catch(() => {});
   const wakeUnderstandingSelect = document.getElementById('wake-understanding') as HTMLSelectElement | null;
   if (wakeUnderstandingSelect) wakeUnderstandingSelect.value = wakeUnderstanding;
   wakeIdleAnimOn = (await prefs.get(WAKE_IDLE_ANIM_KEY)) !== 'off';
