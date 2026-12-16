@@ -1669,6 +1669,7 @@ export const de: Record<Key, string> = {
   wakeStockWhichCompany: "Welches Unternehmen?",
   wakeStockLooking: "Suche bei {0}…",
   wakeIntentThinking: "Wird verstanden…",
+  wakeIntentChatConfirm: "An AI Chat senden?",
   wakeStockTryMarket: "Keine Aktie gefunden. Nenne einen Markt oder ein Unternehmen.",
   wakeStockSourceMissing: "{0} ist nicht eingerichtet.",
   wakeStockFallback: "Bei {0} nicht gefunden. Auf {1} öffnen?",

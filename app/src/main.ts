@@ -30,11 +30,11 @@ import { calendarError, eventReviewLines, pendingEvent } from './ai-calendar';
 import { applyPage, extraDimmingLabel, getLang, LANG_AUTO, LANG_NAMES, parseLangPref, resolveLang, setLang, t as tr, type Key, type Lang, type LangPref } from './i18n';
 import { buildPowerLevelTimeline, createWakeWord, parseWakeFollowUp, POWER_LEVEL_HOLD_MS, POWER_LEVEL_OVERLOAD, randomPowerLevel, wakeCommandLabel, wakeNumberCorrection, wakeVocabulary, WAKE_COMMAND_PHRASES, WAKE_NUMBER_PHRASES, WAKE_STOCK_PHRASES, type WakeCommand, type WakePhase, wakeTimingLine } from './wake-word';
 import { intentFailureFromError, intentMessages, isPhoneUnderstanding, parseUnderstanding, readIntentFailure, understandStock,
-  understandVoice, STOCK_MARKET_NONE, type IntentFailure, type IntentProvider, type IntentRanking, type IntentScreen, type Understanding } from './voice-intent';
+  understandVoice, explicitAiRequest, STOCK_MARKET_NONE, type IntentAction, type IntentFailure, type IntentProvider, type IntentRanking, type IntentScreen, type Understanding } from './voice-intent';
 import { createKeyField, type KeyFieldHandle } from './phone-key-field';
 import { VOICE_JARVIS_ORDER, voiceCommandRows, type VoiceJarvisId } from './voice-commands';
 import { defaultStockMarket, marketLookupText, marketMatchExchange, matchFacts, parseMarketLookup, sameStockMarket, resolveMarketLookup, spokenMarketExchange, spokenMarketSources,
-  STOCK_CHOICE_LIMIT, type MarketLookup, type MarketLookupTrace, type MarketMatch } from './markets-lookup';
+  STOCK_CHOICE_LIMIT, marketLookupFromSentence, type MarketLookup, type MarketLookupTrace, type MarketMatch } from './markets-lookup';
 import { listedClass, rememberAssetClass } from './markets-asset-class';
 import { batteryRate, createWakeBattery } from './wake-word-battery';
 import { BATTERY_GROUPS, BATTERY_SAMPLE_MS, batteryPercent, createBatteryRecorder, createBatteryStore, summarizeBatteryLog } from './battery-log';
@@ -11168,10 +11168,11 @@ const wakeWord = createWakeWord({
   // command did (wakeWorkTimings: understand, lookup, stock understanding, open) and the transcript.
   timing: (command, stages, heard) => {
     const line = wakeTimingLine(command, stages, wakeWorkTimings, heard);
+    const logged = wakeTimingLine(command, stages, wakeWorkTimings, heard, false);
     wakeWorkTimings = {};
     diag(line, true, 'wake-word-timing');
     console.info(line);
-    if (!demoConnection) void api.diagPage(line).catch(() => {});
+    if (!demoConnection) void api.diagPage(logged).catch(() => {});
   },
 });
 const wakeBattery = createWakeBattery(async () => {
@@ -12358,8 +12359,9 @@ async function offerWakeChoice(prompt: NonNullable<typeof wakePrompt>, labels: s
   return true;
 }
 
-function wakeIntentLabel(command: WakeCommand | 'FALLBACK_CHAT') {
+function wakeIntentLabel(command: IntentAction) {
   if (command === 'FALLBACK_CHAT') return tr('wakeIntentChat');
+  if (command === 'MARKETS_LOOKUP') return tr('wakeStock');
   if (typeof command === 'string') {
     const index = VOICE_JARVIS_ORDER.indexOf(command as VoiceJarvisId);
     if (index >= 0) {
@@ -12584,6 +12586,46 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
     const missing = isPhoneUnderstanding(mode) && !demoConnection || mode === 'jev' && wakeJevReady && wakeJevKey?.saved === false;
     recordUnderstanding(mode, heard, { failure: { reason: missing ? 'missing-key' : 'unavailable' } });
   }
+  // Sends the transcript to AI Chat's default engine (a Claude or Codex session, or a paid API). Reached only from an
+  // explicit request ("ask Claude ...") or a confirmation on the glasses, never from Understanding alone (2026-12-16:
+  // "what is the price of Bitcoin" started a Claude session: "I don't think users will appreciate it burning tokens
+  // randomly").
+  const sendChat = async (target: NonNullable<typeof wakePrompt>, alive: () => boolean): Promise<boolean> => {
+    if (!wakeChatFallback || !modules.includes('ai')) return false;
+    target.dispatching = true;
+    try {
+      if (activeModule !== 'ai') { selectModule('ai'); cancelModuleSwitch(); }
+      const sent = await startDefaultAiChat(() => { void aiHome(); }, null, undefined, heard,
+        () => alive() && wakeChatFallback && wakePrompt === target && !target.closing && !wakePauseReason());
+      if (wakePrompt === target) await closeWakePrompt(target, true);
+      if (alive()) {
+        if (!sent && current === target.owner && activeModule !== target.module) { selectModule(target.module); cancelModuleSwitch(); }
+        void showWakeResult('', withBadge(tr(sent ? 'wakeIntentChat' : 'wakeFailed')));
+      }
+      return !!sent;
+    } catch {
+      if (wakePrompt === target) await closeWakePrompt(target, true);
+      if (alive() && current === target.owner) {
+        if (activeModule !== target.module) { selectModule(target.module); cancelModuleSwitch(); }
+        void showWakeResult('', withBadge(tr('wakeFailed')));
+      }
+      return false;
+    } finally { target.dispatching = false; }
+  };
+  // AI Chat only on the glasses' word: one row, "Send to AI Chat?"; a tap, "yes" or "one" sends, "no", a double-click
+  // or 12 s without an answer does nothing.
+  const confirmChat = (target: NonNullable<typeof wakePrompt>, alive: () => boolean) => offerWakeChoice(target,
+    [clipBytes(tr('wakeIntentChatConfirm'), 32)], alive, (_index, valid) => wakePrompt ? sendChat(wakePrompt, valid) : Promise.resolve(false),
+    { approveOne: true });
+  // An action Understanding chose: a Markets lookup of the sentence, AI Chat (confirmed), or a glasses command.
+  const runIntent = (action: IntentAction, target: NonNullable<typeof wakePrompt>, alive: () => boolean, badge: string): Promise<boolean | void> =>
+    action === 'MARKETS_LOOKUP' ? runSpokenStock(marketLookupFromSentence(heard), target, alive, heard)
+      : action === 'FALLBACK_CHAT' ? sendChat(target, alive)
+        : runWakeCommand(action, alive, false, '', false, true, badge);
+  // "Ask Claude ...", "ask the AI ...": the user asked for the AI by name, so no Understanding call and no confirmation.
+  if (!resolved && !command && !failed && !inFollowUp && wakeChatFallback && modules.includes('ai') && explicitAiRequest(heard)) {
+    return sendChat(prompt, active);
+  }
   if (understand && mode !== 'off') {
     understood = true;
     const stillCurrent = () => active() && wakePrompt === prompt && !prompt.closing && current === prompt.owner
@@ -12599,30 +12641,14 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
       diag(`Hey Jarvis understanding ${mode} ${verdict.kind} ${Math.round(performance.now() - start)}ms`, true, 'wake-word-timing');
       if (verdict.kind === 'confirm') return offerWakeChoice(prompt,
         verdict.choices.map(choice => `${clipBytes(wakeIntentLabel(choice.action!), 32)} ${choice.score}%`),
-        active, (i, valid) => runWakeCommand(verdict.choices[i].action as WakeCommand, valid, false, '', false, true, badgeFor(verdict.choices[i].score)));
+        active, (i, valid) => wakePrompt ? runIntent(verdict.choices[i].action!, wakePrompt, valid, badgeFor(verdict.choices[i].score)) as Promise<boolean>
+          : Promise.resolve(false));
       if (verdict.kind === 'run') {
         if (verdict.choice.action === 'FALLBACK_CHAT') {
           if (!wakeChatFallback) return false;
-          prompt.dispatching = true;
-          try {
-            if (activeModule !== 'ai') { selectModule('ai'); cancelModuleSwitch(); }
-            const sent = await startDefaultAiChat(() => { void aiHome(); }, null, undefined, heard,
-              () => active() && wakeChatFallback && wakePrompt === prompt && !prompt.closing && !wakePauseReason());
-            if (wakePrompt === prompt) await closeWakePrompt(prompt, true);
-            if (active()) {
-              if (!sent && current === prompt.owner && activeModule !== prompt.module) { selectModule(prompt.module); cancelModuleSwitch(); }
-              void showWakeResult('', withBadge(tr(sent ? 'wakeIntentChat' : 'wakeFailed')));
-            }
-            return !!sent;
-          } catch {
-            if (wakePrompt === prompt) await closeWakePrompt(prompt, true);
-            if (active() && current === prompt.owner) {
-              if (activeModule !== prompt.module) { selectModule(prompt.module); cancelModuleSwitch(); }
-              void showWakeResult('', withBadge(tr('wakeFailed')));
-            }
-            return false;
-          } finally { prompt.dispatching = false; }
+          return explicitAiRequest(heard) ? sendChat(prompt, active) : confirmChat(prompt, active);
         }
+        if (verdict.choice.action === 'MARKETS_LOOKUP') return runSpokenStock(marketLookupFromSentence(heard), prompt, active, heard);
         command = verdict.choice.action;
       }
     } catch (error) {

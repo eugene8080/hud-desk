@@ -1663,6 +1663,7 @@ export const ja: Record<Key, string> = {
   wakeStockWhichCompany: "どの企業ですか？",
   wakeStockLooking: "{0}で検索中…",
   wakeIntentThinking: "理解中…",
+  wakeIntentChatConfirm: "AI Chatに送信しますか？",
   wakeStockTryMarket: "銘柄が見つかりません。市場か企業名を言ってください。",
   wakeStockSourceMissing: "{0} は設定されていません。",
   wakeStockFallback: "{0} では見つかりません。{1} で開きますか？",

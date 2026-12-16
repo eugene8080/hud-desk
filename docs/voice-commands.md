@@ -40,7 +40,12 @@ margin at most 20) open a two-choice picker. Inferred numbered selections, mail 
 actions during a follow-up window require confirmation even at a high score. Use the ring to select a row or say its
 selection number. A double-click cancels. The picker expires in 12 seconds. Low scores, invalid results and UNKNOWN
 ask for another attempt. **Send unmatched questions to AI Chat** is off by default. With it on, a high-scoring
-FALLBACK_CHAT on the initial command starts a new question with the configured AI Chat engine. A request for an
+FALLBACK_CHAT on the initial command does not send by itself (since 2026-12-16): the glasses ask **Send to AI Chat?**
+and a tap, “yes” or “one” sends; “no”, a double-click or 12 s without an answer sends nothing. A sentence that names
+the AI (“ask Claude …”, “ask the AI …”, “tell ChatGPT …”, `explicitAiRequest`) goes to AI Chat without Understanding
+or a confirmation. Understanding is also offered **MARKETS_LOOKUP** (a price, quote, chart or page of one named
+instrument) whenever Markets is a module: “what is the price of Bitcoin” started a Claude session on 2026-12-16,
+because the grammar had no question form and the only fitting choice was FALLBACK_CHAT. A request for an
 unsupported view such as “show me what's overdue” can only go to AI Chat if classified as an information question.
 
 The glasses show the Understanding provider and its score when it runs a command or asks you to try again with a scored result.
@@ -203,7 +208,10 @@ What Jarvis reads in a lookup (`app/src/markets-lookup.ts` parseMarketLookup):
   F M P"), also as Whisper spells them (Blumberg, 12 data). A source cut off after its preposition ("Stock chart for
   Google on...") leaves the name clean. "for ON" and "of IN" stay tickers. A named source that is not set up still
   answers "… is not set up."
-- Lead-ins: "I want (to see) …", "I'd like …", "Can I see …", "Can you show me …", "Give me …", "Get me …".
+- Lead-ins: "I want (to see) …", "I'd like …", "Can I see …", "Can you show me …", "Give me …", "Get me …",
+  "Tell me …", "What is / what's (the current) price of …".
+- Questions about one instrument: "how is gold doing", "how's Tesla trading", "what's bitcoin trading at", "how much is
+  ether (worth)" (one to three words; pronouns, app screens, "the market", weather and time are not instruments).
 - "Open the reader", "go to markets": "open the X" and "go to X" read as "open X".
 
 On the glasses: the transcript and **Looking up on Bloomberg…** while the providers search, the transcript and
@@ -217,7 +225,8 @@ handler that loads its page after returning gets up to 3 s. `scripts/check-voice
 close and go back from page 2 on the G2 simulator.
 
 **Timing line.** Every spoken command writes one line to the bridge log (`[app] Hey Jarvis …`) and to the phone's
-diagnostics (`wakeTimingLine`):
+diagnostics (`wakeTimingLine`). The phone's copy ends with the transcript; the bridge log's copy ends with the word count
+(`words=6`), as the bridge does not log transcripts (store/privacy-and-terms.md):
 
 ```
 Hey Jarvis stock-lookup total=9002ms cue=310ms capture=3400ms speechEnd=2700ms endpoint=700ms hold=1250ms
@@ -230,7 +239,7 @@ capture: wake word to end of capture; speechEnd: speech length; endpoint: silenc
 unfinished phrase; audio: audio sent to speech-to-text; transcribe: speech-to-text after capture (0 when the preview
 was reused); page: the whole command after the transcript, split into understand (Understanding of an unmatched
 command), lookup (provider searches), stockUnderstand (Understanding of the candidates) and open (opening the
-security). The transcript is in the line, at most 120 characters; there are no keys or provider data in it.
+security). The phone's transcript is at most 120 characters; there are no keys or provider data in either copy.
 
 ## Spoken number corrections
 

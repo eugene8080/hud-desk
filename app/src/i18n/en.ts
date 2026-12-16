@@ -1706,6 +1706,7 @@ export const en = {
   wakeStockWhichCompany: "Which company?",
   wakeStockLooking: "Looking up on {0}…",
   wakeIntentThinking: "Understanding…",
+  wakeIntentChatConfirm: "Send to AI Chat?",
   wakeStockTryMarket: "No stock found. Say a market or company.",
   wakeStockSourceMissing: "{0} is not set up.",
   wakeStockFallback: "Not found on {0}. Open on {1}?",

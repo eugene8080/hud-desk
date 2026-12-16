@@ -28,7 +28,9 @@ export type IntentRequest = {
 const STOCK_PAGE = 'stock lookup';
 const STOCK_NONE = 'NONE_OF_THE_ABOVE';
 export type IntentProvider = (request: IntentRequest) => Promise<unknown>;
-type IntentAction = WakeCommand | 'FALLBACK_CHAT';
+// MARKETS_LOOKUP (2026-12-16): a question about one named instrument ("what is the price of Bitcoin") is a Markets
+// lookup. Without it the only choice that fit such a question was FALLBACK_CHAT, which started a Claude session.
+export type IntentAction = WakeCommand | 'FALLBACK_CHAT' | 'MARKETS_LOOKUP';
 type IntentChoice = { id: string; label: string; action?: IntentAction; confirm?: boolean };
 export type IntentFailure = { reason: 'missing-key' | 'invalid' | 'timeout' | 'unavailable' | 'busy' }
   | { reason: 'http'; status: number };
@@ -52,7 +54,7 @@ export function intentFailureFromError(error: unknown): IntentFailure {
 }
 
 const meanings: Partial<Record<VoiceJarvisId, string>> = {
-  markets: 'Open Markets watchlist, prices, securities or holdings',
+  markets: 'Open the Markets watchlist or holdings list, with no particular security named',
   coding: 'Open Coding sessions or coding workspaces',
   email: 'Open the Email inbox list',
   chat: 'Open Messaging conversations',
@@ -112,9 +114,20 @@ export function intentChoices(screen: IntentScreen, text: string, allowChat: boo
     if (id === 'percent') return slots(id, 100, 0);
     return [{ id, label: meanings[id] ?? jarvisPhrase(id), action: id,
       confirm: id === 'archive' || id === 'star' || id === 'newChat' }];
-  }), ...(allowChat ? [{ id: 'FALLBACK_CHAT', label: 'An explicit question for AI Chat that no available command answers',
+  }), ...(screen.commands.has('markets') ? [{ id: 'MARKETS_LOOKUP', label: 'Show the price, quote, chart or page of one '
+    + 'named stock, company, ticker, currency, cryptocurrency, commodity, index, fund or bond (a Markets lookup)',
+    action: 'MARKETS_LOOKUP' as const }] : []),
+  ...(allowChat ? [{ id: 'FALLBACK_CHAT', label: 'An explicit question for AI Chat that no available command answers',
     action: 'FALLBACK_CHAT' as const }] : []),
   { id: 'UNKNOWN', label: 'Unclear, incidental speech, denied, unsupported, an unavailable target, or several commands' }];
+}
+
+// An explicit request for the AI (2026-12-16, Eugene: "I don't think users will appreciate it burning tokens
+// randomly"): only a sentence that starts by addressing an AI ("ask Claude ...", "ask the AI ...", "tell ChatGPT ...")
+// may go to AI Chat without a confirmation on the glasses.
+export function explicitAiRequest(text: string): boolean {
+  return /^(?:hey jarvis[, ]+)?(?:please )?(?:ask|tell|question for) (?:claude|codex|gemini|gpt|chat ?gpt|copilot|the ai|ai|a\.? ?i\.?|ai chat|the assistant|the model)\b/i
+    .test(text.normalize('NFKC').trim());
 }
 
 export async function understandVoice(text: string, screen: IntentScreen, provider: IntentProvider,

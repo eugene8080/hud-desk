@@ -1670,6 +1670,7 @@ export const es: Record<Key, string> = {
   wakeStockWhichCompany: "¿Qué empresa?",
   wakeStockLooking: "Buscando en {0}…",
   wakeIntentThinking: "Interpretando…",
+  wakeIntentChatConfirm: "¿Enviar a AI Chat?",
   wakeStockTryMarket: "No se encontró la acción. Di un mercado o una empresa.",
   wakeStockSourceMissing: "{0} no está configurado.",
   wakeStockFallback: "No se encontró en {0}. ¿Abrir en {1}?",

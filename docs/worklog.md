@@ -42,10 +42,24 @@ Blumberg and "12 data" spellings, a cut-off source preposition dropped, lead-ins
 go out, and the voice commands page shows "back · exit"; the '?' page's leave returns its page change and a spoken back
 waits up to 3 s for a page that loads after its handler returns (from a module list it reported "Could not run
 command" while the list loaded); one timing line per command in the bridge log (`[app] Hey Jarvis <command> total=…
-<stage>=… heard=[…]`, docs/voice-commands.md "Long commands"). Checks: tsc, app build, new
+<stage>=… words=N`; the phone's diagnostics copy has the transcript instead, as the bridge does not log transcripts,
+store/privacy-and-terms.md; docs/voice-commands.md "Long commands"). Priority bug from Eugene on beta 1.0.387 ("what
+is the price of Bitcoin" opened the Claude workspace and started a session): the restarted bridge's log shows wake
+session=2, two local-CPU transcriptions, no Stock line, then POST /api/ai/chats and `[ai] claude-workspace ...
+mode=fits`. Cause: the grammar read "price of X" only at the start of a sentence; the Understanding choices had no
+Markets option, so FALLBACK_CHAT was the only fit; a high-scoring FALLBACK_CHAT sent at once when "Send unmatched
+questions to AI Chat" was on. Fixed: question forms ("what is / what's / tell me the price of X", "how is X doing",
+"how much is X") are Markets lookups in the grammar; Understanding is offered MARKETS_LOOKUP whenever Markets is a
+module (the name is the sentence minus question and command words, `marketLookupFromSentence`); FALLBACK_CHAT never
+sends by itself: the glasses ask "Send to AI Chat?" (new key `wakeIntentChatConfirm`, nine languages) unless the
+sentence names the AI ("ask Claude …", `explicitAiRequest`), which skips Understanding. store/privacy-and-terms.md says
+so. Round trips (coordinator's TypeSafe note): "stock chart for google on bloomberg" makes 0 Understanding calls
+before the lookup and at most 1 after it (security, market, names_company and asset_class in one request), before and
+after this change; an unmatched sentence makes 1 command call before and after; no voice path made two Understanding
+calls, so none was merged. Checks: tsc, app build, new
 `tests/jarvis-long-commands.test.mjs` (12: the logged transcripts replayed through `wakeNeedsMore` and the parser, the
 bridge endpoint at 480/640 ms and 7 s, a held end that moves, hold expiry, no hold for a complete command or an old
-bridge, the timing line), updated wake-word and voice-commands tests; full suite FULLSUITE. Simulator (wake-word
+bridge, the timing line), updated wake-word and voice-commands tests; full suite 2,345 tests: 2,342 pass, 2 skipped, 1 fail (tests/jev-intent.test.mjs expected the Jev choice list without the new MARKETS_LOOKUP; expectation updated, that file and tests/voice-intent.test.mjs then 12 of 12), new UI test "Jarvis never starts an AI Chat session unasked" (price questions start no session and make no Understanding call; "Ask Claude ..." sends without one; a 98% FALLBACK_CHAT shows "Send to AI Chat?" and sends only after a tap). Simulator (wake-word
 fixture, demo data, `scripts/check-voice-exit-simulator.mjs`, new): "open coding" → "voice commands" → "exit" / "close"
 / "go back" each returned to the Coding list identical to the capture before (mean difference 0.00 against 9.93 for the
 commands page). bridge/ changed (`bridge/wake-word.mjs`): the release needs BRIDGE_VERSION and a bridge restart; the

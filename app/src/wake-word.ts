@@ -679,8 +679,10 @@ function wakeNumber(text: string, max: number): number | undefined {
 // The diagnostic line for one spoken command, also written to the bridge log (docs/voice-commands.md, "Long
 // commands"). total: wake word heard to command done (capture + transcribe + match + page). The wake stages in the
 // order they happen, then the work after the transcript (understand, lookup, stockUnderstand, open) and the
-// transcript itself, control characters removed, at most 120 characters.
-export function wakeTimingLine(command: WakeCommand | undefined, stages: WakeTimings, work: Record<string, number>, heard: string) {
+// transcript itself, control characters removed, at most 120 characters. withText false (the bridge log copy): the
+// word count instead of the words, as the bridge does not log transcripts (store/privacy-and-terms.md).
+export function wakeTimingLine(command: WakeCommand | undefined, stages: WakeTimings, work: Record<string, number>, heard: string,
+  withText = true) {
   const label = command ? wakeCommandLabel(command).replaceAll(' ', '-') : 'unmatched';
   const total = (stages.capture ?? 0) + (stages.transcribe ?? 0) + (stages.match ?? 0) + (stages.page ?? 0);
   const order = ['wakeDelay', 'wakePacket', 'cue', 'capture', 'speechEnd', 'endpoint', 'hold', 'audio', 'transcribe', 'match', 'page'] as const;
@@ -688,7 +690,7 @@ export function wakeTimingLine(command: WakeCommand | undefined, stages: WakeTim
     ...order.filter(stage => stages[stage] !== undefined).map(stage => `${stage}=${Math.round(stages[stage]!)}ms`),
     ...Object.entries(work).map(([stage, ms]) => `${stage}=${Math.round(ms)}ms`)];
   const text = heard.replace(/[\p{Cc}\p{Cf}]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
-  return `Hey Jarvis ${label} ${parts.join(' ')} heard=[${text}]`;
+  return `Hey Jarvis ${label} ${parts.join(' ')} ${withText ? `heard=[${text}]` : `words=${text ? text.split(' ').length : 0}`}`;
 }
 
 export function wakeCommandLabel(command: WakeCommand): string {

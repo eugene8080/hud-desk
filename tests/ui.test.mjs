@@ -6512,6 +6512,48 @@ test('Jarvis Understanding skips exact commands and executes a valid high-confid
   assert.match(h.elements.get('wake-intent-last').textContent, /Last result · .+ · Ollama · “Turn back one sheet\.” · .+ 97% · .+ 3%/);
 });
 
+// 2026-12-16, Eugene: "what is the price of Bitcoin" opened the Claude workspace and started a session ("I don't think
+// users will appreciate it burning tokens randomly"). A price question is Markets; AI Chat needs "ask Claude ..." or a
+// confirmation on the glasses, even with 'Send unmatched questions to AI Chat' on and Understanding answering it.
+test('Jarvis never starts an AI Chat session unasked: price questions are Markets, chat needs an explicit ask or a tap', async () => {
+  const setup = async follow => {
+    const fake = fakeAi(), calls = [];
+    const h = await harness(25, true, 'tap', '', 0, false, '', '', '', {
+      ...wakePaging, ai: fake.api,
+      // A follow-up window keeps the confirmation open for the tap (as the Understanding picker test).
+      ...(follow && { wakeWord: async (id, action) => action === 'follow' ? { capture: true } : wakePaging.wakeWord(id, action) }),
+      capabilities: { wakeWord: true, wakeIntent: true, modules: ['coding', 'ai', 'markets'], ai: ['local', 'claude'] },
+      storage: { ...wakePaging.storage, 'wake-chat-fallback': 'on' },
+      wakeIntent: async (messages, ids) => {
+        calls.push({ transcript: JSON.parse(messages[1].content).transcript, ids: [...ids] });
+        return { first: 'FALLBACK_CHAT', second: 'UNKNOWN', confidence: 98, alternative: 2 };
+      },
+    });
+    return { h, calls, created: () => fake.calls.filter(call => call[0] === 'create').length };
+  };
+  const plain = await setup(false);
+  for (const text of ['What is the price of Bitcoin?', 'Price of ether.', 'How is gold doing?']) {
+    await sayWake(plain.h, text, false);
+    assert.equal(plain.created(), 0, `${text} starts no AI session`);
+  }
+  assert.equal(plain.calls.length, 0, 'the grammar reads price questions; no Understanding call');
+  // Asked by name: sent without Understanding or a confirmation.
+  const named = await setup(false);
+  await sayWake(named.h, 'Ask Claude what the price of bitcoin is.', false);
+  assert.equal(named.calls.length, 0, 'no Understanding call for an explicit ask');
+  assert.equal(named.created(), 1);
+  // Understanding answers FALLBACK_CHAT at 98%: the glasses ask, nothing is sent until a tap.
+  const unclear = await setup(true);
+  await sayWake(unclear.h, 'What is the weather?', false);
+  assert.equal(unclear.calls.length, 1);
+  assert.ok(unclear.calls[0].ids.includes('MARKETS_LOOKUP'), 'the request offers a Markets lookup');
+  assert.equal(unclear.created(), 0, 'an unclear question is never sent by itself');
+  assert.match(unclear.h.pages.at(-1).textObject.map(box => box.content).join('\n'), /1\. Send to AI Chat\?/);
+  await unclear.h.tap();
+  await unclear.h.flush();
+  assert.equal(unclear.created(), 1, 'a tap on the confirmation sends it');
+});
+
 test('Jarvis puts both Understanding scores in the picker and shows the top score on retry', async () => {
   let answer = { first: 'previous', second: 'commands', confidence: 56, alternative: 44 };
   const h = await harness(25, true, 'tap', '', 0, false, '', '', '', {

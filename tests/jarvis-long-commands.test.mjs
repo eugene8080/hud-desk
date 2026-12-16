@@ -234,4 +234,38 @@ test('the timing line has the total, each stage, the work after the transcript a
     + 'audio=3300ms transcribe=402ms match=0ms page=5200ms lookup=2100ms stockUnderstand=900ms open=2000ms '
     + 'heard=[Stock chart for Google on Bloomberg.]');
   assert.match(wakeTimingLine(undefined, {}, {}, ''), /^Hey Jarvis unmatched total=0ms heard=\[\]$/);
+  // The bridge log's copy carries the word count, not the words (the bridge does not log transcripts).
+  assert.equal(wakeTimingLine('back', { capture: 100 }, {}, 'Go back.', false), 'Hey Jarvis back total=100ms capture=100ms words=2');
+});
+
+// 2026-12-16: "what is the price of Bitcoin" started a Claude session (no grammar form; Understanding had no Markets
+// choice; FALLBACK_CHAT ran unconfirmed). Price questions are Markets; only a named AI is an explicit AI request.
+test('price questions route to Markets, not AI; only "ask Claude / the AI" is an explicit AI request', () => {
+  const { marketLookupFromSentence } = load('markets-lookup');
+  const { explicitAiRequest, intentChoices } = appLoader({ globals: { AbortSignal } })('voice-intent');
+  const markets = {
+    'What is the price of Bitcoin?': 'bitcoin', "What's the price of ether?": 'ether', 'Price of ether.': 'ether',
+    'How is gold doing?': 'gold', "How's Tesla trading today?": 'tesla', 'How much is bitcoin worth?': 'bitcoin',
+    'What is the current price of gold?': 'gold', 'Tell me the price of bitcoin.': 'bitcoin',
+  };
+  for (const [text, query] of Object.entries(markets)) {
+    assert.equal(matchWakeCommand(text)?.stock?.query.toLowerCase(), query, text);
+    assert.equal(explicitAiRequest(text), false, text);
+  }
+  for (const text of ['What is the weather?', 'How are you doing?', 'How is the market doing?', 'How is my watchlist doing?',
+    'What time is it?', 'Ask Claude what the price of bitcoin is.']) {
+    assert.equal(matchWakeCommand(text), undefined, text);
+  }
+  for (const text of ['Ask Claude what the price of bitcoin is.', 'ask the AI why the sky is blue', 'Hey Jarvis, ask ChatGPT about it',
+    'Tell Codex to run the tests']) assert.equal(explicitAiRequest(text), true, text);
+  for (const text of ['What is the weather?', 'Can you ask him later', 'Claude, what is up', 'ask about the price']) {
+    assert.equal(explicitAiRequest(text), false, text);
+  }
+  // Understanding picked Markets for a sentence the grammar missed: the name is what is left after question words.
+  assert.equal(marketLookupFromSentence("How's bitcoin looking today?").query.toLowerCase(), 'bitcoin');
+  assert.equal(marketLookupFromSentence('What about the price?').query, '', 'no name: "Which company?"');
+  // The Markets choice is offered whenever Markets is a module on this screen.
+  const screen = { module: 'coding', page: 'module list', commands: new Set(['markets', 'coding']), targets: [] };
+  assert.ok(intentChoices(screen, 'what is bitcoin at', true).some(choice => choice.id === 'MARKETS_LOOKUP'));
+  assert.ok(!intentChoices({ ...screen, commands: new Set(['coding']) }, 'x', true).some(choice => choice.id === 'MARKETS_LOOKUP'));
 });

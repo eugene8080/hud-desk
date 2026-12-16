@@ -1670,6 +1670,7 @@ export const ko: Record<Key, string> = {
   wakeStockWhichCompany: "어느 회사인가요?",
   wakeStockLooking: "{0}에서 찾는 중…",
   wakeIntentThinking: "이해하는 중…",
+  wakeIntentChatConfirm: "AI Chat에 보낼까요?",
   wakeStockTryMarket: "종목을 찾지 못했습니다. 시장이나 회사 이름을 말하세요.",
   wakeStockSourceMissing: "{0}이(가) 설정되지 않았습니다.",
   wakeStockFallback: "{0}에서 찾을 수 없습니다. {1}에서 열까요?",
