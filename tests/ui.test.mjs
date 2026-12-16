@@ -6631,7 +6631,7 @@ test('Jarvis acknowledges a repeated wake word without Understanding and re-arms
   let previous;
   for (const text of ['Hey Jarvis.', 'Jarvis?', 'OK, Jarvis!']) {
     await sayWake(h, text, false);
-    const caption = container(h, 'jarvis-caption').content;
+    const caption = jarvisShown(h);
     const ack = acks.find(item => caption.includes(item));
     assert.ok(ack, `${text}: ${caption}`);
     assert.notEqual(ack, previous, 'never the same acknowledgement twice in a row');
@@ -6800,7 +6800,7 @@ test('Jarvis migrates the removed phone Understanding setting to Off even with a
   assert.equal(h.storage.get('wake-understanding'), 'off');
   await sayWake(h, 'Next page.');
   await sayWake(h, 'Turn back one sheet.');
-  assert.match(container(h, 'jarvis-caption').content, /Not a navigation command/);
+  assert.match(jarvisShown(h), /Not a navigation command/);
   assert.equal(h.elements.get('wake-intent-last').hidden, true);
   assert.deepEqual(requests, []);
 });

@@ -12328,7 +12328,11 @@ function wakePhaseChanged(phase: WakePhase) {
       wakePrompt = prompt;
       prompt.writes = paintWakeTargets(prompt);
       await prompt.writes;
-      if (wakePrompt === prompt && wakeWord.phase() === 'command') void showWakeCaption({ phase: 'awake', state: tr('wakeSpeak') });
+      if (wakePrompt === prompt && wakeWord.phase() === 'command') {
+        // Right after an acknowledgement of a repeated wake word, the popup keeps it under the prompt (1.0.392).
+        const ack = wakeLastResult && wakeLastResult.until > performance.now() ? wakeLastResult.result : '';
+        void showWakeCaption({ phase: 'awake', state: tr('wakeSpeak'), ...(ack && { hint: ack }) });
+      }
     })();
     return wakeCue = opening;
   } else if (phase === 'idle' || phase === 'unavailable') {
