@@ -16,6 +16,13 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-16 UTC worker ci-green. Main run 49895416172 reached the 60-second limits in two Windows
+PowerShell fallback tests and the eight-second limit in the pipe test, which had no shell output.
+The tests now invoke Windows PowerShell directly with profile loading and interaction disabled,
+surface spawn errors, and allow up to three minutes on CI. The pipe test waits for stdout and stderr
+to close, then asks the fixture process to echo a byte over loopback to prove it is still running.
+All 11 restart fallback tests passed on local Windows PowerShell 5.1. Production code is unchanged.
+
 2026-12-16 UTC beta 1.0.401 (bridge unchanged, 1.0.397): merged worker overlay-photo (Claude Opus, a9ef9829). On Eugene's Android the Even WebView rejects getUserMedia with NotAllowedError and no prompt, although the Even app holds the camera permission; Overlay now takes a photo through the file input (capture=environment) and composites the HUD over it. Amber frame style from mockup 02 (cut + FlashVSR 2x), Neon/Amber setting. docs/sdk-feature-requests.md: Camera for Even Hub plugins, with a draft message for Eugene to post. Open: Even app check of the photo picker.
 
 2026-12-16 UTC worker overlay-photo (Claude Opus 5.5, task `task_762c5a0dfbbd`), branch `eugene8080/overlay-photo`, not
