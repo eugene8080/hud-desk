@@ -6511,7 +6511,8 @@ test('Jarvis Understanding skips exact commands and executes a valid high-confid
 
 function jevSettingsFixture() {
   const { document, window } = parseHTML('<select id="wake-understanding"><option value="local">Local</option>'
-    + '<option value="openrouter">OpenRouter</option><option value="off">Off</option></select><div id="wake-jev-key"></div>');
+    + '<option value="openrouter">OpenRouter</option><option value="jev-openrouter">Jev Router</option>'
+    + '<option value="off">Off</option></select><div id="wake-jev-key"></div>');
   const mount = document.getElementById('wake-jev-key');
   const select = document.getElementById('wake-understanding');
   Object.defineProperty(select, 'value', { value: 'local', writable: true });
@@ -6577,6 +6578,65 @@ test('Jarvis hides Jev on an unpaired phone and leaves the saved preference avai
   assert.equal(h.elements.get('wake-understanding').value, 'off');
   assert.equal(h.elements.get('wake-jev-unavailable').hidden, false);
   assert.equal(h.storage.get('wake-understanding'), 'jev');
+});
+
+test('Jarvis offers Jev Router without a PC and shares the OpenRouter key hint', async () => {
+  const { select, elements, window } = jevSettingsFixture();
+  const requests = [];
+  const h = await harness(4, true, 'tap', '', 0, false, '', '', '', {
+    storage: { code: '', 'wake-understanding': 'jev-openrouter' },
+    elements, phoneAiBackend: new Map(),
+    phoneAiFetch: async (...args) => { requests.push(args); return Response.json({ data: [] }); },
+  });
+  assert.ok(select.querySelector('option[value="jev-openrouter"]'));
+  assert.equal(select.value, 'jev-openrouter');
+  assert.equal(h.elements.get('wake-jev-router-price').hidden, false);
+  assert.equal(h.elements.get('wake-jev-unavailable').hidden, true);
+  assert.equal(h.elements.get('wake-phone-talk').hidden, true);
+  const missingKey = h.elements.get('wake-understanding-hint').textContent;
+  assert.match(missingKey, /Save an OpenRouter key under AI Chat/);
+  select.value = 'openrouter';
+  select.dispatchEvent(new window.Event('change'));
+  await h.flush();
+  assert.equal(h.elements.get('wake-jev-router-price').hidden, true);
+  assert.equal(h.elements.get('wake-understanding-hint').textContent, missingKey);
+  assert.equal(requests.length, 0);
+});
+
+test('Jarvis Jev Router uses the AI Chat key and falls back on a timeout, invalid response, or missing key', async () => {
+  const key = 'fixture-phone-understanding-key';
+  for (const failure of ['timeout', 'invalid', 'missing key']) {
+    const requests = [], bridgeRequests = [];
+    const h = await harness(25, true, 'tap', '', 0, false, '', '', '', {
+      ...wakePaging, paired: true, capabilities: { wakeWord: true, wakeIntent: true, wakeJev: true },
+      elements: jevSettingsFixture().elements,
+      storage: { ...wakePaging.storage, code: 'eho1.fixture.code', 'wake-understanding': 'jev-openrouter',
+        'ai-openrouter-phone-key': failure === 'missing key' ? '' : key },
+      phoneAiBackend: new Map(),
+      phoneAiFetch: async (url, init) => {
+        if (!init?.body) return Response.json({ data: [] });
+        requests.push({ url, init });
+        if (failure === 'timeout') throw new DOMException(`Simulated timeout for ${key}`, 'TimeoutError');
+        return Response.json({ choices: [{ finish_reason: 'stop', message: { content: key } }] });
+      },
+      wakeIntent: async (...args) => { bridgeRequests.push(args); },
+      wakeJev: async (...args) => { bridgeRequests.push(args); },
+      wakeJevKey: async (...args) => { bridgeRequests.push(args); },
+    });
+    await sayWake(h, 'Next page.');
+    assert.equal(requests.length, 0, 'built-in grammar runs first');
+    await sayWake(h, 'Turn back one sheet.');
+    assert.equal(requests.length, failure === 'missing key' ? 0 : 1, failure);
+    if (requests.length) {
+      assert.equal(requests[0].url, 'https://openrouter.ai/api/v1/chat/completions');
+      assert.equal(requests[0].init.headers.Authorization, `Bearer ${key}`);
+      assert.ok(requests[0].init.signal);
+      assert.equal(JSON.parse(requests[0].init.body).model, 'typesafe/jev-router');
+    }
+    assert.match(container(h, 'jarvis-caption').content, /Say that again|Not a command/);
+    assert.deepEqual(bridgeRequests, []);
+    assert.equal(JSON.stringify([h.elements.get('diag').textContent, h.diagPages]).includes(key), false);
+  }
 });
 
 async function sayWake(h, text) {

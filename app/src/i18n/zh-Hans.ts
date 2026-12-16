@@ -1635,6 +1635,8 @@ export const zhHans: Record<Key, string> = {
   wakeSpeak: "请说出命令",
   wakeUnderstanding: "语音理解",
   wakeIntentJev: "TypeSafe Jev（通过 PC）",
+  wakeIntentJevRouter: "TypeSafe Jev（OpenRouter，手机）",
+  wakeIntentJevRouterPrice: "费用取决于路由器选择的模型。",
   wakeIntentJevUnavailable: "TypeSafe Jev 需要配对兼容的 PC 桥接服务才能保存密钥。",
   wakeIntentJevHint: "桥接服务将未匹配的转写和可用命令发送给 TypeSafe。密钥保存在 PC 上。",
   wakeJevApiKey: "TypeSafe API 密钥",

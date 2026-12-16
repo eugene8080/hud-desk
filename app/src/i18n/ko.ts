@@ -1634,6 +1634,8 @@ export const ko: Record<Key, string> = {
   wakeSpeak: "명령을 말하세요",
   wakeUnderstanding: "음성 이해",
   wakeIntentJev: "TypeSafe Jev (PC 경유)",
+  wakeIntentJevRouter: "TypeSafe Jev(OpenRouter, 휴대전화)",
+  wakeIntentJevRouterPrice: "요금은 라우터가 선택하는 모델에 따라 달라집니다.",
   wakeIntentJevUnavailable: "TypeSafe Jev 키를 저장하려면 호환되는 PC 브리지와 페어링해야 합니다.",
   wakeIntentJevHint: "브리지가 일치하지 않는 음성 텍스트와 사용 가능한 명령을 TypeSafe로 보냅니다. 키는 PC에 저장됩니다.",
   wakeJevApiKey: "TypeSafe API 키",

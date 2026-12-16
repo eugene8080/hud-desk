@@ -1670,6 +1670,8 @@ export const en = {
   wakeSpeak: "Say a command",
   wakeUnderstanding: "Understanding",
   wakeIntentJev: "TypeSafe Jev (through your PC)",
+  wakeIntentJevRouter: "TypeSafe Jev (OpenRouter, phone)",
+  wakeIntentJevRouterPrice: "Price varies by the model the router selects.",
   wakeIntentJevUnavailable: "TypeSafe Jev needs a compatible paired PC bridge to hold your key.",
   wakeIntentJevHint: "Your bridge sends unmatched transcripts and available commands to TypeSafe. Your key stays on the PC.",
   wakeJevApiKey: "TypeSafe API key",

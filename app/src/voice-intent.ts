@@ -3,9 +3,16 @@ import { matchWakeCommand, wakeNumberCorrection, type WakeCommand } from './wake
 import { marketMatchExchange, STOCK_CHOICE_LIMIT, type MarketMatch, type MarketPreferences } from './markets-lookup';
 
 export const VOICE_INTENT_MODEL = 'openai/gpt-4.1-nano';
-export type Understanding = 'local' | 'jev' | 'openrouter' | 'off';
+export const VOICE_INTENT_JEV_MODEL = 'typesafe/jev-router';
+export type PhoneUnderstanding = 'openrouter' | 'jev-openrouter';
+export type Understanding = 'local' | 'jev' | PhoneUnderstanding | 'off';
+
+export function isPhoneUnderstanding(value: string | null | undefined): value is PhoneUnderstanding {
+  return value === 'openrouter' || value === 'jev-openrouter';
+}
+
 export function parseUnderstanding(value: string | null | undefined): Understanding {
-  return value === 'jev' || value === 'off' || value === 'openrouter' ? value : 'local';
+  return value === 'jev' || value === 'off' || isPhoneUnderstanding(value) ? value : 'local';
 }
 export type IntentRequest = {
   transcript: string;

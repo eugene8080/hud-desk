@@ -1634,6 +1634,8 @@ export const it: Record<Key, string> = {
   wakeSpeak: "Pronuncia un comando",
   wakeUnderstanding: "Comprensione",
   wakeIntentJev: "TypeSafe Jev (tramite PC)",
+  wakeIntentJevRouter: "TypeSafe Jev (OpenRouter, telefono)",
+  wakeIntentJevRouterPrice: "Il prezzo varia in base al modello scelto dal router.",
   wakeIntentJevUnavailable: "TypeSafe Jev richiede un bridge PC compatibile e abbinato per conservare la chiave.",
   wakeIntentJevHint: "Il bridge invia a TypeSafe le trascrizioni non riconosciute e i comandi disponibili. La chiave resta sul PC.",
   wakeJevApiKey: "Chiave API TypeSafe",

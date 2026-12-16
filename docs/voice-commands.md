@@ -32,10 +32,10 @@ provider. Choices use the same IDs as the help list and are filtered against the
 refer to visible targets. A page or percentage choice requires a spoken number in range. Private row titles are
 excluded. For example, “take me back to where I saw my holdings” can open Markets when that module is offered.
 
-The app checks the two highest-ranked IDs and their scores before acting. Ollama and OpenRouter use constrained
-JSON with model-reported scores. For Jev, the bridge converts the two highest Choice probabilities to the same
-0–100 scale. A score
-of at least 94 with a margin of at least 30 can run a command. Close actionable scores (top score at least 42 and
+The app checks the two highest-ranked IDs and their scores before acting. Ollama and both OpenRouter options use
+constrained JSON with model-reported scores. For TypeSafe Jev through the PC, the bridge converts the two highest
+Choice probabilities to the same 0–100 scale. A score of at least 94 with a margin of at least 30 can run a command.
+Close actionable scores (top score at least 42 and
 margin at most 20) open a two-choice picker. Inferred numbered selections, mail archive/star, new chats and inferred
 actions during a follow-up window require confirmation even at a high score. Use the ring to select a row or say its
 selection number. A double-click cancels. The picker expires in 12 seconds. Low scores, invalid results and UNKNOWN
@@ -48,21 +48,26 @@ unsupported view such as “show me what's overdue” can only go to AI Chat if 
 | **Local model (PC)** | On the paired PC in loopback Ollama. Uses the smallest installed completion model by default. | None |
 | **TypeSafe Jev (through your PC)** | The paired bridge sends unmatched transcripts, screen context and available command choices to TypeSafe. | Paste a TypeSafe key into the Hey Jarvis card and choose **Save on PC**. The phone shows **Saved on PC** with **Replace** and **Remove key**. |
 | **OpenRouter (phone)** | The phone sends unmatched transcripts and command choices to OpenRouter and its model provider, using `openai/gpt-4.1-nano`. | **AI Chat → On this phone** |
+| **TypeSafe Jev (OpenRouter, phone)** | The phone uses `typesafe/jev-router` on OpenRouter for unmatched transcripts and command choices, including when the PC bridge is absent. | **AI Chat → On this phone** |
 | **Off** | Built-in phrases, stock grammar and visible-number correction remain available. | None |
 
 Set `HUD_DESK_VOICE_INTENT_MODEL` on the bridge to choose another installed Ollama model. The separate
 transcription setting controls where the audio goes. With no PC bridge, **Speak a command** can send audio to
 the configured OpenRouter transcription model. Passive wake detection uses the bridge.
 
-Jev is offered on a compatible directly paired PC. The bridge stores the credential in its private local
-folder and exposes only a saved status and call count to the phone. It uses bearer authentication and sends
+TypeSafe Jev through the PC is offered on a compatible directly paired PC. The bridge stores the credential in its
+private local folder and exposes only a saved status and call count to the phone. It uses bearer authentication and sends
 one Choice question with up to 255 options to `POST https://api.typesafe.ai/v1/systemone` using `jev-latest`.
 The bridge validates the returned choice and probability distribution. The Settings card counts outbound
 attempts since bridge start, including failed attempts. A seven-second timeout or invalid response leaves
 Jarvis on the built-in command path. A missing key makes no call. TypeSafe lists $0.042 per million input
 tokens with free output as of 2026-12-15. [TypeSafe API](https://docs.typesafe.ai/api/system-one) ·
-[Choice](https://docs.typesafe.ai/primitives/choice) · [Pricing](https://typesafe.ai/pricing) ·
-[OpenRouter model and pricing](https://openrouter.ai/openai/gpt-4.1-nano)
+[Choice](https://docs.typesafe.ai/primitives/choice) · [Pricing](https://typesafe.ai/pricing)
+
+Both phone options use the saved AI Chat OpenRouter key directly from phone storage. The key goes only to OpenRouter.
+With no key, a timeout or an invalid response, Jarvis uses the built-in command path. Jev Router selects the serving
+model for each request and the cost varies with that model. [Jev Router model and pricing](https://openrouter.ai/typesafe/jev-router) ·
+[GPT-4.1 Nano model and pricing](https://openrouter.ai/openai/gpt-4.1-nano)
 
 ### Classifier measurement
 

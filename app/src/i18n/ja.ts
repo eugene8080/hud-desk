@@ -1627,6 +1627,8 @@ export const ja: Record<Key, string> = {
   wakeSpeak: "コマンドを話してください",
   wakeUnderstanding: "音声の理解",
   wakeIntentJev: "TypeSafe Jev（PC 経由）",
+  wakeIntentJevRouter: "TypeSafe Jev（OpenRouter、スマートフォン）",
+  wakeIntentJevRouterPrice: "料金はルーターが選択するモデルによって異なります。",
   wakeIntentJevUnavailable: "TypeSafe Jev のキーの保存には、対応する PC ブリッジとのペアリングが必要です。",
   wakeIntentJevHint: "未認識の文字起こしと利用可能なコマンドをブリッジから TypeSafe に送信します。キーは PC に保存します。",
   wakeJevApiKey: "TypeSafe API キー",

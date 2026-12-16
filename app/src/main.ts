@@ -29,7 +29,7 @@ import type { AiEngineChoice, NewsOverview, PictureEngine, ProcessingModel } fro
 import { calendarError, eventReviewLines, pendingEvent } from './ai-calendar';
 import { applyPage, extraDimmingLabel, getLang, LANG_AUTO, LANG_NAMES, parseLangPref, resolveLang, setLang, t as tr, type Key, type Lang, type LangPref } from './i18n';
 import { buildPowerLevelTimeline, createWakeWord, parseWakeFollowUp, POWER_LEVEL_HOLD_MS, POWER_LEVEL_OVERLOAD, randomPowerLevel, wakeCommandLabel, wakeNumberCorrection, wakeVocabulary, WAKE_COMMAND_PHRASES, WAKE_NUMBER_PHRASES, WAKE_STOCK_PHRASES, type WakeCommand, type WakePhase } from './wake-word';
-import { intentMessages, parseUnderstanding, understandStock, understandVoice, type IntentProvider, type IntentScreen, type Understanding } from './voice-intent';
+import { intentMessages, isPhoneUnderstanding, parseUnderstanding, understandStock, understandVoice, type IntentProvider, type IntentScreen, type Understanding } from './voice-intent';
 import { createKeyField, type KeyFieldHandle } from './phone-key-field';
 import { VOICE_JARVIS_ORDER, voiceCommandRows, type VoiceJarvisId } from './voice-commands';
 import { marketLookupText, marketMatchExchange, parseMarketLookup, resolveMarketLookup, spokenMarketExchange, spokenMarketSources,
@@ -10869,11 +10869,11 @@ type WakeChoice = { picker?: Screen; prompt: NonNullable<typeof wakePrompt>; tim
   market?: (exchange: string, active: () => boolean) => Promise<boolean | void>; stocks?: MarketMatch[]; approveOne?: boolean };
 let wakeChoice: WakeChoice | undefined;
 let wakeStockGuide: { lookup: MarketLookup; hint: string } | undefined;
-const stockUnderstandingCalls = { local: 0, jev: 0, openrouter: 0 };
+const stockUnderstandingCalls = { local: 0, jev: 0, openrouter: 0, 'jev-openrouter': 0 };
 
 function wakeIntentProvider(mode: Understanding): IntentProvider | undefined {
   if (mode === 'local' && wakeIntentReady) return request => api.wakeIntent(intentMessages(request), request.choices.map(choice => choice.id));
-  if (mode === 'openrouter' && phoneAiAvailable()) return request => phoneAi.voiceIntent(request);
+  if (isPhoneUnderstanding(mode) && phoneAiAvailable()) return request => phoneAi.voiceIntent(request, mode);
   if (mode === 'jev' && wakeJevReady && wakeJevKey?.saved) {
     const revision = connectionRevision;
     return async request => {
@@ -10887,7 +10887,7 @@ function wakeIntentProvider(mode: Understanding): IntentProvider | undefined {
   }
 }
 
-const phoneWakeAvailable = () => wakeUnderstanding === 'openrouter' && !wakeReady && phoneAiAvailable()
+const phoneWakeAvailable = () => isPhoneUnderstanding(wakeUnderstanding) && !wakeReady && phoneAiAvailable()
   && !['off', 'bridge'].includes(phoneAi.transcriber ?? '');
 
 function renderVoiceUnderstanding() {
@@ -10907,13 +10907,15 @@ function renderVoiceUnderstanding() {
     select.value = wakeUnderstanding === 'jev' && !wakeJevReady ? 'off' : wakeUnderstanding;
   }
   const unavailable = $('wake-jev-unavailable');
-  if (unavailable) unavailable.hidden = wakeJevReady;
+  if (unavailable) unavailable.hidden = wakeJevReady || wakeUnderstanding === 'jev-openrouter';
   const hint = $('wake-understanding-hint');
   if (hint) hint.textContent = tr(wakeUnderstanding === 'local'
     ? wakeIntentReady ? 'wakeIntentLocalHint' : 'wakeIntentLocalUnavailable'
-    : wakeUnderstanding === 'openrouter'
+    : isPhoneUnderstanding(wakeUnderstanding)
       ? phoneAiAvailable() ? 'wakeIntentRouterHint' : 'wakeIntentRouterKey'
       : wakeUnderstanding === 'jev' && wakeJevReady ? 'wakeIntentJevHint' : 'wakeIntentOffHint');
+  const routerPrice = $('wake-jev-router-price');
+  if (routerPrice) routerPrice.hidden = wakeUnderstanding !== 'jev-openrouter';
   const talk = $('wake-phone-talk') as HTMLButtonElement | null;
   if (talk) {
     talk.hidden = !phoneWakeAvailable();

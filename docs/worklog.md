@@ -16,6 +16,14 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-16 UTC worker jev-openrouter (Codex GPT-6.2 Sol, task `task_4b55345056a2`). **Hey Jarvis → Understanding**
+offers **TypeSafe Jev (OpenRouter, phone)** even without a PC. It uses the OpenRouter key saved under **AI Chat → On this phone**
+and shares the phone classifier’s strict JSON, thresholds, confirmations, fallback and stock-call diagnostics.
+OpenRouter lists `typesafe/jev-router` with structured-output support and variable pricing. The public endpoint for
+`typesafe/jev-latest` returned 404. Localized the option and linked pricing note in all nine languages. The 390 px
+phone preview from the merged worktree was sent to Telegram. Live phone and model checks remain open because the
+benchmark environment has no OpenRouter key. App, tests and docs only. Release and deployment stay with the coordinator.
+
 2026-12-15 UTC beta 1.0.382 (app only, bridge 1.0.381): worker sodium-band (Antigravity Gemini 4 Neon, e7f5e485; private 77b4e2a) merged: waiting caption [Hey Jarvis] to wake... on all 11 styles (nine languages), Sodium Port/Visor mini standby globe that expands on wake, Detect power level as row 2 of the HUD long-press menu, two-column HUD style picker. Open: his G2 check.
 
 2026-12-15 UTC beta 1.0.381 (bridge 1.0.381): worker stock-lookup-2 (Codex GPT-6.2 Sol, 4746e25c) merged: glued exchange codes repaired (live Bloomberg: googus -> GOOG US Equity), the selected Markets source always wins (another source only with consent), phonetic name matching and Whisper hints from the watchlist, guided numbered choice, Understanding provider picks among candidates; generated-speech ranking 14/22 -> 21/22. Bridge restarted. Open: Eugene's G2 voice check.
