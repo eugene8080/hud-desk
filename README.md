@@ -19,6 +19,10 @@ See [current work](TODOS.md), [beta setup and release history](docs/beta-install
 ## What's new
 
 <!-- changelog:start -->
+### 1.0.396 (2026-12-16)
+
+- Power level now reads up to 200,000,000. Hit the maximum and Jarvis overloads and explodes, with sound on the phone; say stop, back or exit, or double-click the ring, to cancel.
+
 ### 1.0.395 (2026-12-16)
 
 - Hey Jarvis waits for you to start speaking: choose 3, 5, 10 or 15 s under Settings > Hey Jarvis > Wait for a command (default 5 s), counted from when the cue appears.
@@ -28,10 +32,6 @@ See [current work](TODOS.md), [beta setup and release history](docs/beta-install
 
 - Hey Jarvis has a new look: a centred box on every screen shows what it heard and the result, without covering or erasing the page.
 - On the HUD home, the Jarvis panel shows its state and your newest words on separate rows.
-
-### 1.0.393 (2026-12-16)
-
-- Fixed: Hey Jarvis could stay on 'Even app is hidden' after an app update.
 
 Every version: [CHANGELOG.md](CHANGELOG.md) and the [changelog on the website](https://eugene8080.github.io/hud-desk/changelog.html).
 <!-- changelog:end -->
