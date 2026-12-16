@@ -1,6 +1,6 @@
 // Write the whole 200,000,000 sound to a WAV, as the phone plays it (docs/power-explosion.md): the 10 s build-up from
-// buildPowerLevelSoundSchedule (power-level-sound.ts), the 10 s explosion and the 5 s static hiss from
-// power-level-explosion-sound.ts. The explosion and hiss are the app's own samples; the build-up's oscillator cues are
+// buildPowerLevelSoundSchedule (power-level-sound.ts) and the 10 s explosion, whose rumble cross-fades into the static
+// hiss under the dissipating cloud, from power-level-explosion-sound.ts. The explosion is the app's own samples; the build-up's oscillator cues are
 // rendered here the way play() in power-level-sound.ts schedules them (linear frequency ramp, vibrato, linear gain
 // envelope, master 0.24), so the file is a faithful preview, not a recording.
 //   node scripts/render-power-explosion-preview.mjs [out.wav]   (default .local/power-explosion/power-level-200m.wav)
@@ -12,11 +12,11 @@ const RATE = 22_050;
 const out = process.argv[2] || '.local/power-explosion/power-level-200m.wav';
 const load = appLoader();
 const { buildPowerLevelSoundSchedule, POWER_LEVEL_SOUND_VOLUME, POWER_LEVEL_SOUND_FRAME_MS } = load('power-level-sound');
-const { explosionSamples, staticSamples, POWER_EXPLOSION_VOLUME, POWER_STATIC_VOLUME } = load('power-level-explosion-sound');
+const { explosionSamples, POWER_EXPLOSION_VOLUME } = load('power-level-explosion-sound');
 const { POWER_LEVEL_MAX } = load('wake-word');
-const { POWER_BUILDUP_MS, POWER_EXPLOSION_MS, POWER_STATIC_MS } = load('power-level-explosion');
+const { POWER_BUILDUP_MS, POWER_EXPLOSION_MS } = load('power-level-explosion');
 
-const total = Math.ceil((POWER_BUILDUP_MS + POWER_EXPLOSION_MS + POWER_STATIC_MS) / 1000 * RATE);
+const total = Math.ceil((POWER_BUILDUP_MS + POWER_EXPLOSION_MS) / 1000 * RATE);
 const mix = new Float32Array(total);
 const schedule = buildPowerLevelSoundSchedule(POWER_LEVEL_MAX, POWER_LEVEL_SOUND_FRAME_MS);
 
@@ -49,7 +49,6 @@ const place = (samples, at, volume) => {
   for (let i = 0; i < samples.length && offset + i < total; i++) mix[offset + i] += samples[i] * volume;
 };
 place(explosionSamples(RATE), POWER_BUILDUP_MS / 1000, POWER_EXPLOSION_VOLUME);
-place(staticSamples(RATE), (POWER_BUILDUP_MS + POWER_EXPLOSION_MS) / 1000, POWER_STATIC_VOLUME);
 
 // 16-bit PCM mono WAV. Clip rather than normalise, so the levels are the app's levels.
 const data = Buffer.alloc(total * 2);

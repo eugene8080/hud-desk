@@ -1,4 +1,4 @@
-// Power level 200,000,000: overload, explosion, static (docs/power-explosion.md, 2026-12-16).
+// Power level 200,000,000: overload, then the explosion (docs/power-explosion.md, 2026-12-16).
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import * as sdk from '../app/node_modules/@evenrealities/even_hub_sdk/dist/index.js';
@@ -12,10 +12,10 @@ const {
 const { buildPowerLevelSoundSchedule, POWER_LEVEL_SOUND_FRAME_MS } = load('power-level-sound');
 const {
   createPowerExplosion, isPowerExplosionCancel, powerExplosionTimeline, renderBuildupFrame, renderExplosionFrame,
-  renderStaticFrame, explosionScene, POWER_BUILDUP_MS, POWER_EXPLOSION_MS, POWER_STATIC_MS, TAKEOVER_TILES,
-  POWER_EXTERNAL_BUILDUP_GRACE_MS, SODIUM_BAND_Y0, SODIUM_BAND_H,
+  explosionScene, POWER_BUILDUP_MS, POWER_EXPLOSION_MS, TAKEOVER_TILES,
+  POWER_EXTERNAL_BUILDUP_GRACE_MS, SODIUM_BAND_Y0, SODIUM_BAND_H, EXPLOSION_DISSIPATE_FROM, EXPLOSION_FADED_AT,
 } = load('power-level-explosion');
-const { explosionSamples, staticSamples, seededRandom } = load('power-level-explosion-sound');
+const { explosionSamples, seededRandom, POWER_EXPLOSION_HISS_FROM, POWER_EXPLOSION_HISS_FULL } = load('power-level-explosion-sound');
 const flush = () => new Promise(resolve => setImmediate(resolve));
 
 test('readings run 1 .. 200,000,000, never 0, and about 1 in 10 is exactly 200,000,000', () => {
@@ -75,13 +75,15 @@ test('the 200M sound speeds the beeps into a continuous tone and drops the lock 
   assert.ok(below.lock.some(cue => cue.kind === 'lock') && !below.scan.some(cue => cue.kind === 'tone'));
 });
 
-test('the sequence is a 10 s build-up, a 10 s explosion and 5 s of static', () => {
+test('the sequence is a 10 s build-up and a 10 s explosion, with no static phase', () => {
   const { phases, total } = powerExplosionTimeline();
-  assert.equal(phases.map(p => p.phase).join(), 'buildup,explosion,static');
+  assert.equal(phases.map(p => p.phase).join(), 'buildup,explosion');
   assert.ok(Math.abs(phases[0].end - phases[0].start - 10_000) < 100);
   assert.equal(phases[1].end - phases[1].start, 10_000);
-  assert.equal(phases[2].end - phases[2].start, 5_000);
-  assert.equal(total, POWER_BUILDUP_MS + POWER_EXPLOSION_MS + POWER_STATIC_MS);
+  assert.equal(total, POWER_BUILDUP_MS + POWER_EXPLOSION_MS);
+  // The cloud dissipates while the hiss comes in, and has faded before the explosion's end.
+  assert.equal(EXPLOSION_DISSIPATE_FROM, POWER_EXPLOSION_HISS_FROM);
+  assert.ok(EXPLOSION_FADED_AT * 1000 <= POWER_EXPLOSION_MS);
 });
 
 test('only exit, stop, back and cancel act, without the wake word and in short utterances', () => {
@@ -113,9 +115,23 @@ test('the takeover tiles: four 288 x 144 full-screen tiles, and two Sodium band 
 });
 
 const mean = tiles => tiles.flat().reduce((a, b) => a + b, 0) / tiles.flat().length;
-test('frames use the 16 G2 levels: flash, then rings and debris, then black; static is new snow every frame', () => {
+// The four 'full' tiles back into one 576 x 288 screen.
+function screen(tiles) {
+  const px = new Uint8Array(576 * 288);
+  tiles.forEach((tile, k) => {
+    const X = (k % 2) * 288, Y = Math.floor(k / 2) * 144;
+    for (let y = 0; y < 144; y++) for (let x = 0; x < 288; x++) px[(Y + y) * 576 + X + x] = tile[y * 288 + x];
+  });
+  return px;
+}
+// How bright a G2 level looks (0..255): the simulator's glasses captures show levels 1-8 as 96 .. 244 and 9-15 as 255
+// (power-level-explosion.ts, PERCEIVED). Brightness checks average this, not the raw level.
+const SEEN = [0, 96, 131, 157, 179, 197, 214, 230, 244, 255, 255, 255, 255, 255, 255, 255];
+const at = (px, x, y, r = 6) => { let s = 0, n = 0; for (let yy = y - r; yy <= y + r; yy++) for (let xx = x - r; xx <= x + r; xx++) { s += SEEN[px[yy * 576 + xx] / 17]; n++; } return s / n; };
+
+test('explosion frames use the 16 G2 levels: a glow blooms from the centre, the cloud fades to black', () => {
   const scene = explosionScene();
-  const frames = [0, 900, 1500, 4000, 9990].map(ms => renderExplosionFrame(scene, ms));
+  const frames = [0, 300, 1500, 4000, 7000, 9800].map(ms => renderExplosionFrame(scene, ms));
   for (const tiles of frames) {
     assert.equal(tiles.length, 4);
     for (const tile of tiles) {
@@ -123,35 +139,63 @@ test('frames use the 16 G2 levels: flash, then rings and debris, then black; sta
       assert.ok(tile.every(v => v % 17 === 0 && v >= 0 && v <= 255));
     }
   }
+  // The opening flash is a glow from the centre, not a flat screen: bright core, dark corners, then it spreads.
+  const first = screen(frames[0]);
+  assert.ok(at(first, 288, 160) > 200, `bright core (${at(first, 288, 160).toFixed(0)})`);
+  assert.ok(at(first, 20, 20) < 5 && at(first, 555, 270) < 5, 'dark corners in the first frame');
+  const bloom = screen(frames[1]);
+  assert.ok(at(bloom, 288 - 200, 160) > at(first, 288 - 200, 160) + 30, 'the glow spreads outward');
   const levels = frames.map(mean);
-  assert.ok(levels[0] > 200 && mean(renderExplosionFrame(scene, 350)) > 200, `the white flash holds for 0.4 s (${levels[0].toFixed(1)})`);
-  assert.ok(levels[1] < levels[0] && levels[2] > 0.5, `the flash fades, the fireball and rings stay (${levels.map(l => l.toFixed(1))})`);
-  assert.ok(levels[4] < 0.5, `ends black (${levels[4]})`);
+  assert.ok(levels[2] > 4 && levels[3] > 3, `the cloud stays (${levels.map(l => l.toFixed(1))})`);
+  assert.ok(levels[4] < levels[3], 'it thins while it dissipates');
+  assert.ok(levels[5] < 0.3, `ends black (${levels[5]})`);
   assert.deepEqual(renderExplosionFrame(scene, 1500), frames[2], 'a frame is a pure function of time');
-  const a = renderStaticFrame(1000), b = renderStaticFrame(1100);
-  assert.equal(a.length, 2);
-  assert.ok(a.every(tile => tile.length === 288 * 144 && tile.every(v => v % 17 === 0)));
-  assert.notDeepEqual(a, b, 'the snow moves');
-  assert.ok(mean(a) > 40 && mean(a) < 140, `grey snow (${mean(a).toFixed(1)})`);
-  assert.ok(mean(renderStaticFrame(4999)) < 5, 'fades out at the end');
+  assert.notDeepEqual(renderExplosionFrame(scene, 2100), renderExplosionFrame(scene, 2000), 'the cloud moves');
   const timeline = buildPowerLevelTimeline(POWER_LEVEL_MAX, { rand: () => 0.5 });
   const lit = renderBuildupFrame(timeline.at(-1)), early = renderBuildupFrame(timeline[3]);
   assert.equal(lit.length, 2);
   assert.ok(mean(lit) > mean(early), 'the lit OVERLOAD box is brighter than an early scan frame');
 });
 
-test('the explosion sound is 10 s, loudest at the start and silent at the end; the hiss is quiet', () => {
+// Eugene, 2026-12-16: "the first cloud which has edges that are too sharp". Along rays out of the cloud, the
+// boundary must be a band of scattered specks (dither), not one step from a lit level to black.
+test('the cloud has a soft, broken edge, not a hard rim', () => {
+  const scene = explosionScene();
+  for (const ms of [1200, 2500, 4000]) {
+    const px = screen(renderExplosionFrame(scene, ms));
+    let isolated = 0, lit = 0, hardSteps = 0;
+    for (let y = 1; y < 287; y++) {
+      for (let x = 1; x < 575; x++) {
+        const v = px[y * 576 + x];
+        if (!v) continue;
+        lit++;
+        const n = (px[y * 576 + x - 1] ? 1 : 0) + (px[y * 576 + x + 1] ? 1 : 0) + (px[(y - 1) * 576 + x] ? 1 : 0) + (px[(y + 1) * 576 + x] ? 1 : 0);
+        if (n <= 1) isolated++;
+        // A hard rim: a bright pixel (>= 136) right next to black.
+        if (v >= 136 && (!px[y * 576 + x - 1] || !px[y * 576 + x + 1])) hardSteps++;
+      }
+    }
+    assert.ok(lit > 2000, `${ms} ms: a cloud is drawn (${lit})`);
+    assert.ok(isolated / lit > 0.04, `${ms} ms: the edge breaks into specks (${(isolated / lit * 100).toFixed(1)}%)`);
+    assert.ok(hardSteps / lit < 0.01, `${ms} ms: no bright pixel sits against black (${(hardSteps / lit * 100).toFixed(2)}%)`);
+  }
+});
+
+test('the explosion sound is 10 s: a boom that decays, then the hiss under the fade, silent at the end', () => {
   const rate = 16_000;
   const boom = explosionSamples(rate);
   assert.equal(boom.length, 10 * rate);
-  const rms = (from, to) => Math.sqrt(boom.slice(from * rate, to * rate).reduce((a, v) => a + v * v, 0) / ((to - from) * rate));
-  assert.ok(boom.reduce((m, v) => Math.max(m, Math.abs(v)), 0) <= 0.9 + 1e-6);
-  assert.ok(rms(0, 1) > rms(3, 4) && rms(3, 4) > rms(8, 9), `decays (${[rms(0, 1), rms(3, 4), rms(8, 9)].map(v => v.toFixed(3))})`);
-  assert.ok(Math.abs(boom.at(-1)) < 1e-3, 'ends silent');
+  const part = (from, to) => boom.slice(Math.round(from * rate), Math.round(to * rate));
+  const rms = (from, to) => Math.sqrt(part(from, to).reduce((a, v) => a + v * v, 0) / ((to - from) * rate));
+  // Zero crossings a second: the rumble is low (few crossings), the hiss is high-passed noise (thousands).
+  const crossings = (from, to) => { const s = part(from, to); let n = 0; for (let i = 1; i < s.length; i++) if ((s[i] >= 0) !== (s[i - 1] >= 0)) n++; return n / (to - from); };
+  assert.ok(boom.every(v => Math.abs(v) <= 1));
+  assert.ok(rms(0, 1) > rms(3, 4), `decays (${[rms(0, 1), rms(3, 4)].map(v => v.toFixed(3))})`);
+  assert.ok(crossings(2, 3) < 2000, `rumble before the fade (${crossings(2, 3).toFixed(0)} crossings/s)`);
+  assert.ok(POWER_EXPLOSION_HISS_FULL < 8);
+  assert.ok(crossings(8, 8.8) > 5000 && rms(8, 8.8) > 0.05, `hiss under the fading cloud (${crossings(8, 8.8).toFixed(0)}/s, rms ${rms(8, 8.8).toFixed(3)})`);
+  assert.ok(rms(9.85, 10) < rms(8, 8.8) / 5 && Math.abs(boom.at(-1)) < 1e-3, 'fades to silence at the end');
   assert.deepEqual(Array.from(explosionSamples(rate).slice(0, 100)), Array.from(boom.slice(0, 100)), 'same seed, same sound');
-  const hiss = staticSamples(rate);
-  assert.equal(hiss.length, 5 * rate);
-  assert.ok(hiss.every(v => Math.abs(v) <= 1));
   assert.throws(() => explosionSamples(100));
 });
 
@@ -198,7 +242,7 @@ function harness({ cancelAt, cancelAfterWrites = 3, own = true } = {}) {
   };
 }
 
-test('the own build-up runs build-up, explosion, static in order, then restores the page once', async () => {
+test('the own build-up runs build-up then explosion, then restores the page once with no static phase', async () => {
   const h = harness();
   const done = h.explosion.begin(true);
   assert.equal(h.explosion.active(), true);
@@ -206,26 +250,30 @@ test('the own build-up runs build-up, explosion, static in order, then restores 
   assert.equal(await h.run(done), 'done');
   assert.equal(h.explosion.active(), false);
   const phases = h.events.filter(e => e[0] === 'phase').map(e => e[1]);
-  assert.deepEqual(phases, ['buildup', 'explosion', 'static', 'end']);
-  assert.deepEqual(h.events.filter(e => e[0] === 'cover').map(e => e[1]), ['band', 'full', 'band']);
+  assert.deepEqual(phases, ['buildup', 'explosion', 'end']);
+  assert.deepEqual(h.events.filter(e => e[0] === 'cover').map(e => e[1]), ['band', 'full']);
   const uncovers = h.events.filter(e => e[0] === 'uncover');
   assert.deepEqual(uncovers.map(e => e[1]), [true]);
   const at = Object.fromEntries(h.events.filter(e => e[0] === 'phase').map(e => [e[1], e[3]]));
   assert.ok(Math.abs(at.explosion - at.buildup - POWER_BUILDUP_MS) < 400, `build-up ${at.explosion - at.buildup} ms`);
-  assert.ok(Math.abs(at.static - at.explosion - POWER_EXPLOSION_MS) < 700, `explosion ${at.static - at.explosion} ms`);
-  assert.ok(Math.abs(at.end - at.static - POWER_STATIC_MS) < 400, `static ${at.end - at.static} ms`);
+  assert.ok(Math.abs(at.end - at.explosion - POWER_EXPLOSION_MS) < 700, `explosion ${at.end - at.explosion} ms`);
+  // The page comes back right after the explosion: the last event is the restore, at the end of the explosion.
+  assert.equal(h.events.at(-1)[0], 'uncover');
+  assert.ok(h.events.at(-1)[2] - at.explosion < POWER_EXPLOSION_MS + 700);
   const writes = h.events.filter(e => e[0] === 'write');
   assert.ok(writes.filter(w => w[4] === 'explosion').every(w => w[1] === 'full' && w[3] === 288 * 144));
-  assert.ok(writes.filter(w => w[4] === 'static').every(w => w[1] === 'band'));
+  assert.deepEqual([...new Set(writes.map(w => w[4]))], ['buildup', 'explosion']);
   assert.ok(new Set(writes.filter(w => w[4] === 'explosion').map(w => w[2])).size === 4, 'every explosion tile is written');
   const frames = h.events.filter(e => e[0] === 'frame').map(e => e[1]);
   assert.equal(frames[0], 0);
   assert.equal(frames.at(-1), POWER_LEVEL_TOTAL_FRAMES - 1, 'the build-up sound reaches the last frame');
 });
 
-for (const [cancelAt, own] of [['buildup', true], ['explosion', true], ['static', true], ['explosion', false]]) {
-  test(`cancel during the ${cancelAt} (${own ? 'own' : 'HUD'} build-up) stops at once and restores the page`, async () => {
-    const h = harness({ cancelAt, own });
+// Every phase there is, and the explosion early (the bloom) and late (the cloud dissipating, under the hiss).
+for (const [cancelAt, own, cancelAfterWrites] of [['buildup', true, 3], ['explosion', true, 3], ['explosion', true, 60],
+  ['explosion', false, 3], ['explosion', false, 60]]) {
+  test(`cancel during the ${cancelAt} (${own ? 'own' : 'HUD'} build-up, write ${cancelAfterWrites}) stops at once and restores the page`, async () => {
+    const h = harness({ cancelAt, own, cancelAfterWrites });
     const done = h.explosion.begin(own);
     if (!own) setImmediate(() => h.explosion.explode());
     assert.equal(await h.run(done), 'cancelled');
@@ -236,6 +284,10 @@ for (const [cancelAt, own] of [['buildup', true], ['explosion', true], ['static'
     assert.ok(!h.events.some(e => e[0] === 'cancelExternal'), 'the HUD build-up had already ended');
     const phases = h.events.filter(e => e[0] === 'phase').map(e => e[1]);
     assert.equal(phases.at(-2), cancelAt);
+    if (cancelAfterWrites === 60) {
+      const explosionAt = h.events.find(e => e[0] === 'phase' && e[1] === 'explosion')[3];
+      assert.ok(h.events[cancelIndex][3] - explosionAt > EXPLOSION_DISSIPATE_FROM * 1000, 'cancelled while the cloud dissipates');
+    }
   });
 }
 

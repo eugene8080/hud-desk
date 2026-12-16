@@ -33,7 +33,7 @@ import { createPowerLevelSound } from './power-level-sound';
 import { createPowerExplosionSound } from './power-level-explosion-sound';
 import { createPowerLevelSecret, POWER_LEVEL_TAP_WINDOW_MS } from './power-level-secret';
 import { createPowerExplosion, isPowerExplosionCancel, POWER_BUILDUP_FRAME_MS, POWER_BUILDUP_MS, POWER_EXPLOSION_MS, POWER_EXTERNAL_BUILDUP_GRACE_MS,
-  POWER_STATIC_MS, TAKEOVER_CAPTURE, TAKEOVER_TILES, type TakeoverLayout } from './power-level-explosion';
+  TAKEOVER_CAPTURE, TAKEOVER_TILES, type TakeoverLayout } from './power-level-explosion';
 import { intentFailureFromError, intentMessages, parseUnderstanding, readIntentFailure, understandVoice, voiceIntentAutoRunScore,
   type ActiveUnderstanding, type IntentAction, type IntentFailure, type IntentProvider, type IntentRanking, type IntentScreen, type Understanding } from './voice-intent';
 import { createKeyField, type KeyFieldHandle } from './phone-key-field';
@@ -10866,7 +10866,7 @@ const powerLevelSound = createPowerLevelSound(
   () => typeof window.AudioContext === 'function' ? new window.AudioContext() : undefined,
   line => diag(line, true, POWER_LEVEL_SOUND_KEY),
 );
-// Power level 200,000,000 (docs/power-explosion.md): overload, explosion, static, cancelled by 'exit', 'stop', 'back' or
+// Power level 200,000,000 (docs/power-explosion.md): overload, then the explosion, cancelled by 'exit', 'stop', 'back' or
 // 'cancel' without the wake word, or a ring double-click. The sequence covers the glasses through the screen timeout's
 // cover (screen-timeout.ts), so the app keeps painting its page underneath and that page comes back exactly.
 const powerExplosionSound = createPowerExplosionSound(() => powerLevelSound.context(), line => diag(line, true, POWER_LEVEL_SOUND_KEY));
@@ -10907,12 +10907,12 @@ function powerTakeoverPage(layout: TakeoverLayout) {
   });
 }
 
-function powerExplosionPhase(phase: 'buildup' | 'explosion' | 'static' | 'end', detail: { own: boolean; end?: string }) {
+function powerExplosionPhase(phase: 'buildup' | 'explosion' | 'end', detail: { own: boolean; end?: string }) {
   powerExplosionLog(`Power level explosion: ${phase}${detail.end ? ` (${detail.end})` : ''}`);
   if (phase === 'buildup') {
     // One cancel-only window for the whole run, with no wake word (wake-word.ts openWindow).
     wakeWord.openWindow(performance.now() + POWER_BUILDUP_MS + (detail.own ? 0 : POWER_EXTERNAL_BUILDUP_GRACE_MS)
-      + POWER_EXPLOSION_MS + POWER_STATIC_MS + 1000);
+      + POWER_EXPLOSION_MS + 1000);
     // Computing the 10 s of explosion samples takes a moment: after the first build-up frames are on their way.
     setTimeout(() => { if (powerExplosion.active()) powerExplosionSound.prepare(); }, 400);
     if (detail.own) powerExplosionBuildupSound = powerLevelSound.start(POWER_LEVEL_MAX, POWER_BUILDUP_FRAME_MS);
@@ -10926,7 +10926,6 @@ function powerExplosionPhase(phase: 'buildup' | 'explosion' | 'static' | 'end', 
     powerExplosionSound.play('explosion');
     return;
   }
-  if (phase === 'static') { powerExplosionSound.play('static'); return; }
   powerExplosionBuildupSound = undefined;
   powerLevelSound.stopCommand();
   powerExplosionSound.stop();
