@@ -1,6 +1,7 @@
 export type WakeAction = 'start' | 'score' | 'capture' | 'follow' | 'stop';
 export type WakePhase = 'idle' | 'starting' | 'listening' | 'command' | 'followup' | 'transcribing' | 'unavailable';
-export type WakePacket = { detected: boolean; capture?: boolean; startBytes?: number; endBytes?: number; speechBytes?: number; previewBytes?: number; wakeSilenceMs?: number };
+// noSpeech (bridge 2026-12-16): the wake heard no speech onset within 1.5 s; endBytes is 0 and nothing is transcribed.
+export type WakePacket = { detected: boolean; capture?: boolean; startBytes?: number; endBytes?: number; speechBytes?: number; previewBytes?: number; wakeSilenceMs?: number; noSpeech?: boolean };
 
 export function parseWakeFollowUp(value: string | null | undefined) {
   return value === 'off' ? 0 : value === '5' ? 5 : value === '15' ? 15 : 8;
@@ -16,6 +17,8 @@ const PCM_BYTES_PER_MS = 32;
 export const COMMAND_MS = 2500;
 const CAPTION_MS = 1500;
 export const WAKE_AUDIO_TIMEOUT_MS = 3000;
+// The command window after an acknowledgement when the follow-up window is Off.
+export const WAKE_ACK_WINDOW_MS = 8000;
 const EMPTY = new Uint8Array(0);
 
 export type WakeTimings = Partial<Record<'wakeDelay' | 'wakePacket' | 'cue' | 'capture' | 'speechEnd' | 'endpoint' | 'audio' | 'transcribe' | 'match' | 'page', number>>;
@@ -242,8 +245,11 @@ export function createWakeWord(deps: WakeDeps) {
         deps.timing?.(command, stages, text);
         const duration = deps.followUpMs?.() ?? 0;
         const now = performance.now();
-        const deadline = completed ? now + duration : owner.followUntil ?? 0;
-        if (command !== 'stop' && command !== 'powerLevel' && duration > 0 && deadline > now) beginFollowing(owner, deadline);
+        // A repeated wake word (command 'ack') always opens a fresh command window, also with the follow-up window
+        // set to Off: the speaker is about to say the command (Eugene, 2026-12-16).
+        const window = command === 'ack' && completed ? Math.max(duration, WAKE_ACK_WINDOW_MS) : duration;
+        const deadline = completed ? now + window : owner.followUntil ?? 0;
+        if (command !== 'stop' && command !== 'powerLevel' && window > 0 && deadline > now) beginFollowing(owner, deadline);
         else listenAgain();
       }
     }
@@ -419,7 +425,9 @@ export const WAKE_SECRET_COMMANDS = {
 const COMMANDS = WAKE_COMMANDS;
 export type WakeCommandName = keyof typeof WAKE_COMMANDS;
 export type WakeSecretCommandName = keyof typeof WAKE_SECRET_COMMANDS;
-export type WakeCommand = WakeCommandName | WakeSecretCommandName | { select: number } | { page: number } | { percent: number };
+// 'ack': the transcript was only the wake word again ("Hey Jarvis" said while Jarvis already listens). The app answers
+// with an acknowledgement (wakeAcks) and opens a fresh command window; never Understanding (Eugene, 2026-12-16).
+export type WakeCommand = WakeCommandName | WakeSecretCommandName | 'ack' | { select: number } | { page: number } | { percent: number };
 export const POWER_LEVEL_MAX = 200_000_000;
 export const POWER_LEVEL_OVERLOAD = 9_000_000;
 export const POWER_LEVEL_BUILD_FRAMES = 50;
@@ -583,8 +591,8 @@ function smallNumber(text: string): number | undefined {
 export function wakeNumberCorrection(text: string, visibleTargets: number): number | undefined {
   if (!visibleTargets || matchWakeCommand(text) !== undefined) return;
   const phrase = text.normalize('NFKC').toLowerCase().replace(/’/g, "'").trim()
-    .replace(/[.!?,]+$/, '').replace(/^(?:hey jarvis[, ]+|please )+/, '').replace(/ please$/, '')
-    .replace(/^(?:number|select)\s+/, '');
+    .replace(/[.!?,]+$/, '').replace(/^(?:(?:(?:hey|hi|hay|ok|okay|oh|yo|a)[, ]+)?(?:jarvis|jervis|jarvas|jarves|javis|jarvus)[,.!? ]+|please )+/, '')
+    .replace(/ please$/, '').replace(/^(?:number|select)\s+/, '');
   const value = NUMBER_ALIASES.get(phrase);
   if (value !== undefined && value <= visibleTargets) return value;
 }
@@ -640,6 +648,7 @@ export function wakeTimingLine(command: WakeCommand | undefined, stages: WakeTim
 }
 
 export function wakeCommandLabel(command: WakeCommand): string {
+  if (command === 'ack') return 'ack';
   if (typeof command === 'string') {
     return command in COMMANDS
       ? COMMANDS[command as WakeCommandName][0]
@@ -660,16 +669,46 @@ function oneEdit(a: string, b: string) {
     || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2));
 }
 
-// The phrase as the matcher reads it: lower case, letters, digits and % only, no "Hey Jarvis" or "please", and
+// The wake word as Whisper writes it after punctuation is removed: "Hey Jarvis", "Hey, Jarvis.", "Jarvis?",
+// "OK Jarvis", "Hi Jarvis", "A Jarvis", "Jarvis's" (-> "jarvis s"), and its near spellings.
+const WAKE_WORD = /^(?:(?:hey|hi|hay|ok|okay|oh|yo|a) )?(?:jarvis|jervis|jarvas|jarves|javis|jarvus)(?: s)?(?: |$)/;
+
+function plainPhrase(text: string) {
+  return text.normalize('NFKC').toLowerCase().replace(/(?<=\d),(?=\d)/g, '')
+    .replace(/[^a-z0-9% ]/g, ' ').replace(/\s+/g, ' ').trim();
+}
+
+// Leading wake words and "please" removed, as often as they repeat ("hey jarvis hey jarvis coding").
+function withoutWakeWord(phrase: string) {
+  for (let before = ''; before !== phrase;) {
+    before = phrase;
+    phrase = phrase.replace(WAKE_WORD, '').replace(/^please(?: |$)/, '').trim();
+  }
+  return phrase;
+}
+
+// The phrase as the matcher reads it: lower case, letters, digits and % only, no wake word or "please", and
 // "open the X" / "go to (the) X" read as "open X" ("Open the reader." matched nothing until 2026-12-16).
 function wakePhrase(text: string) {
-  return text.normalize('NFKC').toLowerCase().replace(/(?<=\d),(?=\d)/g, '')
-    .replace(/[^a-z0-9% ]/g, ' ').replace(/\s+/g, ' ').trim()
-    .replace(/^(?:hey jarvis |please )+/, '').replace(/ please$/, '')
+  return withoutWakeWord(plainPhrase(text)).replace(/ please$/, '')
     .replace(/^(?:open|go to|switch to) (?:the )?(?=\S)/, 'open ');
 }
 
+// True when a transcript is the wake word and nothing else (one or more times, any punctuation).
+export function isWakeWordOnly(text: string) {
+  const phrase = plainPhrase(text);
+  return WAKE_WORD.test(phrase) && !withoutWakeWord(phrase).replace(/^please$/, '');
+}
+
+// The acknowledgement for a repeated wake word: a random one of the language's list (wakeAcks, entries separated by
+// '|'), never the one shown last time. random is injectable so tests stay deterministic.
+export function pickWakeAck(list: readonly string[], previous?: string, random: () => number = Math.random) {
+  const choices = list.length > 1 ? list.filter(ack => ack !== previous) : list;
+  return choices[Math.min(choices.length - 1, Math.floor(random() * choices.length))] ?? '';
+}
+
 export function matchWakeCommand(text: string): WakeCommand | undefined {
+  if (isWakeWordOnly(text)) return 'ack';
   const phrase = wakePhrase(text);
   if (!phrase) return;
   if (phrase.startsWith('page ')) {

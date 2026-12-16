@@ -1676,6 +1676,7 @@ export const zhHant: Record<Key, string> = {
   wakeIntentThinking: "正在理解…",
   wakeFailed: "無法執行指令",
   wakeNotNavigation: "不是導覽指令",
+  wakeAcks: "在？|我在|隨時待命|樂意效勞|還有活兒嗎，主人？|還在這兒|請說|洗耳恭聽|在聽，先生|待命中",
   wakeFollowUp: "後續指令時限",
   wakeLastPage: "第 {0} 頁（最後一頁）",
   wakeUnavailable: "喚醒詞無法使用。請檢查 PC 橋接的直接連線、喚醒詞模型和語音轉錄。",

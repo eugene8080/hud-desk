@@ -1667,6 +1667,7 @@ export const ja: Record<Key, string> = {
   wakeIntentThinking: "理解中…",
   wakeFailed: "コマンドを実行できません",
   wakeNotNavigation: "移動コマンドではありません",
+  wakeAcks: "はい？|ここにいます|準備できています|何なりと|次のお仕事ですか？|まだいますよ|どうぞ|聞いています|お待ちしています",
   wakeFollowUp: "続けて指示できる時間",
   wakeLastPage: "{0} ページ（最終ページ）",
   wakeUnavailable: "ウェイクワードを利用できません。PC ブリッジへの直接接続、モデル、音声認識を確認してください。",
