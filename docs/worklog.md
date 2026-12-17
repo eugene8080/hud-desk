@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-18 UTC beta 1.0.414 (bridge 1.0.414): merged plus-app (Codex, b1900af3): HUD Desk+ build variant (com.eugene8080.huddeskplus, premium unlocked at build time), plus:pack/create/update, masked BMC tester sync (dry run default); the HUD Desk+ app is NOT created yet (waits for Even's answer on supporter betas and the BMC page). Merged share-analysis (Codex, b0977e36): A4 print layout in two-column rows, 2x2 charts, analysts summary beside the ANR chart (Demo 5 -> 4 pages). Built with the private library. Checked: tsc, full suite 2542 tests 2540 pass / 0 fail, private 129/132 (same 3 Sodium Haze image failures). Bridge restarted.
+
 2026-12-17 UTC worker Markets A4 print layout (Codex GPT-6, task `task_4dd8aa96ca0b`): bridge 1.0.414 gives PDF
 and A4 images the same column layout. Intraday and Valuation are paired. Forward multiples and Quarterly EPS are
 paired, with Fiscal years below when three tables cannot fit. EPS, GAAP EBIT, segment revenue and segment EBIT
