@@ -310,3 +310,15 @@ test('the estimate outline weight and the value chips are tokens', () => {
   const styled = vars => ({ defaultView: { getComputedStyle: () => ({ getPropertyValue: name => vars[name] ?? '' }) }, documentElement: {} });
   assert.equal(phoneCompany.chartStyle(styled({ '--chart-est-w': '0.75px' })).estLine, 0.75);
 });
+
+test('the playground previews the PDF / image share page with the stylesheet the bridge prints', () => {
+  assert.ok(built.includes('PDF / image share'), 'a share screen');
+  assert.ok(built.includes('chartRulesFrom') && built.includes('shareDeclarations'), 'built from share-css.mjs and the share tokens');
+  const { document, api, key } = setup();
+  api.openAll();
+  const control = document.querySelector('[data-control="share-theme"]');
+  assert.ok(control && control.closest('#pg-menu-share'), 'the Share menu holds the share theme');
+  key(control, 'ArrowUp');
+  assert.equal(api.state.system.share.theme, 'dark');
+  assert.deepEqual(tokens.validateTokenSet(api.exportSet()), [], 'exported with the rest');
+});

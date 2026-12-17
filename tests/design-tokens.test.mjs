@@ -87,6 +87,8 @@ const ALLOW = {
 // so a new one is guarded from its first commit.
 const GUARDED = [
   'app/index.html', 'app/markets.html', 'app/src/markets-entry.css', 'app/src/theme.ts', 'app/src/phone.ts',
+  // The Markets PDF and image shares (one integrated system): the bridge's share layout and the shared stylesheet.
+  'bridge/analysis-layout.mjs', 'app/src/design/share-css.mjs',
   ...readdirSync(new URL('../app/src/', import.meta.url)).filter(name => /^(phone|markets)-.*\.ts$/.test(name)).map(name => `app/src/${name}`),
 ];
 
@@ -172,4 +174,31 @@ test('the analyst chart colours are a system choice: grey (1.0.406), series (the
   delete old.chart.anr;
   assert.notDeepEqual(tokens.validateSystem(old), []);
   assert.deepEqual(tokens.validateSystem(tokens.normalizeSystem(old)), []);
+});
+
+test('shares are one system with the app: the PDF / image page uses the tokens, fonts and chart rules of the phone', async () => {
+  const { analysisHtml } = await import('../bridge/analysis-layout.mjs');
+  const { shareCss, chartRulesFrom } = await import('../app/src/design/share-css.mjs');
+  const html = analysisHtml({ title: 'Fixture Co', subtitle: '1.00 USD', source: 'Source fixture', content: '<div></div>' });
+  // Every token of the active palette in the share theme (light by default) and of the system, in one :root block.
+  const light = tokens.PALETTES[tokens.ACTIVE_PALETTE].light;
+  assert.equal(tokens.SYSTEM.share.theme, 'light');
+  assert.ok(html.includes(`--surface: ${light.surface};`) && html.includes(`--text: ${light.text};`), 'the light theme of the palette');
+  assert.ok(html.includes('--cv-s0: var(--series-1);') && html.includes('--cv-anr-buy:'), 'the chart roles');
+  assert.ok(html.includes(`--s2: ${tokens.SYSTEM.type.s2}px;`) && html.includes('--font-body: "HD Mono"'), 'the type tokens');
+  assert.match(html, /@font-face \{ font-family: "HD Mono"; src: url\("data:font\/woff2;base64,/, 'the UI font is embedded');
+  assert.match(html, /font-src data:/, 'and allowed by the page policy');
+  assert.match(html, /\.cv-bar \{ fill: var\(--cv-actual\); \}/, "the phone's own chart rules");
+  assert.match(html, /data-theme="light"/);
+  // No colour of its own: the share stylesheet only says var().
+  const css = shareCss({ declarations: ['--x: 0;'], theme: 'light', chartRules: '' });
+  assert.doesNotMatch(css.replace('--x: 0;', ''), /#[0-9a-f]{3,8}\b|rgba?\(/i);
+  assert.doesNotMatch(css, /Arial|Consolas/, 'fonts come from the tokens');
+  assert.throws(() => shareCss({ declarations: [], theme: 'light', chartRules: '' }), /no token declarations/);
+  // A dark share: the dark tokens win, no light override.
+  const dark = tokens.shareDeclarations(tokens.PALETTES['terminal-amber'], { ...tokens.SYSTEM, share: { theme: 'dark' } }).join(' ');
+  assert.ok(dark.includes(`--surface: ${tokens.PALETTES['terminal-amber'].dark.surface};`));
+  assert.ok(!dark.includes(`--surface: ${tokens.PALETTES['terminal-amber'].light.surface};`));
+  assert.ok(chartRulesFrom('.cv-bar { fill: var(--cv-actual); } .other { color: red; }').includes('.cv-bar'));
+  assert.ok(!chartRulesFrom('.other { color: red; }').includes('red'));
 });

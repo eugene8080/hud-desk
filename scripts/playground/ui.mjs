@@ -13,13 +13,13 @@
 // R resets to the chosen preset; ? shows the keys.
 
 export const STORAGE_KEY = 'hud-desk-playground-v1';
-export const GROUPS = ['Theme', 'Colour', 'Type', 'Buttons', 'Cards', 'Spacing', 'Charts'];
+export const GROUPS = ['Theme', 'Colour', 'Type', 'Buttons', 'Cards', 'Spacing', 'Charts', 'Share'];
 export const SCREENS = [
   { id: 'company', label: 'Company view' }, { id: 'watchlist', label: 'Watchlist' }, { id: 'mail', label: 'Mail list' },
   { id: 'settings', label: 'Settings rows' }, { id: 'ai', label: 'AI settings' }, { id: 'components', label: 'Components' },
-  { id: 'type', label: 'Type specimen' },
+  { id: 'type', label: 'Type specimen' }, { id: 'share', label: 'PDF / image share' },
 ];
-const SYSTEM_GROUP = { Type: 'type', Buttons: 'button', Cards: 'card', Spacing: 'spacing', Charts: 'chart' };
+const SYSTEM_GROUP = { Type: 'type', Buttons: 'button', Cards: 'card', Spacing: 'spacing', Charts: 'chart', Share: 'share' };
 // The colour-theme dropdown's sections, in order (colour-themes.mjs 'source').
 const THEME_GROUPS = [['palette', 'Design system'], ['widget', 'From claude-usage-widget'], ['new', 'Blade Runner, Cyberpunk, VS Code, Bloomberg']];
 const clone = value => JSON.parse(JSON.stringify(value));

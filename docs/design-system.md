@@ -579,6 +579,12 @@ gain/loss measures are reported in the status line when a theme is picked, not f
 to them (most editor themes measure 1-7 dE on the analyst bands; Bloomberg analyst colours, Option 1's choice, do not
 use the theme colours).
 
+Colour menu extras (Eugene, 2026-12-18): the colour theme is a native dropdown grouped by source (click to see the
+list; Up / Down on it change the theme at once); Value chips (Demo, language and font chips) are G2 green (shipped) or the
+theme's accent, and picking a colour theme other than the shipped palette switches them to the theme. Charts: Estimate
+outline weight (0.5-3 px, shipped 1.5) thins the hollow estimate bars and their legend key. Share: the share theme, and
+a "PDF / image share" screen that previews the share page with the bridge's own stylesheet (section 17).
+
 The mouse works too (menu titles, the − / + beside each value, a click on a choice or colour). Choices are saved in the
 browser (localStorage) for the next visit. Export (E or the button) downloads `hud-desk-tokens-<preset>.json` and
 shows it to copy: `{ palette, basedOn, exported, colours: { dark, light }, system }`, valid against
@@ -590,3 +596,34 @@ screens are DOM snapshots of the running phone preview with Demo data (`scripts/
 in `.local/design-system/snap/` (gitignored); retake them when those screens change. The previews' own controls are out
 of the Tab order, so Tab walks only the menus. Tests: `tests/design-playground.test.mjs` (offline file, every control in
 the Tab order, arrows and Shift, presets, reset, export schema, charts following the tokens).
+
+## 17. Shares (Markets PDF and images)
+
+Eugene, 2026-12-18: "we need a design system for the market module pdf and image shares too ... it should be one
+integrated system". The Markets share (phone: Share; bridge: `bridge/analysis-share.mjs`) sends a PDF, PNG pages or
+Markdown. The PDF and the PNG pages are one HTML page printed by the bridge (`bridge/analysis-layout.mjs`,
+`bridge/analysis-print.mjs`); that page is now part of this system, not a second one:
+
+```
+part                   source
+---------------------  ------------------------------------------------------
+colours                the active palette, in the share theme (SYSTEM.share:
+                       light by default for paper, or dark)
+chart roles            the one mapping (or the legacy one), as on the phone
+fonts, sizes, weights  SYSTEM.type; the UI and number fonts are embedded
+                       (the print page loads nothing; font-src data:)
+chart rules            the phone's own .cv-* rules from app/index.html
+chart geometry         the phone renderer's chartStyle defaults
+page geometry          A4, 12 x 13 mm margins, header and footer: share-css
+```
+
+One stylesheet, `app/src/design/share-css.mjs` (`shareCss`, `chartRulesFrom`, `fontFacesCss`), serves the bridge and
+the playground's share preview; `shareDeclarations` in `app/src/design/tokens.mjs` gives its tokens. The Markdown email
+keeps inline monospace styles, because mail clients do not read CSS variables.
+
+What changed from 1.0.411's print page: it had its own greys, Arial and Consolas, and 11.5 / 13 / 22 px sizes, and took
+only the .cv rules from the phone. Since the chart colours moved into the token region of :root, those rules alone would
+have printed the charts without their series and band colours. It now prints in HD Mono at the type scale, with every
+chart colour. Tests: `tests/design-tokens.test.mjs` (the share page carries the tokens, the embedded font and the phone's
+chart rules; no colour literal in the share layout or stylesheet), `tests/company-share.test.mjs` (the real print of a
+PDF and PNG pages, unchanged and passing).

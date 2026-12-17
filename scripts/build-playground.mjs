@@ -22,16 +22,14 @@ const SNAP_DIR = new URL('.local/design-system/snap/', ROOT);
 export const SNAPSHOTS = ['watchlist', 'mail', 'settings', 'ai'];
 const read = path => readFileSync(new URL(path, ROOT), 'utf8');
 
-// The family name each bundled font registers under (the stacks in FONTS name these).
-const FAMILY = { 'hd-mono': 'HD Mono', 'plex-mono': 'IBM Plex Mono', 'roboto-mono': 'Roboto Mono', 'chivo-mono': 'Chivo Mono', 'departure-mono': 'Departure Mono' };
 function fontCss() {
   return Object.entries(FONTS).filter(([, f]) => f.file).map(([id, f]) => {
     const bytes = readFileSync(new URL(f.file, ROOT));
     const format = f.file.endsWith('.woff2') ? 'woff2' : 'truetype';
     const mime = format === 'woff2' ? 'font/woff2' : 'font/ttf';
-    // Variable fonts cover the whole weight range; static ones register their own weight (HD Mono spans 400-650).
-    const weight = /Variable/.test(f.file) ? '100 900' : id === 'hd-mono' ? '400 650' : '400';
-    return `/* ${f.label}: ${f.licence} */\n@font-face { font-family: "${FAMILY[id]}"; src: url("data:${mime};base64,${bytes.toString('base64')}") format("${format}"); font-weight: ${weight}; font-display: block; }`;
+    // FONTS names each file's family and weight range (variable fonts 100-900; HD Mono 400-650).
+    const weight = f.weight;
+    return `/* ${f.label}: ${f.licence} */\n@font-face { font-family: "${f.family}"; src: url("data:${mime};base64,${bytes.toString('base64')}") format("${format}"); font-weight: ${weight}; font-display: block; }`;
   }).join('\n');
 }
 

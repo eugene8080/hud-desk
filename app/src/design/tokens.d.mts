@@ -33,7 +33,7 @@ export function paletteDeclarations(theme: Theme, palette: { legacy?: boolean; d
 export const REGION_START: string;
 export const REGION_END: string;
 export type FontId = 'hd-mono' | 'plex-mono' | 'roboto-mono' | 'chivo-mono' | 'departure-mono' | 'system-mono' | 'system-sans';
-export interface FontInfo { readonly label: string; readonly kind: 'mono' | 'sans'; readonly stack: string; readonly file: string | null; readonly licence: string }
+export interface FontInfo { readonly label: string; readonly family?: string; readonly weight?: string; readonly kind: 'mono' | 'sans'; readonly stack: string; readonly file: string | null; readonly licence: string }
 export const FONTS: Readonly<Record<FontId, FontInfo>>;
 export interface SystemTokens {
   type: { uiFont: FontId; valueFont: FontId; s1: number; s2: number; s3: number; s4: number; weightBody: number; weightStrong: number; weightHead: number };
@@ -42,6 +42,7 @@ export interface SystemTokens {
   spacing: { side: number; row: number; control: number; gap: number; ctlRadius: number };
   chart: { barRadius: number; barWidth: number; gridWeight: number; labels: 'above' | 'none'; anr: 'grey' | 'series' | 'bloomberg'; estLine: number };
   chip: { style: 'g2' | 'theme' };
+  share: { theme: 'light' | 'dark' };
 }
 export type SchemaRule = { label: string; choices?: readonly (string | number)[]; min?: number; max?: number; step?: number; big?: number; unit?: string };
 export const SYSTEM_SCHEMA: Readonly<Record<keyof SystemTokens, Readonly<Record<string, SchemaRule>>>>;
@@ -52,3 +53,4 @@ export function validateSystem(system: unknown): string[];
 export function validateTokenSet(set: unknown): string[];
 export function systemDeclarations(system?: SystemTokens): string[];
 export function rootDeclarations(id?: PaletteId, system?: SystemTokens): string[];
+export function shareDeclarations(palette?: { legacy?: boolean; dark: Record<BaseToken, string>; light: Record<BaseToken, string> }, system?: SystemTokens): string[];

@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { parseHTML } from 'linkedom';
+import { ACTIVE_PALETTE, FONTS, PALETTES, SYSTEM, shareDeclarations } from '../app/src/design/tokens.mjs';
+import { chartRulesFrom, fontFacesCss, shareCss } from '../app/src/design/share-css.mjs';
 
 // Only inert elements and geometry emitted by phone-company.ts may reach the print browser.
 const tags = new Set('p div section figure figcaption h5 table thead tbody tr th td ul li span svg g rect line circle path polyline polygon text title'.split(' '));
@@ -57,46 +59,20 @@ export function analysisLayout(report) {
   return { ...report, content, markdown, emailHtml };
 }
 
-// The phone and print use the same SVG classes and light chart palette. Only repository-owned CSS can style the pages.
+// The share page is part of the HUD Desk Design System (docs/design-system.md 'Shares'): the same tokens as the phone
+// (app/src/design/tokens.mjs: the active palette in the share theme, the system's fonts, sizes and chart roles), the
+// phone's own chart rules, and one stylesheet with the playground (app/src/design/share-css.mjs). Only repository-owned
+// CSS and fonts style the page; the fonts are embedded because the print page loads nothing from outside.
 const appStyle = readFileSync(new URL('../app/index.html', import.meta.url), 'utf8').match(/<style>([\s\S]+?)<\/style>/)?.[1] ?? '';
-const phoneCharts = [...appStyle.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)]
-  .filter(([, selector]) => /\.cv(?:\b|[-])/.test(selector)).map(([rule]) => rule).join('\n');
-const css = `
-  @page { size: A4 portrait; margin: 0; }
-  * { box-sizing: border-box; }
-  :root { color-scheme: light; --surface: white; --text: #151515; --muted: #505050;
-    --line: #b0b0b0; --ctl-line: #a0a0a0; --accent: #0d6b3b; --bad-text: #b3261e;
-    --font-head: Arial, sans-serif; --font-value: Consolas, "Liberation Mono", monospace;
-    --head-weight: 700; --s1: 11.5px; --s2: 14px; }
-  html, body { margin: 0; background: var(--surface); color: var(--text); font: 13px/1.36 Arial, sans-serif;
-    -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  ${phoneCharts}
-  .sheet { width: 210mm; height: calc(297mm - 1px); padding: 12mm 13mm; display: flex;
-    flex-direction: column; break-after: page; overflow: hidden; }
-  .sheet:last-child { break-after: auto; }
-  header { flex: none; border-bottom: 1px solid var(--line); padding-bottom: 7px; margin-bottom: 10px; }
-  header h1 { font-size: 22px; line-height: 1.2; margin: 0 0 4px; overflow-wrap: anywhere; }
-  header p, footer, .note, .muted { color: var(--muted); font-size: 11.5px; }
-  p { margin: 0 0 3px; }
-  main.cv { flex: 1; min-height: 0; padding: 0; }
-  footer { flex: none; display: flex; align-items: flex-end; justify-content: space-between; gap: 14px;
-    border-top: 1px solid var(--line); padding-top: 6px; margin-top: 8px; overflow-wrap: anywhere; }
-  footer span:last-child { white-space: nowrap; }
-  .print-block { display: flow-root; margin-bottom: 9px; }
-  .cv h5 { margin-top: 4px; }
-  .cv-table :is(th, td) { white-space: normal; overflow-wrap: anywhere; vertical-align: top; }
-  .cv-table .num { white-space: nowrap; }
-  .cv-scroll, .cv-brokers-scroll { max-height: none; overflow: visible; }
-  figcaption { font-weight: 600; }
-  .cv .cv-legend.cv-legend-rows { display: flex; gap: 3px 12px; align-items: baseline; }
-  .cv .cv-legend-rows li { display: flex; gap: 4px; }
-  .cv-key { display: inline-block; margin-right: 3px; }
-  .cv-intraday .cv-source { margin-top: 2px; }
-`;
+const shareFonts = [...new Set([SYSTEM.type.uiFont, SYSTEM.type.valueFont])].map(id => FONTS[id]).filter(font => font.file)
+  .map(font => ({ family: font.family, weight: font.weight, format: font.file.endsWith('.woff2') ? 'woff2' : 'truetype',
+    base64: readFileSync(new URL(`../${font.file}`, import.meta.url)).toString('base64') }));
+const css = shareCss({ declarations: shareDeclarations(PALETTES[ACTIVE_PALETTE], SYSTEM), theme: SYSTEM.share.theme,
+  chartRules: chartRulesFrom(appStyle), fontFaces: fontFacesCss(shareFonts) });
 
 export function analysisHtml(layout) {
-  return `<!doctype html><html data-theme="light"><head><meta charset="utf-8">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
+  return `<!doctype html><html data-theme="${SYSTEM.share.theme}"><head><meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src data:">
     <title>${esc(layout.title)}</title><style>${css}</style></head><body>
     <template id="sheet"><article class="sheet"><header><h1>${esc(layout.title)}</h1><p>${esc(layout.subtitle)}</p></header>
       <main class="cv"></main><footer><span>${esc(layout.source)}</span><span>24 / 24</span></footer></article></template>

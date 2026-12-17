@@ -6,6 +6,7 @@
 import * as tokens from '../../app/src/design/tokens.mjs';
 import { createPlayground, SCREENS } from './ui.mjs';
 import { colourThemes, themeChecks } from './colour-themes.mjs';
+import { chartRulesFrom, shareCss } from '../../app/src/design/share-css.mjs';
 import { renderCompanyPanel } from '../../app/src/phone-company.ts';
 import { parseCompanyView } from '../../app/src/markets-company.ts';
 import { demoCompany, demoIntraday } from '../../app/src/markets-demo.ts';
@@ -19,18 +20,28 @@ function companyBody() {
   return '<main class="page"><section class="card"><header class="card-h"><h4 class="card-t">FBKM US · Fabrikam Instruments</h4></header>'
     + '<div id="cv-host"></div></section></main>';
 }
+// The share page: the stylesheet the bridge prints PDFs and images with (app/src/design/share-css.mjs), the same Demo
+// company view inside it, shown as one continuous page at 45 % (an A4 sheet is 794 px wide).
+function shareBody() {
+  return '<article class="sheet"><header><h1>FBKM US · Fabrikam Instruments</h1><p>131.40 USD · 17 Dec 2026</p></header>'
+    + '<main class="cv" id="cv-host"></main><footer><span>Source Demo data · Invented sample prices for the demo, not market data.</span><span>1 / 1</span></footer></article>';
+}
+const SHARE_FRAME_CSS = 'html { zoom: 0.45; } .sheet { height: auto; min-height: 297mm; }';
+const shareTheme = state => state.system.share?.theme ?? 'light';
+const sharePalette = state => ({ legacy: !!tokens.PALETTES[state.base]?.legacy, dark: state.colours.dark, light: state.colours.light });
 function body(screen) {
   if (screen === 'company') return companyBody();
+  if (screen === 'share') return shareBody();
   if (screen === 'components') return DATA.components;
   if (screen === 'type') return DATA.type;
   return withAssets(DATA.snapshots[screen].body);
 }
-function drawCompany(doc) {
+function drawCompany(doc, width = 312) {
   const host = doc.getElementById('cv-host');
   if (!host) return;
   const view = parseCompanyView(JSON.parse(JSON.stringify(demoCompany(SYMBOL))));
   const intraday = demoIntraday(SYMBOL);
-  host.replaceChildren(renderCompanyPanel(doc, view, 'demo', 312, Date.now(), intraday ? { intraday } : undefined));
+  host.replaceChildren(renderCompanyPanel(doc, view, 'demo', width, Date.now(), intraday ? { intraday } : undefined));
   for (const node of host.querySelectorAll('a, button, input, select, textarea, summary, [tabindex]')) node.tabIndex = -1;
 }
 
@@ -40,6 +51,13 @@ function makeFrame(frame) {
   const paint = (state, css) => {
     const doc = frame.contentDocument;
     if (!doc?.getElementById('pg-tokens')) { pending = [state, css]; return; }
+    if (frame.dataset.screen === 'share') {
+      // The share page's own tokens: the palette in the share theme (one :root block, as the bridge prints it).
+      doc.getElementById('pg-tokens').textContent = `:root { color-scheme: ${shareTheme(state)}; ${tokens.shareDeclarations(sharePalette(state), state.system).join(' ')} }`;
+      doc.documentElement.setAttribute('data-theme', shareTheme(state));
+      drawCompany(doc, 680);
+      return;
+    }
     doc.getElementById('pg-tokens').textContent = css;
     doc.documentElement.setAttribute('data-theme', state.mode);
     if (frame.dataset.screen === 'company') drawCompany(doc);
@@ -63,8 +81,11 @@ function makeFrame(frame) {
         shown = screen;
         frame.dataset.screen = screen;
         pending = [state, css];
-        frame.srcdoc = `<!doctype html><html lang="en" data-theme="${state.mode}"><head><meta charset="utf-8">`
-          + `<style>${DATA.fontCss}\n${DATA.appCss}\n${DATA.frameCss}</style><style id="pg-tokens"></style></head><body>${body(screen)}</body></html>`;
+        const styles = screen === 'share'
+          ? `${DATA.fontCss}\n${shareCss({ declarations: tokens.shareDeclarations(sharePalette(state), state.system), theme: shareTheme(state), chartRules: chartRulesFrom(DATA.appCss) })}\n${SHARE_FRAME_CSS}`
+          : `${DATA.fontCss}\n${DATA.appCss}\n${DATA.frameCss}`;
+        frame.srcdoc = `<!doctype html><html lang="en" data-theme="${screen === 'share' ? shareTheme(state) : state.mode}"><head><meta charset="utf-8">`
+          + `<style>${styles}</style><style id="pg-tokens"></style></head><body>${body(screen)}</body></html>`;
         frame.title = SCREENS.find(s => s.id === screen)?.label ?? screen;
         return;
       }

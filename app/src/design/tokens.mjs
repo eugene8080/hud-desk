@@ -271,15 +271,15 @@ export const REGION_END = '/* end design tokens */';
  * bundle). Choosing a bundled candidate for the app means adding its @font-face and file; the playground embeds all.
  */
 export const FONTS = {
-  'hd-mono': { label: 'HD Mono', kind: 'mono', stack: '"HD Mono", "Roboto Mono", "Droid Sans Mono", ui-monospace, monospace',
+  'hd-mono': { label: 'HD Mono', family: 'HD Mono', weight: '400 650', kind: 'mono', stack: '"HD Mono", "Roboto Mono", "Droid Sans Mono", ui-monospace, monospace',
     file: 'app/src/fonts/hd-mono.woff2', licence: 'SIL OFL 1.1 (IBM Plex Mono derivative; app/src/fonts/HD-MONO-OFL.txt)' },
-  'plex-mono': { label: 'IBM Plex Mono', kind: 'mono', stack: '"IBM Plex Mono", ui-monospace, monospace',
+  'plex-mono': { label: 'IBM Plex Mono', family: 'IBM Plex Mono', weight: '400', kind: 'mono', stack: '"IBM Plex Mono", ui-monospace, monospace',
     file: 'design/style-lab/fonts/outline/IBMPlexMono-Regular.ttf', licence: 'SIL OFL 1.1 (IBMPlexMono-Regular-OFL.txt)' },
-  'roboto-mono': { label: 'Roboto Mono', kind: 'mono', stack: '"Roboto Mono", ui-monospace, monospace',
+  'roboto-mono': { label: 'Roboto Mono', family: 'Roboto Mono', weight: '100 900', kind: 'mono', stack: '"Roboto Mono", ui-monospace, monospace',
     file: 'design/style-lab/fonts/outline/RobotoMono-VariableFont_wght.ttf', licence: 'SIL OFL 1.1 (RobotoMono-VariableFont_wght-OFL.txt)' },
-  'chivo-mono': { label: 'Chivo Mono', kind: 'mono', stack: '"Chivo Mono", ui-monospace, monospace',
+  'chivo-mono': { label: 'Chivo Mono', family: 'Chivo Mono', weight: '100 900', kind: 'mono', stack: '"Chivo Mono", ui-monospace, monospace',
     file: 'design/style-lab/fonts/outline/ChivoMono-VariableFont_wght.ttf', licence: 'SIL OFL 1.1 (ChivoMono-VariableFont_wght-OFL.txt)' },
-  'departure-mono': { label: 'Departure Mono', kind: 'mono', stack: '"Departure Mono", ui-monospace, monospace',
+  'departure-mono': { label: 'Departure Mono', family: 'Departure Mono', weight: '400', kind: 'mono', stack: '"Departure Mono", ui-monospace, monospace',
     file: 'design/style-lab/fonts/DepartureMono-Regular.woff2', licence: 'SIL OFL 1.1 (DEPARTURE-MONO-OFL.txt)' },
   'system-mono': { label: 'Phone monospace', kind: 'mono', stack: 'ui-monospace, "Roboto Mono", "Droid Sans Mono", "Cascadia Mono", Consolas, monospace',
     file: null, licence: "the phone's own font: nothing bundled" },
@@ -336,6 +336,9 @@ export const SYSTEM_SCHEMA = {
   chip: {
     style: { choices: ['g2', 'theme'], label: 'Value chips (G2 green or theme)' },
   },
+  share: {
+    theme: { choices: ['light', 'dark'], label: 'PDF and image share theme' },
+  },
 };
 
 /** The system as it ships in 1.0.406 (the compact passes of 2026-12-12..15): the defaults of every preset. */
@@ -348,6 +351,10 @@ export const SYSTEM = {
   // Value chips (Demo: sample data, a language or font name in a row): G2 green, as the glasses show them, or the
   // theme's accent (Eugene, 2026-12-18: "i think you forgot to include the green on back buttons in the theme").
   chip: { style: 'g2' },
+  // Markets PDF and image shares (bridge/analysis-layout.mjs, app/src/design/share-css.mjs): the same tokens as the
+  // phone, in the palette's light theme by default (paper) or its dark one. Eugene, 2026-12-18: "we need a design
+  // system for the market module pdf and image shares too ... it should be one integrated system".
+  share: { theme: 'light' },
 };
 
 /**
@@ -439,4 +446,14 @@ export function systemDeclarations(system = SYSTEM) {
 /** :root's declarations: the palette's dark colours and the system tokens. */
 export function rootDeclarations(id = ACTIVE_PALETTE, system = SYSTEM) {
   return [...themeDeclarations('dark', id), ...systemDeclarations(system)];
+}
+
+/**
+ * The declarations of a share page (one :root block): the palette's dark tokens and the system tokens, then, for a light
+ * share, the palette's light tokens over them (later declarations win). pal: a PALETTES entry or the playground's
+ * { legacy?, dark, light }.
+ */
+export function shareDeclarations(pal = PALETTES[ACTIVE_PALETTE], system = SYSTEM) {
+  const full = normalizeSystem(system);
+  return [...paletteDeclarations('dark', pal), ...systemDeclarations(full), ...(full.share.theme === 'light' ? paletteDeclarations('light', pal) : [])];
 }

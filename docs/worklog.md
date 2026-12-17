@@ -16,6 +16,20 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-18 UTC design-system: shares in the system, colour theme dropdown, chips, estimate outline (Claude Opus 5.5, direct requests from
+Eugene; branch eugene8080/design-system, main merged at 27c86a84 (1.0.412 share PDF/images/Markdown); not released, no push). Eugene: the
+green chips not in the theme; thinner estimate outlines with a weight selector; the colour themes as a dropdown that still changes live
+with the arrows; "we need a design system for the market module pdf and image shares too ... it should be one integrated system". Done:
+`SYSTEM.chip.style` (G2 green shipped / theme accent; picking a colour theme switches it), `SYSTEM.chart.estLine` (0.5-3 px, shipped 1.5;
+CSS and the renderer's inset), the colour theme as a native select grouped by source (Up / Down apply at once; shortcuts left to the
+select). Shares: `app/src/design/share-css.mjs` + `shareDeclarations` + `SYSTEM.share.theme` (light default); `bridge/analysis-layout.mjs`
+now prints with the active palette's tokens, the system fonts embedded (CSP font-src data:) and the phone's chart rules. Found while
+merging: main's print CSS took only the .cv rules, so with the chart colours now in :root its charts would have lost their colours; fixed
+by the same change. Checked: a Demo share printed by the bridge's own printer (5 A4 pages, HD Mono, coloured stacks); the playground's new
+"PDF / image share" screen and Share menu in Chrome. Tests: design-tokens 11, design-playground 10, company-share 8 (real print) pass.
+Not done: the shipped share look changed (HD Mono and the type scale instead of Arial and 11.5 / 13 / 22 px), applied with the rest of
+the system on its next beta; no beta here.
+
 2026-12-18 UTC beta 1.0.412 (bridge 1.0.412): merged share-analysis fix (Codex, 45121e09): the Images format sends PNG pages (one email with every page; WhatsApp one stitched PNG document), PDF stays separate; Markdown email is multipart with aligned monospace HTML tables, plain text and the .md attachment; WhatsApp text in code fences. Merged overlay-flow follow-up 4 (private 72b9ab6; public worklog squashed as 470c12a2): pinch anywhere sizes only the globe (0.4x-3x), double tap resets, the saved image uses the same size. Built with the private library. Checked: tsc, full suite 2526 tests 2524 pass / 0 fail, private suite (same 3 Sodium Haze image failures). Bridge restarted. Open: Eugene's check of PNG and PDF in WhatsApp and table alignment in Gmail web and mobile.
 
 2026-12-17 UTC worker share-analysis format fix (Codex GPT-6, task `task_2d49d62ec934`): Beta 1.0.411 forwarded
