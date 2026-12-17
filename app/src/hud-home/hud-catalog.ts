@@ -191,6 +191,13 @@ export function hudTextSizeScale(size?: HudTextSize): number {
   return size === 'large' ? HUD_TEXT_SIZE_SCALE.large : size === 'larger' ? HUD_TEXT_SIZE_SCALE.larger : 1;
 }
 
+export type HudNames = 'full' | 'initials';
+export type HudCodeLabel = 'workspace' | 'session';
+export const HUD_NAMES_KEY = 'hud-chat-code-names';
+export const HUD_CODE_LABEL_KEY = 'hud-code-label';
+export const parseHudNames = (value: unknown): HudNames => value === 'initials' ? 'initials' : 'full';
+export const parseHudCodeLabel = (value: unknown): HudCodeLabel => value === 'session' ? 'session' : 'workspace';
+
 // One phone-wide HUD night mode preference applying across every HUD style (Eugene, 2026-12-13).
 // 'off' keeps day fills/glows (default); 'on' strips panel fills/washes/grain/glows to L0 and draws thin outlines;
 // 'auto' activates between local sunset and sunrise (from Open-Meteo weather place) or 19:00-07:00 phone time.

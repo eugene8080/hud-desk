@@ -868,7 +868,7 @@ test('Settings > HUD home card order puts HUD style first and compact Start on t
   assert.equal(document.getElementById('hud-start-hint'), null, 'Start on the HUD hint text is removed');
 
   const topSelects = () => [...fold.querySelectorAll('#hud-style select, #hud-start')].map(s => s.getAttribute('aria-label'));
-  assert.deepEqual(topSelects(), ['HUD style', 'HUD text size', 'Night mode', 'Text perspective', 'Start on the HUD']);
+  assert.deepEqual(topSelects(), ['HUD style', 'HUD text size', 'Night mode', 'Chat/Code names', 'Code label', 'Text perspective', 'Start on the HUD']);
 
   const startSelect = document.getElementById('hud-start');
   assert.equal(startSelect.tagName, 'SELECT');
@@ -878,7 +878,7 @@ test('Settings > HUD home card order puts HUD style first and compact Start on t
   // Style without Text perspective (Vector Ledger): Start on the HUD sits at the end of the style rows, before Advanced.
   activeId = 'vector-ledger';
   card.render();
-  assert.deepEqual(topSelects(), ['HUD style', 'HUD text size', 'Night mode', 'Start on the HUD']);
+  assert.deepEqual(topSelects(), ['HUD style', 'HUD text size', 'Night mode', 'Chat/Code names', 'Code label', 'Start on the HUD']);
   assert.equal(fold.children[2].id, 'hud-start-row');
   assert.equal(fold.children[3].tagName, 'DETAILS');
 

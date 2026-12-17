@@ -14,7 +14,7 @@
 // A failed read keeps the last value; a source that has nothing draws a dim dash.
 import { lastClose, marketState, type ExchangeId } from './exchanges';
 import { indexInfo, indexSymbol, tickerExchange, tickerSymbol } from './hud-catalog';
-import type { HudCoding, HudEvent, HudMessage, HudQuote, HudWeather, MarketEntry } from './hud-data';
+import type { HudCoding, HudCodingMessage, HudEvent, HudMessage, HudQuote, HudWeather, MarketEntry } from './hud-data';
 
 export const MINUTE = 60_000;
 export const MARKET_EVERY_MS = 5 * MINUTE;
@@ -71,7 +71,7 @@ export type HudFeedDeps = {
   // Reads the HUD markets through the selected source; one it cannot give is left out of the answer.
   readQuotes(entries: MarketEntry[]): Promise<Record<string, HudQuote>>;
   readMessages(fresh?: boolean): Promise<{ items: HudMessage[]; unread: number }>;
-  readCodingMessages(live?: boolean): Promise<HudMessage[]>;
+  readCodingMessages(live?: boolean): Promise<HudCodingMessage[]>;
   readAgenda(): Promise<HudEvent[] | undefined>;
   readUsage(): Promise<Record<string, number>>;
   readMailUnread(): Promise<number | null>;
@@ -88,7 +88,7 @@ export type HudFeedDeps = {
 export type HudFeedState = {
   quotes: Record<string, HudQuote>;
   messages?: HudMessage[];
-  codingMessages?: HudMessage[];
+  codingMessages?: HudCodingMessage[];
   unread?: number;
   agenda?: HudEvent[];
   usage?: Record<string, number>;

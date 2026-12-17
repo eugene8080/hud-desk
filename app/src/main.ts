@@ -112,9 +112,9 @@ import { createDeskMarkets, isPhoneMarketsProvider, phoneMarketsModules } from '
 import { DEMO_MARKETS_PROVIDER, sampleMarkets } from './markets-demo';
 // The HUD home page (2026-12-11; docs/hud-home/README.md 'Glasses build v1').
 import { createHudHome, HUD_START_KEY, hudStartOn, type HudCanvas, type HudEvent, type HudMessage } from './hud-home/hud-home';
-import { checkOverride, HUD_NIGHT_MODE_KEY, HUD_NIGHT_MODES, HUD_TEXT_SIZE_KEY, HUD_TEXT_SIZES, parseHudNightMode, parseHudTextSize, parseOverrides, serializeOverrides, textPerspectiveOf, type HudBandOrder, type HudNightMode, type HudOverrides, type HudTextSize } from './hud-home/hud-catalog';
+import { checkOverride, HUD_CODE_LABEL_KEY, HUD_NAMES_KEY, HUD_NIGHT_MODE_KEY, HUD_NIGHT_MODES, HUD_TEXT_SIZE_KEY, HUD_TEXT_SIZES, parseHudCodeLabel, parseHudNames, parseHudNightMode, parseHudTextSize, parseOverrides, serializeOverrides, textPerspectiveOf, type HudBandOrder, type HudCodeLabel, type HudNames, type HudNightMode, type HudOverrides, type HudTextSize } from './hud-home/hud-catalog';
 import { HUD_STYLE_KEY, PREMIUM_HUD_STYLES, isPremiumHudStyle, overridesKey, restoreHudStylePrefs } from './hud-home/styles';
-import { usageMeters } from './hud-home/hud-data';
+import { usageMeters, type HudCodingMessage } from './hud-home/hud-data';
 import { createHudWeather } from './hud-home/hud-weather';
 import { createPhoneHud, type PhoneHud } from './hud-home/phone-hud';
 import { changedTiles, composeHudTiles, sliceHudTiles } from './hud-home/hud-render';
@@ -4398,7 +4398,7 @@ async function hudAgenda(): Promise<HudEvent[] | undefined> {
   const { ok, events, error } = await api.hud.agenda(zone, 4);
   return ok && !error ? events : undefined;
 }
-async function hudCodingMessages(live = false): Promise<HudMessage[]> {
+async function hudCodingMessages(live = false): Promise<HudCodingMessage[]> {
   if (!hudCodingMessagesOffered) return [];
   const result = await api.hud.codingMessages(live);
   if (!result.ok) throw new Error(result.error);
@@ -4639,6 +4639,12 @@ async function setHudTextSize(size: HudTextSize) {
   if (current !== s) return;
   s.menuActions = hudMenu();
   await show(s, false, true);
+}
+
+async function saveHudLabelPreference(key: typeof HUD_NAMES_KEY | typeof HUD_CODE_LABEL_KEY, value: HudNames | HudCodeLabel) {
+  await prefs.set(key, value).catch(e => diag((e as Error).message));
+  phoneHud?.render();
+  if (current?.kind === 'text' && current.hud) await repaintHud(current);
 }
 
 const isSingleTileJarvis = (s: Screen | null | undefined): s is TextScreen =>
@@ -14992,6 +14998,8 @@ async function loadPreferences() {
     setStyle: id => { hudHome.setStyle(id); },
   }, e => diag((e as Error).message), hudHome.styles());
   hudHome.setTextSize(parseHudTextSize(await prefs.get(HUD_TEXT_SIZE_KEY)));
+  hudHome.setNames(parseHudNames(await prefs.get(HUD_NAMES_KEY)));
+  hudHome.setCodeLabel(parseHudCodeLabel(await prefs.get(HUD_CODE_LABEL_KEY)));
   hudHome.setNightMode(parseHudNightMode(await prefs.get(HUD_NIGHT_MODE_KEY)));
   headMotionOn = privateHudStyles.some(style => style.motion) && await prefs.get(HEAD_MOTION_KEY) === 'on';
   syncHeadMotionHud(false);
@@ -15192,6 +15200,16 @@ async function main() {
     setStyle: setHudStyle,
     textSize: () => hudHome.textSize(),
     setTextSize: setHudTextSize,
+    names: () => hudHome.names(),
+    setNames: async value => {
+      hudHome.setNames(value);
+      await saveHudLabelPreference(HUD_NAMES_KEY, value);
+    },
+    codeLabel: () => hudHome.codeLabel(),
+    setCodeLabel: async value => {
+      hudHome.setCodeLabel(value);
+      await saveHudLabelPreference(HUD_CODE_LABEL_KEY, value);
+    },
     nightMode: () => hudHome.nightMode(),
     setNightMode: setHudNightMode,
     headMotion: () => headMotionOn,

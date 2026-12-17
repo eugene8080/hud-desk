@@ -3,7 +3,7 @@
 // (slots without data dimmed). Pure: no clock, network or DOM; the caller passes the time and the readings.
 import type { HudData, HudDesign, HudRenderer } from './hud-pure.mjs';
 import { EXCHANGES, isExchange, marketState, type ExchangeId, type MarketState } from './exchanges';
-import { indexInfo, isTickerField, tickerExchange } from './hud-catalog';
+import { indexInfo, isTickerField, tickerExchange, type HudCodeLabel, type HudNames } from './hud-catalog';
 
 // The rail's labels: one short ASCII code per module (the outline fonts carry ASCII only, and the rail is an
 // instrument label like the fields' short labels, the same in every language).
@@ -11,6 +11,7 @@ export const HUD_MODULE_CODES: Record<string, string> = { coding: 'CODE', email:
 
 export type HudQuote = { price?: number; changePct?: number };
 export type HudMessage = { from: string; text: string };
+export type HudCodingMessage = HudMessage & { workspace?: string; session?: string };
 // A Coding session that waits for you (waiting) or finished recently (done): its workspace and title.
 export type HudCoding = { state: 'waiting' | 'done'; ws: string; text: string };
 export type HudEvent = { title: string; startAt: number; endAt?: number };
@@ -28,7 +29,9 @@ export type HudInputs = {
   active?: number;            // the module last opened (bracketed); default: the ball's
   quotes?: Record<string, HudQuote | undefined>; // by the design's own ticker / index name ('NVDA', 'SPX')
   messages?: HudMessage[];
-  codingMessages?: HudMessage[];
+  codingMessages?: HudCodingMessage[];
+  names?: HudNames;
+  codeLabel?: HudCodeLabel;
   unread?: number;
   agenda?: HudEvent[];
   claude5h?: number | null;
@@ -44,6 +47,52 @@ export type HudInputs = {
 };
 
 const pad = (n: number) => String(n).padStart(2, '0');
+
+const eastAsian = /[\p{Script=Han}\p{Script=Hiragana}\p{Script=Katakana}\p{Script=Hangul}]/u;
+
+export function hudInitials(label: string): string {
+  const words = label.normalize('NFC').replace(/\p{Extended_Pictographic}[\uFE0E\uFE0F]?/gu, ' ')
+    .replace(/(\p{Ll})(\p{Lu})/gu, '$1 $2')
+    .replace(/(\p{Lu})(\p{Lu}\p{Ll})/gu, '$1 $2').match(/\p{L}[\p{L}\p{M}]*/gu) ?? [];
+  const letters = (word: string) => Array.from(word.matchAll(/\p{L}\p{M}*/gu), match => match[0]);
+  const first = letters(words[0] ?? '')[0];
+  if (!first) return '';
+  if (eastAsian.test(first)) return letters(words.join('')).filter(c => eastAsian.test(c)).slice(0, 2).join('');
+  const parts = words.length === 1 ? letters(words[0]).slice(0, 2) : words.slice(0, 2).map(word => letters(word)[0] ?? '');
+  return parts.join('').toUpperCase();
+}
+
+function shortenLabel(label: string, max = 24): string {
+  const chars = Array.from(label);
+  return chars.length <= max ? label : chars.slice(0, max - 1).join('').trimEnd() + '…';
+}
+
+function codingFeed(messages: HudCodingMessage[], source: HudCodeLabel | undefined, names: HudNames | undefined,
+  clean: (text: string) => string): HudMessage[] {
+  const pairs = new Map<string, { label: string; text: string }>();
+  for (const message of messages) {
+    const workspace = message.workspace || message.from;
+    const label = clean(source === 'session' ? message.session || workspace : workspace);
+    const text = clean(message.text);
+    const key = JSON.stringify([label, text]);
+    if (!pairs.has(key)) pairs.set(key, { label, text });
+  }
+  const rows = [...pairs.values()].map(({ label, text }) => ({
+    from: names === 'initials' ? clean(hudInitials(label)) : shortenLabel(label), text,
+  }));
+  const reserved = new Set(rows.map(row => row.from));
+  const used = new Set<string>();
+  for (const row of rows) {
+    const label = row.from;
+    let number = 1;
+    while (used.has(row.from) || (number > 1 && reserved.has(row.from))) {
+      // Lists clip long labels at the right edge, so put the distinguishing number first.
+      row.from = shortenLabel(`${++number} ${label}`.trim());
+    }
+    used.add(row.from);
+  }
+  return rows;
+}
 
 // The phone's wall clock at now (the offset is the phone's at that instant).
 export function phoneWall(now: number, offsetMinutes: number) {
@@ -122,8 +171,8 @@ export function hudData(design: HudDesign, inputs: HudInputs): HudData {
     markets,
     tickers: tickerData,
     indices: indexData,
-    ...(inputs.messages && { feed: inputs.messages.map(m => ({ from: clean(m.from), text: clean(m.text) })) }),
-    ...(inputs.codingMessages && { codingFeed: inputs.codingMessages.map(m => ({ from: clean(m.from), text: clean(m.text) })) }),
+    ...(inputs.messages && { feed: inputs.messages.map(m => ({ from: clean(inputs.names === 'initials' ? hudInitials(m.from) : m.from), text: clean(m.text) })) }),
+    ...(inputs.codingMessages && { codingFeed: codingFeed(inputs.codingMessages, inputs.codeLabel, inputs.names, clean) }),
     counts: { ...(isNum(inputs.unread) && { messages: inputs.unread }), ...(isNum(inputs.mailUnread) && { mail: inputs.mailUnread }) },
     ...(inputs.coding ? { coding: inputs.coding.map(c => ({ state: c.state, ws: clean(c.ws), text: clean(c.text) })) }
       : isNum(inputs.codingWaiting) && { coding: Array.from({ length: Math.max(0, Math.round(inputs.codingWaiting)) }, () => ({ state: 'waiting', ws: '', text: '' })) }),
