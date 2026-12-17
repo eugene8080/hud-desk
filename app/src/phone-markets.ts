@@ -11,13 +11,14 @@ import { getLang, t as tr } from './i18n';
 import { dailyLimitText, detailLines, marketChoiceLabel, marketQuotaLine, marketSourceChoices, displaySymbol, fixed, formatPct, instrumentPrice, intradayMissingLine, marketQuoteStatus, marketReadError, marketsErrorText, quoteTimeText, sourceLine, standInHeader,
   type MarketQuotaInfo, type MarketQuote, type MarketQuotes, type MarketSecurity, type MarketWatchlist, type MarketsChange, type MarketsSettings, type MarketsSource } from './markets';
 import { companyCandidate, isRefreshing, mayOfferCompany, readMarketSecurity, REFRESH_FOLLOW_MS, REFRESH_FOLLOW_TRIES } from './markets-company';
-import { TWELVE_DATA, TWELVE_DATA_SIGNUP_URL, TWELVE_DATA_SOURCE } from './markets-twelve-data';
-import { FMP, FMP_HOME_URL, FMP_SIGNUP_URL, FMP_SOURCE, FMP_TERMS_URL } from './markets-fmp';
+import { TWELVE_DATA, TWELVE_DATA_AFFILIATE, TWELVE_DATA_SHORT_URL, TWELVE_DATA_SIGNUP_URL, TWELVE_DATA_SOURCE } from './markets-twelve-data';
+import { FMP, FMP_HOME_URL, FMP_SHORT_URL, FMP_SIGNUP_URL, FMP_SOURCE, FMP_TERMS_URL } from './markets-fmp';
 import { COMBINED, COMBINED_NAME, COMBINED_SOURCE } from './markets-combined';
 import { renderCompanyPanel, renderDailyPanel, renderIntradayPanel } from './phone-company';
 import type { ShareCompany } from './company-share';
 import { DEFAULT_MARKET_THRESHOLD, MARKET_THRESHOLDS, marketMarker, type MarketThreshold } from './markets-read';
 import { createKeyField, type KeyFieldHandle } from './phone-key-field';
+import { copyText } from './share';
 import { matchFacts, parseMarketLookup, resolveMarketLookup, type MarketMatch } from './markets-lookup';
 import { rememberAssetClass } from './markets-asset-class';
 
@@ -188,7 +189,30 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
       onCancel: () => toggleReplace(false),
     });
 
-    keyForm.append(keyHead, missingNote, el(doc, 'p', 'note in-place-note', tr('inPlaceNote')), panel.keyField.root);
+    // Google sign-in does not work inside the Even app, so the in-place button gets a hint, and a Copy row offers
+    // the short address for Chrome. That address redirects through our link, so typing it by hand keeps the credit.
+    const signupHint = el(doc, 'p', 'note key-signup-hint', tr('keySignupHint'));
+    const otherRow = el(doc, 'div', 'key-other-browser');
+    const otherLabel = el(doc, 'span', 'note', tr('keyOtherBrowser'));
+    const copyLinkButton = el(doc, 'button', 'sec key-copy-link', tr('keyCopyLink'));
+    copyLinkButton.type = 'button';
+    const shortUrl = el(doc, 'code', 'key-short-url', isFmp ? FMP_SHORT_URL : TWELVE_DATA_SHORT_URL);
+    shortUrl.dir = 'ltr';
+    const supportNote = el(doc, 'p', 'note key-support-note', tr('keySupportLink'));
+    // FMP asks for support now (Eugene, 2026-12-18); Twelve Data stays silent until it has an affiliate link.
+    supportNote.hidden = !isFmp && !TWELVE_DATA_AFFILIATE;
+    const copyStatus = el(doc, 'p', 'note key-copy-status');
+    copyStatus.setAttribute('role', 'status');
+    otherRow.append(otherLabel, copyLinkButton, shortUrl);
+    copyLinkButton.addEventListener('click', async () => {
+      const result = await copyText(doc.defaultView?.navigator ?? {}, {
+        body: doc.body, createElement: doc.createElement.bind(doc), execCommand: command => doc.execCommand(command),
+      }, shortUrl.textContent ?? '');
+      // On failure the address stays visible above, so it can be typed by hand.
+      copyStatus.textContent = tr(result === 'failed' ? 'shareCopyByHand' : 'shareCopied');
+    });
+
+    keyForm.append(keyHead, missingNote, el(doc, 'p', 'note in-place-note', tr('inPlaceNote')), signupHint, otherRow, supportNote, copyStatus, panel.keyField.root);
     group.append(keyForm);
 
     keyForm.addEventListener('submit', event => {
@@ -557,6 +581,14 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
     panel.getKeyLink.textContent = tr(isFmp ? 'marketsFmpGetKey' : 'marketsGetKey');
     const note = panel.form.querySelector('.in-place-note');
     if (note) note.textContent = tr('inPlaceNote');
+    const setText = (selector: string, key: Parameters<typeof tr>[0]) => {
+      const node = panel.form.querySelector(selector);
+      if (node) node.textContent = tr(key);
+    };
+    setText('.key-signup-hint', 'keySignupHint');
+    setText('.key-other-browser > .note', 'keyOtherBrowser');
+    setText('.key-copy-link', 'keyCopyLink');
+    setText('.key-support-note', 'keySupportLink');
   }
 
   function missingKeyLabel(provider: string | undefined): string {

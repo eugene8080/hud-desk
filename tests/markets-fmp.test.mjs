@@ -41,6 +41,7 @@ imports['./markets-read'] = load('markets-read.ts', { require: name => imports[n
 const markets = load('markets.ts', { require: name => imports[name] });
 imports['./markets'] = markets;
 imports['./phone-key-field'] = load('phone-key-field.ts', {});
+imports['./share'] = load('share.ts', { require: name => (name === './i18n' ? i18n : {}) });
 const desk = load('markets-desk.ts', { require: name => imports[name] });
 const companyMod = imports['./markets-company'] = load('markets-company.ts', { require: name => imports[name] });
 imports['./phone-company'] = load('phone-company.ts', { require: name => imports[name] });
@@ -546,6 +547,28 @@ test('source switching shares ONE phone watchlist across phone radios while keep
     const links = [...document.querySelectorAll('#markets-settings-card button[data-external-url]')];
     const signup = links.find(a => a.textContent === 'Get a free key');
     assert.equal(signup.dataset.externalUrl, fmp.FMP_SIGNUP_URL, 'uses single exported FMP_SIGNUP_URL constant');
+    // Sign-up paths that keep the affiliate credit (2026-12-18): the in-place button above is unchanged; the hint, the
+    // Chrome row with its short address, and the support line sit under it; Copy puts the short address on the clipboard.
+    const fmpForm = document.getElementById('markets-fmp-form');
+    assert.equal(fmpForm.querySelector('.key-signup-hint').textContent,
+      "Sign up with email and password here; Google sign-in doesn't work inside the Even app.");
+    assert.equal(fmpForm.querySelector('.key-other-browser .note').textContent, 'Prefer Chrome or Google sign-in?');
+    assert.equal(fmpForm.querySelector('.key-short-url').textContent, fmp.FMP_SHORT_URL);
+    assert.equal(fmp.FMP_SHORT_URL, 'https://eugene8080.github.io/hud-desk/fmp');
+    assert.equal(fmpForm.querySelector('.key-support-note').hidden, false);
+    assert.equal(fmpForm.querySelector('.key-support-note').textContent, 'Please support HUD Desk by using this link.');
+    assert.equal(fmpForm.querySelectorAll('button[data-external-url]').length, 1, 'the only link button stays the in-place sign-up');
+    const copied = [];
+    // linkedom has no clipboard, so Copy takes its fallback: a hidden text box and the copy command (share.ts copyText).
+    const makeElement = document.createElement.bind(document);
+    document.createElement = tag => { const element = makeElement(tag); if (tag === 'textarea') element.select = () => {}; return element; };
+    document.execCommand = command => { if (command === 'copy') copied.push(document.body.querySelector('textarea[aria-hidden]').value); return true; };
+    const copyLink = fmpForm.querySelector('.key-copy-link');
+    assert.equal(copyLink.textContent, 'Copy link');
+    copyLink.dispatchEvent(new document.defaultView.Event('click'));
+    await settle();
+    assert.deepEqual(copied, [fmp.FMP_SHORT_URL]);
+    assert.match(fmpForm.querySelector('.key-copy-status').textContent, /^Copied/);
     assert.match(document.getElementById('markets-card').textContent, /AAPL, 0700\.HK or \^GSPC/);
     assert.equal(document.getElementById('markets-fmp-credits'), null);
     assert.doesNotMatch(document.getElementById('markets-settings-card').textContent, /calls today|250 calls/);

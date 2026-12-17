@@ -114,9 +114,13 @@ test('the website loads nothing from another origin except the visit counter', (
   assert(!/\bfetch\(|XMLHttpRequest|sendBeacon|https?:\/\//.test(script), 'site.js makes no network calls');
 });
 
+// The short sign-up addresses are bare redirects (Eugene, 2026-12-18: no tracking of our own, no third-party scripts on
+// them): they carry no counter. tests/key-signup-redirect.test.mjs pins their content, including "no <script>".
+const REDIRECT_DIRS = ['fmp', 'twelve-data'].map(dir => join(site, dir, 'index.html'));
+
 test('both pages count visits with the one counter tag in <head>, and the policy discloses it', () => {
   assert(COUNTER.includes(`src="${COUNTER_SRC}"`) && COUNTER.includes('data-goatcounter="https://quietsignalapp.goatcounter.com/count"'));
-  for (const page of pages()) {
+  for (const page of pages().filter(path => !REDIRECT_DIRS.includes(path))) {
     const html = read(page);
     const where = relative(repo, page);
     assert.equal(html.split(COUNTER).length - 1, 1, `${where}: the counter tag once`);

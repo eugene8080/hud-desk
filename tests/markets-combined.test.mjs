@@ -48,6 +48,7 @@ const desk = load('markets-desk.ts', { require: name => imports[name] });
 const companyMod = imports['./markets-company'] = load('markets-company.ts', { require: name => imports[name] });
 imports['./phone-company'] = load('phone-company.ts', { require: name => imports[name] });
 const share = load('share.ts', { require: name => (name === './i18n' ? i18n : {}) });
+imports['./share'] = share;
 
 const LANGS = ['en', 'zh-Hans', 'zh-Hant', 'fr', 'de', 'it', 'ja', 'ko', 'es'];
 const inLang = (lang, fn) => { const before = i18n.getLang(); i18n.setLang(lang); try { return fn(); } finally { i18n.setLang(before); } };

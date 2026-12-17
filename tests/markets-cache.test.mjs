@@ -50,6 +50,7 @@ imports['./markets-combined'] = load('markets-combined.ts');
 imports['./markets-read'] = load('markets-read.ts');
 const marketsMod = imports['./markets'] = load('markets.ts');
 imports['./phone-key-field'] = load('phone-key-field.ts');
+imports['./share'] = load('share.ts');
 const deskMod = imports['./markets-desk'] = load('markets-desk.ts');
 const companyMod = imports['./markets-company'] = load('markets-company.ts');
 imports['./phone-company'] = load('phone-company.ts');
