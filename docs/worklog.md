@@ -16,6 +16,18 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-16 UTC public history rewritten (Eugene approved): git filter-repo on a mirror clone, limited to the commits
+after 9b66bd6b (`--refs main eugene8080/ci-green ^9b66bd6b`), removed the premium phone feature's files and wording
+from 33 commits; 2 commits that only added those files are gone. Earlier history and the tags are unchanged (an
+unlimited run also rewrote 1,911 older commits, because filter-repo strips GitHub's signature on the PR #1 merge;
+that run was discarded). main d8b58658 -> 07718bb8 and ci-green 631d0169 -> 34442b15, pushed with
+--force-with-lease; the current tree is byte-identical (abbffc74). Checked: no commit message, path or file content
+in the rewritten range mentions it. Local main reset to the new origin/main; worktrees reader-video-2, chesly,
+reader-video and video-300g branch from before 9b66bd6b and are not affected. Open: GitHub still serves the old
+commits by SHA until it garbage-collects them; a GitHub Support request purges them sooner (Eugene's call). The
+Even Hub version notes for 1.0.400-1.0.402 still name the feature: the CLI cannot edit notes (upload -m only); the
+choice is deleting those three builds (evenhub rm) or the portal. Waits on Eugene.
+
 2026-12-16 UTC beta 1.0.403 (bridge unchanged, 1.0.397): merged premium-overlay (Claude Opus, 80dbb2b7): a premium phone feature moved to the private library behind the name-neutral app/src/phone-extras.ts hook (entitled with any sodium- style licence); built with the private library. Also merged ci-green (main CI green, run 49909411733).
 
 2026-12-16 UTC worker premium-overlay (Claude Opus 5.5, task `task_8055bc47edb6`), branch
