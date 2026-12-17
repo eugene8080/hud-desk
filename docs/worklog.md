@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-17 UTC contributions set up (Eugene: "okay with you doing those three things", after a Reddit user asked to contribute or fork): added CONTRIBUTING.md (issues and PRs welcome, checks to run, public-data rules, sign-up/partner links such as FMP_SIGNUP_URL are maintainer-set, premium styles not in the repo, MIT inbound = outbound). GitHub settings: main branch protection (required status check `test`, force pushes and deletion blocked, enforce_admins off so the owner's release pushes still land; a future approved history rewrite must lift the force-push block first); Actions approval for fork pull requests raised from first-time contributors to all external contributors. Already in place: test.yml runs on pull_request (not pull_request_target) with contents: read, default workflow token read-only. Not done: no CODEOWNERS, no monitoring bot (GitHub notifications suffice for now).
+
 2026-12-17 UTC beta 1.0.404 (bridge unchanged, 1.0.397): merged overlay-gallery (Claude Opus, 09e0fc5f): phone extras photos hook to the Even SDK camera and album (bridge.captureImageFromCamera / pickImageFromAlbum), camera and album permissions in app/app.json; private library merged (b76b29c) and copied in; built with the private library. Checked: tsc, full suite 2486 pass / 0 fail / 2 skipped, private tests 57/57.
 
 2026-12-17 UTC worker overlay-gallery (Claude Opus 5.5, task `task_5b441d23151f`), branch `eugene8080/overlay-gallery`, not
