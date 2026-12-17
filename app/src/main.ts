@@ -131,6 +131,8 @@ import {
 } from './hud-home/styles/jarvis-panel';
 import { mountPrivateHudMotionControls, privatePhoneExtras, privateHudStyle, privateHudStyles, type BandJarvisFrame, type HudImageTile } from './hud-home/styles/private-registry';
 import { ANR_PERIODS, chartLead, companyCandidate, companyPageSource, companyPages, companySource, companyTitle, mayOfferCompany, readMarketSecurity, tickerLeadPages, withChartFirst, type CompanyPage } from './markets-company';
+import { addCompanyShare, companyImageSender, companyShareFailure, companyShareLabel, companyShareSent, companyShareUnavailable, renderCompanyShare,
+  type CompanyShareDelivery, type CompanyShareDestination, type ShareCompany } from './company-share';
 import { anrPeriodLabel, quotePicturePages, renderCompanyPage, tickerCompanyFooter } from './markets-company-glasses';
 import type { AnalystPeriod } from './markets-contract';
 import { deskAi, isPhoneAi, PHONE_AI, PhoneAi, PhoneAiError } from './ai-phone';
@@ -5577,6 +5579,7 @@ type TickerScreen = { heading: string; pages: CompanyPage[]; footer: string; pen
   quoteText?: string; leadPages?: CompanyPage[]; };
 const MARKETS_COMPANY_DETAIL_ID = 1151;
 const MARKETS_ANR_PERIOD_ID = 1152;
+const MARKETS_COMPANY_SHARE_ID = 1153;
 let marketsAnrPeriod: AnalystPeriod = '2Y';
 
 function pickAnrPeriod(screen: TextScreen, after: () => unknown) {
@@ -5773,6 +5776,7 @@ async function openMarketCompany(identity: CompanyRead, provider: string, first:
   const overview = (ticker: TickerScreen) => Math.max(0, ticker.pages.findIndex(page => page.kind === 'overview'));
   const screen: TextScreen = { kind: 'text', title: ' ', text: '', fine: companyFont(), offset: startOverview ? overview(initialTicker) : 0, tickerView: initialTicker };
   marketCompanyScreen = screen;
+  let shareCompany = hasSaved ? saved : undefined;
   let reading = true;
   const apply = async (request: Promise<MarketSecurity>, opening = false, savedMs: number | null = null, t0 = startedAt) => {
     try {
@@ -5785,6 +5789,7 @@ async function openMarketCompany(identity: CompanyRead, provider: string, first:
         return;
       }
       const company = 'view' in next ? companyScreenOf(next.view, provider, next) : notice(marketsErrorText(next.error), next);
+      shareCompany = 'view' in next ? next : undefined;
       company.pendingPage = screen.tickerView?.pendingPage;
       screen.tickerView = company;
       if (opening && startOverview) screen.offset = overview(company);
@@ -5800,6 +5805,11 @@ async function openMarketCompany(identity: CompanyRead, provider: string, first:
   };
   const actions: NonNullable<TextScreen['menuActions']> = [
     { id: 1001, label: tr('refresh'), run: async up => { if (up) await show(screen); await refresh(); } },
+    { id: MARKETS_COMPANY_SHARE_ID, label: tr('shareDoc'), run: async up => {
+      const back = up ?? (() => showMarketTicker(screen, actions));
+      if (shareCompany) await openCompanyShare(shareCompany, provider, marketsAnrPeriod, back);
+      else await show({ kind: 'text', title: tr('shareDoc'), text: tr(reading ? 'loadingShort' : 'marketsShareImageFailed'), onBack: back, onClick: back });
+    } },
     ...marketLookupActions(screen, symbol, lookupActive && provider),
     // The detail page's double-click restores the company page and its data time.
     { id: MARKETS_COMPANY_DETAIL_ID, label: tr('marketsCoDetail'), run: async up => {
@@ -5821,6 +5831,81 @@ async function openMarketCompany(identity: CompanyRead, provider: string, first:
   await showMarketTicker(screen, actions);
   const savedMs = hasSaved ? Date.now() - startedAt : null;
   await apply(first, true, savedMs, startedAt);
+}
+
+function companyShareDelivery(): CompanyShareDelivery {
+  const revision = connectionRevision;
+  const check = () => {
+    if (revision !== connectionRevision) throw new Error(tr('marketsShareConnectionChanged'));
+  };
+  return {
+    options: async () => {
+      check();
+      if (!demoConnection && !modules.includes('email') && !modules.includes('chat')) return [];
+      const reply = await api.analysisShare.options();
+      check();
+      return (['whatsapp', 'email'] as const).filter(option => reply.options?.includes(option));
+    },
+    send: async (target, image, id) => {
+      check();
+      if (!(await api.analysisShare.send(target, image.bytes, id, image.name)).ok) throw new Error(tr('readerNotDone'));
+    },
+  };
+}
+
+async function openCompanyShare(company: ShareCompany, provider: string, period: AnalystPeriod, back: () => unknown) {
+  const delivery = companyShareDelivery();
+  const owner = current;
+  let options: CompanyShareDestination[];
+  try { options = await delivery.options(); }
+  catch (error) {
+    if (current === owner) await show({ kind: 'text', title: tr('shareDoc'), text: companyShareFailure(error), onBack: back, onClick: back });
+    return;
+  }
+  if (current !== owner) return;
+  if (!options.length) {
+    await show({ kind: 'text', title: tr('shareDoc'), text: companyShareUnavailable(options).join('\n\n'), onBack: back, onClick: back });
+    return;
+  }
+  await show({
+    kind: 'list', textPicker: true, title: ' ', items: [tr('shareDoc'), ...options.map(companyShareLabel)],
+    headings: [0], selected: 1, paintedSelection: 1, onBack: back,
+    onPick: i => {
+      const target = options[i - 1];
+      if (target) void reviewCompanyShare(company, provider, period, delivery, target, back);
+    },
+  });
+}
+
+async function reviewCompanyShare(company: ShareCompany, provider: string, period: AnalystPeriod,
+  delivery: CompanyShareDelivery, target: CompanyShareDestination, back: () => unknown) {
+  const body = [companyShareLabel(target), companyTitle(company.view), tr('marketsShareOwnUse')].join('\n\n');
+  const screen: TextScreen = {
+    kind: 'text', title: tr('shareDoc'), text: body, voice: true, voiceHint: tr('shareReviewHint'),
+  };
+  const id = newSendId();
+  let sending = false, confirmed = false;
+  let send: ((id: string) => Promise<void>) | undefined;
+  screen.onBack = () => { if (!sending) void back(); };
+  screen.onClick = async () => {
+    if (sending || confirmed || current !== screen) return;
+    sending = true;
+    await redrawSharePage(screen, body, tr(send ? 'sending' : 'sharePreparing'));
+    try {
+      if (!send) {
+        const images = await renderCompanyShare(document, company, provider, period);
+        send = companyImageSender(images, (image, partId) => delivery.send(target, image, partId));
+        await redrawSharePage(screen, body, tr('sending'));
+      }
+      await send(id);
+      confirmed = true;
+      await redrawSharePage(screen, companyShareSent(target), tr('shareBackHint'));
+    } catch (error) {
+      confirmed = (error as Error).message === 'delivery uncertain';
+      await redrawSharePage(screen, `${companyShareFailure(error)}\n\n${body}`, tr(confirmed ? 'shareBackHint' : 'shareRetryHint'));
+    } finally { sending = false; }
+  };
+  await show(screen);
 }
 
 function marketLookupActions(screen: TextScreen, symbol: string, provider?: string): NonNullable<TextScreen['menuActions']> {
@@ -15424,6 +15509,7 @@ async function main() {
     // one) in Messaging's saved order (Unread first too, where the bridge sorts); a send is one bridge call,
     // once per send id.
     chatShareOffered: () => canSendToChat(),
+    marketsMountShare: (panel, company, provider) => addCompanyShare(panel, company, provider, companyShareDelivery),
     // The owner's own chat as '<name> (You)' (2026-12-02), as on the glasses.
     recentChats: async page => withSelfTitles(await api.chat.list([], page, PHONE_CHAT_PAGE, chat?.sort() ?? 'recent')),
     shareSource: id => api.reader.share(id),

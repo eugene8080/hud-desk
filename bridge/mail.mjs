@@ -4,7 +4,7 @@ import { createGmail, MailError } from './gmail.mjs';
 import { createImapAccount } from './mail-imap.mjs';
 import { bodyHtml, bodyText, header, htmlImages, parseFrom } from './mail-text.mjs';
 import { fetchPublicImage } from './remote-image.mjs';
-import { outgoing, readDraft, replyFields } from './mail-compose.mjs';
+import { outgoing, readDraft, replyFields, selfImageMail } from './mail-compose.mjs';
 import { gmailAiDrafts } from './ai-mail-drafts.mjs';
 import { readView } from './image.mjs';
 import { MAX_RESULTS, readSearch, resultCache, snippetOf } from './search.mjs';
@@ -412,11 +412,12 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
     // ids only, paged like the other lists and refreshed with them (refreshSeconds). The list rows get
     // hasPdf from it; the thread metadata the rows already read (format=metadata) has no parts.
     const pdfs = snapshot(() => listIds(gmail, `${search} filename:pdf`), refreshMs);
-    const health = snapshot(async () => {
+    const verifyAddress = async () => {
       const profile = await gmail('GET', '/profile', { query: { fields: 'emailAddress' } });
       if (profile.emailAddress?.toLowerCase() !== account.address.toLowerCase()) throw new MailError('auth', 502);
       return true;
-    }, refreshMs);
+    };
+    const health = snapshot(verifyAddress, refreshMs);
 
     // Search (2026-12-02; bridge/search.mjs): Enter on a Ctrl+F query in the Email list. Gmail's own search
     // of the whole mailbox (its query grammar; Spam and Trash left out, as Gmail's search box does), not only
@@ -681,15 +682,25 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
     // One send per sendId: a repeated request (a double key press, a retry after a dropped
     // answer) returns the first result and never sends twice.
     const sends = new Map();
-    function send(input) {
+    function send(input, image) {
       const draft = readDraft(input);
       const remembered = sends.get(draft.sendId);
       if (remembered) return remembered.result;
       const result = (async () => {
         const original = draft.mode === 'new' ? undefined : threadId(input.threadId);
-        const raw = await outgoing(draft, original, latest);
+        if (image) await verifyAddress();
+        const raw = image ? (await selfImageMail(account.address, image)).toString('base64url') : await outgoing(draft, original, latest);
         const thread = draft.mode === 'forward' ? undefined : original;
-        const sent = await gmail('POST', '/messages/send', { query: { fields: 'id,threadId' }, body: thread ? { raw, threadId: thread } : { raw } });
+        let sent;
+        if (image) {
+          sent = await run(() => call.sendSelfAttachment(raw)).catch(error => {
+            if (error instanceof MailError && error.status < 500) throw error;
+            throw new MailError('send-uncertain', 502);
+          });
+          if (typeof sent?.id !== 'string') throw new MailError('send-uncertain', 502);
+        } else {
+          sent = await gmail('POST', '/messages/send', { query: { fields: 'id,threadId' }, body: thread ? { raw, threadId: thread } : { raw } });
+        }
         revision++;
         for (const entry of indexes()) entry.invalidate();
         labels.invalidate();
@@ -697,7 +708,7 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
       })();
       sends.set(draft.sendId, { result, at: Date.now() });
       // A failed send may be tried again with the same id.
-      result.catch(() => sends.delete(draft.sendId));
+      result.catch(error => { if (!image || error.code !== 'send-uncertain') sends.delete(draft.sendId); });
       for (const [key, entry] of sends) if (Date.now() - entry.at > SEND_MEMORY_MS) sends.delete(key);
       return result;
     }
@@ -716,6 +727,7 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
     return [account.id, {
       id: account.id, short: account.short, address: account.address, health, labels, labelCatalog, categoryCounts, labelIndex, order, unread, recentlyRead,
       summary, open, mark, sortDate, selections, act, compose, send, image, pdf, pdfs, search: searchThreads, aiDrafts,
+      selfImage: (file, sendId) => send({ mode: 'new', to: account.address, cc: '', sendId }, file),
     }];
   }));
 
@@ -996,5 +1008,15 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
     if (!file.bytes.length) throw new MailError('not found', 404);
     return file;
   }
-  return { routes, pdf, pdfKey, aiDrafts: key => accountOf(key).aiDrafts, warm: warmAll, close: () => clearInterval(timer) };
+  // Use the first configured mailbox. Its identity cannot be selected or overridden by a share request.
+  const self = accounts.values().next().value;
+  return { routes, pdf, pdfKey, aiDrafts: key => accountOf(key).aiDrafts, warm: warmAll, close: () => clearInterval(timer),
+    ...(self?.selfImage && {
+      selfImage: self.selfImage,
+      selfImageAvailable: async () => {
+        await self.health.refresh();
+        return self.health.read() === true;
+      },
+    }),
+  };
 }

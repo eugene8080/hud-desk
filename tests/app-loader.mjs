@@ -59,7 +59,7 @@ export function appLoader({ stubs = {}, globals = {} } = {}) {
       compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
     });
     vm.runInNewContext(outputText, {
-      exports, Intl, Date, TextEncoder, URL, URLSearchParams, setTimeout, clearTimeout, console, ...globals,
+      exports, Intl, Date, TextEncoder, TextDecoder, URL, URLSearchParams, setTimeout, clearTimeout, console, ...globals,
       require: name => {
         if (name.includes('?inline') || /\.(ttf|woff2?|png|css)$/.test(name)) return { default: '' };
         // A JSON import (Vite's default export): the parsed file.

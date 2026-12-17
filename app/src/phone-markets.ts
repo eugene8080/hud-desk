@@ -15,6 +15,7 @@ import { TWELVE_DATA, TWELVE_DATA_SIGNUP_URL, TWELVE_DATA_SOURCE } from './marke
 import { FMP, FMP_HOME_URL, FMP_SIGNUP_URL, FMP_SOURCE, FMP_TERMS_URL } from './markets-fmp';
 import { COMBINED, COMBINED_NAME, COMBINED_SOURCE } from './markets-combined';
 import { renderCompanyPanel, renderDailyPanel, renderIntradayPanel } from './phone-company';
+import type { ShareCompany } from './company-share';
 import { DEFAULT_MARKET_THRESHOLD, MARKET_THRESHOLDS, marketMarker, type MarketThreshold } from './markets-read';
 import { createKeyField, type KeyFieldHandle } from './phone-key-field';
 import { matchFacts, parseMarketLookup, resolveMarketLookup, type MarketMatch } from './markets-lookup';
@@ -50,6 +51,7 @@ export type MarketsDeps = {
   choiceSource?(): MarketsSource;
   // A tap on a ticker: the glasses show that security (main.ts openMarketFromPhone).
   openOnGlasses?(symbol: string, request: Promise<MarketSecurity>): unknown;
+  mountShare?(panel: HTMLElement, company: ShareCompany, provider: string): void;
   // Opens Settings > Markets (phone.ts revealSetting), the same path as the News status line.
   reveal?(id: string): void;
 };
@@ -343,6 +345,7 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
       const kept = panels.get(symbol);
       if (kept?.key === key && kept.result === state) return kept.node;
       const node = renderCompanyPanel(doc, state.view, settings.provider, width, Date.now(), state);
+      deps.mountShare?.(node, state, settings.provider);
       node.id = panelId(symbol);
       node.setAttribute('role', 'region');
       node.setAttribute('aria-label', tr('marketsCoOpen', displaySymbol(symbol)));

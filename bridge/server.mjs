@@ -50,6 +50,7 @@ import { createEvenAgent, EVEN_AGENT_KEY_FILE, isEvenAgentPath } from './even-ag
 import { createWatchPhotos } from './watch-photo.mjs';
 import { createPublicImageListener, readPublicImagesConfig } from './watch-public-img.mjs';
 import { createMarkets, MarketsError } from './markets.mjs';
+import { analysisShareRoutes } from './analysis-share.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const DIST = join(here, '../app/dist');
@@ -434,6 +435,7 @@ export function createBridge({
   const mail = settings && createMail(settings, { imaging, ...mailOptions });
   const beeperSettings = readBeeperConfig(beeperConfig);
   const chat = beeperSettings && createBeeper(beeperSettings, { imaging, ...beeperOptions });
+  const analysisShare = analysisShareRoutes({ chat, mail });
   const privateHostAllowed = allowPrivateHost(privateHosts);
   const evenAgent = evenAgentOptions && createEvenAgent({
     ...evenAgentOptions, privateHostAllowed, raw, send,
@@ -784,7 +786,7 @@ export function createBridge({
       ...await capabilities(),
       ...(privateHostAllowed(req.headers) && wakeWord.available() &&
         { wakeWord: true, wakeFollowUp: true, wakeWait: true, wakeIntent: true, wakeJev: true }),
-    }), mail, chat, privateHostAllowed, reader, ai, widget, watch, markets, hud, wakeWord);
+    }), mail, chat, privateHostAllowed, reader, ai, widget, watch, markets, hud, wakeWord, analysisShare);
   };
   const server = createServer(direct);
   server.once('close', wakeWord.close);
@@ -793,7 +795,7 @@ export function createBridge({
     const pairing = identity ?? relayIdentity();
     // Only traffic authenticated and replay-checked by connectRelay enters this
     // adapter. Internet callers cannot claim a trusted host with an HTTP header.
-    const trusted = (req, res) => handle(req, res, token, routes, capabilities, mail, chat, () => true, reader, ai, widget, watch, markets, hud);
+    const trusted = (req, res) => handle(req, res, token, routes, capabilities, mail, chat, () => true, reader, ai, widget, watch, markets, hud, undefined, analysisShare);
     let stopRelay;
     server.once('listening', async () => {
       try {
@@ -885,7 +887,7 @@ async function relayRequest(handler, token, { method, path, contentType }, bytes
   return result;
 }
 
-async function handle(req, res, token, routes, capabilities, mail, chat, privateHostAllowed, reader, ai, widget, watch, markets, hud, wakeWord) {
+async function handle(req, res, token, routes, capabilities, mail, chat, privateHostAllowed, reader, ai, widget, watch, markets, hud, wakeWord, analysisShare) {
   const url = new URL(req.url, 'http://x');
   // アプリを別オリジン(固定の置き場所)から開いても呼べるようにする。認証は Bearer なので Cookie は使わない
   res.setHeader('access-control-allow-origin', '*');
@@ -917,7 +919,7 @@ async function handle(req, res, token, routes, capabilities, mail, chat, private
     return handlePrivate(req, res, url, 'hud', hud?.routes[key], token, privateHostAllowed);
   }
   if (url.pathname.startsWith('/api/markets/')) {
-    return handlePrivate(req, res, url, 'markets', markets?.routes[key], token, privateHostAllowed);
+    return handlePrivate(req, res, url, 'markets', analysisShare[key] ?? markets?.routes[key], token, privateHostAllowed);
   }
   // 'Send to HUD Desk' (2026-11-30): pages from the phone's Chrome, authorised by the add-only key only.
   // /api/reader/link (2026-12-04): a link from the Android share target or the desktop extension, same key.
@@ -1037,6 +1039,10 @@ async function handlePrivate(req, res, url, module, route, token, privateHostAll
       if (!/^application\/octet-stream\b/i.test(String(req.headers['content-type'] ?? ''))) throw new ReaderError('bad request', 415);
       if (Number(req.headers['content-length']) > limit) throw new ReaderError(tooBig, 413);
       try { input = await raw(req, limit); } catch { throw new ReaderError(tooBig, 413); }
+    } else if (module === 'markets' && url.pathname === '/api/markets/share' && req.method === 'POST') {
+      if (!/^application\/octet-stream\b/i.test(String(req.headers['content-type'] ?? ''))) throw new MarketsError('bad request', 415);
+      if (Number(req.headers['content-length']) > MAX_EXPORT_IMAGE_BYTES) throw new MarketsError('image over 8 MB', 413);
+      try { input = await raw(req, MAX_EXPORT_IMAGE_BYTES); } catch { throw new MarketsError('image over 8 MB', 413); }
     } else if (module === 'chat' && url.pathname === '/api/chat/share-image') {
       // The glasses picture to a chat (2026-12-02): a PNG, up to 8 MB, as Save on the PC takes it.
       if (!/^application\/octet-stream\b/i.test(String(req.headers['content-type'] ?? ''))) throw new BeeperError('bad request', 415);

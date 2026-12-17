@@ -10,6 +10,7 @@ import { parseIntradayAnswer } from './markets-intraday';
 import type { WakeAction, WakePacket } from './wake-word';
 import { marketSearchTerm } from './markets-lookup';
 import type { IntentRequest } from './voice-intent';
+import type { CompanyShareDestination } from './company-share';
 let token = '';
 let base = '';
 
@@ -455,6 +456,11 @@ export const api = {
   capabilities: () => call<{ voice: boolean; wakeWord?: boolean; wakeFollowUp?: boolean; wakeWait?: boolean; wakeIntent?: boolean; wakeJev?: boolean; hudAgenda?: boolean; hudCodingMessages?: boolean; bridgeVersion?: string; modules?: string[]; search?: string[]; ai?: AiEngineId[]; aiCalendar?: boolean; aiChatEngine?: boolean; chatFeatures?: ChatFeatures; chatTranslateTargets?: string[]; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: ReaderPdfSetting[]; readerCloudProxy?: ReaderCloudProxy; readerExport?: boolean; readerLibrary?: boolean; readerNews?: number; chatShare?: boolean; chatSort?: string[]; codingSort?: string[]; codingBoard?: boolean; slashCommands?: string[]; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }>; widget?: boolean; localCloudAi?: boolean; markets?: { providers: MarketsProviderInfo[] } }>('GET', '/api/capabilities'),
   // Markets (2026-12-10; capabilities.markets, bridge/markets.mjs, docs/markets.md): the bridge's MarketsSource. A failure's
   // message is the bridge's code ('terminal-offline', 'bad symbol', ...): app/src/markets.ts marketsErrorText names it.
+  analysisShare: {
+    options: () => call<{ options: CompanyShareDestination[] }>('GET', '/api/markets/share', undefined, 30000),
+    send: (target: CompanyShareDestination, png: Uint8Array, sendId: string, name: string) =>
+      call<{ ok: boolean }>('POST', `/api/markets/share?${new URLSearchParams({ target, sendId, name })}`, png, 180000),
+  },
   markets: {
     settings: () => call<MarketsSettings>('GET', '/api/markets/settings', undefined, 15_000),
     saveSettings: (change: MarketsChange) => call<MarketsSettings>('POST', '/api/markets/settings', change, 15_000),
