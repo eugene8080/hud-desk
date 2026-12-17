@@ -57,7 +57,7 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown, tim
     if (relayRequest) return relayRequest(method, urlPath,
       binary ? body : body ? new TextEncoder().encode(JSON.stringify(body)) : undefined, contentType, timeoutMs, keepalive);
     const timeout = timeoutMs && typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(timeoutMs) : undefined;
-    const signals = [cancel, connectionSignal, timeout].filter((signal): signal is AbortSignal => !!signal);
+    const signals = [cancel, timeout, connectionSignal].filter((signal): signal is AbortSignal => !!signal);
     return fetch(`${base}${urlPath}`, {
       method,
       keepalive,
