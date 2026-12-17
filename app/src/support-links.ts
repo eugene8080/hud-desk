@@ -1,6 +1,6 @@
 // Support and feedback destinations (Eugene, 2026-12-18). The Help rows hide while their URL is empty; the
 // coordinator fills BMC_URL and FEEDBACK_FORM_URL in when the pages exist. Prefill parameter names: docs/feedback.md.
-export const BMC_URL = '';
+export const BMC_URL = 'https://buymeacoffee.com/quietsignal.apps/membership';
 export const FEEDBACK_FORM_URL = '';
 export const GITHUB_ISSUES_URL = 'https://github.com/eugene8080/hud-desk/issues/new';
 

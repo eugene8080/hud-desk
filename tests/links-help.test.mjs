@@ -20,7 +20,7 @@ test('the in-place list is explicit and pinned', () => {
     fmpSignup: fmp.FMP_SIGNUP_URL,
     twelveDataSignup: twelve.TWELVE_DATA_SIGNUP_URL,
     premium: '',
-    buyMeACoffee: '',
+    buyMeACoffee: 'https://buymeacoffee.com/quietsignal.apps/membership',
     feedbackForm: '',
   });
   assert.equal(place.isInPlaceLink(fmp.FMP_SIGNUP_URL), true);
@@ -165,7 +165,8 @@ const ctx = { appVersion: '1.0.413', bridgeVersion: '', phoneOs: 'Android 14', e
 
 test('Help rows are hidden while their URL is empty; GitHub always shows and copies', () => {
   const { document } = helpDom();
-  const links = helpLinks.createHelpLinks({ doc: document, context: () => ctx });
+  // Empty URLs injected: the rule under test is 'hidden while empty', whatever the shipped constants are.
+  const links = helpLinks.createHelpLinks({ doc: document, context: () => ctx, urls: { support: '', feedback: '', github: support.GITHUB_ISSUES_URL } });
   links.render();
   assert.equal(document.getElementById('help-support-row').hidden, true);
   assert.equal(document.getElementById('help-feedback-row').hidden, true);
