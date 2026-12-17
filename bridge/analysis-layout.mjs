@@ -83,16 +83,27 @@ const css = `
     border-top: 1px solid var(--line); padding-top: 6px; margin-top: 8px; overflow-wrap: anywhere; }
   footer span:last-child { white-space: nowrap; }
   .print-block { display: flow-root; margin-bottom: 9px; }
-  .cv h5 { margin-top: 4px; }
-  .cv-table { font-size: 21.5px; line-height: 1.14; }
+  .print-row { display: grid; grid-template-columns: repeat(var(--columns, 2), minmax(0, 1fr)); gap: 16px; align-items: start; }
+  .print-row-three { --columns: 3; }
+  .print-row > *, .print-anr > * { min-width: 0; }
+  .print-row .cv-table + p { margin-top: 8px; }
+  .print-anr { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 6fr); gap: 4px 16px; align-items: start; }
+  .print-anr > :is(h5, p) { grid-column: 1 / -1; }
+  .print-anr .cv-anr-chart { margin-top: 0; }
+  .cv h5, .cv-intraday figcaption { margin-top: 4px; font-size: 21.5px; }
+  .cv-table { font-family: var(--font-head); font-size: 21.5px; line-height: 1.14; }
   .cv-table :is(th, td) { padding-block: 1px; white-space: normal; overflow-wrap: anywhere; vertical-align: top; }
-  .cv-table .num { white-space: nowrap; }
-  .cv-brokers-table { font-family: Arial, sans-serif; }
+  .print-row .cv-table td.num, .print-anr .cv-table td.num { white-space: nowrap; }
   .cv-brokers-table :is(th, td) { overflow-wrap: break-word; }
   .cv-brokers-table td:nth-child(4) { white-space: normal; }
   .cv-brokers-table tbody tr:nth-child(even) { background: #f3f4f5; }
   .cv-scroll, .cv-brokers-scroll { max-height: none; overflow: visible; }
   figcaption { font-weight: 600; }
+  .cv-svg { max-height: 290px; }
+  .cv-svg text { font-size: 12px; }
+  .cv-svg .cv-val { font-family: var(--font-head); font-size: 15px; }
+  .cv-anr-svg { max-height: 360px; }
+  .cv .cv-legend { font-size: 21.5px; font-weight: 400; }
   .cv .cv-legend.cv-legend-rows { display: flex; gap: 3px 12px; align-items: baseline; }
   .cv .cv-legend-rows li { display: flex; gap: 4px; }
   .cv-key { display: inline-block; margin-right: 3px; }
@@ -134,7 +145,61 @@ export function paginateAnalysis() {
     return wrapper;
   }
   newSheet();
-  for (const section of Array.from(content?.children ?? [])) {
+  const sections = Array.from(content?.children ?? []);
+  const intraday = sections.find(node => node.matches('.cv-intraday'));
+  const pair = sections.find(node => node.matches('.cv-pair'));
+  const valuation = pair?.querySelector('.cv-sum')?.closest('section');
+  const forward = Array.from(pair?.children ?? []).find(node => node !== valuation);
+  const quarters = sections.find(node => node.querySelector('.cv-quarters')) ??
+    sections.find(node => node.matches('section.cv-block') && node.querySelector(':scope > .cv-table thead tr')?.children.length === 4);
+  const years = sections.find(node => node.querySelector('.cv-years')) ??
+    sections.find(node => node.matches('section.cv-block') && node.querySelector(':scope > .cv-table thead tr')?.children.length === 5);
+  const charts = sections.filter(node => node.matches('.cv-chart:not(.cv-intraday)'));
+  const analysts = sections.find(node => node.matches('.cv-anr'));
+  const notes = sections.filter(node => node.matches('p'));
+  if (valuation) valuation.append(...notes);
+  const numbers = charts.flatMap(chart => {
+    const table = chart.querySelector('.cv-numbers');
+    if (!table) return [];
+    table.querySelector(':scope > .note')?.remove();
+    table.prepend(chart.querySelector('h5').cloneNode(true));
+    table.remove();
+    return [table];
+  });
+
+  function row(items) {
+    const nodes = items.filter(Boolean);
+    if (nodes.length < 2) return nodes;
+    const grid = document.createElement('div');
+    grid.className = nodes.length === 3 ? 'print-row print-row-three' : 'print-row';
+    grid.append(...nodes);
+    main.append(grid);
+    const fitsRow = grid.offsetHeight <= main.clientHeight && nodes.every(node => node.scrollWidth <= node.clientWidth + 1);
+    grid.remove();
+    if (fitsRow) return [grid];
+    return nodes.length === 3 ? [...row(nodes.slice(0, 2)), nodes[2]] : nodes;
+  }
+
+  if (analysts?.querySelector('.cv-anr-chart svg')) {
+    analysts.classList.add('print-anr');
+    main.append(analysts);
+    if (analysts.scrollWidth > analysts.clientWidth + 1 || analysts.offsetHeight > main.clientHeight) {
+      analysts.classList.remove('print-anr');
+    }
+    analysts.remove();
+  }
+  const used = new Set([intraday, pair, quarters, years, ...charts, analysts]);
+  const arranged = [
+    ...row([intraday, valuation]),
+    ...(valuation ? [] : notes),
+    ...row([forward, quarters, years]),
+    ...row(charts.filter(node => !node.querySelector('.cv-legend-rows'))),
+    ...row(charts.filter(node => node.querySelector('.cv-legend-rows'))),
+    ...numbers,
+    ...(analysts ? [analysts] : []),
+    ...sections.filter(node => !used.has(node) && !node.matches('p')),
+  ];
+  for (const section of arranged) {
     const element = block(section);
     if (fits()) continue;
     const table = section.querySelector('table');

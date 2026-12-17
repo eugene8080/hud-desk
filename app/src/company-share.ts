@@ -153,12 +153,12 @@ export function addCompanyShare(
   panel.prepend(button, picker);
 }
 
-// One dataset and the same chart geometry as the phone. The bridge lays out the sanitized markup on A4.
+// Use the phone's compact chart geometry so labels stay readable in the A4 columns.
 export function companyShareReport(
   doc: Document, result: ShareCompany, provider: string, period: AnalystPeriod = '2Y', now = Date.now(),
 ): CompanyShareReport {
   const { view, intraday } = result;
-  const panel = renderCompanyPanel(doc, view, provider, Math.floor((210 - 2 * 13) * 96 / 25.4), now, result, period);
+  const panel = renderCompanyPanel(doc, view, provider, 240, now, result, period, true);
   const source = panel.querySelector(':scope > .cv-source')!;
   source.remove();
   panel.querySelector('.cv-jump')?.remove();

@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-17 UTC worker Markets A4 print layout (Codex GPT-6, task `task_4dd8aa96ca0b`): bridge 1.0.414 gives PDF
+and A4 images the same column layout. Intraday and Valuation are paired. Forward multiples and Quarterly EPS are
+paired, with Fiscal years below when three tables cannot fit. EPS, GAAP EBIT, segment revenue and segment EBIT
+form a two-by-two grid. The analyst summary sits beside the target, price and spread plots, and the broker table
+uses the full width. Segment data tables, source and page numbers are retained. Fabrikam, the NVDA Demo stand-in,
+went from five to four A4 pages. Sampled table cells, legend text and chart values measured about 22 px of visible
+ink in 1,131 × 1,600 PNGs. All four previews reached Telegram. The app build and 61 focused tests passed,
+including both financial-table arrangements and PDF text bounds. The print uses the current palette while the
+design-system token work is on its own branch. No release or restart.
+
 2026-12-17 UTC worker WhatsApp company analysis photos (Codex GPT-6, task `task_87a1f87ba21c`): bridge 1.0.413
 sends one inline PNG per A4 page in order, with a caption on page one. After a refusal, the same share resumes at
 the failed page within the bridge's ten-minute send window. An uncertain delivery stops the share and asks the
