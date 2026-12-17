@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.418 — 2026-12-17
+
+- Markets opens instantly for your watchlist: its history is cached on your PC or phone and only new data is fetched.
+
 ## 1.0.417 — 2026-12-17
 
 - New look: a cleaner, more compact design, and 8 colour themes to choose from in Settings > Appearance.

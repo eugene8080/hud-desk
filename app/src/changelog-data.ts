@@ -12,6 +12,15 @@ export const RECENT_CHANGELOG_COUNT = 10;
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "1.0.418",
+    "date": "2026-12-17",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "Markets opens instantly for your watchlist: its history is cached on your PC or phone and only new data is fetched."
+    ]
+  },
+  {
     "version": "1.0.417",
     "date": "2026-12-17",
     "publicRelease": false,
