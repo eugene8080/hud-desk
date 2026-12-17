@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-18 UTC beta 1.0.405 (bridge unchanged, 1.0.397): merged overlay-flow (Claude Sonnet 5.5, abed3f57; private 7318537): phone extra camera-first flow, shared power-level sound resume, glasses and phone runs kept apart, share an image to a Messaging chat; private library merged and copied in; built with the private library. Checked: tsc, full suite 2491 tests 2489 pass / 0 fail / 2 skipped, private tests 113/116 (the 3 Sodium Haze image failures also fail before the merge, same three tests). Changelog: Fixes and polish; sound effects play more reliably.
+
 2026-12-17 UTC contributions set up (Eugene: "okay with you doing those three things", after a Reddit user asked to contribute or fork): added CONTRIBUTING.md (issues and PRs welcome, checks to run, public-data rules, sign-up/partner links such as FMP_SIGNUP_URL are maintainer-set, premium styles not in the repo, MIT inbound = outbound). GitHub settings: main branch protection (required status check `test`, force pushes and deletion blocked, enforce_admins off so the owner's release pushes still land; a future approved history rewrite must lift the force-push block first); Actions approval for fork pull requests raised from first-time contributors to all external contributors. Already in place: test.yml runs on pull_request (not pull_request_target) with contents: read, default workflow token read-only. Not done: no CODEOWNERS, no monitoring bot (GitHub notifications suffice for now).
 
 2026-12-18 UTC worker overlay-flow (Claude Sonnet 5.5, task `task_405e55191883`), branch `eugene8080/overlay-flow`, not

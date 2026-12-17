@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.405 — 2026-12-17
+
+- Fixes and polish. Sound effects play more reliably.
+
 ## 1.0.404 — 2026-12-17
 
 - Fixes and polish. HUD Desk now asks for camera and photo access, used only when you tap to take or pick a photo.
