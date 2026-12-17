@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.416 — 2026-12-17
+
+- Markets share in two taps: pick where to send and it goes.
+
 ## 1.0.415 — 2026-12-17
 
 - Sign-up links open with one tap, and HUD Desk reopens where you left it.

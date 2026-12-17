@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-18 UTC beta 1.0.416 (bridge unchanged, 1.0.414): merged share-analysis (Codex, 9b564211): Markets share in 2 taps (Share, destination) or 3 with a format, no confirm or Close step, panel closes with a toast, round X, labels PDF / A4 images / Markdown and WhatsApp / bare addresses; G2 mirrored. Built with the private library; HUD Desk+ updated. Checked: tsc, full suite 2555 tests 2553 pass / 0 fail.
+
 2026-12-18 UTC beta 1.0.415 (bridge unchanged, 1.0.414): merged links-help (Claude, ae468b5e): money links (FMP and Twelve Data sign-up, premium buy, Buy Me a Coffee, feedback form) open in place through one helper with the line Opens here. Reopen HUD Desk to come back; other links keep Copy; the phone page and scroll are restored on relaunch; Settings > Help rows for Support, Send feedback (Google Form prefill, docs/feedback.md) and Report on GitHub, hidden while their URLs are empty (BMC_URL, FEEDBACK_FORM_URL, PREMIUM_BUY_URL all empty for now). Built with the private library; HUD Desk+ updated to the same version. Checked: tsc, full suite 2555 tests 2553 pass / 0 fail, private 129/132 (same 3 Sodium Haze image failures).
 
 2026-12-17 UTC worker Markets direct share (Codex GPT-6, task `task_1e166c6d637e`): on phone and G2, Share opens
