@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.410 — 2026-12-17
+
+- The full changelog opens inside the app, and links that would leave the app show the address to copy instead.
+
 ## 1.0.409 — 2026-12-17
 
 - HUD home: messages and Coding update within seconds instead of once a minute.

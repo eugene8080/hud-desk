@@ -12,6 +12,15 @@ export const RECENT_CHANGELOG_COUNT = 10;
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "1.0.410",
+    "date": "2026-12-17",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "The full changelog opens inside the app, and links that would leave the app show the address to copy instead."
+    ]
+  },
+  {
     "version": "1.0.409",
     "date": "2026-12-17",
     "publicRelease": false,
