@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { loadI18n } from './load-i18n.mjs';
 import * as synthetic from '../app/src/markets-synthetic.mjs';
+import * as cachePolicy from '../app/src/markets-cache-policy.mjs';
 
 const transpile = name => ts.transpileModule(readFileSync(new URL(`../app/src/${name}`, import.meta.url), 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -14,7 +15,7 @@ const transpile = name => ts.transpileModule(readFileSync(new URL(`../app/src/${
 
 export function loadCompanyModules(globals = {}) {
   const { exports: i18n } = loadI18n();
-  const imports = { './i18n': i18n, './markets-synthetic.mjs': synthetic };
+  const imports = { './i18n': i18n, './markets-synthetic.mjs': synthetic, './markets-cache-policy.mjs': cachePolicy };
   const require = name => {
     if (!(name in imports)) throw new Error(`tests/markets-company-load.mjs did not load ${name}`);
     return imports[name];

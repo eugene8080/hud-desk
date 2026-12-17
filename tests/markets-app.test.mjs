@@ -2,6 +2,7 @@
 // the glasses' watchlist rows and detail page in the nine languages, the Demo data, and the phone's Markets card on the real
 // app/index.html in linkedom. Invented companies and numbers only; the data source is a stub.
 import test from 'node:test';
+import * as cachePolicy from '../app/src/markets-cache-policy.mjs';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
@@ -27,8 +28,8 @@ const canvas = { createElement: () => ({ getContext: () => ({ font: '', measureT
 const list = load('session-list.ts', { __APP_VERSION__: '1.0.240', TextEncoder, document: canvas, require: name => (name === './i18n' ? i18n : text) });
 const axes = load('markets-chart-axes.ts', { require: name => (name === './i18n' ? i18n : undefined) });
 const intraday = load('markets-intraday.ts', { require: () => axes });
-const twelve = load('markets-twelve-data.ts', { URL, AbortSignal, require: () => intraday });
-const fmp = load('markets-fmp.ts', { URL, AbortSignal, require: () => intraday });
+const twelve = load('markets-twelve-data.ts', { URL, AbortSignal, require: name => (name === './markets-cache-policy.mjs' ? cachePolicy : intraday) });
+const fmp = load('markets-fmp.ts', { URL, AbortSignal, require: name => (name === './markets-cache-policy.mjs' ? cachePolicy : intraday) });
 const imports = { './markets-asset-class': load('markets-asset-class.ts', {}), './i18n': i18n, './markets-chart-axes': axes, './markets-twelve-data': twelve, './markets-fmp': fmp, './markets-intraday': intraday };
 imports['./markets-lookup'] = load('markets-lookup.ts', { require: name => imports[name] });
 imports['./markets-combined'] = load('markets-combined.ts', { URL, AbortSignal, require: name => imports[name] });

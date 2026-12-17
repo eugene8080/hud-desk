@@ -1570,6 +1570,7 @@ export const en = {
   marketsTickerNote: "Write tickers as on the Bloomberg Terminal: IBM US Equity, 700 HK Equity, SPX Index. Without a yellow key, Equity is added.",
   marketsProviderLabel: "Data source",
   marketsCacheRow: "Cached on your PC: {0} securities, {1}",
+  marketsCachePhoneRow: "Cached on your phone: {0} securities, {1}",
   marketsCacheClear: "Clear",
   marketsSaved: "Saved",
   marketsUp: "Move {0} up",

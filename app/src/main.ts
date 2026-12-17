@@ -15567,9 +15567,16 @@ async function main() {
     marketsSetThreshold: setMarketThreshold,
     marketsSeenOnPhone: recordMarketOpen,
     marketsChoiceSource: () => deskMarkets.source,
-    // Demo mode has no PC cache: the row stays hidden (the bridge source is not the chosen one there).
-    marketsCacheStats: () => api.markets.cacheStats(),
-    marketsClearCache: () => api.markets.clearCache(),
+    // Settings > Markets 'Cached on your PC / phone' (docs/markets.md 'Markets cache'): the bridge's cache for a PC
+    // source, this phone's IndexedDB cache for Twelve Data and FMP.
+    marketsCacheStats: async where => where === 'phone' ? marketsCache.stats() : api.markets.cacheStats(),
+    marketsClearCache: async where => {
+      if (where !== 'phone') return api.markets.clearCache();
+      marketsCache.clearAll();
+      marketSecurities.clear();
+      await marketsCache.flush();
+      return marketsCache.stats();
+    },
     marketsOpenOnGlasses: (symbol, request) => openMarketFromPhone(symbol, request),
     openLibraryFile: openLibraryFromPhone,
     readerFilesOffered: () => readerDocs.files && modules.includes('reader'),

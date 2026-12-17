@@ -2,6 +2,7 @@
 // app/src/markets.ts, app/src/markets-company.ts, app/src/phone-markets.ts, docs/markets.md).
 // Synthetic FMP /stable/ answers with invented companies, tickers and numbers only (no real market values).
 import assert from 'node:assert/strict';
+import * as cachePolicy from '../app/src/markets-cache-policy.mjs';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -31,8 +32,8 @@ const list = load('session-list.ts', { __APP_VERSION__: '1.0.252', TextEncoder, 
 
 const axes = load('markets-chart-axes.ts', { require: name => (name === './i18n' ? i18n : undefined) });
 const intraday = load('markets-intraday.ts', { require: () => axes });
-const twelve = load('markets-twelve-data.ts', { require: () => intraday });
-const fmp = load('markets-fmp.ts', { require: () => intraday });
+const twelve = load('markets-twelve-data.ts', { require: name => (name === './markets-cache-policy.mjs' ? cachePolicy : intraday) });
+const fmp = load('markets-fmp.ts', { require: name => (name === './markets-cache-policy.mjs' ? cachePolicy : intraday) });
 const imports = { './markets-asset-class': load('markets-asset-class.ts', {}), './i18n': i18n, './markets-chart-axes': axes, './markets-twelve-data': twelve, './markets-fmp': fmp, './markets-intraday': intraday };
 imports['./markets-combined'] = load('markets-combined.ts', { require: name => imports[name] });
 imports['./coding-read'] = load('coding-read.ts');

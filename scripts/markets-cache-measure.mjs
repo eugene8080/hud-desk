@@ -93,16 +93,27 @@ function build() {
 async function open(markets, label) {
   requests = [];
   const t0 = performance.now();
+  let refreshing = false;
   const company = await markets.routes['GET /api/markets/company'](new URLSearchParams({ provider: 'bloomberg', symbol }))
-    .then(() => 'ok', error => `error ${error?.code ?? 'failed'}`);
+    .then(answer => { refreshing = answer?.refreshing === true; return refreshing ? 'ok (cached, refreshing)' : 'ok'; },
+      error => `error ${error?.code ?? 'failed'}`);
   const tCompany = Math.round(performance.now() - t0);
   const intraday = await markets.routes['GET /api/markets/intraday'](new URLSearchParams({ provider: 'bloomberg', symbol }))
     .then(() => 'ok', error => `error ${error?.code ?? 'failed'}`);
   const total = Math.round(performance.now() - t0);
+  // A cached answer with `refreshing`: wait for the background read (as the phone does, asking again) and time it.
+  let background = '';
+  if (refreshing) {
+    for (let i = 0; i < 120; i++) {
+      await new Promise(done => setTimeout(done, 1000));
+      const again = await markets.routes['GET /api/markets/company'](new URLSearchParams({ provider: 'bloomberg', symbol })).catch(() => null);
+      if (again && !again.refreshing) break;
+    }
+    background = `; background refresh done after ${Math.round(performance.now() - t0)} ms`;
+  }
   await markets.watchCache?.idle?.();
-  const background = requests.length;
-  console.log(`\n== ${label}: company ${company} in ${tCompany} ms, intraday ${intraday}, total ${total} ms;`
-    + ` ${background} Bloomberg requests (${requests.reduce((sum, r) => sum + r.ms, 0)} ms worker time)`);
+  console.log(`\n== ${label}: company ${company} in ${tCompany} ms, intraday ${intraday}, total ${total} ms${background};`
+    + ` ${requests.length} Bloomberg requests (${requests.reduce((sum, r) => sum + r.ms, 0)} ms worker time)`);
   for (const request of requests) console.log(`   ${String(request.ms).padStart(6)} ms  ${request.ok ? '  ' : '! '}${request.what}`);
   return { requests: requests.length, ms: total };
 }

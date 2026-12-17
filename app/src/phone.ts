@@ -194,8 +194,8 @@ export type PhoneDeps = {
   marketsSeenOnPhone?(provider: string, symbol: string, result: MarketSecurity): void;
   marketsChoiceSource?(): MarketsSource;
   // Settings > Markets 'Cached on your PC' (bridge/markets-watchlist-cache.mjs).
-  marketsCacheStats?(): Promise<{ securities: number; bytes: number }>;
-  marketsClearCache?(): Promise<{ securities: number; bytes: number }>;
+  marketsCacheStats?(where: 'pc' | 'phone'): Promise<{ securities: number; bytes: number }>;
+  marketsClearCache?(where: 'pc' | 'phone'): Promise<{ securities: number; bytes: number }>;
   // A tap on a watchlist ticker opens that security on the glasses (main.ts openMarketFromPhone, 2026-12-10).
   marketsOpenOnGlasses?(symbol: string, request: Promise<MarketSecurity>): unknown;
   // Reading without the PC (2026-12-07; app/src/phone-offline.ts, main.ts): the phone copy of documents and News articles.

@@ -856,8 +856,8 @@ described in 'Intraday price' (2026-12-11).
 ## Persistence, saved-first rendering, quota visibility and call savings (2026-12-11)
 
 - **Show saved first, then refresh**: every Markets view on both the glasses and the phone (watchlist, quote/detail, intraday chart, index 3-month daily chart, and company pages) renders the newest saved data at once with its data time (`data HH:MM`) and **no spinner**, fetches fresh data in the background, replaces the view when fresh data arrives, and keeps the saved view with the existing `(old)` / `old: ...` marker if refresh fails.
-- **Phone persistence (`app/src/markets-cache.ts`)**: IndexedDB store (`hud-desk-markets-cache`, 5 MB cap with LRU eviction, synchronous in-memory mirror hydrated on startup, memory fallback if IndexedDB fails) persists FMP and Twelve Data quotes (with time), profiles, company fundamentals & estimates (valid for the UTC day), index daily history (valid for the UTC day), intraday bars (appending only bars after the last saved bar; closed sessions treated as final for their exchange day), and rendered watchlist/security snapshots across reloads. Call/credit counters stay accurate (cache hits cost 0).
-- **Bridge persistence (`bridge/markets-cache.mjs`, `bridge/markets.mjs`, `bridge/markets-bloomberg.mjs`)**: disk cache under `.local/markets-cache/` (gitignored, SHA-256 flat filenames, `0o700`/`0o600`, 20 MB cap, never logs values) sits behind memory caches and survives bridge restarts. Bloomberg company fundamentals and detail/estimates are cached for the UTC day (and refreshed on demand via `?refresh=1`) while repricing with short-lived quotes (`10 s`, memory-only). Bloomberg intraday fetches incrementally from the last saved bar onward (`intraday(..., { sinceMs })`), skipping redundant same-day BDP calls and keeping closed sessions final for their exchange day; 7-day disk stale fallback applies on failures.
+- **Phone persistence (`app/src/markets-cache.ts`)**: IndexedDB store (`hud-desk-markets-cache`; since 2026-12-18 watchlist securities only, no LRU eviction: see 'Markets cache', synchronous in-memory mirror hydrated on startup, memory fallback if IndexedDB fails) persists FMP and Twelve Data quotes (with time), profiles, company fundamentals & estimates (valid for the UTC day), index daily history (valid for the UTC day), intraday bars (appending only bars after the last saved bar; closed sessions treated as final for their exchange day), and rendered watchlist/security snapshots across reloads. Call/credit counters stay accurate (cache hits cost 0).
+- **Bridge persistence (`bridge/markets-cache.mjs`, `bridge/markets.mjs`, `bridge/markets-bloomberg.mjs`)**: disk cache under `.local/markets-cache/` (gitignored, SHA-256 flat filenames, `0o700`/`0o600`, never logs values; since 2026-12-18 watchlist securities only and no size cap: see 'Markets cache') sits behind memory caches and survives bridge restarts. Bloomberg company views moved to the Markets cache on 2026-12-18; detail/estimates are cached for the UTC day (and refreshed on demand via `?refresh=1`) while repricing with short-lived quotes (`10 s`, memory-only). Bloomberg intraday fetches incrementally from the last saved bar onward (`intraday(..., { sinceMs })`), skipping redundant same-day BDP calls and keeping closed sessions final for their exchange day; 7-day disk stale fallback applies on failures.
 - **Background top-up (`createMarketPrefetcher`)**: after the watchlist opens, unsaved watchlist equities not yet cached today are prefetched one at a time (initial 3 s delay, 20 s spacing -> at most 3 tickers/min) only while Markets is open, skipping indices and stopping immediately when Markets closes or on rate-limit/key/offline errors.
 - **Refresh forces fresh**: clicking **Refresh** on the phone, choosing **Refresh** in the glasses long-press menu, or pressing `Ctrl+R` passes `{ refresh: true }` (`?refresh=1` on the bridge) to force a fresh read of what is on screen.
 - **Diagnostics timing**: each Markets view records a retained Diagnostics line with `saved Nms / fresh Nms` (`saved -` on a cold read).
@@ -865,12 +865,78 @@ described in 'Intraday price' (2026-12-11).
 - **Minimal quota line**: daily usage stays hidden in **Settings > Markets** and hidden under the watchlist below 80% of the free allowance (and hidden on paid plans whose allowance is unknown, until a daily-limit response arrives). From 80% to 99% of free allowances (FMP 250 calls/day resetting 20:00 UTC; Twelve Data 800 credits/day resetting 00:00 UTC), the watchlist's `#markets-source` line appends e.g. `FMP: 212 of 250 calls today, resets 04:00`; at 100% or after a daily `429`, it shows the daily-limit sentence.
 - **Call savings**: reopening a saved FMP company page on the same UTC day costs **0 FMP calls** (reuses saved quote + profile + fundamentals; explicit Refresh bypasses it). In the combined radio (**Twelve Data + FMP**), watchlist, company, and detail reads pass Twelve Data's quote directly into FMP so FMP `/stable/quote` is **never** called unless Twelve Data fails.
 
+## Markets cache (2026-12-18)
+
+A local cache of data the user's own subscription or key already returned, so a company view does not pull closed
+periods again. It is a cache, not a database: it is kept only for the user's watchlist, it is never sent anywhere else
+(not redistributed, not uploaded, not shared between users), and Clear deletes it. One policy for every source,
+in `app/src/markets-cache-policy.mjs`, used by the PC bridge and by the phone:
+
+- **For whom**: only securities on a watchlist. The PC caches for a PC source (Bloomberg; later Capital IQ, Yahoo)
+  under `.local/markets-watchlist-cache/` (`bridge/markets-watchlist-cache.mjs`) and, for details and intraday bars,
+  `.local/markets-cache/` (`bridge/markets-cache.mjs`). The phone caches for a phone-key source (Twelve Data, FMP)
+  in IndexedDB (`app/src/markets-cache.ts`). A security opened but not on a watchlist is read whole and kept in
+  memory for that session only; nothing of it is written to disk or IndexedDB.
+- **Deletion**: removing a security from a watchlist deletes its cached data at once (bridge: on the settings write;
+  phone: when the desk's settings answer carries the new list). At bridge start, any cached security no longer on a
+  watchlist is deleted. Settings > Markets shows `Cached on your PC: N securities, X MB` (a PC source) or
+  `Cached on your phone: N securities, X MB` (a phone source) with **Clear**, which deletes the whole cache there.
+- **Retention**: dated rows older than five years are dropped, on every write and at bridge start / app open.
+  `CACHE_HISTORY_YEARS = 5`; on the PC `config.local.json` `markets.cacheYears` (1..20) overrides it. With the cache,
+  the company view shows only years inside the window (a June fiscal year can show four reported years instead of
+  five at the edge of the window).
+- **No other expiry**: data of a watchlist security stays day after day and across bridge restarts and app releases.
+  There is no age- or size-based eviction. The bridge entries carry a schema or field version instead of the bridge
+  version, and phone provider data a cache schema instead of the app version, so a release does not discard them.
+  The phone keeps `MARKETS_CACHE_LIMIT_BYTES` (50 MB) only as a guard against the WebView quota: over it a new entry
+  stays in memory and no watchlist entry is evicted. Measured: 30 watchlist securities with five years of daily
+  rows, statements, estimates, earnings, segments and a company snapshot take 2.94 MB (tests/markets-cache.test.mjs).
+- **What is read again (the TTLs)**:
+  - closed periods (fiscal years and reported quarters, their consensus, segments of a closed year, ANR weekly and
+    monthly points before today): never, except the last two periods once after a new report or an earnings date
+    (restatements); a read before the earnings date, or in the 36 hours after it, is repeated once after that window;
+  - current values (forward consensus, open-quarter consensus, targets, ratings, the analyst summary and broker list,
+    shares and net debt, today's ANR point, FMP estimates and earnings dates, Twelve Data earnings): after 12 hours
+    (`CACHE_VOLATILE_TTL_MS`), and once after an earnings date;
+  - the price: the route's short quote cache, never the history cache. **Refresh** reads everything again.
+- **Incremental reads (Bloomberg)**: fiscal history asks only from the second-to-last stored period to the latest
+  reported one; ANR history keeps its weekly and monthly grids (Bloomberg's ACTUAL periodicity anchors its points on
+  the request end date, so a grid keeps its first anchor) and asks only for the anchors that have passed (none on most
+  days), plus one short daily request for today's point. FMP charges per call, not per row, so the phone saves calls
+  by not asking for statements and segments until an earnings date has passed (or 92 days without a known date).
+- **Answer at once**: a cached company view older than 12 hours is answered at once with `refreshing: true`, and the
+  bridge reads the changed blocks in the background; the phone and the glasses ask again every 3 s (at most 15 times)
+  and redraw with the new data time. The warm-up keeps watchlist equities current in the background (bridge start
+  plus 60 s, then hourly checks; one security at a time, 3 s apart, paused while someone is reading, stopped by a
+  closed Terminal). Config: `markets.cache: { warm, warmEveryMinutes, staleHours }`.
+
+Measured 2026-12-17 UTC with `scripts/markets-cache-measure.mjs` on two watchlist equities (Bloomberg Terminal on the
+bridge PC; request counts and times only). The 19 next-day requests are the current values: 7 forward, 6 fiscal-year,
+1 open quarter, analysts, brokers, today's ANR point and the quote; none for fiscal history, segments, reported
+quarters or the ANR grids. "Second open" in the after column ran past the 10 s quote TTL.
+
+```
+open                           before            after
+-----------------------------  ----------------  ---------------------------
+cold (empty cache)             33 req, 23.4 s    33 req, 22.8 s
+second open, same bridge        0 req,  0.0 s     1 req (quote), 1.7 s
+after bridge restart            1 req,  2.1 s     1 req (quote), 1.6 s
+next day                       33 req, 30.2 s     answer 1.6 s from cache;
+                                                  19 req, 15.2 s background
+after a bridge release         33 req (cache     as after a restart
+                               discarded)
+cold open after warm-up        33 req, about     3 req (quote, intraday),
+                               23 s              company 1.7 s
+```
+
 ## Config (`bridge/config.local.json`, all optional)
 
 ```
 "markets": {
   "enabled": true | false,          // false: no Markets module; true: offered even with no usable provider
   "quoteTtlMs": 10000, "detailTtlMs": 60000,
+  "cacheYears": 5,                  // Markets cache history window in years (1..20)
+  "cache": { "warm": true, "warmEveryMinutes": 60, "staleHours": 12 },  // watchlist warm-up and SWR age
   "bloomberg": { "enabled": true, "python": "<path to python.exe with blpapi>", "host": "127.0.0.1", "port": 8194,
                  "connectMs": 3000, "requestTimeoutMs": 12000, "idleMs": 600000 }
 }

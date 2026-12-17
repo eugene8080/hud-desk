@@ -20,7 +20,8 @@
 // this provider multiplies them to currency units, so every amount in the shapes is in plain currency units.
 import { spawn as nodeSpawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
-import { CACHE_HISTORY_YEARS, historyCutoff } from './markets-watchlist-cache.mjs';
+import { afterEarnings as earningsPassedSince, CACHE_HISTORY_YEARS, CACHE_VOLATILE_TTL_MS, EARNINGS_SETTLE_MS, historyCutoff }
+  from '../app/src/markets-cache-policy.mjs';
 import { existsSync } from 'node:fs';
 import { createConnection } from 'node:net';
 import { delimiter, join } from 'node:path';
@@ -376,10 +377,8 @@ export const CACHE_FIELDS = Object.freeze({
   'anr-monthly': seriesVersion('anr-monthly', COMPANY_ANR_HISTORY_FIELDS, 'ACTUAL'),
   'anr-tail': seriesVersion('anr-tail', COMPANY_ANR_HISTORY_FIELDS, 'DAILY'),
 });
-// Forward consensus, the analyst summary and today's ANR point are read again after this long.
-export const CACHE_VOLATILE_TTL_MS = 12 * 60 * 60_000;
-// After an earnings date, blocks read before it or within this window are read once more when it ends.
-export const EARNINGS_SETTLE_MS = 36 * 60 * 60_000;
+// The TTL and the earnings rule come from the shared cache policy (app/src/markets-cache-policy.mjs).
+export { CACHE_VOLATILE_TTL_MS, EARNINGS_SETTLE_MS };
 // Today's ANR point comes from the last ANR_TAIL_DAYS of daily values (a holiday week still has one).
 export const ANR_TAIL_DAYS = 10;
 
@@ -864,14 +863,9 @@ export function createBloombergProvider({
     const previousHeader = await stored('header');
     let recentEarnings = [events?.data?.recentEarnings, day(previousHeader?.data?.EXPECTED_REPORT_DT)]
       .filter(date => typeof date === 'string' && date <= today).sort().at(-1);
-    const earningsMs = () => (recentEarnings ? Date.parse(`${recentEarnings}T00:00:00Z`) : NaN);
-    // A block read before the earnings date, or in the 36 h after it (the report and the estimate revisions land
-    // across time zones), is read once more after that window.
-    const afterEarnings = fetchedAt => {
-      const ms = earningsMs();
-      if (!Number.isFinite(ms) || at < ms) return false;
-      return fetchedAt < ms || (fetchedAt < ms + EARNINGS_SETTLE_MS && at >= ms + EARNINGS_SETTLE_MS);
-    };
+    // A block read before the earnings date, or in the 36 h after it, is read once more after that window
+    // (app/src/markets-cache-policy.mjs afterEarnings).
+    const afterEarnings = fetchedAt => earningsPassedSince(fetchedAt, at, recentEarnings);
     const fresh = kept => !!kept && at - kept.meta.fetchedAt < volatileTtlMs && !afterEarnings(kept.meta.fetchedAt);
     const volatile = async (name, read, valid = () => true) => {
       const kept = await stored(name);

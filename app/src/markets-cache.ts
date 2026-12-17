@@ -1,8 +1,17 @@
 // Phone persistence and background top-up for Markets (2026-12-11; docs/markets.md).
 //
 // Two pieces live here, both pure and storage-injected so Node tests drive them with fake IndexedDB and fake timers:
-// 1. MarketsCache: IndexedDB-backed key-value store ('hud-desk-markets-cache') with a 5 MB cap, LRU eviction, and a
-//    synchronous in-memory mirror hydrated on open(). Holds both:
+// 1. MarketsCache: IndexedDB-backed key-value cache ('hud-desk-markets-cache') with a synchronous in-memory mirror
+//    hydrated on open(). The shared Markets cache policy applies (app/src/markets-cache-policy.mjs; docs/markets.md
+//    'Markets cache', 2026-12-18), the same as the PC bridge's cache for Bloomberg:
+//    - security data (keys `fmp:`, `twelve:`, `view:sec:`) reaches IndexedDB only for watchlist securities
+//      (setWatchlists); any other security stays in memory for the session;
+//    - a security removed from the watchlist has its stored entries deleted at once;
+//    - dated rows older than CACHE_HISTORY_YEARS (5) are dropped on write and at open;
+//    - no age- or size-based eviction of watchlist data. MARKETS_CACHE_LIMIT_BYTES is only a guard against the
+//      WebView storage quota: over it, a new entry is kept in memory instead of evicting a watchlist entry;
+//    - provider data survives app releases (MARKETS_CACHE_SCHEMA); view snapshots stay tied to the app version.
+//    Holds both:
 //    - provider caches for FMP and Twelve Data (quotes with their time, profiles, UTC-day fundamentals/estimates,
 //      index daily history, and unthinned intraday bars for incremental appends);
 //    - saved view snapshots per provider and symbol (watchlist quotes and ticker company/detail/chart views) so every
@@ -11,12 +20,18 @@
 //    tickers not yet saved today, one at a time, spaced at least 20 s apart (at most 3/min), only while Markets is open,
 //    stopping immediately on rate-limit, key, or offline errors.
 import type { MarketQuotes, MarketSecurity } from './markets';
+import { CACHE_HISTORY_YEARS, historyCutoff, pruneRows } from './markets-cache-policy.mjs';
 
 declare const __APP_VERSION__: string;
 
 export const MARKETS_CACHE_DB = 'hud-desk-markets-cache';
 export const MARKETS_CACHE_STORE = 'kv';
-export const MARKETS_CACHE_LIMIT_BYTES = 5 * 1024 * 1024; // 5 MB cap
+// A guard against the WebView quota, not an eviction size: 30 watchlist securities with five years of data measure
+// about 4 MB (tests/markets-phone-cache.test.mjs), and phone WebViews allow hundreds of MB to an origin.
+export const MARKETS_CACHE_LIMIT_BYTES = 50 * 1024 * 1024;
+// The format of provider data entries (fmp:, twelve:). Bump it when a stored provider shape changes; unlike view
+// snapshots, provider data is not discarded by an app release.
+export const MARKETS_CACHE_SCHEMA = 1;
 export const MARKETS_PREFETCH_INITIAL_MS = 3_000;
 export const MARKETS_PREFETCH_INTERVAL_MS = 20_000; // at most 3 tickers per minute
 
@@ -116,16 +131,46 @@ export async function selectMarketsCacheBackend(env: { indexedDB?: IDBFactory | 
 }
 
 type IndexMeta = { bytes: number; updatedAt: number; accessedAt: number };
-type StoredEntry = { appVersion: string; value: unknown };
+type StoredEntry = { appVersion?: string; schema?: number; value: unknown };
 export type StoredIntradayBar = { t: string; close: number; open?: number; high?: number; low?: number };
 
-function readEntry(raw: string): StoredEntry | undefined {
+// Provider data (fmp:, twelve:) carries the cache schema and survives app releases; everything else (view snapshots,
+// recent lookups, the voice directory) stays tied to the app version that wrote it.
+const providerKey = (key: string) => key.startsWith('fmp:') || key.startsWith('twelve:');
+function stamp(key: string, value: unknown): StoredEntry {
+  return providerKey(key) ? { schema: MARKETS_CACHE_SCHEMA, value } : { appVersion: __APP_VERSION__, value };
+}
+function readEntry(raw: string, key = ''): StoredEntry | undefined {
   try {
     const entry = JSON.parse(raw) as StoredEntry | null;
     // hasOwnProperty.call, not Object.hasOwn: older phone WebViews lack Object.hasOwn (AI Chat broke on it, 2026-12-07).
-    if (entry?.appVersion === __APP_VERSION__ && Object.prototype.hasOwnProperty.call(entry, 'value')) return entry;
+    if (!entry || !Object.prototype.hasOwnProperty.call(entry, 'value')) return undefined;
+    if (providerKey(key) ? entry.schema === MARKETS_CACHE_SCHEMA : entry.appVersion === __APP_VERSION__) return entry;
   } catch { /* treat unreadable records as cache misses */ }
   return undefined;
+}
+
+// The security a key belongs to, or null for keys that are not per security. Keys end in the symbol:
+// fmp:quote:AAPL, fmp:ep:inc-a:AAPL, twelve:daily:AAPL, view:sec:<provider>:company:AAPL.
+export function securityOfKey(key: string): { provider: string | null; symbol: string } | null {
+  if (key.startsWith('view:sec:')) {
+    const parts = key.split(':');
+    return parts.length >= 5 ? { provider: parts[2], symbol: parts.slice(4).join(':') } : null;
+  }
+  if (!providerKey(key)) return null;
+  const symbol = key.slice(key.lastIndexOf(':') + 1);
+  return symbol ? { provider: null, symbol } : null;
+}
+
+// A stored value without dated rows older than the cutoff: the value itself or its `data` (an FMP endpoint payload).
+export function pruneStoredValue(value: unknown, cutoff: string): unknown {
+  if (Array.isArray(value)) return pruneRows(value, cutoff);
+  if (value && typeof value === 'object' && Array.isArray((value as { data?: unknown }).data)) {
+    const data = (value as { data: unknown[] }).data;
+    const kept = pruneRows(data, cutoff);
+    return kept.length === data.length ? value : { ...(value as object), data: kept };
+  }
+  return value;
 }
 
 export const utcDayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
@@ -133,6 +178,11 @@ export const utcDayOf = (ms: number) => new Date(ms).toISOString().slice(0, 10);
 export class MarketsCache {
   private readonly mem = new Map<string, string>();
   private readonly index = new Map<string, IndexMeta>();
+  // Entries kept for this session only: securities not on a watchlist, and entries over the quota guard.
+  private readonly session = new Map<string, string>();
+  // Watchlists by provider (setWatchlists); null until the first call: security data then waits in `session`.
+  private lists: Map<string, Set<string>> | null = null;
+  private allListed = new Set<string>();
   private backend: MarketsCacheBackend;
   private chain: Promise<unknown> = Promise.resolve();
   private usedBytesValue = 0;
@@ -203,7 +253,7 @@ export class MarketsCache {
       for (let i = 0; i < keys.length; i++) {
         const key = keys[i];
         const value = values[i];
-        if (typeof value !== 'string' || !readEntry(value)) continue;
+        if (typeof value !== 'string' || !readEntry(value, key)) continue;
         // Do not overwrite entries written synchronously before hydration completed.
         if (!this.mem.has(key)) {
           const bytes = utf8Bytes(value);
@@ -216,8 +266,27 @@ export class MarketsCache {
       for (const meta of this.index.values()) total += meta.bytes;
       this.usedBytesValue = total;
       this.hydrated = true;
+      // The history window: rewrite entries holding rows that have aged past it since they were written.
+      const cutoff = historyCutoff(this.now(), CACHE_HISTORY_YEARS);
+      for (const key of [...this.mem.keys()]) {
+        const entry = readEntry(this.mem.get(key)!, key);
+        if (entry && pruneStoredValue(entry.value, cutoff) !== entry.value) this.rewrite(key, pruneStoredValue(entry.value, cutoff), entry);
+      }
     });
     return this.initPromise;
+  }
+
+  // Replaces a stored entry's value in place (the prune at open), keeping its stamp and its place in the index.
+  private rewrite(key: string, value: unknown, entry: StoredEntry): void {
+    const raw = JSON.stringify({ ...entry, value });
+    const bytes = utf8Bytes(raw);
+    const meta = this.index.get(key);
+    this.usedBytesValue += bytes - (meta?.bytes ?? 0);
+    this.mem.set(key, raw);
+    if (meta) meta.bytes = bytes;
+    const indexSnapshot = JSON.stringify(Object.fromEntries(this.index.entries()));
+    // Already inside the init chain: write directly (enqueue would wait for this very step).
+    void this.backend.set(key, raw).then(() => this.backend.set(INDEX_KEY, indexSnapshot)).catch(() => undefined);
   }
 
   ready(): Promise<void> {
@@ -229,40 +298,100 @@ export class MarketsCache {
   }
 
   getJson<T>(key: string): T | undefined {
-    const raw = this.mem.get(key);
+    const raw = this.mem.get(key) ?? this.session.get(key);
     if (raw === undefined) return undefined;
     const meta = this.index.get(key);
     if (meta) meta.accessedAt = this.now();
-    return readEntry(raw)?.value as T | undefined;
+    return readEntry(raw, key)?.value as T | undefined;
+  }
+
+  // Is this key's security on a watchlist? null: not a per-security key (always kept); undefined: lists not known yet.
+  private listed(key: string): boolean | null | undefined {
+    const owner = securityOfKey(key);
+    if (!owner) return null;
+    if (!this.lists) return undefined;
+    // A provider whose list is not known yet (the bridge is offline): its snapshots are neither written nor deleted.
+    if (owner.provider !== null) return this.lists.has(owner.provider) ? this.lists.get(owner.provider)!.has(owner.symbol) : undefined;
+    return this.allListed.has(owner.symbol);
+  }
+
+  // The watchlists by provider (app/src/markets-desk.ts settings()). Security data of a symbol that left every list is
+  // deleted from IndexedDB at once; session entries of a symbol now listed are written.
+  setWatchlists(watchlists: Record<string, readonly string[] | undefined>): void {
+    const next = new Map<string, Set<string>>();
+    for (const [provider, symbols] of Object.entries(watchlists ?? {})) {
+      if (Array.isArray(symbols)) next.set(provider, new Set(symbols.filter((s): s is string => typeof s === 'string' && !!s)));
+    }
+    this.lists = next;
+    this.allListed = new Set([...next.values()].flatMap(set => [...set]));
+    for (const key of [...this.mem.keys()]) if (this.listed(key) === false) this.remove(key);
+    for (const [key, raw] of [...this.session.entries()]) {
+      if (this.listed(key) !== true) continue;
+      const entry = readEntry(raw, key);
+      this.session.delete(key);
+      if (entry) this.setJson(key, entry.value);
+    }
+  }
+
+  // Settings > Markets 'Cached on your phone: N securities, X MB': stored watchlist securities and IndexedDB bytes.
+  stats(): { securities: number; bytes: number } {
+    const symbols = new Set<string>();
+    for (const key of this.mem.keys()) {
+      const owner = securityOfKey(key);
+      if (owner) symbols.add(owner.symbol);
+    }
+    return { securities: symbols.size, bytes: this.usedBytesValue };
   }
 
   setJson(key: string, value: unknown): boolean {
     if (key === INDEX_KEY) return false;
     let raw: string;
-    try { raw = JSON.stringify({ appVersion: __APP_VERSION__, value } satisfies StoredEntry); } catch { return false; }
+    const kept = pruneStoredValue(value, historyCutoff(this.now(), CACHE_HISTORY_YEARS));
+    try { raw = JSON.stringify(stamp(key, kept)); } catch { return false; }
+    // Not on a watchlist (or the lists are not known yet): this session only, and nothing of it in IndexedDB.
+    if (this.listed(key) === false || this.listed(key) === undefined) {
+      this.session.set(key, raw);
+      if (this.index.has(key)) this.remove(key);
+      return true;
+    }
     const bytes = utf8Bytes(raw);
     const cap = this.limitBytes;
-    if (bytes > cap) return false;
     const prev = this.index.get(key);
     const prevBytes = prev?.bytes ?? 0;
     const at = this.now();
 
-    // Evict oldest-accessed entries first until the new record fits inside the size cap.
+    // The quota guard: only entries that are not watchlist security data (recent lookups, the voice directory) may
+    // make room, oldest first. Watchlist data is never evicted; a write that still does not fit stays in memory.
     const evicted: string[] = [];
     let nextUsed = this.usedBytesValue - prevBytes + bytes;
     if (nextUsed > cap) {
       const candidates = [...this.index.entries()]
-        .filter(([k]) => k !== key)
+        .filter(([k]) => k !== key && this.listed(k) === null)
         .sort((a, b) => (a[1].accessedAt - b[1].accessedAt) || (a[1].updatedAt - b[1].updatedAt));
+      let freed = 0;
       for (const [victim, meta] of candidates) {
         if (nextUsed <= cap) break;
         evicted.push(victim);
         this.mem.delete(victim);
         this.index.delete(victim);
         nextUsed -= meta.bytes;
+        freed += meta.bytes;
       }
-      if (nextUsed > cap) return false;
+      if (nextUsed > cap) {
+        // Still no room: the new value lives in memory, and an older stored copy of it is dropped so a reload never
+        // shows the older one as current.
+        if (prev) { evicted.push(key); this.mem.delete(key); this.index.delete(key); }
+        this.usedBytesValue = Math.max(0, this.usedBytesValue - freed - prevBytes);
+        this.session.set(key, raw);
+        const snapshot = JSON.stringify(Object.fromEntries(this.index.entries()));
+        void this.enqueue(async () => {
+          for (const victim of evicted) await this.backend.remove(victim).catch(() => undefined);
+          await this.backend.set(INDEX_KEY, snapshot).catch(() => undefined);
+        });
+        return true;
+      }
     }
+    this.session.delete(key);
 
     this.mem.set(key, raw);
     this.index.set(key, { bytes, updatedAt: at, accessedAt: at });
@@ -280,6 +409,7 @@ export class MarketsCache {
   }
 
   remove(key: string): void {
+    this.session.delete(key);
     const prev = this.index.get(key);
     if (!prev && !this.mem.has(key)) return;
     this.mem.delete(key);
@@ -296,6 +426,7 @@ export class MarketsCache {
     const removed: string[] = [];
     for (const key of [...this.mem.keys()]) {
       if (key.startsWith(prefix)) {
+        this.session.delete(key);
         const meta = this.index.get(key);
         this.mem.delete(key);
         this.index.delete(key);
@@ -313,6 +444,7 @@ export class MarketsCache {
 
   clearAll(): void {
     const removed = [...this.mem.keys()];
+    this.session.clear();
     this.mem.clear();
     this.index.clear();
     this.usedBytesValue = 0;
@@ -324,7 +456,7 @@ export class MarketsCache {
 
   entriesWithPrefix<T>(prefix: string): Array<{ key: string; value: T }> {
     const out: Array<{ key: string; value: T }> = [];
-    for (const key of this.mem.keys()) {
+    for (const key of new Set([...this.mem.keys(), ...this.session.keys()])) {
       if (!key.startsWith(prefix)) continue;
       const value = this.getJson<T>(key);
       if (value !== undefined) out.push({ key, value });

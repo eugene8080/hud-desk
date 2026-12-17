@@ -1539,6 +1539,7 @@ export const de: Record<Key, string> = {
   marketsTickerNote: "Schreib Ticker wie im Bloomberg Terminal: IBM US Equity, 700 HK Equity, SPX Index. Ohne Yellow Key wird Equity ergänzt.",
   marketsProviderLabel: "Datenquelle",
   marketsCacheRow: "Auf deinem PC zwischengespeichert: {0} Wertpapiere, {1}",
+  marketsCachePhoneRow: "Auf deinem Telefon zwischengespeichert: {0} Wertpapiere, {1}",
   marketsCacheClear: "Löschen",
   marketsSaved: "Gespeichert",
   marketsUp: "{0} nach oben",

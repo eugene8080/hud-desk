@@ -1542,6 +1542,7 @@ export const zhHant: Record<Key, string> = {
   marketsTickerNote: "代號按 Bloomberg Terminal 的寫法：IBM US Equity、700 HK Equity、SPX Index。沒有黃鍵時會加上 Equity。",
   marketsProviderLabel: "資料來源",
   marketsCacheRow: "已快取在你的電腦上：{0} 檔證券，{1}",
+  marketsCachePhoneRow: "已快取在你的手機上：{0} 檔證券，{1}",
   marketsCacheClear: "清除",
   marketsSaved: "已儲存",
   marketsUp: "上移 {0}",

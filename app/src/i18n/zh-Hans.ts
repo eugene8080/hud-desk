@@ -1541,6 +1541,7 @@ export const zhHans: Record<Key, string> = {
   marketsTickerNote: "代码按 Bloomberg Terminal 的写法：IBM US Equity、700 HK Equity、SPX Index。没有黄键时会加上 Equity。",
   marketsProviderLabel: "数据源",
   marketsCacheRow: "已缓存在你的电脑上：{0} 只证券，{1}",
+  marketsCachePhoneRow: "已缓存在你的手机上：{0} 只证券，{1}",
   marketsCacheClear: "清除",
   marketsSaved: "已保存",
   marketsUp: "上移 {0}",

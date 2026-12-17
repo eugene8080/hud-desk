@@ -65,8 +65,8 @@ export type MarketsDeps = {
   reveal?(id: string): void;
   // Settings > Markets 'Cached on your PC: N securities, X MB' with Clear: the PC bridge's Markets cache
   // (bridge/markets-watchlist-cache.mjs). Shown only for a bridge source and a bridge that answers the route.
-  cacheStats?(): Promise<{ securities: number; bytes: number }>;
-  clearCache?(): Promise<{ securities: number; bytes: number }>;
+  cacheStats?(where: 'pc' | 'phone'): Promise<{ securities: number; bytes: number }>;
+  clearCache?(where: 'pc' | 'phone'): Promise<{ securities: number; bytes: number }>;
 };
 // The last result stays on screen while a refresh is in flight.
 type CompanyState = { result?: MarketSecurity; request?: Promise<MarketSecurity> };
@@ -94,26 +94,36 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
   const settingsCard = $('markets-settings-card'), settingsStatus = $('markets-settings-status');
   const cacheRow = $('markets-cache-row'), cacheText = $('markets-cache-text'), cacheClear = $<HTMLButtonElement>('markets-cache-clear');
   let cacheShown: { securities: number; bytes: number } | null = null, cacheBusy = false;
-  // Reads the bridge's cache size for the Settings row. Hidden when the source is on the phone or the bridge is older.
+  let cacheWhere: 'pc' | 'phone' | null = null;
+  // Where the active source caches (docs/markets.md 'Markets cache'): a bridge source on the PC, a phone-key source
+  // (Twelve Data, FMP, both) on the phone. Demo data caches nothing, so the row is hidden.
+  function cachePlace(): 'pc' | 'phone' | null {
+    const id = settings?.provider;
+    if (!id) return null;
+    if (id === COMBINED) return 'phone';
+    const where = settings?.providers.find(item => item.id === id)?.where;
+    return where === 'bridge' ? 'pc' : where === 'phone' ? 'phone' : null;
+  }
+  // Reads the cache size for the Settings row. Hidden for Demo data and for an older bridge without the route.
   async function readCache() {
-    const bridgeSource = settings?.providers.find(item => item.id === settings?.provider)?.where === 'bridge';
-    if (!deps.cacheStats || !bridgeSource) { cacheShown = null; drawCache(); return; }
-    try { cacheShown = await deps.cacheStats(); }
+    cacheWhere = cachePlace();
+    if (!deps.cacheStats || !cacheWhere) { cacheShown = null; drawCache(); return; }
+    try { cacheShown = await deps.cacheStats(cacheWhere); }
     catch { cacheShown = null; }
     drawCache();
   }
   function drawCache() {
     cacheRow.hidden = !settingsOn || !cacheShown;
     if (!cacheShown) return;
-    cacheText.textContent = tr('marketsCacheRow', cacheShown.securities, formatBytes(cacheShown.bytes));
+    cacheText.textContent = tr(cacheWhere === 'phone' ? 'marketsCachePhoneRow' : 'marketsCacheRow', cacheShown.securities, formatBytes(cacheShown.bytes));
     cacheClear.textContent = tr('marketsCacheClear');
     cacheClear.disabled = cacheBusy || (!cacheShown.securities && !cacheShown.bytes);
   }
   cacheClear.addEventListener('click', async () => {
-    if (!deps.clearCache || cacheBusy) return;
+    if (!deps.clearCache || cacheBusy || !cacheWhere) return;
     cacheBusy = true;
     drawCache();
-    try { cacheShown = await deps.clearCache(); }
+    try { cacheShown = await deps.clearCache(cacheWhere); }
     catch { /* keep the last numbers; the next Settings open reads them again */ }
     cacheBusy = false;
     drawCache();

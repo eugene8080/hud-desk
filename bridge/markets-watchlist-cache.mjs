@@ -23,34 +23,20 @@ import { createHash } from 'node:crypto';
 import { mkdir, readdir, readFile, rename, rm, stat, unlink, writeFile } from 'node:fs/promises';
 import { join, resolve, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { CACHE_HISTORY_YEARS, cacheYears, historyCutoff, pruneRows } from '../app/src/markets-cache-policy.mjs';
 
 export const DEFAULT_WATCHLIST_CACHE_DIR = fileURLToPath(new URL('../.local/markets-watchlist-cache/', import.meta.url));
 // The cache's own file format. Bump it only when the layout above changes; a provider versions its series in `meta`.
 export const WATCHLIST_CACHE_VERSION = 1;
-// How far back dated rows are kept (Eugene, 2026-12-18: "data going back 5 years ... maybe we can set that five year
-// as a variable"). config.local.json markets.cacheYears overrides it (1..20).
-export const CACHE_HISTORY_YEARS = 5;
+// The shared policy (app/src/markets-cache-policy.mjs): the history window, its cutoff and the row prune. The phone's
+// cache (app/src/markets-cache.ts) uses the same module.
+export { CACHE_HISTORY_YEARS, historyCutoff, pruneRows };
 
 const PROVIDER_RE = /^[a-z0-9][a-z0-9-]{0,39}$/;
 const SERIES_RE = /^[a-z][a-z0-9-]{0,39}$/;
-const DATE_RE = /^\d{4}-\d{2}-\d{2}/;
 const MEMORY_LIMIT = 400;
 
 export const cacheKey = (provider, symbol) => createHash('sha256').update(`${provider}|${symbol}`).digest('hex').slice(0, 24);
-
-// The first day still kept: today minus `years` calendar years ('YYYY-MM-DD').
-export function historyCutoff(nowMs, years) {
-  const at = new Date(nowMs);
-  return new Date(Date.UTC(at.getUTCFullYear() - years, at.getUTCMonth(), at.getUTCDate())).toISOString().slice(0, 10);
-}
-
-// Drops dated rows before `cutoff` from a series' data. Only an array whose rows all carry a `date` is a dated series;
-// anything else (a header row, a consensus table, a broker list of current values) is kept as it is.
-export function pruneRows(data, cutoff) {
-  if (!Array.isArray(data) || !data.length) return data;
-  if (!data.every(row => row && typeof row === 'object' && typeof row.date === 'string' && DATE_RE.test(row.date))) return data;
-  return data.filter(row => row.date.slice(0, 10) >= cutoff);
-}
 
 async function renameRetry(from, to) {
   for (let attempt = 0; ; attempt++) {
@@ -65,7 +51,7 @@ async function renameRetry(from, to) {
 // createWatchlistCache({ dir, historyYears, now, log }) -> cache. Tests pass a temp dir and a clock.
 export function createWatchlistCache({ dir = DEFAULT_WATCHLIST_CACHE_DIR, historyYears = CACHE_HISTORY_YEARS, now = Date.now, log = () => {} } = {}) {
   const root = resolve(dir);
-  const years = Number.isInteger(historyYears) && historyYears >= 1 && historyYears <= 20 ? historyYears : CACHE_HISTORY_YEARS;
+  const years = cacheYears(historyYears);
   let writeSeq = 0;
   const writes = new Map(); // file path -> the last queued write for it
   const memory = new Map(); // file path -> parsed record, most recent last

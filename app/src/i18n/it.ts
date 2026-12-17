@@ -1540,6 +1540,7 @@ export const it: Record<Key, string> = {
   marketsTickerNote: "Scrivi i ticker come in Bloomberg Terminal: IBM US Equity, 700 HK Equity, SPX Index. Senza yellow key si aggiunge Equity.",
   marketsProviderLabel: "Fonte dati",
   marketsCacheRow: "In cache sul tuo PC: {0} titoli, {1}",
+  marketsCachePhoneRow: "In cache sul tuo telefono: {0} titoli, {1}",
   marketsCacheClear: "Cancella",
   marketsSaved: "Salvato",
   marketsUp: "Sposta su {0}",

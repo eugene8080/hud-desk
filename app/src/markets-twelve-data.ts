@@ -10,6 +10,7 @@ function numeric(value: unknown): number | undefined {
   return Number.isFinite(number) ? number : undefined;
 }
 
+import { volatileFresh } from './markets-cache-policy.mjs';
 export const TWELVE_DATA_DELAY = 'Feed delay unspecified. Coverage and timing vary by instrument and plan.';
 export const TWELVE_DATA_ORIGIN = 'https://api.twelvedata.com';
 // Single constant for the 'Get a free key' link so an affiliate URL can replace it in one place.
@@ -637,7 +638,9 @@ export function createTwelveDataReader(request: typeof fetch = fetch, now = Date
         const start = now(), cached = earningsCache.get(symbol);
         syncDay(start);
         credits = credits.filter(credit => start - credit < MINUTE);
-        if (!refresh && cached && utcDay(Date.parse(cached.asOf)) === utcDay(start)) return cached;
+        // Earnings mix reported quarters with the next estimate: current values under the shared 12-hour TTL
+        // (app/src/markets-cache-policy.mjs; docs/markets.md 'Markets cache').
+        if (!refresh && cached && volatileFresh(Date.parse(cached.asOf), start)) return cached;
         const wait = Math.max(cooldown, credits.length >= TWELVE_DATA_MAX ? credits[0] + MINUTE : 0);
         if (wait > start) {
           throw new Error(dailyReset > start ? `twelve-daily:${new Date(dailyReset).toISOString()}` : 'twelve-limit');
