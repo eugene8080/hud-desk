@@ -139,7 +139,7 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
       onCancel: () => toggleReplace(false),
     });
 
-    keyForm.append(keyHead, missingNote, panel.keyField.root);
+    keyForm.append(keyHead, missingNote, el(doc, 'p', 'note in-place-note', tr('inPlaceNote')), panel.keyField.root);
     group.append(keyForm);
 
     keyForm.addEventListener('submit', event => {
@@ -494,6 +494,8 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
       },
     });
     panel.getKeyLink.textContent = tr(isFmp ? 'marketsFmpGetKey' : 'marketsGetKey');
+    const note = panel.form.querySelector('.in-place-note');
+    if (note) note.textContent = tr('inPlaceNote');
   }
 
   function missingKeyLabel(provider: string | undefined): string {

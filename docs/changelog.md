@@ -52,18 +52,23 @@ a translated note in each view.
 ## Phone link audit
 
 The installed Even Hub SDK (0.0.16) has no external-browser method. Buttons for web destinations show the URL
-in a dismissible dialog with Copy text and a selectable URL. This keeps the current view open.
+in a dismissible dialog with Copy text and a selectable URL. This keeps the current view open. The money links
+(`IN_PLACE_LINKS` in `app/src/in-place-link.ts`, details in `docs/feedback.md`) open in place instead: the WebView
+navigates after saving the page, a line under the button says to reopen HUD Desk to come back, and the app returns to
+the saved page on the next open.
 
 | Phone location | Destination | Action |
 | --- | --- | --- |
 | Settings > Help > What's new | Project website changelog | Full-screen changelog inside HUD Desk |
 | Pairing help | HUD Desk website setup guide | Show URL and Copy |
 | Settings > Help > Setup | Orca GitHub repo and HUD Desk GitHub repo | Show URL and Copy |
-| Settings > Markets | Twelve Data pricing and FMP registration | Show URL and Copy |
+| Settings > Markets | Twelve Data pricing and FMP registration | Opens in place (money link) |
 | Markets quote attribution, including standalone HUD Markets | Twelve Data homepage and FMP homepage | Show URL and Copy |
 | Settings > Markets > Own keys | Twelve Data terms and FMP terms | Show URL and Copy |
 | Settings > AI Chat and wake intent | OpenRouter API key page and Jev Router pricing | Show URL and Copy |
-| HUD style preview and licence options | Configured premium purchase URL | Show URL and Copy |
+| HUD style preview and licence options | Configured premium purchase URL | Opens in place (money link) |
+| Settings > Help | Support HUD Desk (Buy Me a Coffee), feedback form; hidden while empty | Opens in place (money link) |
+| Settings > Help | GitHub new issue, prefilled | Show URL and Copy |
 | HUD Desk privacy and terms | Website and store listing | No link in the phone UI |
 
 After an update, a note under the header reads "Updated to 1.0.NNN — What's new" (`app/src/whats-new.ts`). A tap
