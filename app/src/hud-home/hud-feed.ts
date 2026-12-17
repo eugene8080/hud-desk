@@ -7,8 +7,9 @@
 //   counters). A symbol is read at most every 5 minutes (FMP alone: every 15 minutes, its free plan has 250 calls a
 //   day), only while its exchange is open, plus once after each close; never while the source's daily credits are
 //   80 % used or more (the rest stays for the Markets module) or its daily limit is reached.
-// - Messages, unread mail and Coding messages and alerts: every 60 s (chat text only for a chat whose newest message
-//   changed). Agenda: every 5 minutes. Usage meters: every 2 minutes. These need the PC bridge.
+// - Messages, unread mail and Coding updates: one private bridge wait while the HUD and phone are active. When
+//   the wait is unavailable, read every 10 s in foreground and every 60 s while the mounted HUD is inactive.
+//   Chat text is read only when a chat's newest message changes. Agenda: every 5 minutes. Usage: every 2 minutes.
 // - Weather: every 30 minutes from the phone (Open-Meteo; hud-weather.ts). Batteries: every minute, on the phone.
 // A failed read keeps the last value; a source that has nothing draws a dim dash.
 import { lastClose, marketState, type ExchangeId } from './exchanges';
@@ -20,6 +21,8 @@ export const MARKET_EVERY_MS = 5 * MINUTE;
 export const FMP_EVERY_MS = 15 * MINUTE;
 export const MESSAGES_EVERY_MS = MINUTE;
 export const COUNTS_EVERY_MS = MINUTE;
+export const HUD_FALLBACK_MS = 10_000;
+export const HUD_COALESCE_MS = 1_000;
 export const AGENDA_EVERY_MS = 5 * MINUTE;
 export const USAGE_EVERY_MS = 2 * MINUTE;
 export const WEATHER_EVERY_MS = 30 * MINUTE;
@@ -50,9 +53,14 @@ export function marketDue(exchange: ExchangeId, now: number, lastRead: number | 
 
 export type HudNeeds = { messages: boolean; codingMessages: boolean; agenda: boolean; usage: boolean; mail: boolean; coding: boolean; weather: boolean; battery: boolean };
 export type HudBatteries = { glasses?: number | null; phone?: number | null };
+type HudLiveSource = 'messages' | 'mail' | 'coding';
+export type HudRevisions = Partial<Record<HudLiveSource, string>>;
 export type HudFeedDeps = {
   now(): number;
   bridge(): boolean;
+  foreground?(): boolean;
+  waitForChanges?(revisions: HudRevisions, signal: AbortSignal): Promise<HudRevisions>;
+  canWait?(): boolean;
   // Demo mode: no reads at all (the caller's values are invented).
   demo?(): boolean;
   provider(): string;
@@ -62,8 +70,8 @@ export type HudFeedDeps = {
   needs(): HudNeeds;
   // Reads the HUD markets through the selected source; one it cannot give is left out of the answer.
   readQuotes(entries: MarketEntry[]): Promise<Record<string, HudQuote>>;
-  readMessages(): Promise<{ items: HudMessage[]; unread: number }>;
-  readCodingMessages(): Promise<HudMessage[]>;
+  readMessages(fresh?: boolean): Promise<{ items: HudMessage[]; unread: number }>;
+  readCodingMessages(live?: boolean): Promise<HudMessage[]>;
   readAgenda(): Promise<HudEvent[] | undefined>;
   readUsage(): Promise<Record<string, number>>;
   readMailUnread(): Promise<number | null>;
@@ -98,10 +106,22 @@ export function createHudFeed(deps: HudFeedDeps) {
   const lastMarket = new Map<string, number>();
   const last: Record<string, number | undefined> = {};
   let timer: unknown, running = false, busy = false;
+  let fallbackTimer: unknown, paintTimer: unknown;
+  let live: AbortController | undefined;
+  let retryAt = 0;
   let revision = 0;
   const setTimer = deps.setTimer ?? ((fn: () => void, ms: number) => setTimeout(fn, ms));
   const clearTimer = deps.clearTimer ?? ((h: unknown) => clearTimeout(h as ReturnType<typeof setTimeout>));
   const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
+  const keep = <K extends keyof HudFeedState>(key: K, got: HudFeedState[K]) => {
+    if (same(got, state[key])) return false;
+    state[key] = got;
+    return true;
+  };
+  const keepMessages = (got: { items: HudMessage[]; unread: number }) => {
+    const items = keep('messages', got.items);
+    return keep('unread', got.unread) || items;
+  };
 
   // One pass: every read that is due, in parallel; changed() once when anything new arrived. Returns the reads made.
   async function tick(): Promise<string[]> {
@@ -118,53 +138,121 @@ export function createHudFeed(deps: HudFeedDeps) {
         for (const m of due) lastMarket.set(marketKey(m), now);
         made.push(`markets:${due.map(m => m.name).join(',')}`);
         reads.push(deps.readQuotes(due).then(got => {
+          if (connection !== revision) return false;
           let change = false;
           for (const m of due) if (got[m.name] && !same(got[m.name], state.quotes[m.name])) { state.quotes[m.name] = got[m.name]; change = true; }
           return change;
         }, () => false));
       }
       const needs = deps.needs();
+      const fast = deps.foreground?.() ? HUD_FALLBACK_MS : MINUTE;
       const every = (name: string, ms: number) => {
         if (last[name] !== undefined && now - last[name]! < ms) return false;
         last[name] = now; made.push(name);
         return true;
       };
-      const keep = <K extends keyof HudFeedState>(key: K) => (got: HudFeedState[K]) => { const change = !same(got, state[key]); state[key] = got; return change; };
-      if (needs.weather && every('weather', WEATHER_EVERY_MS)) reads.push(deps.readWeather().then(got => (got ? keep('weather')(got) : false), () => false));
-      if (needs.battery && every('battery', BATTERY_EVERY_MS)) reads.push(deps.readBatteries().then(keep('batteries'), () => false));
+      const retain = <K extends keyof HudFeedState>(key: K) => (got: HudFeedState[K]) => connection === revision && keep(key, got);
+      if (needs.weather && every('weather', WEATHER_EVERY_MS)) reads.push(deps.readWeather().then(got => (got ? retain('weather')(got) : false), () => false));
+      if (needs.battery && every('battery', BATTERY_EVERY_MS)) reads.push(deps.readBatteries().then(retain('batteries'), () => false));
       if (deps.bridge()) {
-        if (needs.messages && every('messages', MESSAGES_EVERY_MS)) {
-          reads.push(deps.readMessages().then(got => {
-            const change = !same(got.items, state.messages) || got.unread !== state.unread;
-            state.messages = got.items; state.unread = got.unread;
-            return change;
-          }, () => false));
+        if (!live) {
+          if (needs.messages && every('messages', Math.min(MESSAGES_EVERY_MS, fast))) {
+            reads.push(deps.readMessages(fast === HUD_FALLBACK_MS).then(got => connection === revision && keepMessages(got), () => false));
+          }
+          if (needs.codingMessages && every('codingMessages', Math.min(MESSAGES_EVERY_MS, fast))) {
+            reads.push(deps.readCodingMessages(fast === HUD_FALLBACK_MS).then(retain('codingMessages'), () => false));
+          }
+          if (needs.mail && every('mail', Math.min(COUNTS_EVERY_MS, fast))) reads.push(deps.readMailUnread().then(retain('mailUnread'), () => false));
+          if (needs.coding && every('coding', Math.min(COUNTS_EVERY_MS, fast))) reads.push(deps.readCoding().then(retain('coding'), () => false));
         }
-        if (needs.codingMessages && every('codingMessages', MESSAGES_EVERY_MS)) reads.push(deps.readCodingMessages().then(keep('codingMessages'), () => false));
         if (needs.agenda && every('agenda', AGENDA_EVERY_MS)) {
-          const update = (agenda?: HudEvent[]) => connection === revision && keep('agenda')(agenda);
+          const update = (agenda?: HudEvent[]) => retain('agenda')(agenda);
           reads.push(deps.readAgenda().then(update, () => update()));
         }
-        if (needs.usage && every('usage', USAGE_EVERY_MS)) reads.push(deps.readUsage().then(keep('usage'), () => false));
-        if (needs.mail && every('mail', COUNTS_EVERY_MS)) reads.push(deps.readMailUnread().then(keep('mailUnread'), () => false));
-        if (needs.coding && every('coding', COUNTS_EVERY_MS)) reads.push(deps.readCoding().then(keep('coding'), () => false));
+        if (needs.usage && every('usage', USAGE_EVERY_MS)) reads.push(deps.readUsage().then(retain('usage'), () => false));
       }
       const changes = await Promise.all(reads);
-      if (changes.some(Boolean)) deps.changed();
+      if (connection === revision && changes.some(Boolean)) deps.changed();
       if (made.length) deps.log?.(`HUD reads: ${made.join(' ')}`);
       return made;
     } finally { busy = false; }
   }
 
-  // The clock: a redraw at every minute boundary (the time and the countdowns change), then any due reads.
+  function queuePaint() {
+    if (paintTimer !== undefined) return;
+    paintTimer = setTimer(() => {
+      paintTimer = undefined;
+      if (running) deps.changed();
+    }, HUD_COALESCE_MS);
+  }
+
+  async function watch(controller: AbortController, cursors: HudRevisions) {
+    const { signal } = controller;
+    try {
+      while (!signal.aborted) {
+        const revisions = await deps.waitForChanges!(cursors, signal);
+        if (signal.aborted) break;
+        const needs = deps.needs();
+        const update = async <T>(key: string, read: Promise<T>, save: (got: T) => boolean) => {
+          last[key] = deps.now();
+          const got = await read;
+          if (!signal.aborted && save(got)) queuePaint();
+        };
+        const reads: Promise<void>[] = [];
+        if (revisions.messages && needs.messages) reads.push(update('messages', deps.readMessages(), keepMessages));
+        if (revisions.mail && needs.mail) reads.push(update('mail', deps.readMailUnread(), got => keep('mailUnread', got)));
+        if (revisions.coding && needs.codingMessages) reads.push(update('codingMessages', deps.readCodingMessages(true), got => keep('codingMessages', got)));
+        if (revisions.coding && needs.coding) reads.push(update('coding', deps.readCoding(), got => keep('coding', got)));
+        const results = await Promise.allSettled(reads);
+        if (results.some(result => result.status === 'rejected')) throw new Error('HUD source unavailable');
+        Object.assign(cursors, revisions);
+      }
+    } catch {
+      if (!signal.aborted) retryAt = deps.now() + MINUTE;
+    } finally {
+      if (live === controller) { live = undefined; syncLive(); }
+    }
+  }
+
+  let subscription = '';
+  function syncLive() {
+    const active = running && deps.foreground?.() && deps.bridge() && !deps.demo?.();
+    const needs = deps.needs();
+    const cursors: HudRevisions = {
+      ...(needs.messages && { messages: '' }), ...(needs.mail && { mail: '' }),
+      ...((needs.coding || needs.codingMessages) && { coding: '' }),
+    };
+    const key = active && deps.waitForChanges && deps.canWait?.() ? JSON.stringify(needs) : '';
+    if (live && key === subscription) return;
+    live?.abort();
+    live = undefined;
+    subscription = key;
+    if (fallbackTimer !== undefined) clearTimer(fallbackTimer);
+    fallbackTimer = undefined;
+    if (!active || !Object.keys(cursors).length) return;
+    if (key && deps.now() >= retryAt) {
+      live = new AbortController();
+      void watch(live, cursors);
+      return;
+    }
+    fallbackTimer = setTimer(() => {
+      fallbackTimer = undefined;
+      void tick();
+      void Promise.resolve().then(syncLive);
+    }, HUD_FALLBACK_MS);
+  }
+
+  // The clock stays on minute boundaries even when a source is slow or a bridge wait is in flight.
   function schedule() {
-    if (!running) return;
+    if (!running || timer !== undefined) return;
     const now = deps.now();
     const wait = MINUTE - (now % MINUTE) + 50;
     timer = setTimer(() => {
+      timer = undefined;
       if (!running) return;
       deps.changed();
-      void tick().finally(schedule);
+      void tick();
+      void Promise.resolve().then(schedule);
     }, wait);
   }
 
@@ -174,10 +262,18 @@ export function createHudFeed(deps: HudFeedDeps) {
     start() {
       if (running) return;
       running = true;
+      syncLive();
       void tick();
       schedule();
     },
-    stop() { running = false; if (timer !== undefined) clearTimer(timer); timer = undefined; },
+    stop() {
+      running = false;
+      syncLive();
+      if (timer !== undefined) clearTimer(timer);
+      if (paintTimer !== undefined) clearTimer(paintTimer);
+      timer = paintTimer = undefined;
+    },
+    syncLive,
     running: () => running,
     // A new source or a reconnect: forget the read times so the next tick reads again (still within the limits).
     reset() {
@@ -186,8 +282,19 @@ export function createHudFeed(deps: HudFeedDeps) {
       for (const k of Object.keys(last)) delete last[k];
       state.quotes = {};
       delete state.agenda;
+      live?.abort();
+      live = undefined;
+      retryAt = 0;
+      syncLive();
     },
     // The phone changed a slot: read what it needs now (the limits still apply per symbol).
-    forget(name: 'weather' | 'battery' | 'messages' | 'agenda' | 'usage' | 'mail' | 'coding') { delete last[name]; },
+    forget(name: 'weather' | 'battery' | 'messages' | 'agenda' | 'usage' | 'mail' | 'coding') {
+      delete last[name];
+      if (live && (name === 'messages' || name === 'mail')) {
+        live.abort();
+        live = undefined;
+        syncLive();
+      }
+    },
   };
 }

@@ -3542,6 +3542,7 @@ async function chatHome(page = positions.chat.page, selected = positions.chat.cu
 
 async function toggleChatNetwork(name: string | null, networks: string[], fromPhone = false) {
   const value = chat.toggle(name, networks);
+  refreshHudFilter('messages');
   const revision = ++chatFilterRevision;
   const owner = current;
   moduleCache.delete('chat');
@@ -3567,6 +3568,7 @@ function enqueueChatPref(store: PairingStore, value: string, key = CHAT_NETWORKS
 // network change from the phone does.
 async function setChatSort(sort?: ChatSort, fromPhone = false) {
   const value = chat.setSort(sort);
+  refreshHudFilter('messages');
   const revision = ++chatFilterRevision;
   const owner = current;
   moduleCache.delete('chat');
@@ -4349,6 +4351,7 @@ let hudBridgeUp = false;
 // capabilities.hudAgenda (bridge/hud.mjs): GET /api/hud/agenda. An older bridge: the agenda list dims.
 let hudAgendaOffered = false;
 let hudCodingMessagesOffered = false;
+let hudChangesOffered = false;
 let hudCanvasContext: HudCanvas | null | undefined;
 // The newest message of each unread chat the HUD shows, kept while that chat's newest message is unchanged.
 const hudMessageCache = new Map<string, { date: number; message: HudMessage }>();
@@ -4363,21 +4366,21 @@ function hudCanvas(): HudCanvas | null {
   return hudCanvasContext;
 }
 const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim();
-async function hudMessages(): Promise<{ items: HudMessage[]; unread: number }> {
+async function hudMessages(fresh = false): Promise<{ items: HudMessage[]; unread: number }> {
   if (!chat || !modules.includes('chat')) return { items: [], unread: 0 };
-  const page = await chat.list(0, 15);
+  const page = await chat.list(0, 15, fresh);
   const unread = page.items.filter(item => item.unread).sort((a, b) => b.date - a.date).slice(0, 7);
   const items: HudMessage[] = [];
-  for (const item of unread) {
+  await Promise.all(unread.map(async (item, index) => {
     const kept = hudMessageCache.get(item.id);
-    if (kept && kept.date === item.date) { items.push(kept.message); continue; }
+    if (kept && kept.date === item.date) { items[index] = kept.message; return; }
     const conversation = await api.chat.messages(item.id).catch(() => null);
     const last = conversation?.messages.filter(message => !message.own).at(-1);
     const text = last ? last.text || last.voice?.transcript || (last.media ? `[${last.media.toLowerCase()}]` : '') : '';
     const message = { from: oneLine(last?.from || item.title || ''), text: oneLine(text) };
-    hudMessageCache.set(item.id, { date: item.date, message });
-    items.push(message);
-  }
+    if (conversation) hudMessageCache.set(item.id, { date: item.date, message });
+    items[index] = conversation ? message : kept?.message ?? message;
+  }));
   return { items, unread: page.unread };
 }
 async function hudAgenda(): Promise<HudEvent[] | undefined> {
@@ -4386,9 +4389,9 @@ async function hudAgenda(): Promise<HudEvent[] | undefined> {
   const { ok, events, error } = await api.hud.agenda(zone, 4);
   return ok && !error ? events : undefined;
 }
-async function hudCodingMessages(): Promise<HudMessage[]> {
+async function hudCodingMessages(live = false): Promise<HudMessage[]> {
   if (!hudCodingMessagesOffered) return [];
-  const result = await api.hud.codingMessages();
+  const result = await api.hud.codingMessages(live);
   if (!result.ok) throw new Error(result.error);
   return result.items;
 }
@@ -4400,6 +4403,11 @@ async function hudMailUnread(): Promise<number | null> {
   if (!mail || !modules.includes('email')) return null;
   const page = await mail.list(0, 3);
   return typeof page.unread === 'number' ? page.unread : null;
+}
+function refreshHudFilter(name: 'messages' | 'mail') {
+  if (!hudHome.feed.running()) return;
+  hudHome.feed.forget(name);
+  void hudHome.feed.tick();
 }
 // Coding sessions waiting for you (Orca rows with needsYouAt, bridge/activity.mjs agentAttention), newest first, then the
 // ones finished in the last two hours (finishedAt): workspace and title.
@@ -4438,6 +4446,9 @@ const hudHome = createHudHome({
   modules: () => modules,
   active: () => activeModule,
   bridge: () => hudBridgeUp,
+  foreground: () => !!(current?.kind === 'text' && current.hud && wakeForeground() && !glassesAway() && !wakeGlassesDisconnected()),
+  canWait: () => hudChangesOffered && api.hud.direct(),
+  waitForChanges: (revisions, signal) => api.hud.changes(revisions, signal).then(result => result.revisions),
   demo: () => demoConnection,
   inkLevel: () => INK_MAX, // The finished frame is dimmed at the glasses output, like every image.
   canvas: hudCanvas,
@@ -4741,6 +4752,7 @@ function queueHudQuadrant(animator: HudJarvisAnimator, s: TextScreen, page: NonN
     if (result !== undefined && result !== ImageRawDataUpdateResult.success) {
       throw new Error(`Glasses rejected HUD tile ${quadrant + 1} (${result}).`);
     }
+    if (result === ImageRawDataUpdateResult.success) diag(`HUD: tile ${quadrant + 1} sent between Jarvis frames`);
   });
 }
 
@@ -5077,6 +5089,7 @@ async function paintHud(s: TextScreen): Promise<boolean> {
         if (result !== undefined && result !== ImageRawDataUpdateResult.success) {
           throw new Error(`Glasses rejected HUD ${tile.containerName} (${result}).`);
         }
+        if (result === ImageRawDataUpdateResult.success) diag('HUD: slow band sent between Jarvis frames');
       });
       return true;
     }
@@ -5139,18 +5152,20 @@ async function paintHud(s: TextScreen): Promise<boolean> {
   // While a list caption's Frosted Iris spins, interleave other-quadrant updates
   // 1-for-1 between iris frames so clock, lists, prices and rail never starve while keeping 1 write in flight.
   if (isSingleTileJarvis(s) && singleTileJarvisAnimator?.isLooping() && singleTileJarvisOwner === s) {
-    if (prism && !dirty.includes(3)) queueHudQuadrant(singleTileJarvisAnimator, s, page, 3, mountedTiles[3]);
     const slowIdle = !s.singleTileJarvisState && hudJarvisIdleFrameMs(hudHome.style().id) > 500;
     let queued = 0;
-    for (const i of dirty) {
+    for (const [i, pixels] of mountedTiles.entries()) {
+      // A tile can return to its acknowledged pixels while an older update is queued or in flight.
+      // Replace that update too, or it can overwrite the current list after the next iris frame.
+      if (!dirty.includes(i) && !singleTileJarvisAnimator.hasInterleaved(`tile-${i}`)) continue;
       if (i === jIdx) {
         if (slowIdle) {
-          singleTileJarvisAnimator.sendImmediate(mountedTiles[i]);
+          singleTileJarvisAnimator.sendImmediate(pixels);
           queued++;
         }
         continue; // Fast-ticking Jarvis loops pick up the updated s.jarvisBaseTile2 on the very next iris tick.
       }
-      queueHudQuadrant(singleTileJarvisAnimator, s, page, i, mountedTiles[i]);
+      queueHudQuadrant(singleTileJarvisAnimator, s, page, i, pixels);
       queued++;
     }
     if (queued) diag(`HUD: drawn in ${frame.ms} ms, ${queued} tile(s) interleaved`);
@@ -8553,6 +8568,7 @@ async function toggleMailLabel(key: string, fromPhone = false) {
 
 async function applyMailFilter(storageKey: string, stored: string, fromPhone: boolean) {
   const revision = ++mailFilterRevision;
+  refreshHudFilter('mail');
   moduleCache.delete('email');
   positions.email.page = 0;
   phone?.render();
@@ -11527,6 +11543,7 @@ function wakeForegroundPause(): Key | undefined {
 function setWakeGlassesForeground(state: typeof wakeGlassesForeground, cause: string) {
   if (wakeGlassesForeground === state) return;
   wakeGlassesForeground = state;
+  hudHome.feed.syncLive();
   diag(`Hey Jarvis foreground: glasses ${state} (${cause})`, true);
 }
 function confirmWakeForeground(cause: string, revision = wakeForegroundRevision) {
@@ -11539,6 +11556,7 @@ function confirmWakeForeground(cause: string, revision = wakeForegroundRevision)
 function setWakePageActive(active: boolean, cause: string) {
   if (wakePageActive === active) return;
   wakePageActive = active;
+  hudHome.feed.syncLive();
   diag(`Hey Jarvis foreground: page ${active ? 'shown' : 'hidden'} (${cause})`, true);
 }
 function refreshWakePhoneForeground(cause: string, pageShown = false) {
@@ -11550,6 +11568,7 @@ function refreshWakePhoneForeground(cause: string, pageShown = false) {
   const pageResumed = !wakePageActive && visible && cause !== 'pagehide' && (visibilityChanged || pageShown);
   if (pageResumed) wakePageActive = true;
   if (visibilityChanged || pageResumed) {
+    hudHome.feed.syncLive();
     const state = visibilityChanged ? `phone ${visible ? 'visible' : 'hidden'}` : 'page shown';
     diag(`Hey Jarvis foreground: ${state} (${cause})`, true);
   }
@@ -14276,6 +14295,7 @@ function updateGlassesStatus(status: DeviceStatus) {
   }
   const wasAway = glassesAway();
   glassesStatus = next;
+  hudHome.feed.syncLive();
   reconcileWakeWord();
   renderGlassesStatus();
   diag(`Glasses status: ${next.connectType}, battery=${next.batteryLevel ?? '?'}, worn=${next.isWearing ?? '?'}, in case=${next.isInCase ?? '?'}`, true);
@@ -14592,7 +14612,7 @@ async function connect(reason: 'open' | 'reconnect' = 'reconnect') {
     if (!active()) return;
     diag(tr(noPcTest ? 'connNoPcTest' : 'notPairedDiag'), true, 'connection');
     voiceAvailable = false;
-    hudAgendaOffered = hudCodingMessagesOffered = false;
+    hudAgendaOffered = hudCodingMessagesOffered = hudChangesOffered = false;
     hudHome.feed.reset();
     readerDocs.cloudProxy = undefined;
     applyCapabilities({ chatFeatures: { transcribe: true, translate: true } });
@@ -14734,6 +14754,7 @@ async function openSavedOrHome(connection: Connection, screen: ConnectionScreen,
   hudBridgeUp = connection.state === 'connected';
   hudAgendaOffered = capabilities?.hudAgenda === true;
   hudCodingMessagesOffered = capabilities?.hudCodingMessages === true;
+  hudChangesOffered = capabilities?.hudChanges === true;
   hudHome.feed.reset();
   if (screen === 'hud') return showHud();
   if (screen === 'list') return showModule(undefined, true);

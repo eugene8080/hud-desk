@@ -430,12 +430,23 @@ A design that names another outline font draws that slot in the renderer's fallb
 | `time` (`time.clock`) | The phone's clock and zone | Drawn every minute; no read |
 | `nyse` (`market.open` NYSE), `hkex` (`market.close` HKEX) | `app/src/hud-home/exchanges.ts`: regular sessions in the exchange's own IANA zone (daylight saving from the zone), weekends, the HKEX / SSE / TSE lunch breaks (the HKEX morning counts to 12:00), and a 2026-2027 holiday table with half days for NYSE/Nasdaq and HKEX only. The other eight exchanges of the catalogue know weekends and sessions only. No pre-market or auctions. | Drawn every minute |
 | `spx` `ndx` `hsi` (`index.move`), `nvda` `tcnt` (`ticker.price`), `nvdac` `tcntc` (`ticker.change`) | The Markets module's selected source through its own readers and saved-first caches (`markets-desk` `quotesFor`): Bloomberg `SPX Index`, `NDX Index`, `HSI Index`, `NVDA US Equity`, `700 HK Equity` (one detail read each, through the bridge); FMP and Twelve Data + FMP `^GSPC`, `^NDX`, `^HSI`, `NVDA`, `0700.HK`; Twelve Data `SPX`, `NDX`, `HSI`, `NVDA`, `700:HKEX`. Demo mode: invented values. | Per symbol at most every 5 minutes (FMP alone: every 15) and only while its exchange is open, plus one read after each close; none while the source's daily credits are 80 % used or its daily limit is reached. A day of minute ticks reads a US symbol at most 80 times. |
-| `msgs` (`feed.messages`) | The Messaging module's chat list (its network filter), the 4 newest unread chats; for each, the newest message not from you (`sender: text`), fetched again only when that chat's newest message changes. The title count is the list's unread count. | Every 60 s |
-| `feed.codingMessages` | Default Coding list in every style. `GET /api/hud/coding-messages` uses the pairing token and private-host gate (capability `hudCodingMessages`). It returns up to six latest agent-message previews from recent Coding sessions in the Coding list's activity order. The bridge caches the list for 30 s and reuses previews for unchanged sessions. Saved choices of `feed.coding` still show Coding alerts. | Every 60 s when shown |
+| `msgs` (`feed.messages`, `messages.unread`) | The Messaging module's filtered chat list. The title and count use the list's unread count. The newest incoming message for each shown chat is read again when the chat's activity time changes. | Beeper events trigger a list refresh on the PC. The HUD reads after the bridge detects a change. |
+| `feed.codingMessages`, `feed.coding`, `coding.waiting`, `coding.done` | `GET /api/hud/coding-messages` returns up to six Coding previews from recent sessions and reuses previews for unchanged sessions. The alerts and counts use the Coding list's waiting and finished states. | When the bridge's Coding snapshot changes. |
+| `mail.unread` | The Email module's mailbox and label selection. | When the bridge's cached Email data changes. Mail arrival still depends on the bridge's configured Gmail or IMAP refresh interval. |
 | `agenda` (`feed.agenda`) | New bridge route `GET /api/hud/agenda?zone=&count=` (`bridge/hud.mjs`, behind the pairing token and the private-host gate, capability `hudAgenda`): today's next timed events in the phone's zone from the calendars AI Chat reads; title, start and end only. | Every 5 minutes |
 | `spxarc` (`claude.5h`) | `GET /api/usage` (the Coding Usage page's source): `claude.session.usedPercent` | Every 2 minutes |
 | `modules` | The offered modules and the ball | On every change |
 
+- While the HUD is mounted, the glasses are active and the phone page is visible, one paired, private
+  `GET /api/hud/changes` waits up to 60 seconds for changes to the shown lists and counts. The bridge checks the
+  source revisions about every four seconds while a phone waits. Beeper groups events for one second before
+  refreshing its list. Older Beeper versions fall back to refreshing that list about every ten seconds while a
+  phone waits. The phone reads only the sources whose revisions changed. When the wait is unavailable, including
+  over the public relay, the phone reads those sources every 10 seconds in foreground. A mounted but inactive HUD
+  uses the minute cadence. Leaving the HUD stops its reads.
+- The phone groups list changes within one second before painting. It sends only changed mounted tiles and shares
+  the write queue with Jarvis so the clock and changed lists get turns during the idle animation. The clock has
+  its own minute timer and starts no bridge request for the time itself.
 - **No data:** a symbol the source cannot give, and every bridge-only slot (messages, agenda, Claude usage) when
   the bridge is not connected (offline, not paired), draw at a dim level (40 % of the slot's brightness) with the
   renderer's `--`. The clock, the countdowns and phone-source markets work without a PC.
@@ -470,7 +481,7 @@ and "we should always be able to select standard things no matter the style we c
   | Batteries | glasses, phone | SDK device status (the glasses status line's); `navigator.getBattery` (greyed where the WebView lacks it) |
   | Securities | price, change, index move, open / close countdown | the Markets source (`markets-desk` `quotesFor`), the exchange calendar |
   | LLM usage | Claude 5-hour, weekly, Fable; Codex 5-hour, weekly; Cursor plan, Auto (bridge group 'Cursor Models'), API ('Other Models'); Antigravity Gemini 5-hour, weekly, Claude + GPT weekly | `/api/usage` (the Coding Usage page's), every 2 min |
-  | Counts | unread Messaging, unread Email, Coding sessions waiting for you | chat list, the Email module's filter, Orca rows with `needsYouAt`; every 60 s |
+  | Counts | unread Messaging, unread Email, Coding sessions waiting for you | chat list, the Email module's filter, Orca rows with `needsYouAt`; the live refresh rules above apply |
 
   Only what the shown slots need is read (`designNeeds`). Usage meters show the percentage and reset interval.
   Coding Usage shows the exact reset time. The interval labels follow the bridge windows documented in

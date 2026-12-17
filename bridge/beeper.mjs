@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import WebSocket from 'ws';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
@@ -423,7 +424,8 @@ function verifiedWhatsAppSelf(item, owner) {
     people.every(p => p.self || matchesOwner(p));
 }
 
-export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech = createChatSpeech(config.speech), ollamaTransport, imaging } = {}) {
+export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech = createChatSpeech(config.speech), ollamaTransport, imaging,
+  openHudSocket = options => new WebSocket(ORIGIN.replace('http:', 'ws:') + '/v1/ws', options), hudNow = Date.now } = {}) {
   const request = createBeeperClient(config.tokenFile, clientOptions);
   async function selfWhatsApp() {
     const connected = await request('GET', '/v1/accounts');
@@ -509,6 +511,56 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
     listStarted = true;
     const list = chats.refresh();
     return [...(accounts.ready ? [] : [catalog]), ...(chats.ready ? [] : [list])];
+  }
+  let hudSocket, hudConnecting = false, hudSubscribed = false, hudEvent = 1, hudSeen = 0;
+  let hudConnectAt = -Infinity, hudRefreshAt = -Infinity, hudEventDue = -Infinity;
+  async function connectHudSocket() {
+    if (closed || hudSocket || hudConnecting || hudNow() - hudConnectAt < 60_000) return;
+    hudConnecting = true;
+    hudConnectAt = hudNow();
+    try {
+      const token = text(await (clientOptions?.readToken?.() ?? readFile(config.tokenFile, 'utf8')));
+      if (closed || !token || /\s/u.test(token)) return;
+      const socket = hudSocket = openHudSocket({ headers: { authorization: `Bearer ${token}` },
+        handshakeTimeout: 3000, maxPayload: 2 * 1024 * 1024 });
+      socket.on('error', () => socket.terminate());
+      socket.once('close', () => { hudSubscribed = false; hudSocket = undefined; });
+      socket.on('message', raw => {
+        let event;
+        try { event = JSON.parse(raw.toString()); } catch { return; }
+        if (event?.type === 'ready') {
+          socket.send(JSON.stringify({ type: 'subscriptions.set', requestID: 'hud', chatIDs: ['*'] }));
+        } else if (event?.type === 'subscriptions.updated' && event.requestID === 'hud') {
+          hudSubscribed = true;
+          hudEvent++;
+        } else if (/^(?:chat|message)\.(?:upserted|deleted)$/.test(event?.type)) {
+          if (hudEvent === hudSeen) hudEventDue = hudNow() + 1000;
+          hudEvent++;
+        }
+      });
+    } catch { /* Older Desktop builds fall back to refreshes while a phone waits. */ }
+    finally { hudConnecting = false; }
+  }
+
+  async function refreshHudChats() {
+    void connectHudSocket();
+    refresh(true);
+    const now = hudNow();
+    if ((hudSeen !== hudEvent && now >= hudEventDue) || (!hudSubscribed && now - hudRefreshAt >= 10_000)) {
+      const event = hudEvent;
+      hudRefreshAt = now;
+      await before(chats.refresh(true), Date.now() + coldWaitMs);
+      if (chats.available) hudSeen = event;
+    }
+  }
+
+  async function hudRevision() {
+    await refreshHudChats();
+    if (!chats.available) return undefined;
+    const listing = chats.read();
+    if (listing.partial) return undefined;
+    return [...listing.items.values()].filter(row => row.unread)
+      .map(row => [row.id, row.date, row.title, row.unreadCount, row.previewText, row.previewType, row.account, row.network]);
   }
   const badRequest = () => new BeeperError('bad request', 400);
 
@@ -675,6 +727,7 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
       const start = page * size, end = start + size;
       const deadline = Date.now() + coldWaitMs;
       const waits = refresh(true);
+      if (params.get('hud') === '1') await refreshHudChats();
       const matchesNetwork = (item, catalog) => {
         const network = catalog.get(item.account) ?? item.network;
         return !networks.size || networks.has(watch ? network.toLowerCase() : network);
@@ -932,5 +985,6 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
       const { items } = await chats.fresh(3000);
       return [...items.values()].filter(row => row.unread).length;
     },
-    close: () => { closed = true; clearInterval(timer); speech.close?.(); } };
+    hudRevision,
+    close: () => { closed = true; clearInterval(timer); hudSocket?.terminate(); speech.close?.(); } };
 }

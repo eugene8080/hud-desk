@@ -1011,6 +1011,20 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
   // Use the first configured mailbox. Its identity cannot be selected or overridden by a share request.
   const self = accounts.values().next().value;
   return { routes, pdf, pdfKey, aiDrafts: key => accountOf(key).aiDrafts, warm: warmAll, close: () => clearInterval(timer),
+    // Reuse the Email snapshots, including local mark-as-read changes, at the configured provider refresh rate.
+    hudRevision: () => [...accounts.values()].map(account => {
+      try {
+        const unread = account.unread.read();
+        const order = account.order.read();
+        const keys = [...(unread ?? [])].filter(key => order?.has(key) && !account.recentlyRead.has(key)).sort();
+        const selections = [...account.selections].filter(([key]) => !key.includes(':'))
+          .map(([label, index]) => {
+            try { const members = index.read(); return [label, keys.filter(key => members?.has(key))]; }
+            catch { return [label, null]; }
+          });
+        return [keys, selections];
+      } catch { return null; }
+    }),
     ...(self?.selfImage && {
       selfImage: self.selfImage,
       selfImageAvailable: async () => {

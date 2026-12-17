@@ -90,8 +90,8 @@ export type HudReaders = {
   quotas(): QuotaLike[];
   // The selected source's quotes for provider symbols (markets-desk quotesFor): { symbol, last, changePct, change, error }.
   quotesFor(symbols: string[], provider: string): Promise<{ symbol: string; last?: number; change?: number; changePct?: number; error?: string }[]>;
-  readMessages(): Promise<{ items: HudMessage[]; unread: number }>;
-  readCodingMessages(): Promise<HudMessage[]>;
+  readMessages(fresh?: boolean): Promise<{ items: HudMessage[]; unread: number }>;
+  readCodingMessages(live?: boolean): Promise<HudMessage[]>;
   readAgenda(): Promise<HudEvent[] | undefined>;
   readUsage(): Promise<Record<string, number>>;
   readMailUnread(): Promise<number | null>;
@@ -106,6 +106,9 @@ export type HudHomeDeps = {
   modules(): string[];
   active(): string;
   bridge(): boolean;
+  foreground?: HudFeedDeps['foreground'];
+  waitForChanges?: HudFeedDeps['waitForChanges'];
+  canWait?: HudFeedDeps['canWait'];
   demo(): boolean;
   inkLevel(): number;
   canvas(): HudCanvas | null;
@@ -149,12 +152,20 @@ export function createHudHome(deps: HudHomeDeps, styleIds?: readonly HudStyleId[
     now: deps.now,
     // Demo mode reads nothing (its values are invented, hudDemoInputs); the feed still runs the minute clock.
     bridge: () => !deps.demo() && deps.bridge(),
+    foreground: deps.foreground,
+    waitForChanges: deps.waitForChanges,
+    canWait: deps.canWait,
     demo: deps.demo,
     provider: () => deps.readers.provider(),
     quotas: () => deps.readers.quotas(),
     markets: () => designMarkets(design),
     needs: () => {
       const n = designNeeds(design);
+      if (deps.waitForChanges) {
+        const modules = deps.modules();
+        n.messages &&= modules.includes('chat');
+        n.mail &&= modules.includes('email');
+      }
       return nightMode === 'auto' ? { ...n, weather: true } : n;
     },
     async readQuotes(entries) {
@@ -169,8 +180,8 @@ export function createHudHome(deps: HudHomeDeps, styleIds?: readonly HudStyleId[
       }
       return out;
     },
-    readMessages: () => deps.readers.readMessages(),
-    readCodingMessages: () => deps.readers.readCodingMessages(),
+    readMessages: fresh => deps.readers.readMessages(fresh),
+    readCodingMessages: live => deps.readers.readCodingMessages(live),
     readAgenda: () => deps.readers.readAgenda(),
     readUsage: () => deps.readers.readUsage(),
     readMailUnread: () => deps.readers.readMailUnread(),
@@ -219,7 +230,7 @@ export function createHudHome(deps: HudHomeDeps, styleIds?: readonly HudStyleId[
     if (!next || next === current) return false;
     current = next;
     design = applyOverrides(current.design, overridesOf.get(current.id) ?? {});
-    if (feed.running()) void feed.tick();
+    if (feed.running()) { feed.syncLive(); void feed.tick(); }
     return true;
   }
 
@@ -260,7 +271,10 @@ export function createHudHome(deps: HudHomeDeps, styleIds?: readonly HudStyleId[
     // A style's overrides (loaded at start, or the phone's change); the active style redraws with them.
     setOverridesFor(id: HudStyleId, next: HudOverrides) {
       overridesOf.set(id, next);
-      if (id === current.id) { design = applyOverrides(current.design, next); if (feed.running()) void feed.tick(); }
+      if (id === current.id) {
+        design = applyOverrides(current.design, next);
+        if (feed.running()) { feed.syncLive(); void feed.tick(); }
+      }
     },
     hud,
     feed,

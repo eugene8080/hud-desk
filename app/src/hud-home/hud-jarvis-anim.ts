@@ -83,6 +83,7 @@ export function createHudJarvisAnimator(deps: HudJarvisAnimatorDeps) {
   let lastAcked: number[] | undefined;
   let deferredHudRepaint: (() => void) | undefined;
   const interleavedQueue: InterleavedItem[] = [];
+  let interleavedInFlight: string | undefined;
   let lastTurnWasInterleaved = false;
   let inFlight = false;
   let pumping = false;
@@ -239,12 +240,14 @@ export function createHudJarvisAnimator(deps: HudJarvisAnimatorDeps) {
     const writeStart = now();
 
     if (next.kind === 'interleaved') {
+      interleavedInFlight = next.item.key;
       lastTurnWasInterleaved = true;
       void Promise.resolve()
         .then(() => next.item.run())
         .then(() => { interleavedSent++; })
         .catch(err => { deps.onError?.(err); })
         .finally(() => {
+          interleavedInFlight = undefined;
           inFlight = false;
           if (pendingImmediate || anim) {
             pump();
@@ -405,6 +408,10 @@ export function createHudJarvisAnimator(deps: HudJarvisAnimatorDeps) {
       if (!inFlight && !anim && !pendingImmediate) {
         pump();
       }
+    },
+
+    hasInterleaved(key: string) {
+      return interleavedInFlight === key || interleavedQueue.some(item => item.key === key);
     },
 
     // Called by non-Jarvis HUD repaints (clock, prices, lists, module rail) during short finite animations.

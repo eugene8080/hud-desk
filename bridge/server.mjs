@@ -31,6 +31,7 @@ import { createMailMcp } from './ai-mail-mcp.mjs';
 import { runInWorker } from './reader-worker.mjs';
 import { createCalendar } from './calendar.mjs';
 import { createHud } from './hud.mjs';
+import { createHudChanges } from './hud-changes.mjs';
 import { AiError } from './ai-engines.mjs';
 import { MAX_FILE_BYTES as MAX_UPLOAD_BYTES } from './reader-folder.mjs';
 import { MAX_EXPORT_IMAGE_BYTES } from './reader-export.mjs';
@@ -234,9 +235,10 @@ function codingRoutes(agents, orca, orcaSnapshotMs = 3_000) {
   // Start the process scan beside the Orca listing (it does not need excluded). Filter local rows with
   // this listing's excluded set so an Orca session never also appears as a local-agent row, even when
   // the process half is older than the Orca half (or the reverse while a refresh runs).
-  const listThreads = async (fresh = false) => {
+  const listThreads = async ({ fresh = false, waitForSnapshot = false } = {}) => {
     const processReady = agents.prepareProcesses();
-    const [{ threads, excluded, worktrees, available }] = await Promise.all([fresh ? orcaSnapshot(true) : orcaListing(), processReady]);
+    const snapshot = fresh || waitForSnapshot ? orcaSnapshot(fresh) : orcaListing();
+    const [{ threads, excluded, worktrees, available }] = await Promise.all([snapshot, processReady]);
     if (fresh && !available) throw Object.assign(new Error('Orca unavailable'), { code: 'orca-unavailable' });
     return [...threads, ...await agents.list(excluded, worktrees)].sort((a, b) => (b.lastOutputAt || 0) - (a.lastOutputAt || 0));
   };
@@ -386,7 +388,7 @@ function codingRoutes(agents, orca, orcaSnapshotMs = 3_000) {
   const orcaRows = async () => { const snapshot = await orcaSnapshot(); return snapshot.available ? snapshot.threads : null; };
   return { routes, listThreads, readHistory, orcaAvailable: async () => (await orcaSnapshot()).available, orcaKnown, orcaRows,
     peekOrcaRow: handle => listing?.threads.find(row => row.handle === handle),
-    summaryThreads: () => listThreads(true) };
+    summaryThreads: () => listThreads({ fresh: true }) };
 }
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
@@ -449,6 +451,15 @@ export function createBridge({
   // npm run calendar:connect. Tests pass aiOptions.calendar (a module with stubbed Google, or null for none).
   const calendar = aiOptions && ('calendar' in aiOptions ? aiOptions.calendar : createCalendar({ accounts: settings?.accounts ?? [] }));
   const hud = createHud({ calendar, coding: { listThreads, readHistory } });
+  hud.routes['GET /api/hud/changes'] = createHudChanges({
+    ...(chat && { messages: chat.hudRevision }),
+    ...(mail && { mail: mail.hudRevision }),
+    coding: async () => {
+      const since = Date.now() - 2 * 3600_000;
+      return (await listThreads({ waitForSnapshot: true })).map(row => [row.handle, row.lastOutputAt, row.needsYouAt,
+        row.finishedAt > since ? row.finishedAt : null, row.title, row.worktreeName, row.workspaceLabel, row.workspaceName]);
+    },
+  });
   // Mail and messages in AI Chat (2026-12-15, bridge/ai-mail.mjs): search and Gmail drafts in the Email module's mailboxes
   // and Beeper, with a localhost MCP server for the CLI engines. PDF text through the Reader's worker conversion.
   // Tests pass aiOptions.mailContext (or null for none).
@@ -698,6 +709,7 @@ export function createBridge({
       // the field, and the HUD dims its agenda list.
       ...(hud.routes['GET /api/hud/agenda'] && { hudAgenda: true }),
       hudCodingMessages: true,
+      hudChanges: true,
       // evenAgent (2026-12-15; bridge/even-agent.mjs): the private Hey Even pilot has a key. Absent otherwise and on
       // bridges before it; the glasses' '?' voice page then leaves out the Hey Even section.
       ...(evenAgentOn && { evenAgent: true }),
@@ -1065,6 +1077,15 @@ async function handlePrivate(req, res, url, module, route, token, privateHostAll
     }
     if (url.pathname === '/api/chat/image' && (input?.view === 'read' || input?.view === 'labels')) {
       pictureView = input.view;
+    }
+    if (url.pathname === '/api/hud/changes') {
+      // The wait is held only on the direct private connection. The relay uses ordinary reads.
+      if (!res.once) return send(res, 404, errorShape('not found'));
+      const controller = new AbortController();
+      res.once('close', () => controller.abort());
+      const result = await route(url.searchParams, input, { signal: controller.signal });
+      if (!controller.signal.aborted) return send(res, result.ok ? 200 : 503, result);
+      return;
     }
     const result = pictureView
       ? await route(url.searchParams, input, { onImageTarget: target => { pictureTarget = target; } })
