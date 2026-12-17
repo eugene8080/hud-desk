@@ -94,8 +94,15 @@ test('the keyboard button: quiet, red warning, dashed wait, accent working; no o
   // Theme tokens: dark uses --bad (#ff5f56) with black ink; light uses #c5221f with white ink.
   const dark = css.slice(css.indexOf(':root {'), css.indexOf('html[data-theme="light"]'));
   const light = css.slice(css.indexOf('html[data-theme="light"]'));
-  assert.match(dark, /--key-warn: var\(--bad\); --key-warn-ink: #000000;/);
-  assert.match(light, /--key-warn: #c5221f; --key-warn-ink: #ffffff;/);
+  // The tokens are generated (app/src/design/tokens.mjs): each may point at another, so resolve before comparing.
+  const tokensOf = text => Object.fromEntries([...text.matchAll(/(--[a-z0-9-]+):\s*([^;]+);/g)].map(m => [m[1], m[2].trim()]));
+  const darkTokens = tokensOf(dark), lightTokens = { ...darkTokens, ...tokensOf(light) };
+  const resolve = (tokens, name) => { const ref = /^var\((--[a-z0-9-]+)\)$/.exec(tokens[name]); return ref ? resolve(tokens, ref[1]) : tokens[name]; };
+  assert.equal(darkTokens['--key-warn'], 'var(--bad)');
+  assert.equal(resolve(darkTokens, '--key-warn'), '#ff5f56');
+  assert.equal(resolve(darkTokens, '--key-warn-ink'), '#000000');
+  assert.equal(resolve(lightTokens, '--key-warn'), '#c5221f');
+  assert.equal(resolve(lightTokens, '--key-warn-ink'), '#ffffff');
   assert.equal(phoneHeader.keyButtonClass('off', true), 'tab key warn');
   assert.equal(phoneHeader.keyButtonClass('off', false), 'tab key');
   assert.equal(phoneHeader.keyButtonClass('armed', true), 'tab key wait');

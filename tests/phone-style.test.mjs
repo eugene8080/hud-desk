@@ -42,15 +42,22 @@ function colour(tokens, name) {
   const value = tokens[name];
   const ref = /^var\((--[a-z0-9-]+)\)$/.exec(value);
   if (ref) return colour(tokens, ref[1]);
-  const mix = /^color-mix\(in srgb, var\((--[a-z0-9-]+)\) (\d+)%, (#[0-9a-f]{6})\)$/i.exec(value);
-  if (mix) { const a = colour(tokens, mix[1]), b = rgb(mix[3]), t = Number(mix[2]) / 100; return a.map((v, i) => v * t + b[i] * (1 - t)); }
+  // A mix of two colours (the light selection tint): each side a hex or a var() of another token.
+  const mix = /^color-mix\(in srgb, var\((--[a-z0-9-]+)\) (\d+)%, (#[0-9a-f]{6}|var\(--[a-z0-9-]+\))\)$/i.exec(value);
+  if (mix) {
+    const a = colour(tokens, mix[1]), t = Number(mix[2]) / 100;
+    const b = mix[3].startsWith('var(') ? colour(tokens, mix[3].slice(4, -1)) : rgb(mix[3]);
+    return a.map((v, i) => v * t + b[i] * (1 - t));
+  }
   assert.match(value, /^#[0-9a-f]{6}$/i, `${name}: ${value}`);
   return rgb(value);
 }
 
 test('the two themes carry Eugene\'s exported tokens exactly', () => {
-  for (const [name, value] of Object.entries(DARK)) assert.equal(dark[`--${name}`], value, `dark --${name}`);
-  for (const [name, value] of Object.entries(LIGHT)) assert.equal(light[`--${name}`], value, `light --${name}`);
+  // The tokens are generated from app/src/design/tokens.mjs and may refer to one another (chips: the fixed G2 colours).
+  const hex = c => '#' + c.map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
+  for (const [name, value] of Object.entries(DARK)) assert.equal(hex(colour(dark, `--${name}`)), value, `dark --${name}`);
+  for (const [name, value] of Object.entries(LIGHT)) assert.equal(hex(colour(light, `--${name}`)), value, `light --${name}`);
   // Type scale, spacing and shape (the same in both themes).
   assert.deepEqual(['--s1', '--s2', '--s3', '--s4'].map(n => dark[n]), ['12px', '14.5px', '17.5px', '21.5px']);
   assert.deepEqual(['--side', '--pad', '--gap', '--row', '--tap', '--r', '--r-ctl'].map(n => dark[n]), ['12px', '12px', '8px', '44px', '44px', '14px', '8px']);

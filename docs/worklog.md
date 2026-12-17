@@ -16,6 +16,29 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-18 UTC worker design-system, phase 1b: the system (Claude Opus 5.5, task `task_8f36dc8ed2c9`; branch eugene8080/design-system,
+not released, no push). Eugene (relayed): "the point of the design system is to unify the design ... cover the entire app", and
+"distill some of the concepts that I have applied in the app already ... compact spacing, titles and drop-down menus on the same row".
+Done: `app/src/design/tokens.mjs` (+ `.d.mts`) is the one source of colour: 22 base tokens per palette and theme, FIXED colours
+(G2 display, scene, blackout, recording, mark), ONE chart mapping `roleMap(theme)` (series 1 = actuals, session line, first
+segment and ANR Buy; Hold = neutral band; Sell = negative band; target = accent; price = text; bands 40 % dark / 50 % light), the
+switch `ACTIVE_PALETTE`. `npm run tokens` (`scripts/build-tokens.mjs`) writes marked regions in `app/index.html` and
+`app/src/markets-entry.css`. The app still wears 1.0.406 (`'current'` with `LEGACY_ROLES`): the generated values equal the old ones;
+the one visible change is the standalone Markets app (`app/markets.html`), whose own green-tinted greys became the app tokens.
+All other colour literals in `app/index.html` became tokens. Candidates Terminal Amber, Neon Rain, Phosphor Mint pass every limit in
+`scripts/design-check.mjs` in dark and light (text 4.5:1, marks 3:1, ANR lines on bands, Buy/Hold/Sell >= 8 dE in every vision type;
+measured: green-Buy vs red-Sell bands collapse under 4 dE, hence Buy = series 1). `docs/design-system.md` rewritten as the spec:
+principles (compact by default, one row label-left control-right, 44 px targets with 30 px controls, say it once, numbers like a
+terminal; sources and measured effects from the 2026-12-12..15 entries), colour, type, spacing, shape, components, states, data
+visualisation, icons, motion, G2 mapping, module inventory and 13 inconsistencies (items 8-12, weights / spacing / radii / icon sizes /
+durations, left for after the theme pick). Tests: new `tests/design-tokens.test.mjs` (regions current, limits, one mapping, colour-literal
+guard, glasses-shot colours = FIXED); `tests/phone-compact-layout.test.mjs` new density test (30 px selects in 44 px rows, On/Off select,
+terminal number rules); `tests/phone-style.test.mjs` and `tests/phone-header.test.mjs` resolve var() references (same values).
+Fixed `scripts/phone-preview-sdk.ts` (stale stub: no `ImuReportPace` / `StartUpPageCreateResult`, so the dev preview never loaded).
+Previews: 5 real Demo screens (company view, watchlist, Email, Settings, AI settings) at 360 px, current + 3 themes, sent to Telegram.
+Not done: no theme applied (waits on Eugene's pick); Temperature-and-unit one-row rule not under test (row built at run time);
+inconsistencies 8-12 untouched; `app/src/glasses-shot.ts` keeps its literals (test-held to FIXED; share-analysis works nearby).
+
 2026-12-18 UTC worker design-system, phase 1 (Claude Opus 5.5, task `task_8f36dc8ed2c9`; branch eugene8080/design-system, not released,
 no push). Eugene: the ANR chart is grey; wants Bloomberg-based, modern / Blade Runner options and a "HUD Desk Design System".
 Done: `docs/design-system.md` (draft): inventory of every phone colour with path:line, the semantic token list, four options

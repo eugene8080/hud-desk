@@ -120,6 +120,34 @@ test('Settings cards and module pages use compact inline rows and grouped action
   }
 });
 
+// The HUD Desk Design System's density rules (docs/design-system.md sections 1 and 6), distilled from Eugene's compact
+// passes (docs/worklog.md 2026-12-12 Settings wording and HUD home, 2026-12-14 settings-compact and news-card,
+// 2026-12-15 ai-chat-list). The real-browser test below checks the geometry; this one holds the rules in the CSS.
+test('design system density rules: 30 px controls in 44 px rows, On/Off as a select, numbers read like a terminal', () => {
+  const { document } = parseHTML(html);
+  // Every target 44 px; the control inside a setting row is 30 px (one row, label left, control right).
+  assert.match(css, /--row: 44px; --tap: 44px;/);
+  assert.match(css, /label\.row > select \{ min-height: 0; height: 30px;/, 'a select in a setting row is 30 px high');
+  assert.match(css, /#hud-style select, #hud-start-row select \{ margin: 0; min-height: 0; height: 30px;/);
+  // A binary choice that needed a hint is an On / Off select in its row, not a switch plus a hint line.
+  const start = document.getElementById('hud-start');
+  assert.equal(start?.tagName, 'SELECT', '#hud-start is a select');
+  assert.deepEqual([...start.querySelectorAll('option')].map(o => o.value).sort(), ['off', 'on']);
+  assert.equal(document.querySelector('[data-i18n="hudStartHint"]'), null, 'no hint line under Start on the HUD');
+  // Empty lines take no room.
+  assert.match(css, /\.note:empty, \.muted:empty \{ margin: 0; line-height: 0; \}/);
+  // Numbers read like a terminal: the value face, tabular figures, right-aligned, estimates italic and muted,
+  // negatives in brackets, the source line last.
+  assert.match(css, /\.cv-table \{[^}]*font-family: var\(--font-value\);[^}]*font-variant-numeric: tabular-nums;/);
+  assert.match(css, /\.cv-table \.num \{ text-align: right; \}/);
+  assert.match(css, /\.cv-table tr\.cv-est > \* \{ color: var\(--muted\); font-style: italic; \}/);
+  assert.match(css, /\.cv-val-est \{ fill: var\(--muted\); font-style: italic; \}/);
+  const company = readFileSync(new URL('../app/src/phone-company.ts', import.meta.url), 'utf8');
+  assert.match(company, /return v < 0 \? `\(\$\{text\}\)` : text;/, 'segment values: negatives in brackets');
+  assert.match(company, /panel\.append\(el\(doc, 'p', 'note cv-source', companySource\(view, provider, now\)\)\);\r?\n  return panel;/,
+    'the source line is the last element of the company view');
+});
+
 test('inline compact rows fit at 390 px in all nine languages (HD Mono widths)', () => {
   const cardInner = 390 - 2 * 12 - 2 * 12; // 342 px
   for (const lang of i18n.LANGS) {
