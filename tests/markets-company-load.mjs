@@ -40,6 +40,7 @@ export function loadCompanyModules(globals = {}) {
   imports['./markets-company-glasses'] = load('markets-company-glasses.ts');
   imports['./phone-company'] = load('phone-company.ts');
   imports['./phone-key-field'] = load('phone-key-field.ts');
+  imports['./share'] = load('share.ts');
   const demo = load('markets-demo.ts');
   return { i18n, imports, load, fine: imports['./fine-text'], markets: imports['./markets'], axes: imports['./markets-chart-axes'], intraday: imports['./markets-intraday'], company: imports['./markets-company'],
     glasses: imports['./markets-company-glasses'], phoneCompany: imports['./phone-company'], demo, twelve: imports['./markets-twelve-data'], fmp: imports['./markets-fmp'], combined: imports['./markets-combined'] };

@@ -38,6 +38,7 @@ const marks = imports['./markets-read'] = load('markets-read.ts', { require: nam
 const markets = load('markets.ts', { require: name => imports[name] });
 imports['./markets'] = markets;
 imports['./phone-key-field'] = load('phone-key-field.ts', {});
+imports['./share'] = load('share.ts', { require: name => (name === './i18n' ? i18n : {}) });
 const desk = load('markets-desk.ts', { require: name => imports[name] });
 // The company view (2026-12-10): the phone card imports its models and the panel.
 imports['./markets-company'] = load('markets-company.ts', { require: name => imports[name] });

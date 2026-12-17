@@ -33,6 +33,7 @@ const loadDesk = () => {
     './markets-lookup': mods.imports['./markets-lookup'],
     './markets-voice-directory': mods.imports['./markets-voice-directory'],
     './phone-key-field': mods.imports['./phone-key-field'],
+    './share': mods.imports['./share'],
   };
   vm.runInNewContext(transpile('markets-desk.ts'), {
     exports, Intl, URL, AbortSignal, require: name => {
@@ -54,6 +55,7 @@ const loadPhoneMarkets = () => {
     './markets-combined': combined,
     './phone-company': phoneCompany,
     './phone-key-field': mods.imports['./phone-key-field'],
+    './share': mods.imports['./share'],
     './markets-read': mods.imports['./markets-read'],
     './markets-lookup': mods.imports['./markets-lookup'],
     './markets-asset-class': mods.imports['./markets-asset-class'],

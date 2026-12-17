@@ -36,6 +36,7 @@
     "scenes:check": "node scripts/check-scenes.mjs",
     "pair:native": "node scripts/pair-native.mjs",
     "site:privacy": "node scripts/build-site-privacy.mjs",
+    "site:redirects": "node scripts/build-site-redirects.mjs",
     "changelog": "node scripts/changelog.mjs",
     "changelog:add": "node scripts/changelog-add.mjs",
     "release": "node scripts/release.mjs",

@@ -30,3 +30,11 @@ button[data-external-url]:not(.btn-link), button#whats-new-full {
 button[data-external-url]:not(.btn-link, .key-get-link) { font: inherit; }
 
 .in-place-note { flex-basis: 100%; margin: 4px 0 0; }
+
+/* Sign-up hint and the Copy row under a key's Get a free key button (Settings > Markets). One compact row. */
+.key-signup-hint, .key-support-note, .key-copy-status { margin: 4px 0 0; }
+.key-copy-status:empty { display: none; }
+.key-other-browser { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 6px 0 0; }
+.key-other-browser .note { margin: 0; }
+.key-other-browser button { margin: 0; }
+.key-short-url { overflow-wrap: anywhere; user-select: all; }
