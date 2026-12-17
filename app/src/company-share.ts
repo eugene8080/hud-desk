@@ -25,11 +25,9 @@ export const companyShareFormats = (canPrint: boolean): CompanyShareFormat[] => 
 export const companyShareFormatLabel = (format: CompanyShareFormat) =>
   format === 'pdf' ? 'PDF' : t(format === 'images' ? 'marketsShareImages' : 'marketsShareMarkdown');
 export const companyShareLabel = (choice: CompanyShareDestination) =>
-  choice.target === 'whatsapp' ? t('marketsShareWhatsApp') : `${t('marketsShareEmail')} · ${choice.address}`;
+  choice.target === 'whatsapp' ? t('marketsShareWhatsApp') : choice.address;
 export const companyShareSent = (choice: CompanyShareDestination) =>
-  t(choice.target === 'whatsapp' ? 'marketsShareSentWhatsApp' : 'marketsShareSentEmail');
-export const companyShareFallback = (choice: CompanyShareDestination, format: CompanyShareFormat) =>
-  choice.target === 'whatsapp' && format === 'images' ? t('marketsShareWhatsAppImage') : '';
+  choice.target === 'whatsapp' ? t('marketsShareSentWhatsApp') : t('shareSentTo', choice.address);
 export const companyShareDestinations = (options: CompanyShareOptions): CompanyShareDestination[] => [
   ...(options.whatsapp ? [{ target: 'whatsapp' as const }] : []),
   ...options.accounts.map(({ id, address }) => ({ target: 'email' as const, account: id, address })),
@@ -40,7 +38,7 @@ export const companyShareUnavailable = (options: CompanyShareOptions) => [
   ...(!options.print ? [t('marketsShareNoPrinter')] : []),
 ];
 
-export function isCompanyShareUncertain(error: unknown): boolean {
+function isCompanyShareUncertain(error: unknown): boolean {
   return /^(delivery uncertain|send-uncertain|analysis-album-uncertain)/i.test((error as Error).message);
 }
 
@@ -59,6 +57,27 @@ export function companyShareFailure(error: unknown): string {
   return t('shareNotSent', reason);
 }
 
+export function companyShareAttempts(delivery: CompanyShareDelivery, makeReport: () => CompanyShareReport) {
+  const ids = new Map<string, string>();
+  const uncertain = new Set<CompanyShareDestination>();
+  let report: CompanyShareReport | undefined;
+  return {
+    uncertain: (target: CompanyShareDestination) => uncertain.has(target),
+    async send(target: CompanyShareDestination, format: CompanyShareFormat) {
+      const key = JSON.stringify([target.target, target.target === 'email' ? target.account : null, format]);
+      const id = ids.get(key) ?? newSendId();
+      ids.set(key, id);
+      try {
+        await delivery.send(target, format, report ??= makeReport(), id);
+        ids.delete(key);
+      } catch (error) {
+        if (isCompanyShareUncertain(error)) uncertain.add(target);
+        throw error;
+      }
+    },
+  };
+}
+
 export function addCompanyShare(
   panel: HTMLElement, company: ShareCompany, provider: string, delivery: () => CompanyShareDelivery,
   reportOf = companyShareReport,
@@ -72,13 +91,38 @@ export function addCompanyShare(
   status.className = 'note';
   status.setAttribute('role', 'status');
   const picker = doc.createElement('div');
+  picker.className = 'company-share-picker';
+  const head = doc.createElement('header');
+  head.className = 'card-h';
+  const title = doc.createElement('strong');
+  title.textContent = t('shareDoc');
+  const close = doc.createElement('button');
+  close.type = 'button';
+  close.className = 'icon-btn';
+  close.setAttribute('aria-label', t('shareClose'));
+  close.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg>';
+  head.append(title, close);
   const actions = doc.createElement('div');
   actions.className = 'btns';
   const note = doc.createElement('p');
   note.className = 'note';
   note.textContent = t('marketsShareOwnUse');
+  const toast = doc.createElement('div');
+  toast.className = 'company-share-toast';
+  toast.setAttribute('role', 'status');
+  toast.hidden = true;
   picker.hidden = true;
-  picker.append(note, actions, status);
+  picker.append(head, note, actions, status);
+  let pickerRevision = 0;
+  let sending = false;
+  let toastTimer: ReturnType<typeof setTimeout> | undefined;
+  const closePicker = () => {
+    pickerRevision++;
+    picker.hidden = true;
+    button.hidden = false;
+    button.focus();
+  };
+  close.onclick = () => { if (!sending) closePicker(); };
   const action = (label: string, run: () => unknown) => {
     const item = doc.createElement('button');
     item.type = 'button';
@@ -88,69 +132,83 @@ export function addCompanyShare(
     return item;
   };
   button.addEventListener('click', async () => {
+    if (!picker.hidden) return;
+    const revision = ++pickerRevision;
     const session = delivery();
     const period = panel.querySelector<HTMLButtonElement>('.cv-anr-periods [aria-pressed="true"]')?.dataset.period as AnalystPeriod | undefined;
-    const close = action(t('shareClose'), () => {
-      picker.hidden = true;
-      button.hidden = false;
-      button.focus();
-    });
+    const attempts = companyShareAttempts(session, () => reportOf(doc, company, provider, period));
+    clearTimeout(toastTimer);
+    toast.hidden = true;
     button.hidden = true;
     picker.hidden = false;
     status.textContent = t('loadingShort');
     actions.replaceChildren();
+    close.focus();
     try {
       const options = await session.options();
-      status.textContent = companyShareUnavailable(options).join(' ');
+      if (revision !== pickerRevision) return;
+      const unavailable = companyShareUnavailable(options).join(' ');
+      status.textContent = unavailable;
       const destinations = companyShareDestinations(options);
-      if (!destinations.length) { actions.replaceChildren(close); return; }
+      if (!destinations.length) return;
       const formats = companyShareFormats(options.print);
       let format = formats.includes(session.format()) ? session.format() : formats[0];
       const choices = doc.createElement('div');
       choices.className = 'seg';
+      const toggles = formats.map(value => action(companyShareFormatLabel(value), () => {
+        if (sending) return;
+        try {
+          session.remember(value);
+          format = value;
+          drawFormats();
+          status.textContent = unavailable;
+        } catch (error) { status.textContent = companyShareFailure(error); }
+      }));
       const drawFormats = () => {
-        choices.replaceChildren(...formats.map(value => {
-          const toggle = action(companyShareFormatLabel(value), () => {
-            format = value;
-            session.remember(value);
-            drawFormats();
-            choices.querySelector<HTMLButtonElement>('[aria-pressed="true"]')?.focus();
-          });
-          toggle.setAttribute('aria-pressed', String(value === format));
-          toggle.className = value === format ? 'seg-item on' : 'seg-item';
-          return toggle;
-        }));
+        toggles.forEach((toggle, i) => {
+          const on = formats[i] === format;
+          toggle.setAttribute('aria-pressed', String(on));
+          toggle.className = on ? 'seg-item on' : 'seg-item';
+        });
       };
-      drawFormats();
-      actions.replaceChildren(choices, ...destinations.map(target => action(companyShareLabel(target), () => {
-        status.textContent = [companyShareLabel(target), companyShareFormatLabel(format), companyShareFallback(target, format)].filter(Boolean).join(' · ');
-        const id = newSendId();
-        let report: CompanyShareReport | undefined;
-        const confirm = action(t('shareSend'), async () => {
-          if (confirm.disabled) return;
-          confirm.disabled = close.disabled = true;
-          status.textContent = t('sharePreparing');
+      const buttons = destinations.map(target => {
+        const label = companyShareLabel(target);
+        const item = action(label, async () => {
+          if (sending || attempts.uncertain(target)) return;
+          sending = true;
+          close.disabled = true;
+          toggles.forEach(toggle => { toggle.disabled = true; });
+          buttons.forEach(button => { button.disabled = true; });
+          item.setAttribute('aria-busy', 'true');
+          item.textContent = `${label} · ${t('sending')}`;
+          status.textContent = '';
           try {
-            report ??= reportOf(doc, company, provider, period);
-            await session.send(target, format, report, id);
-            status.textContent = companyShareSent(target);
-            confirm.remove();
+            await attempts.send(target, format);
+            closePicker();
+            toast.textContent = companyShareSent(target);
+            toast.hidden = false;
+            toastTimer = setTimeout(() => { toast.hidden = true; }, 3000);
           } catch (error) {
             status.textContent = companyShareFailure(error);
-            if (isCompanyShareUncertain(error)) confirm.remove();
           } finally {
-            confirm.disabled = close.disabled = false;
+            sending = close.disabled = false;
+            toggles.forEach(toggle => { toggle.disabled = false; });
+            buttons.forEach((button, i) => { button.disabled = attempts.uncertain(destinations[i]); });
+            item.textContent = label;
+            item.removeAttribute('aria-busy');
+            if (!picker.hidden) (item.disabled ? close : item).focus();
           }
         });
-        actions.replaceChildren(confirm, close);
-        confirm.focus();
-      })), close);
+        return item;
+      });
+      drawFormats();
+      choices.append(...toggles);
+      actions.replaceChildren(...(formats.length > 1 ? [choices] : []), ...buttons);
     } catch (error) {
-      status.textContent = companyShareFailure(error);
-      actions.replaceChildren(close);
+      if (revision === pickerRevision) status.textContent = companyShareFailure(error);
     }
   });
-  panel.prepend(button, picker);
+  panel.prepend(button, picker, toast);
 }
 
 // Use the phone's compact chart geometry so labels stay readable in the A4 columns.

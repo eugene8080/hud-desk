@@ -11,7 +11,7 @@ import { analysisShareRoutes, ANALYSIS_INPUT_LIMIT } from '../bridge/analysis-sh
 import { appLoader } from './app-loader.mjs';
 
 const load = appLoader();
-const { addCompanyShare, companyShareReport } = load('company-share');
+const { companyShareReport } = load('company-share');
 const { sampleMarkets } = load('markets-demo');
 const demo = (brokerCount = 0, symbol = 'NWTR US Equity') => {
   const { document } = parseHTML('<html><body></body></html>');
@@ -186,19 +186,31 @@ test('compact financial tables use all three columns when their values fit', { s
   } finally { await task.destroy(); }
 });
 
-test('phone shows available mailboxes and formats, remembers format, and sends once after confirmation', async () => {
+test('phone sends in two or three taps, closes with a toast, and retries a failure with the same ID', async () => {
   const { document } = parseHTML('<main></main>');
   const panel = document.querySelector('main');
   const sends = [];
   let options = { whatsapp: true, print: true, accounts: [{ id: 'personal', address: 'owner@example.test' }, { id: 'work', address: 'work@example.test' }] };
   let format = 'pdf';
   let failure;
+  let pending;
+  let expireToast;
+  const { addCompanyShare } = appLoader({ globals: {
+    setTimeout: fn => { expireToast = fn; return 1; },
+    clearTimeout: () => { expireToast = undefined; },
+  } })('company-share');
   addCompanyShare(panel, { view: { symbol: 'NWTR US Equity' } }, 'demo', () => ({
     options: async () => options, format: () => format, remember: value => { format = value; },
-    send: async (...args) => { sends.push(args); if (failure) throw failure; },
+    send: async (...args) => { sends.push(args); if (failure) throw failure; await pending?.promise; },
   }), () => demo());
+  const picker = panel.querySelector('header').parentElement;
+  const status = picker.querySelector('[role=status]');
+  const toast = panel.querySelector('.company-share-toast');
+  const close = picker.querySelector('header button');
+  const find = title => [...panel.querySelectorAll('button')].find(node =>
+    node.textContent === title && !node.closest('[hidden]'));
   const click = async title => {
-    const button = [...panel.querySelectorAll('button')].find(node => node.textContent === title && !node.hidden);
+    const button = find(title);
     assert.ok(button, title);
     button.click();
     await wait();
@@ -206,47 +218,77 @@ test('phone shows available mailboxes and formats, remembers format, and sends o
   await click('Share');
   assert.equal(panel.querySelector('[aria-pressed="true"]').textContent, 'PDF');
   assert.match(panel.textContent, /For your own use/);
+  assert.equal(close.getAttribute('aria-label'), 'Close');
+  assert.equal(close.className, 'icon-btn');
+  assert.ok(close.querySelector('svg'));
+  assert.ok(!find('Send'));
+  pending = Promise.withResolvers();
+  const whatsapp = find('WhatsApp'), mailbox = find('work@example.test');
+  await click('WhatsApp');
+  assert.equal(sends.length, 1);
+  assert.equal(sends[0][1], 'pdf');
+  assert.match(whatsapp.textContent, /Sending/);
+  assert.ok([...picker.querySelectorAll('button')].every(button => button.disabled));
+  whatsapp.click();
+  mailbox.click();
+  close.click();
+  assert.equal(sends.length, 1);
+  assert.equal(picker.hidden, false);
+  pending.resolve();
+  pending = undefined;
+  await wait();
+  assert.equal(picker.hidden, true);
+  assert.equal(toast.hidden, false);
+  assert.equal(toast.textContent, 'Sent to WhatsApp');
+  expireToast();
+  assert.equal(toast.hidden, true);
+
+  await click('Share');
   await click('A4 images');
   assert.equal(format, 'images');
-  await click('Email to me · work@example.test');
-  assert.equal(sends.length, 0);
-  await click('Send');
   assert.equal(sends.length, 1);
-  assert.equal(sends[0][0].account, 'work');
-  assert.equal(sends[0][1], 'images');
-  await click('Close');
+  await click('work@example.test');
+  assert.equal(sends.length, 2);
+  assert.equal(sends[1][0].account, 'work');
+  assert.equal(sends[1][1], 'images');
+  assert.equal(picker.hidden, true);
+  assert.equal(toast.textContent, 'Sent to work@example.test.');
+
   await click('Share');
   assert.equal(panel.querySelector('[aria-pressed="true"]').textContent, 'A4 images');
-  await click('Send to my WhatsApp');
-  assert.match(panel.querySelector('[role=status]').textContent, /each A4 page is sent as a photo/i);
   const shareProgress = { sent: 1, total: 3 };
   failure = Object.assign(new Error('analysis-album-failed'), { shareProgress });
-  await click('Send');
-  assert.match(panel.querySelector('[role=status]').textContent, /Sent 1 of 3 pages\. Retry to continue\./);
+  await click('WhatsApp');
+  assert.equal(picker.hidden, false);
+  assert.match(status.textContent, /Sent 1 of 3 pages\. Retry to continue\./);
+  assert.equal(find('WhatsApp').disabled, false);
+  assert.equal(find('work@example.test').disabled, false);
   failure = undefined;
-  await click('Send');
+  await click('WhatsApp');
   assert.equal(sends.at(-1)[3], sends.at(-2)[3]);
   assert.equal(sends.at(-1)[2], sends.at(-2)[2]);
-  await click('Close');
+
   await click('Share');
-  await click('Send to my WhatsApp');
   failure = Object.assign(new Error('analysis-album-uncertain'), { shareProgress });
-  await click('Send');
-  assert.match(panel.querySelector('[role=status]').textContent, /Sent 1 of 3 pages\. Check WhatsApp/);
-  assert.ok([...panel.querySelectorAll('button')].every(button => button.textContent !== 'Send'));
-  await click('Close');
+  await click('WhatsApp');
+  assert.match(status.textContent, /Sent 1 of 3 pages\. Check WhatsApp/);
+  assert.ok(find('WhatsApp').disabled);
+  assert.equal(find('work@example.test').disabled, false);
+  close.click();
   failure = undefined;
-  for (const [label, expected] of [['PDF', 'pdf'], ['Text (Markdown)', 'text']]) {
-    await click('Share');
-    await click(label);
-    await click('Email to me · owner@example.test');
-    await click('Send');
-    assert.equal(sends.at(-1)[1], expected);
-    await click('Close');
-  }
+  await click('Share');
+  await click('Markdown');
+  await click('owner@example.test');
+  assert.equal(sends.at(-1)[1], 'text');
+  options = { ...options, print: false };
+  format = 'pdf';
+  await click('Share');
+  assert.ok(!find('PDF') && !find('Markdown'), 'omit the format pills when only Markdown is available');
+  await click('WhatsApp');
+  assert.equal(sends.at(-1)[1], 'text');
   options = { accounts: [], whatsapp: false, print: true };
   await click('Share');
-  assert.match(panel.querySelector('[role=status]').textContent, /WhatsApp self-chat.*Connect a mailbox in Settings > Email/);
+  assert.match(status.textContent, /WhatsApp self-chat.*Connect a mailbox in Settings > Email/);
 });
 
 function bridge(t) {

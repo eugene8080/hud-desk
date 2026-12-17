@@ -1383,11 +1383,12 @@ test('Markets opens an index and a stock on the intraday chart', async () => {
   assert.deepEqual(markets.calls.slice(5), [['detail', 'FBKM US Equity']], 'Price and consensus uses the quote, with the chart on the company pages');
 });
 
-test('Markets share on glasses picks and remembers a format, confirms a self destination and shows the outcome', async () => {
+test('Markets share on glasses sends from the picker, remembers the optional format, and retries the same send', async () => {
   const market = marketModules['./markets-demo'];
   const sends = [];
   let options = { whatsapp: true, print: true, accounts: [{ id: 'work', address: 'work@example.test' }] };
   let fail = false;
+  let pending = Promise.withResolvers();
   const h = await moduleHarness({ markets: demoMarketsSource(),
     capabilities: { modules: ['coding', 'markets', 'chat', 'email'], markets: { providers: [market.DEMO_MARKETS_PROVIDER] } },
     storage: { lang: 'en', module: 'markets', 'list-text': 'native' },
@@ -1397,50 +1398,54 @@ test('Markets share on glasses picks and remembers a format, confirms a self des
     },
     analysisShare: {
       options: async () => options,
-      send: async input => { sends.push(input); if (fail) throw new Error('fixture refusal'); return { ok: true }; },
+      send: async input => { sends.push(input); if (fail) throw new Error('fixture refusal'); await pending?.promise; return { ok: true }; },
     },
   });
   await h.pickRow(4);
   await h.menu(1153);
-  assert.match(container(h, 'body').content, /PDF[\s\S]*A4 images[\s\S]*Markdown/);
-  await h.pickRow(2);
-  const choices = container(h, 'body').content;
-  assert.match(choices, /Send to my WhatsApp/);
-  assert.match(choices, /Email to me/);
-  await h.pickRow(1);
-  assert.match(voiceBody(h), /For your own use/);
-  assert.match(voiceBody(h), /each A4 page is sent as a photo/i);
-  assert.equal(sends.length, 0);
-  await h.tap();
-  assert.match(voiceBody(h), /Sent to your WhatsApp/);
+  assert.match(container(h, 'body').content, /Share · PDF[\s\S]*A4 images[\s\S]*Markdown[\s\S]*WhatsApp[\s\S]*work@example\.test/);
+  await h.pickRow(4);
+  assert.equal(sends.length, 1);
   assert.equal(sends[0].target, 'whatsapp');
-  assert.equal(sends[0].format, 'images');
+  assert.equal(sends[0].format, 'pdf');
+  assert.match(voiceBody(h), /WhatsApp/);
+  await h.tap();
+  await h.pickRow(5);
+  assert.equal(sends.length, 1, 'ignores taps while the send is pending');
+  pending.resolve();
+  pending = undefined;
+  await h.flush();
+  assert.ok(container(h, 'market-draw'), 'returns to the ticker automatically');
+  assert.equal(h.upgrades.findLast(update => update.containerName === 'market-draw')?.content, 'Sent');
+  const toastTimer = [...h.timeouts.values()].find(timer => timer.delay === 2300);
+  assert.ok(toastTimer);
+  toastTimer.fn();
+  await h.flush();
+  assert.equal(h.upgrades.findLast(update => update.containerName === 'market-draw')?.content, ' ');
+
+  await h.menu(1153);
+  await h.pickRow(2);
+  assert.match(container(h, 'body').content, /Share · A4 images/);
+  assert.equal(sends.length, 1);
+  await h.pickRow(5);
+  assert.equal(sends.length, 2);
+  assert.equal(sends[1].account, 'work');
+  assert.equal(sends[1].format, 'images');
   assert.equal(h.storage.get('markets-share-format'), 'images');
-  await h.back();
-  await h.back();
-  await h.back();
+
   options = { ...options, whatsapp: false };
   await h.menu(1153);
-  await h.pickRow(1);
-  assert.doesNotMatch(container(h, 'body').content, /Send to my WhatsApp/);
-  await h.pickRow(1);
+  assert.doesNotMatch(container(h, 'body').content, /WhatsApp/);
   fail = true;
-  await h.tap();
-  assert.match(voiceBody(h), /fixture refusal/);
-  assert.equal(sends[1].account, 'work');
-  assert.equal(sends[1].format, 'pdf');
-  await h.back();
-  await h.back();
-  await h.back();
+  await h.pickRow(4);
+  assert.match(container(h, 'body').content, /fixture refusal[\s\S]*work@example\.test/);
+  assert.equal(sends[2].account, 'work');
+  assert.equal(sends[2].format, 'images');
   fail = false;
-  await h.menu(1153);
-  await h.pickRow(3);
-  await h.pickRow(1);
-  await h.tap();
-  assert.equal(sends[2].format, 'text');
-  await h.back();
-  await h.back();
-  await h.back();
+  await h.pickRow(4);
+  assert.equal(sends.length, 4);
+  assert.equal(sends[3].sendId, sends[2].sendId);
+  assert.ok(container(h, 'market-draw'));
   options = { ...options, accounts: [] };
   await h.menu(1153);
   const unavailable = h.pages.at(-1).textObject.map(text => text.content).join(' ');
