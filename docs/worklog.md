@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-17 18:14 UTC HUD Desk+ removed-tester test, results after removal (18:08 UTC): (1) straight away: HUD Desk+ still opens and works on the removed test account; (2) after force-closing and reopening the Even app: the Even app showed its own dialog "this feature is already active" with "End feature and continue"; after that HUD Desk+ opened and worked. So far a removed tester keeps the installed build, which matches option 3. (3) next-day check pending (Eugene, tomorrow).
+
 2026-12-17 18:08 UTC HUD Desk+ removed-tester test, run 2: the second Even account (re-invited 2026-12-17 16:57 UTC) was Active and Eugene installed HUD Desk+ 1.0.419 on it (screenshots from that account: header HUD Desk+ 1.0.419, the style picker lists Smoked Twin, Sodium Port, Sodium Visor and Sodium Haze; Offline, no PC paired, as expected for a fresh install). Tester removed at 2026-12-17 18:08 UTC (0 testers). Open: Eugene checks whether HUD Desk+ still appears, opens and keeps premium now, after force-closing the Even app, and the next day. Payment model is option 3 (keep what you have), so if it stays, the beta route already matches it.
 
 2026-12-18 UTC beta 1.0.419 (bridge unchanged, 1.0.418): BMC_URL set to the live Buy Me a Coffee membership page (app/src/support-links.ts), so Settings > Help shows Support HUD Desk (opens in place); tests/links-help.test.mjs pins the URL and injects empty URLs for the hidden-row rule. Built with the private library; HUD Desk+ updated. Checked: tsc, full suite 2599 tests 2597 pass / 0 fail.
