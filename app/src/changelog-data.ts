@@ -13,6 +13,16 @@ export const CHANGELOG_URL = "https://eugene8080.github.io/hud-desk/changelog.ht
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "1.0.407",
+    "anchor": "v1-0-407",
+    "date": "2026-12-17",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "Markets: share a company analysis to your own WhatsApp or email, from the phone or the glasses."
+    ]
+  },
+  {
     "version": "1.0.406",
     "anchor": "v1-0-406",
     "date": "2026-12-17",
@@ -101,16 +111,6 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     "items": [
       "New: a running changelog. Settings > Help > What's new lists recent versions, the phone shows a short note after each update, and the full history is on the website.",
       "Fixed: AI Readout and AI Labels on Messaging pictures failed with every engine (bad request). The local model is now picked by its picture-reading ability."
-    ]
-  },
-  {
-    "version": "1.0.396",
-    "anchor": "v1-0-396",
-    "date": "2026-12-16",
-    "publicRelease": false,
-    "paragraphs": [],
-    "items": [
-      "Power level now reads up to 200,000,000. Hit the maximum and Jarvis overloads and explodes, with sound on the phone; say stop, back or exit, or double-click the ring, to cancel."
     ]
   }
 ];

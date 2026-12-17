@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-18 UTC beta 1.0.407 (bridge 1.0.407): merged share-analysis (Codex, 1499b4ad): Share on the Markets company view, phone and G2, sends numbered unbranded PNGs (source and data time kept) only to the user's own WhatsApp note-to-self chat (verified from Beeper account and participant ids) or the first configured mailbox; the bridge picks the destination itself and refuses anything else. Built with the private library. Checked: tsc, full suite 2502 tests 2500 pass / 0 fail / 2 skipped, private 116/119 (same 3 Sodium Haze image failures). Bridge restarted after upload. Open: Eugene's phone and G2 check of both destinations.
+
 2026-12-17 UTC worker share-analysis (Codex GPT-6, task `task_7569eeac6fe2`): Phone and G2 Markets Share
 render the company view to numbered PNGs with source and timestamps. The revised brief removes the stamp and
 limits delivery to the verified WhatsApp self-chat or the first configured Email mailbox. The private bridge
