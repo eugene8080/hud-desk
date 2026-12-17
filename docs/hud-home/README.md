@@ -644,8 +644,9 @@ has no extra and no markup for one. `main.ts` calls `entitled(unlockedPremiumIds
 the premium style IDs the licence unlocks (empty without a licence), mounts an extra the
 first time it is entitled, and then switches it on or off with each licence change. A
 mounted extra adds its own markup, styles and strings (never the public `data-i18n`),
-hides all of it when switched off, and receives the power level hooks (`powerStart`,
-`powerFrame`, `powerPhase`, `powerEnd`) only while on. Each call is guarded, so a failing
+hides all of it when switched off, and hears `relabel()` on a language change. It gets no
+power level hooks: since 2026-12-18 a power level that runs on the glasses shows on the
+glasses only, and `main.ts` forwards nothing of it. Each call is guarded, so a failing
 extra logs one line and the app goes on. `HUD_PRIVATE_STYLES=0` removes this glob too.
 
 The host also offers `photos.camera()` and `photos.album()` (2026-12-17): one photo through
@@ -654,6 +655,16 @@ as base64, or null when the user cancels or refuses. Call them only from a user 
 throw where the host has no such call (a browser preview), so an extra keeps a file input
 as its fallback. `app/app.json` declares the `camera` and `album` permissions for them, in
 public builds too (one manifest for both builds); their descriptions name no extra.
+
+The host also offers three calls for an extra's own power level run (2026-12-18):
+`nextReading()` is the glasses' own reading function (`nextPowerLevelReading`), so the saved
+prime (seven taps on the version) gives the maximum once on either path; `sound.unlock()`
+resumes the shared audio context (call it inside the tap) and `sound.play()` resolves true
+only when the sound started; `chat.offered()` and `chat.picker(png, name, done, close)` give
+the phone's own chat picker, review and Send for one PNG (the bridge's `POST
+/api/chat/share-image`, `image/png`, up to 8 MB; offered when the bridge has Messaging).
+The shared context is also resumed at every touch and every return to the page
+(`main.ts`), because Android suspends it while the Even app shows its camera.
 
 `npm run beta:update -- "What changed"` uses the installed style library by default.
 For a store package from a checkout with the library linked, set

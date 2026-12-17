@@ -57,7 +57,7 @@ import { filterAgents, agentFilterName, codingThreads, originLabel, originToggle
 import { createPhone, keepInPlace, type Connection, type GlassesList, type ListModule } from './phone';
 import { bridgeUpdateAvailable } from './bridge-version';
 import { createWhatsNew, type WhatsNew } from './whats-new';
-import { PHONE_CHAT_PAGE } from './phone-chat';
+import { PHONE_CHAT_PAGE, sendToChatView } from './phone-chat';
 import { fitHeader, keyButtonClass, KEY_WARN_KEY, type KeyState } from './phone-header';
 import { AWAKE_TEXT, createAwakeVideo, createKeyAwake, KEY_AWAKE_KEY, type AwakeStatus, type WakeLockLike } from './key-awake';
 import { createBlackCover } from './black-cover';
@@ -10938,7 +10938,6 @@ function powerTakeoverPage(layout: TakeoverLayout) {
 }
 
 function powerExplosionPhase(phase: 'buildup' | 'explosion' | 'end', detail: { own: boolean; end?: string }) {
-  phoneExtras?.powerPhase(phase, POWER_LEVEL_MAX);
   powerExplosionLog(`Power level explosion: ${phase}${detail.end ? ` (${detail.end})` : ''}`);
   if (phase === 'buildup') {
     // One cancel-only window for the whole run, with no wake word (wake-word.ts openWindow).
@@ -10966,7 +10965,6 @@ function powerExplosionPhase(phase: 'buildup' | 'explosion' | 'end', detail: { o
 // Start the 200,000,000 sequence. ownBuildup false: the HUD's Jarvis panel animates the build-up and calls explode().
 function beginPowerExplosion(ownBuildup: boolean) {
   if (powerExplosion.active()) return;
-  if (ownBuildup) phoneExtras?.powerStart(POWER_LEVEL_MAX);
   void powerExplosion.begin(ownBuildup)?.then(end => powerExplosionLog(`Power level explosion ended: ${end}`));
 }
 const WAKE_UNDERSTANDING_KEY = 'wake-understanding';
@@ -12261,7 +12259,6 @@ function runPowerLevelEasterEgg(owner: TextScreen, value: number, menuPowerFallb
     const explodes = value >= POWER_LEVEL_MAX;
     const scheduleAutoHide = (caption: WakeCaption) => {
       if (explodes) { powerExplosion.explode(); return; }
-      phoneExtras?.powerEnd();
       powerLevelSound.stopCommand(0, 'power level scan finished');
       if (wakeCaption === caption && current === owner && glassesState.items === page) {
         clearTimeout(wakeCaptionTimer);
@@ -12284,11 +12281,9 @@ function runPowerLevelEasterEgg(owner: TextScreen, value: number, menuPowerFallb
       animator.noteExternalTile(Array.from(fastImg.data));
       const frameMs = hudBands().frameMs;
       const soundFrame = powerLevelSound.start(value, frameMs);
-      phoneExtras?.powerStart(value);
       animator.animate({
         length: timeline.length,
         at: index => {
-          phoneExtras?.powerFrame(timeline[index].value, explodes, timeline[index]);
           owner.twinJarvisBeat = (owner.twinJarvisBeat ?? 0) + 1;
           const tile = hudHome.renderFastBox({
             jarvis: twinJarvisFrameOf(owner, stateAt(index), 1, true),
@@ -12337,12 +12332,10 @@ function runPowerLevelEasterEgg(owner: TextScreen, value: number, menuPowerFallb
     const expandCurve = [0.28, 0.58, 0.85];
     const standbyLabel = tr('wakeStandby');
     const soundFrame = powerLevelSound.start(value, frameMs);
-    phoneExtras?.powerStart(value);
     // Lazy frame rendering: skips dropped intermediate frames without paying render cost or lagging behind ~10 s.
     animator.animate({
       length: timeline.length,
       at: index => {
-        phoneExtras?.powerFrame(timeline[index].value, explodes, timeline[index]);
         const progress = !wasOpen && index < expandCurve.length ? expandCurve[index] : 1;
         const painted = hudHome.paintJarvis(cleanFull, stateAt(index), progress, inkLevel, false, ++jarvisIrisFrame, true, standbyLabel, tr('wakeStandbyShort'));
         const tile = pickTile(painted);
@@ -14854,6 +14847,15 @@ async function main() {
     // The switch's change handler sees the new value before deciding whether to unlock.
     if (event.isTrusted && !(event.target as Element | null)?.closest?.('#power-level-sound-row')) void powerLevelSound.unlock();
   }, true);
+  // The phone's audio context is suspended again after the Even app's camera or album UI, a lock or another app
+  // (2026-12-18: "sometimes there is sound, sometimes not"). Resume it at each touch and each return to the page, so a
+  // run from the glasses finds it running. (Where the WebView refuses a resume without a touch, the first touch does it.)
+  for (const type of ['pointerdown', 'touchend', 'keydown']) {
+    document.addEventListener(type, event => { if (event.isTrusted) void powerLevelSound.unlock(); }, true);
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void powerLevelSound.unlock(); });
+  window.addEventListener('pageshow', () => { void powerLevelSound.unlock(); });
+  window.addEventListener('focus', () => { void powerLevelSound.unlock(); });
   showHeading();
   layoutHeader(); // the title and its version; English until the saved language loads
   window.addEventListener('resize', layoutHeader); // rotation, or a WebView that changes width
@@ -15093,10 +15095,31 @@ async function main() {
         },
         // The glasses' modules in the phone bar's order, the active one marked.
         modules: () => ({ labels: modules.map(moduleShortLabel), active: modules.indexOf(activeModule) }),
-        // The power level sound for an extra's own short run (only while the power level sound is on).
+        // The reading for an extra's own power level run: the same function as the glasses' runs, so the saved prime
+        // (seven taps on the version) gives the maximum on either path and is used up once (2026-12-18).
+        nextReading: () => nextPowerLevelReading(),
+        // The power level sound for an extra's own short run (only while the power level sound is on). unlock() inside
+        // the tap resumes the shared audio context; play() resolves false when the sound was skipped.
         sound: {
-          play: (value, frameMs) => { void powerLevelSound.play(value, frameMs); },
+          play: (value, frameMs) => powerLevelSound.play(value, frameMs),
           stop: () => powerLevelSound.stop('phone extra closed'),
+          unlock: () => powerLevelSound.unlock(),
+        },
+        // A picture to a chat: the phone's own picker, review and Send (phone-chat.ts), the same bridge call as the
+        // glasses picture's sheet (api.chat.shareImage, image/png).
+        chat: {
+          offered: () => canSendToChat(),
+          picker: (png, name, done, close) => sendToChatView({
+            chats: async page => withSelfTitles(await api.chat.list([], page, PHONE_CHAT_PAGE, chat?.sort() ?? 'recent')),
+            what: async () => ({ message: '', file: { name: `${name}.png`, size: png.length } }),
+            send: async (target, sendId) => {
+              if (target.readOnly) throw new Error('chat-read-only');
+              const result = await api.chat.shareImage(target.id, png, sendId, name);
+              if (!result.ok) throw new Error(tr('readerNotDone'));
+            },
+            done,
+            close,
+          }),
         },
       });
       phoneExtras.setEntitlements(hudEntitledIds());

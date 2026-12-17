@@ -16,6 +16,35 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-18 UTC worker overlay-flow (Claude Sonnet 5.5, task `task_405e55191883`), branch `eugene8080/overlay-flow`, not
+released, no push, no bridge restart (brief); bridge/ unchanged (image/png is already in beeper.mjs SHARE_TYPES;
+POST /api/chat/share-image takes a PNG up to 8 MB). Eugene tested 1.0.404 on Android with the G2 and reported the premium
+phone feature's flow as inconsistent: sound sometimes, the graphic on the G2 and/or the phone, the primed maximum power
+level only from the G2. Root causes: (1) the phone's own scan took its reading from `randomPowerLevel` (the private
+library's startGameScan), never from `nextPowerLevelReading`, the only function that reads and clears the prime
+(`app/src/power-level-secret.ts`); (2) `power-level-sound.ts` created its audio context only at a click and skipped a
+glasses-run sound at once when the context was not running (`begin()`), and nothing resumed it after the Even app's camera
+UI, a lock or another app; (3) the host forwarded every glasses run to the extra (`phoneExtras.powerStart/Frame/Phase/End`),
+and the extra's "open when power level starts" setting (on by default) opened and animated its view from that run: the
+first 3 s of `Record_2026-12-17-11-57-41` (phone view reading 8,469,116, LOCK 100%, OVERLOAD MAX 200,000,000 while the
+glasses ran) show it; (4) no code path from the phone's scan to the glasses was found; the "just the G2" cases fit the
+sound/graphic mix above, and a test now pins that the extra reaches no glasses call. Public changes (name-neutral):
+`app/src/phone-extras.ts` loses the power hooks and gains `nextReading()`, `sound.unlock()` / `play()` resolving whether the
+sound started, and `chat.offered()` / `chat.picker()` (the phone's own picker for one PNG); `app/src/main.ts` forwards no glasses
+run to extras, passes `nextPowerLevelReading`, and resumes the shared audio context at each touch, return to the page and
+focus; `app/src/power-level-sound.ts` `unlock()` resolves true when audio runs and shares one resume, a glasses run now resumes
+suspended audio by itself and starts at the first frame after it runs (it was skipped for the whole run); `docs/hud-home/README.md`,
+tests `tests/phone-extras.test.mjs` and `tests/power-level-sound.test.mjs`. Checked: public `HUD_PRIVATE_STYLES=0` tsc and build
+exit 0, full suite 2489 pass / 0 fail / 2 skipped. Private library (branch `overlay-flow`): one phone flow (Open goes straight to
+the Even app camera; photo -> screen with the Jarvis globe button in place of the shutter; cancelled -> Take photo, Gallery,
+Close; result bar Save to PC / Share to chat / Retake; Share to chat through the host picker), nine languages; private tsc and build
+exit 0, private suite 113 / 116 (the 3 failures are the Sodium Haze golden images, as in the 2026-12-17 entry). Not checked
+on a phone: the camera flow, the globe button, the sound after the camera returns, Share to chat to a real chat. Not done: no own
+camera (the Even WebView blocks getUserMedia, everything-evenhub #62); no proof that a glasses-launched run sounds while the Even
+app keeps the WebView in the background (a hidden page stops the sound by design: `pagehide`); no beta, no store text.
+
+---
+
 2026-12-17 UTC beta 1.0.404 (bridge unchanged, 1.0.397): merged overlay-gallery (Claude Opus, 09e0fc5f): phone extras photos hook to the Even SDK camera and album (bridge.captureImageFromCamera / pickImageFromAlbum), camera and album permissions in app/app.json; private library merged (b76b29c) and copied in; built with the private library. Checked: tsc, full suite 2486 pass / 0 fail / 2 skipped, private tests 57/57.
 
 2026-12-17 UTC worker overlay-gallery (Claude Opus 5.5, task `task_5b441d23151f`), branch `eugene8080/overlay-gallery`, not

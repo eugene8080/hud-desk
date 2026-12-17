@@ -11,12 +11,10 @@
 //   - setEnabled(on): every entitlement change. Off: the extra hides everything it added and stops any device it
 //     started (camera, sound). The page never re-mounts an extra.
 //   - relabel(): the phone language changed (main.ts useLang); the extra re-reads its strings.
-//   - power*(): the power level easter egg (wake-word.ts power level, docs/power-explosion.md) as it runs on the
-//     glasses; forwarded only to enabled extras.
+// Since 2026-12-18 an extra hears nothing of a power level that runs on the glasses (Eugene: a run from the glasses
+// shows on the glasses only, a run from the phone on the phone only). Its own runs ask the host for the reading
+// (nextReading), so the saved prime counts on every path.
 // A failing extra never stops the app: each call is guarded and logged once per failure.
-import type { PowerLevelFrame } from './wake-word';
-
-export type PowerPhase = 'buildup' | 'explosion' | 'end';
 
 // One photo from the Even app's own camera or album UI (Even Hub SDK captureImageFromCamera / pickImageFromAlbum,
 // 2026-12-17): base64 is the file's bytes (usually JPEG), without a data: prefix.
@@ -35,17 +33,22 @@ export type PhoneExtraHost = {
   exportImage(name: string, png: Uint8Array): Promise<{ path: string }>;
   // The glasses' modules in the phone bar's order (short names) and the active one.
   modules?(): { labels: string[]; active: number };
-  // The power level sound (power-level-sound.ts): a one-off run for a reading and frame pace, and stop.
-  sound?: { play(value: number, frameMs: number): void; stop(): void };
+  // The reading for the next power level run (main.ts nextPowerLevelReading): the saved prime gives the maximum once and is
+  // cleared, else a random reading. The glasses' runs take their reading from the same function (2026-12-18).
+  nextReading?(): Promise<number>;
+  // The power level sound (power-level-sound.ts). unlock() resumes the shared audio context: call it inside the user's
+  // tap, and again before play(); it resolves true when audio is running. play() is a one-off run for a reading and
+  // frame pace; it resolves true when the sound started, false when it was skipped (sound off, audio suspended).
+  sound?: { play(value: number, frameMs: number): Promise<boolean> | void; stop(): void; unlock?(): Promise<boolean> };
+  // Send a picture to a chat (chat-share.ts, bridge Messaging): offered() when the bridge has Messaging; picker() returns
+  // the host's chat picker with its review and Send (phone-chat.ts sendToChatView) for one PNG. done: sent or failed;
+  // close: Cancel or Close.
+  chat?: { offered(): boolean; picker(png: Uint8Array, name: string, done: (result: 'chat' | 'chat-failed') => void, close: () => void): HTMLElement };
 };
 
 export type PhoneExtraInstance = {
   setEnabled(on: boolean): void;
   relabel?(): void;
-  powerStart?(value: number): unknown;
-  powerPhase?(phase: PowerPhase, reading?: number): void;
-  powerFrame?(value: number, explodes: boolean, frame?: PowerLevelFrame): void;
-  powerEnd?(): void;
 };
 
 export type PhoneExtra = {
@@ -65,7 +68,7 @@ export function createPhoneExtras(extras: readonly PhoneExtra[], host: PhoneExtr
   function guard(id: string, what: string, call: () => unknown) {
     try {
       const result = call();
-      // A promise that rejects (powerStart is async in some extras) is caught too.
+      // A promise that rejects (an async relabel or setEnabled) is caught too.
       if (result && typeof (result as Promise<unknown>).catch === 'function') {
         (result as Promise<unknown>).catch(error => host.log(`Phone extra ${id}: ${what} failed (${(error as Error)?.name ?? 'Error'})`));
       }
@@ -103,10 +106,5 @@ export function createPhoneExtras(extras: readonly PhoneExtra[], host: PhoneExtr
       }
     },
     relabel: () => each('relabel', instance => instance.relabel?.()),
-    powerStart: (value: number) => each('powerStart', instance => instance.powerStart?.(value)),
-    powerPhase: (phase: PowerPhase, reading?: number) => each('powerPhase', instance => instance.powerPhase?.(phase, reading)),
-    powerFrame: (value: number, explodes: boolean, frame?: PowerLevelFrame) =>
-      each('powerFrame', instance => instance.powerFrame?.(value, explodes, frame)),
-    powerEnd: () => each('powerEnd', instance => instance.powerEnd?.()),
   };
 }

@@ -101,27 +101,53 @@ export function createPowerLevelSound(createContext: () => AudioContext | undefi
     was?.stop(fadeSeconds);
   }
 
-  async function unlock(): Promise<void> {
-    if (!enabled || context?.state === 'running') return;
-    try {
-      if (context?.state === 'closed') context = undefined;
-      context ??= createContext();
-      await context?.resume();
-    } catch { /* A future tap can retry. Playback reports unavailability if needed. */ }
+  // Resume the shared audio context; resolves true when it is running. Call it inside a tap (the WebView's autoplay rule)
+  // and again right before a sound starts: Android suspends the context while the Even app shows its camera, the phone
+  // locks or another app is in front (2026-12-18: "sometimes there is sound, sometimes not"). A resume that is
+  // already in flight is shared, so two callers never create two contexts.
+  let resuming: Promise<boolean> | undefined;
+  function unlock(): Promise<boolean> {
+    if (!enabled) return Promise.resolve(false);
+    if (context?.state === 'running') return Promise.resolve(true);
+    resuming ??= (async () => {
+      try {
+        if (context?.state === 'closed') context = undefined;
+        context ??= createContext();
+        await context?.resume();
+      } catch { /* A future tap can retry. Playback reports unavailability if needed. */ }
+      return context?.state === 'running';
+    })().finally(() => { resuming = undefined; });
+    return resuming;
   }
 
   function begin(kind: 'command' | 'preview', value: number, frameMs: number) {
     if (!enabled) return;
     stop();
+    // A run from the glasses has no tap of its own: try to resume now and let the frames that follow start the sound
+    // once it is running (the preview and a phone extra's run resumed before they got here).
     if (context?.state !== 'running') {
-      diagnostic('Power level sound skipped: phone audio is unavailable or suspended.');
-      return;
+      if (kind === 'preview') {
+        diagnostic('Power level sound skipped: phone audio is unavailable or suspended.');
+        return;
+      }
+      diagnostic('Power level sound: phone audio is suspended; resuming.');
+      void unlock();
     }
-    const audio = context;
+    // The audio graph is built once the context is running: now for a preview, at the first frame after the resume for a run
+    // from the glasses (the phase that frame belongs to starts at its own offset, so a late start stays in step).
+    let audio!: AudioContext;
+    let master: GainNode | undefined;
+    const attach = () => {
+      if (master) return true;
+      if (context?.state !== 'running') return false;
+      audio = context;
+      master = audio.createGain();
+      master.gain.value = POWER_LEVEL_SOUND_VOLUME;
+      master.connect(audio.destination);
+      return true;
+    };
+    attach();
     const schedule = buildPowerLevelSoundSchedule(value, frameMs);
-    const master = audio.createGain();
-    master.gain.value = POWER_LEVEL_SOUND_VOLUME;
-    master.connect(audio.destination);
     const sources = new Set<OscillatorNode>();
     // The held cues of the phase now playing (command runs only): faded out when the next phase starts.
     let held: { gain: GainNode; sources: OscillatorNode[] }[] = [];
@@ -129,6 +155,7 @@ export function createPowerLevelSound(createContext: () => AudioContext | undefi
       if (fadeSeconds > 0) {
         // A short fade instead of a cut (the boom starts at the same moment): the sources stop when it has ended,
         // and the master is disconnected when the last of them reports its end.
+        if (!master) return;
         const at = audio.currentTime;
         master.gain.cancelScheduledValues(at);
         master.gain.setValueAtTime(master.gain.value, at);
@@ -137,7 +164,7 @@ export function createPowerLevelSound(createContext: () => AudioContext | undefi
         if (!sources.size) master.disconnect();
         return;
       }
-      master.disconnect();
+      master?.disconnect();
       for (const source of sources) source.stop();
       sources.clear();
     } };
@@ -182,7 +209,7 @@ export function createPowerLevelSound(createContext: () => AudioContext | undefi
           gain.gain.linearRampToValueAtTime(0, until);
         }
         oscillator.connect(gain);
-        gain.connect(master);
+        gain.connect(master!);
         const own: OscillatorNode[] = [oscillator];
         if (cue.vibrato) {
           const vibrato = audio.createOscillator();
@@ -204,7 +231,7 @@ export function createPowerLevelSound(createContext: () => AudioContext | undefi
       source.onended = () => {
         sources.delete(source);
         cleanup();
-        if (sources.size === 0 && playback !== active) master.disconnect(); // after a faded stop
+        if (sources.size === 0 && playback !== active) master?.disconnect(); // after a faded stop
         if (kind === 'preview' && sources.size === 0 && playback === active) stop();
       };
       source.start(from);
@@ -226,6 +253,7 @@ export function createPowerLevelSound(createContext: () => AudioContext | undefi
       const next = index < POWER_LEVEL_BUILD_FRAMES ? 'scan' : 'lock';
       if (next === phase || playback !== active) return;
       if (phase === 'lock') return; // never back from the lock to the scan
+      if (!attach()) { void unlock(); return; } // audio still suspended: this frame is silent, the next one tries again
       phase = next;
       const elapsed = index * frameMs / 1000;
       const start = audio.currentTime + 0.012;
@@ -246,11 +274,15 @@ export function createPowerLevelSound(createContext: () => AudioContext | undefi
     stopCommand: (fadeSeconds = 0, reason = 'command stopped') => { if (playback?.kind === 'command') stop(fadeSeconds, reason); },
     // A one-off run of the sound for a given reading and pace (a phone extra's short scan, phone-extras.ts, 2026-12-16): the
     // whole build-up and lock on the nominal clock, like the Settings test. Plays only while the sound is on.
-    async play(value: number, frameMs: number) {
+    // Resolves true when the sound started: sound on, audio resumed, and nothing stopped it while it resumed.
+    async play(value: number, frameMs: number): Promise<boolean> {
       stop(0, 'another sound started');
       const revision = previewRevision;
-      await unlock();
-      if (revision === previewRevision) begin('preview', value, frameMs);
+      const running = await unlock();
+      if (revision !== previewRevision) return false;
+      if (!running) { diagnostic('Power level sound skipped: phone audio is unavailable or suspended.'); return false; }
+      begin('preview', value, frameMs);
+      return playback?.kind === 'preview';
     },
     async preview() {
       stop();
