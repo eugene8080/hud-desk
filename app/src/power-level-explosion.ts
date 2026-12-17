@@ -26,6 +26,27 @@ export const TILE_H = 144;
 export const POWER_BUILDUP_FRAME_MS = 145;
 export const POWER_BUILDUP_MS = POWER_LEVEL_TOTAL_FRAMES * POWER_BUILDUP_FRAME_MS;
 export const POWER_EXPLOSION_MS = 10_000;
+
+// The ONE plan for a power level run (Eugene, 2026-12-18: the phone's run must last as long as the glasses'): the frame
+// timeline (build-up, count, LOCK, OVERLOAD: wake-word.ts buildPowerLevelTimeline), the pace, and for the maximum reading the
+// explosion after it. The glasses' run (main.ts runPowerLevelEasterEgg) and an extra's own run on the phone (phone-extras.ts
+// powerRun) both take their frames, pace and durations from here, so they cannot drift apart. frameMs is the active HUD
+// style's own pace on the glasses (125-145 ms); the phone uses the same value.
+export type PowerLevelRunPlan = {
+  value: number; timeline: PowerLevelFrame[]; frameMs: number;
+  buildMs: number;     // the build-up, count and LOCK: timeline.length * frameMs
+  explodes: boolean;   // the maximum reading
+  explosionMs: number; // POWER_EXPLOSION_MS after the build-up for the maximum, else 0
+  totalMs: number;
+};
+export function powerLevelRunPlan(value: number, frameMs: number = POWER_BUILDUP_FRAME_MS, rand?: () => number): PowerLevelRunPlan {
+  const pace = Number.isFinite(frameMs) && frameMs > 0 ? frameMs : POWER_BUILDUP_FRAME_MS;
+  const timeline = buildPowerLevelTimeline(value, rand ? { rand } : {});
+  const explodes = value >= POWER_LEVEL_MAX;
+  const buildMs = timeline.length * pace;
+  const explosionMs = explodes ? POWER_EXPLOSION_MS : 0;
+  return { value, timeline, frameMs: pace, buildMs, explodes, explosionMs, totalMs: buildMs + explosionMs };
+}
 // If the HUD's own build-up never reports its end (a dropped animator), the explosion starts anyway after this.
 export const POWER_EXTERNAL_BUILDUP_GRACE_MS = 4_000;
 // The shortest time between two write passes. One 288 x 144 tile write takes about 145-150 ms on the G2 (measured,
@@ -330,6 +351,12 @@ export const EXPLOSION_FADED_AT = 9.7;       // nothing left on screen
 // A glow blooms from the centre -> a hot, boiling fireball swells and rises -> it cools into a turbulent cloud ->
 // the cloud thins, breaks into drifting particles and dims to black.
 export function renderExplosionFrame(scene: ExplosionScene, ms: number): number[][] {
+  return slice(renderExplosionGray(scene, ms), TAKEOVER_TILES.full, 0);
+}
+
+// The same frame as one 576 x 288 grey picture (0..255 per pixel, before it is cut into glasses tiles): the phone draws it
+// full screen (phone-extras.ts explosion, 2026-12-18).
+export function renderExplosionGray(scene: ExplosionScene, ms: number): Gray {
   const g = gray(SCREEN_W, SCREEN_H);
   const W = SCREEN_W, H = SCREEN_H;
   const t = Math.max(0, Math.min(POWER_EXPLOSION_MS, ms)) / 1000;
@@ -465,7 +492,7 @@ export function renderExplosionFrame(scene: ExplosionScene, ms: number): number[
     const frac = (p - PERCEIVED[k]) / (PERCEIVED[k + 1] - PERCEIVED[k]);
     g.px[i] = (rand() < frac ? PERCEIVED_LEVEL[k + 1] : PERCEIVED_LEVEL[k]) * 17;
   }
-  return slice(g, TAKEOVER_TILES.full, 0);
+  return g;
 }
 
 // ---- Sequence -------------------------------------------------------------------------------------------------------

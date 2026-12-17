@@ -16,6 +16,40 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-18 UTC worker overlay-flow, follow-up 2 (Claude Sonnet 5.5, task `task_ad79d28ba05f`; same branch, main merged, not released,
+no push). Eugene on 1.0.405 (built before the first follow-up): "[the feature] from phone is very short, only about two three
+seconds. I want them the same length as the runs up to 10 to 15 seconds on the G2". 1.0.405 held the 2.6 s scan; the first
+follow-up (5ddedbc7) made it 10 s with the explosion, with its own copy of the numbers. Now ONE plan feeds both:
+`power-level-explosion.ts` `powerLevelRunPlan(value, frameMs)` (timeline = `buildPowerLevelTimeline`, pace, build-up length, the
+10 s explosion for the maximum). The glasses' run (`main.ts` `runPowerLevelEasterEgg`) takes its timeline and pace from it, and an
+extra's own run takes the same plan through the host (`phone-extras.ts` `powerRun.plan`, pace `powerRunFrameMs()` = the active HUD
+style's own: 145 ms single tile and Sodium bands, 125 ms Smoked Twin). Durations (nominal, from the plan): 10.0 s at 145 ms, 8.6 s at
+125 ms, and for 200,000,000 plus 10 s of explosion = 20.0 s; on the glasses BLE lag makes a run a little longer (Eugene: 10-15 s;
+the animator drops frames but lands the last, so the phone's clock matches the nominal length, not the lag). The sound takes the plan's
+pace. Tests: `tests/power-explosion.test.mjs` (plan), the private flow test (fake clock: same frames, phase order
+and end as the plan; sound scheduled through the whole count-up; close mid-scan stops sound and explosion and shows no result bar).
+Checked: public `HUD_PRIVATE_STYLES=0` tsc and build exit 0, full suite 2491 pass / 0 fail / 2 skipped; private tsc and build exit
+0, private suite 116 / 119 (the same 3 Sodium Haze goldens). Not checked on a phone. Not done: matching BLE lag (the phone has none);
+cancel by tap during the explosion (Close ends it).
+
+---
+
+2026-12-18 UTC worker overlay-flow, follow-up (Claude Sonnet 5.5; same branch, not released, no push). Eugene on beta 1.0.405:
+the glasses run works very well; the premium phone feature's own scan is "very very short, it lacks the whole build up and the
+explosion when I do the maximum power level, and even on a normal one is shorter than expected". Cause (video
+`Record_2026-12-17-13-46-45`, 0:14-0:17: the phone count-up ran about 3 s and ended on the OVERLOAD banner): the private scan
+used 19 frames in 2.6 s instead of the glasses' 69 frames at 145 ms (about 10 s) and had no explosion. Fix: the scan now uses the
+glasses' timeline and pace, and a 200,000,000 reading adds the 10 s explosion on the phone with its boom. Public hook
+(name-neutral): `app/src/phone-extras.ts` `PhoneExtraHost.explosion` (`prepare()`, `frame(ms)` one 576 x 288 grey picture,
+`boom()`, `stop()`), wired in `app/src/main.ts` to `power-level-explosion.ts` `renderExplosionGray` (new; `renderExplosionFrame` is
+now that plus the tile cut, output unchanged) and the existing explosion sound. Checked: public `HUD_PRIVATE_STYLES=0` tsc and
+build exit 0, full suite 2490 pass / 0 fail / 2 skipped; private tsc and build exit 0, private suite 113 / 116 (the same 3 Sodium
+Haze goldens). Not checked on a phone: frame rate of the explosion (one frame costs about 90 ms on the PC, more on a phone; it
+draws the frame for the time reached, so it may look choppier than on the glasses while the sound stays on time), the boom's timing.
+Not done: no skip or cancel by tap during the explosion (Close ends it and stops the sound); no per-style glasses frame pace (the
+phone uses 145 ms).
+
+---
 2026-12-18 UTC beta 1.0.405 (bridge unchanged, 1.0.397): merged overlay-flow (Claude Sonnet 5.5, abed3f57; private 7318537): phone extra camera-first flow, shared power-level sound resume, glasses and phone runs kept apart, share an image to a Messaging chat; private library merged and copied in; built with the private library. Checked: tsc, full suite 2491 tests 2489 pass / 0 fail / 2 skipped, private tests 113/116 (the 3 Sodium Haze image failures also fail before the merge, same three tests). Changelog: Fixes and polish; sound effects play more reliably.
 
 2026-12-17 UTC contributions set up (Eugene: "okay with you doing those three things", after a Reddit user asked to contribute or fork): added CONTRIBUTING.md (issues and PRs welcome, checks to run, public-data rules, sign-up/partner links such as FMP_SIGNUP_URL are maintainer-set, premium styles not in the repo, MIT inbound = outbound). GitHub settings: main branch protection (required status check `test`, force pushes and deletion blocked, enforce_admins off so the owner's release pushes still land; a future approved history rewrite must lift the force-push block first); Actions approval for fork pull requests raised from first-time contributors to all external contributors. Already in place: test.yml runs on pull_request (not pull_request_target) with contents: read, default workflow token read-only. Not done: no CODEOWNERS, no monitoring bot (GitHub notifications suffice for now).

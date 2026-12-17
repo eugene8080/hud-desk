@@ -16,6 +16,8 @@
 // (nextReading), so the saved prime counts on every path.
 // A failing extra never stops the app: each call is guarded and logged once per failure.
 
+import type { PowerLevelRunPlan } from './power-level-explosion';
+
 // One photo from the Even app's own camera or album UI (Even Hub SDK captureImageFromCamera / pickImageFromAlbum,
 // 2026-12-17): base64 is the file's bytes (usually JPEG), without a data: prefix.
 export type PhoneImage = { name: string; mimeType: string; size: number; base64: string };
@@ -40,6 +42,13 @@ export type PhoneExtraHost = {
   // tap, and again before play(); it resolves true when audio is running. play() is a one-off run for a reading and
   // frame pace; it resolves true when the sound started, false when it was skipped (sound off, audio suspended).
   sound?: { play(value: number, frameMs: number): Promise<boolean> | void; stop(): void; unlock?(): Promise<boolean> };
+  // The plan of a power level run for this reading: the same function the glasses' run uses (power-level-explosion.ts
+  // powerLevelRunPlan) with the active HUD style's frame pace, so an extra's run has the glasses' frames and length.
+  powerRun?: { plan(value: number): PowerLevelRunPlan };
+  // The explosion of a 200,000,000 reading (power-level-explosion.ts, docs/power-explosion.md) for an extra's own run, drawn
+  // by the extra: prepare() before it starts, frame(ms) a 576 x 288 grey picture (0..255) for ms into the 10 s explosion,
+  // boom() when the first frame is shown (the boom, rumble and hiss; the build-up sound is sound.play), stop() on close.
+  explosion?: { durationMs: number; prepare(): void; frame(ms: number): { w: number; h: number; px: Uint8Array }; boom(): void; stop(): void };
   // Send a picture to a chat (chat-share.ts, bridge Messaging): offered() when the bridge has Messaging; picker() returns
   // the host's chat picker with its review and Send (phone-chat.ts sendToChatView) for one PNG. done: sent or failed;
   // close: Cancel or Close.

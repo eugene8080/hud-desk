@@ -1,5 +1,6 @@
 // Power level 200,000,000: overload, then the explosion (docs/power-explosion.md, 2026-12-16).
 import test from 'node:test';
+import { readFileSync } from 'node:fs';
 import assert from 'node:assert/strict';
 import * as sdk from '../app/node_modules/@evenrealities/even_hub_sdk/dist/index.js';
 import { appLoader } from './app-loader.mjs';
@@ -11,7 +12,7 @@ const {
 } = load('wake-word');
 const { buildPowerLevelSoundSchedule, POWER_LEVEL_SOUND_FRAME_MS } = load('power-level-sound');
 const {
-  createPowerExplosion, isPowerExplosionCancel, powerExplosionTimeline, renderBuildupFrame, renderExplosionFrame,
+  createPowerExplosion, isPowerExplosionCancel, powerExplosionTimeline, renderBuildupFrame, renderExplosionFrame, renderExplosionGray,
   explosionScene, POWER_BUILDUP_MS, POWER_EXPLOSION_MS, TAKEOVER_TILES,
   POWER_EXTERNAL_BUILDUP_GRACE_MS, SODIUM_BAND_Y0, SODIUM_BAND_H, EXPLOSION_DISSIPATE_FROM, EXPLOSION_FADED_AT,
 } = load('power-level-explosion');
@@ -452,4 +453,38 @@ test('a held wake window takes utterances without the wake word until closed', a
   await tick(0);
   assert.equal(wake.phase(), 'listening', 'the window ends at its deadline');
   wake.update(false);
+});
+
+test('the explosion as one grey picture (the phone draws it): 576 x 288, 0..255, the same frame the glasses tiles are cut from', () => {
+  const scene = explosionScene();
+  const gray = renderExplosionGray(scene, 1500);
+  assert.equal(gray.w, 576);
+  assert.equal(gray.h, 288);
+  assert.equal(gray.px.length, 576 * 288);
+  assert.ok(gray.px.some(v => v > 100), 'a fireball at 1.5 s');
+  assert.deepEqual(renderExplosionGray(scene, 1500).px, gray.px, 'a pure function of time');
+  assert.ok(renderExplosionGray(scene, 9900).px.every(v => v === 0), 'black by the end');
+});
+
+test('one run plan for the glasses and the phone: the timeline, the pace and the explosion length (Eugene, 2026-12-18)', () => {
+  const { powerLevelRunPlan, POWER_BUILDUP_FRAME_MS } = load('power-level-explosion');
+  const normal = powerLevelRunPlan(35_000, 145);
+  assert.equal(normal.timeline.length, POWER_LEVEL_TOTAL_FRAMES);
+  assert.equal(normal.frameMs, 145);
+  assert.equal(normal.buildMs, POWER_LEVEL_TOTAL_FRAMES * 145);
+  assert.ok(normal.buildMs > 9_900 && normal.buildMs < 10_100, 'about 10 s');
+  assert.deepEqual([normal.explodes, normal.explosionMs, normal.totalMs], [false, 0, normal.buildMs]);
+  // The two-band style paces its run at 125 ms: the same frames, a shorter clock.
+  assert.equal(powerLevelRunPlan(35_000, 125).buildMs, POWER_LEVEL_TOTAL_FRAMES * 125);
+  // The maximum adds the 10 s explosion; a bad pace falls back to the default.
+  const max = powerLevelRunPlan(POWER_LEVEL_MAX);
+  assert.deepEqual([max.explodes, max.explosionMs, max.frameMs], [true, POWER_EXPLOSION_MS, POWER_BUILDUP_FRAME_MS]);
+  assert.equal(max.totalMs, max.buildMs + POWER_EXPLOSION_MS);
+  assert.equal(powerLevelRunPlan(5, Number.NaN).frameMs, POWER_BUILDUP_FRAME_MS);
+  // Both runs take the plan from this function (a second copy of the numbers would drift).
+  const main = readFileSync(new URL('../app/src/main.ts', import.meta.url), 'utf8');
+  assert.ok(main.includes('const plan = powerLevelRunPlan(value, isTwoBandHud(owner) ? hudBands().frameMs : hudJarvisFrameMs(styleId));'));
+  assert.ok(main.includes('const frameMs = plan.frameMs;'));
+  assert.ok(main.includes('powerRun: { plan: value => powerLevelRunPlan(value, powerRunFrameMs()) },'));
+  assert.ok(!main.includes('const timeline = buildPowerLevelTimeline(value);'), 'the glasses no longer build their own timeline');
 });

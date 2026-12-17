@@ -33,7 +33,7 @@ import { createPowerLevelSound } from './power-level-sound';
 import { createPowerExplosionAudio, createPowerExplosionSound } from './power-level-explosion-sound';
 import { createPowerLevelSecret, POWER_LEVEL_TAP_WINDOW_MS } from './power-level-secret';
 import { createPowerExplosion, isPowerExplosionCancel, POWER_BUILDUP_FRAME_MS, POWER_BUILDUP_MS, POWER_EXPLOSION_MS, POWER_EXTERNAL_BUILDUP_GRACE_MS,
-  POWER_FIRST_FRAME_GRACE_MS, TAKEOVER_CAPTURE, TAKEOVER_TILES, type TakeoverLayout } from './power-level-explosion';
+  POWER_FIRST_FRAME_GRACE_MS, TAKEOVER_CAPTURE, TAKEOVER_TILES, explosionScene, powerLevelRunPlan, renderExplosionGray, type TakeoverLayout } from './power-level-explosion';
 import { intentFailureFromError, intentMessages, parseUnderstanding, readIntentFailure, understandVoice, voiceIntentAutoRunScore,
   type ActiveUnderstanding, type IntentAction, type IntentFailure, type IntentProvider, type IntentRanking, type IntentScreen, type Understanding } from './voice-intent';
 import { createKeyField, type KeyFieldHandle } from './phone-key-field';
@@ -12240,7 +12240,9 @@ function runPowerLevelEasterEgg(owner: TextScreen, value: number, menuPowerFallb
   return queueWakeCaption(async () => {
     if (current !== owner || glassesState.items !== page || owner.hudPage !== page) return;
     const styleId = hudHome.style().id;
-    const timeline = buildPowerLevelTimeline(value);
+    // The run's frames, pace and length come from the one plan the phone's run uses too (power-level-explosion.ts).
+    const plan = powerLevelRunPlan(value, isTwoBandHud(owner) ? hudBands().frameMs : hudJarvisFrameMs(styleId));
+    const timeline = plan.timeline;
     const stateAt = (index: number): HudJarvisState => {
       const f = timeline[index];
       return {
@@ -12279,7 +12281,7 @@ function runPowerLevelEasterEgg(owner: TextScreen, value: number, menuPowerFallb
       animator.stopLoop();
       twinLoopMode = undefined;
       animator.noteExternalTile(Array.from(fastImg.data));
-      const frameMs = hudBands().frameMs;
+      const frameMs = plan.frameMs;
       const soundFrame = powerLevelSound.start(value, frameMs);
       animator.animate({
         length: timeline.length,
@@ -12315,7 +12317,7 @@ function runPowerLevelEasterEgg(owner: TextScreen, value: number, menuPowerFallb
     }
     const cleanFull = customHud ? composeHudTiles(cleanMounted, defs) : cleanMounted;
     const pickTile = (painted: number[][]) => (customHud ? sliceHudTiles(painted, defs)[jIdx] : painted[2]);
-    const frameMs = hudJarvisFrameMs(styleId);
+    const frameMs = plan.frameMs;
     const wasOpen = !!owner.singleTileJarvisOpen;
     owner.singleTileJarvisOpen = true;
     owner.singleTileJarvisState = finalState;
@@ -14259,7 +14261,13 @@ const screenTimeout = createScreenTimeout(glassesState, () => strip?.changed(), 
 let strip: ReturnType<typeof createGlassesStrip> | undefined;
 // Phone extras (2026-12-16, phone-extras.ts): private phone-side features, switched by the licence; told when a power
 // level starts, reads, ends. None in a public build.
+// The frame pace the glasses' run uses on the active HUD style (the two-band styles' bands, else the single tile's Jarvis).
+function powerRunFrameMs(): number {
+  const id = hudHome.style().id;
+  return privateHudStyle(id)?.bands?.frameMs ?? hudJarvisFrameMs(id);
+}
 let phoneExtras: PhoneExtras | null = null;
+let phoneExplosionScene: ReturnType<typeof explosionScene> | null = null;
 // Phone-only choices the phone page reads synchronously (loaded once at start).
 // 'phone-closed' (2026-12-01): the collapsible module-page cards closed on this phone.
 // 'phone-open' (2026-12-03): the closed-by-default cards (Filters, Mailbox, Add to Reader) opened on this phone.
@@ -15104,6 +15112,16 @@ async function main() {
           play: (value, frameMs) => powerLevelSound.play(value, frameMs),
           stop: () => powerLevelSound.stop('phone extra closed'),
           unlock: () => powerLevelSound.unlock(),
+        },
+        // The run's plan for an extra's own run: the glasses' function and the active style's pace (powerRunFrameMs).
+        powerRun: { plan: value => powerLevelRunPlan(value, powerRunFrameMs()) },
+        // The 200,000,000 explosion for an extra's own run: the glasses' own frames (one grey picture) and sound.
+        explosion: {
+          durationMs: POWER_EXPLOSION_MS,
+          prepare: () => { phoneExplosionScene = explosionScene(); powerExplosionSound.prepare(); },
+          frame: ms => renderExplosionGray(phoneExplosionScene ??= explosionScene(), ms),
+          boom: () => powerExplosionSound.play('explosion'),
+          stop: () => powerExplosionSound.stop('phone extra closed'),
         },
         // A picture to a chat: the phone's own picker, review and Send (phone-chat.ts), the same bridge call as the
         // glasses picture's sheet (api.chat.shareImage, image/png).
