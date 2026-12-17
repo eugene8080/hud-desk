@@ -10,7 +10,7 @@ export type CompanyShareFormat = 'pdf' | 'images' | 'text';
 export type CompanyShareDestination = { target: 'whatsapp' } | { target: 'email'; account: string; address: string };
 export type CompanyShareOptions = { whatsapp: boolean; accounts: Array<{ id: string; address: string }>; print: boolean };
 export type CompanyShareReport = {
-  name: string; title: string; subtitle: string; source: string; content: string; omitted: string; attached: string;
+  name: string; title: string; subtitle: string; source: string; content: string; omitted: string; attached: string; caption?: string;
 };
 export type CompanyShareRequest = { target: CompanyShareDestination['target']; account?: string; format: CompanyShareFormat; report: CompanyShareReport; sendId: string };
 export type CompanyShareDelivery = {
@@ -41,11 +41,15 @@ export const companyShareUnavailable = (options: CompanyShareOptions) => [
 ];
 
 export function isCompanyShareUncertain(error: unknown): boolean {
-  return /^(delivery uncertain|send-uncertain)/i.test((error as Error).message);
+  return /^(delivery uncertain|send-uncertain|analysis-album-uncertain)/i.test((error as Error).message);
 }
 
 export function companyShareFailure(error: unknown): string {
   const reason = (error as Error).message;
+  const progress = (error as Error & { shareProgress?: { sent: number; total: number } }).shareProgress;
+  if (progress && (reason === 'analysis-album-failed' || reason === 'analysis-album-uncertain')) {
+    return t(reason === 'analysis-album-failed' ? 'marketsShareAlbumFailed' : 'marketsShareAlbumUncertain', progress.sent, progress.total);
+  }
   if (isCompanyShareUncertain(error)) return t('marketsShareUncertain');
   if (reason === 'no-self-whatsapp') return t('marketsShareNeedsMessaging');
   if (reason === 'no-self-email') return t('marketsShareNeedsEmail');
@@ -149,12 +153,12 @@ export function addCompanyShare(
   panel.prepend(button, picker);
 }
 
-// One dataset and the same chart geometry as the phone. The bridge lays out the sanitized markup on A4.
+// Use the phone's compact chart geometry so labels stay readable in the A4 columns.
 export function companyShareReport(
   doc: Document, result: ShareCompany, provider: string, period: AnalystPeriod = '2Y', now = Date.now(),
 ): CompanyShareReport {
   const { view, intraday } = result;
-  const panel = renderCompanyPanel(doc, view, provider, Math.floor((210 - 2 * 13) * 96 / 25.4), now, result, period);
+  const panel = renderCompanyPanel(doc, view, provider, 240, now, result, period, true);
   const source = panel.querySelector(':scope > .cv-source')!;
   source.remove();
   panel.querySelector('.cv-jump')?.remove();
@@ -190,6 +194,7 @@ export function companyShareReport(
   const date = new Intl.DateTimeFormat(intlLocale(), { year: 'numeric', month: 'short', day: 'numeric' }).format(now);
   return {
     name: `${view.symbol.slice(0, 60)} analysis`, title, subtitle: [priceText, date].filter(Boolean).join(' · '),
+    caption: t('marketsShareAlbumCaption', view.symbol.slice(0, 60), date, '{pages}'),
     source: source.textContent ?? '', content: panel.outerHTML, omitted: t('marketsShareChartsOmitted'), attached: t('marketsShareTextAttached'),
   };
 }

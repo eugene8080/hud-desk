@@ -12,6 +12,24 @@ export const RECENT_CHANGELOG_COUNT = 10;
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "1.0.414",
+    "date": "2026-12-17",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "Markets share: a tighter page layout, with tables and charts side by side."
+    ]
+  },
+  {
+    "version": "1.0.413",
+    "date": "2026-12-17",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "Markets share: page images arrive in WhatsApp as one album of A4 pages."
+    ]
+  },
+  {
     "version": "1.0.412",
     "date": "2026-12-17",
     "publicRelease": false,

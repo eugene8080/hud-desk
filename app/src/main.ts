@@ -573,8 +573,12 @@ let bridgeVersionSeen = ''; // the connected bridge's version for the feedback l
 let theme: ReturnType<typeof createTheme> | null = null;
 declare const __APP_VERSION__: string;
 declare const __PUBLIC_ONLY_BUILD__: boolean | undefined;
+declare const __PLUS_BUILD__: boolean | undefined;
+declare const __PHONE_APP_NAME__: string | undefined;
 const PUBLIC_ONLY_BUILD = typeof __PUBLIC_ONLY_BUILD__ !== 'undefined' && __PUBLIC_ONLY_BUILD__;
-const hasPremiumHudStyles = () => !PUBLIC_ONLY_BUILD && PREMIUM_HUD_STYLES.length > 0;
+const PLUS_BUILD = typeof __PLUS_BUILD__ !== 'undefined' && __PLUS_BUILD__;
+const PHONE_APP_NAME = typeof __PHONE_APP_NAME__ === 'string' ? __PHONE_APP_NAME__ : 'HUD Desk';
+const usesPremiumLicences = () => !PUBLIC_ONLY_BUILD && !PLUS_BUILD && PREMIUM_HUD_STYLES.length > 0;
 let hudLicenceResult: LicenceResult | null = null;
 let hudLicencePicks: string[] = [];
 
@@ -4540,10 +4544,10 @@ async function redrawHudStyle() {
   await show(s, false, true);
 }
 
-// The premium style IDs this phone's licence unlocks (installed styles only; empty without a valid licence or in a public
-// build). Phone extras decide their own entitlement from it (phone-extras.ts).
+// Glasses, phone settings and phone extras share the same entitlement list.
 function hudEntitledIds(): string[] {
-  return hasPremiumHudStyles() && hudLicenceResult?.ok ? hudLicenceResult.unlockedStyles : [];
+  if (PLUS_BUILD) return [...PREMIUM_HUD_STYLES];
+  return usesPremiumLicences() && hudLicenceResult?.ok ? hudLicenceResult.unlockedStyles : [];
 }
 
 async function applyHudEntitlements(result: LicenceResult | null, picks: string[]) {
@@ -4564,7 +4568,7 @@ async function applyHudEntitlements(result: LicenceResult | null, picks: string[
 }
 
 async function activateHudLicence(raw: string): Promise<LicenceResult> {
-  if (!hasPremiumHudStyles()) return { ok: false, error: 'unavailable' };
+  if (!usesPremiumLicences()) return { ok: false, error: 'unavailable' };
   const cleaned = raw.replace(/\s+/g, '');
   if (!cleaned) return { ok: false, error: 'empty' };
   const res = await verifyLicence(cleaned, {
@@ -4586,7 +4590,7 @@ async function removeHudLicence(): Promise<void> {
 }
 
 async function toggleHudPackPick(styleId: string): Promise<{ ok: boolean; reason?: 'limit' | 'unknown' }> {
-  if (!hasPremiumHudStyles() || !hudLicenceResult?.ok || hudLicenceResult.mode !== 'pack') {
+  if (!usesPremiumLicences() || !hudLicenceResult?.ok || hudLicenceResult.mode !== 'pack') {
     return { ok: false, reason: 'unknown' };
   }
   const toggled = togglePackPick(hudLicencePicks, styleId, hudLicenceResult.packCount, PREMIUM_HUD_STYLES);
@@ -4602,7 +4606,7 @@ async function toggleHudPackPick(styleId: string): Promise<{ ok: boolean; reason
 }
 
 function phoneHudLicenceView() {
-  if (!hasPremiumHudStyles()) return null;
+  if (!usesPremiumLicences()) return null;
   if (!hudLicenceResult) {
     return {
       status: 'none' as const,
@@ -14886,14 +14890,14 @@ function useLang(saved: string | null | undefined) {
 // A host without DOM building (the controller tests' stub page) gets the plain heading.
 function showHeading() {
   const helpVersion = document.getElementById('help-version');
-  if (helpVersion && typeof __APP_VERSION__ === 'string') helpVersion.textContent = `HUD Desk ${__APP_VERSION__}`;
+  if (helpVersion && typeof __APP_VERSION__ === 'string') helpVersion.textContent = `${PHONE_APP_NAME} ${__APP_VERSION__}`;
   const heading = document.getElementById('app-heading');
   if (!heading) return;
-  if (typeof document.createElement !== 'function' || typeof heading.replaceChildren !== 'function') { heading.textContent = sessionHeading(); return; }
+  if (typeof document.createElement !== 'function' || typeof heading.replaceChildren !== 'function') { heading.textContent = `${PHONE_APP_NAME} ${__APP_VERSION__}`; return; }
   const version = document.createElement('span');
   version.className = 'ver';
   version.textContent = __APP_VERSION__;
-  heading.replaceChildren('HUD Desk', version);
+  heading.replaceChildren(PHONE_APP_NAME, version);
 }
 
 // Phone Settings language change: redraw the glasses screen that shows
@@ -14983,7 +14987,7 @@ async function loadPreferences() {
   hudStart = hudStartOn(await prefs.get(HUD_START_KEY));
   hudLicenceResult = null;
   hudLicencePicks = [];
-  if (hasPremiumHudStyles()) {
+  if (usesPremiumLicences()) {
     try {
       const savedLicence = (await prefs.get(HUD_LICENCE_KEY))?.trim() ?? '';
       hudLicencePicks = parseLicencePicks(await prefs.get(HUD_LICENCE_PICKS_KEY));
@@ -14999,7 +15003,7 @@ async function loadPreferences() {
       hudLicenceResult = { ok: false, error: 'unavailable' };
     }
   }
-  hudHome.setUnlockedPremiumStyles(hudLicenceResult?.ok ? hudLicenceResult.unlockedStyles : []);
+  hudHome.setUnlockedPremiumStyles(hudEntitledIds());
   phoneExtras?.setEntitlements(hudEntitledIds());
   await restoreHudStylePrefs(prefs, hudHome.installedStyles(), {
     setOverridesFor: (id, raw, style) => hudHome.setOverridesFor(id, parseOverrides(raw, style.design, hudHome.hud)),
@@ -15183,7 +15187,7 @@ async function main() {
     save: saveHudOverrides,
     styles: () => hudHome.styles().map(s => ({ id: s.id, name: s.name, resetLabel: s.resetLabel, perspective: s.perspective, twoBand: s.twoBand })),
     allStyles: () => {
-      if (!hasPremiumHudStyles()) {
+      if (!usesPremiumLicences()) {
         return hudHome.styles().map(s => ({ id: s.id, name: s.name, resetLabel: s.resetLabel, perspective: s.perspective, twoBand: s.twoBand }));
       }
       const unlocked = new Set(hudHome.styles().map(s => s.id));
@@ -15199,7 +15203,7 @@ async function main() {
         };
       });
     },
-    previewStyle: id => (hasPremiumHudStyles() ? hudHome.previewStyle(id) : null),
+    previewStyle: id => (usesPremiumLicences() ? hudHome.previewStyle(id) : null),
     licence: phoneHudLicenceView,
     activateLicence: activateHudLicence,
     removeLicence: removeHudLicence,
@@ -15274,7 +15278,7 @@ async function main() {
     label: key => tr(key),
   });
   void strip.start().catch(e => diag((e as Error).message));
-  // Phone extras (phone-extras.ts): none in a public build. An extra mounts only once the licence entitles it
+  // Phone extras (phone-extras.ts): none in a public build. An extra mounts only once the build or licence entitles it
   // (hudEntitledIds); a failing one must not stop the app starting.
   if (privatePhoneExtras.length) {
     try {

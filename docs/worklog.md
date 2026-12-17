@@ -18,6 +18,35 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 2026-12-18 UTC worker links-help (Claude Sonnet 5.5, task `task_49defeeffae4`): money links open in place, the last page returns, Settings > Help rows. `app/src/in-place-link.ts` holds the explicit list (`IN_PLACE_LINKS`: FMP sign-up, Twelve Data sign-up, premium purchase URL, Buy Me a Coffee, feedback form; matched by https origin and path); `installExternalUrls` navigates those with `location.assign` after saving the page, all other links keep the Copy dialog. A line "Opens here. Reopen HUD Desk to come back." (nine languages) sits under the Markets key sign-up and the HUD Buy button and the two Help rows. `app/src/last-page.ts` saves the phone page (home or Settings) and scroll under `last-page` before an in-place link and on visibilitychange/pagehide, and restores it after the HUD preview page at cold open; invalid, older than 24 h or unknown state is ignored; nothing is written before the restore ran. Help rows (`app/src/help-links.ts`, `app/src/support-links.ts`): Support HUD Desk (`BMC_URL`) and Send feedback / Report a bug (`FEEDBACK_FORM_URL`) are empty constants, so both rows are hidden; Report on GitHub copies a prefilled new-issue URL. Prefill parameter names and the form mapping: `docs/feedback.md`. `tests/phone-navigation.test.mjs` now allows `location.assign` in `app/src/in-place-link.ts` only. Tests: `tests/links-help.test.mjs`. NOT done: the Markets company view scroll is not saved apart from the page scroll; the Even app version is not known to the page (sent as `unknown`); no beta, no push; coordinator to set `BMC_URL`, `FEEDBACK_FORM_URL`, `PREMIUM_BUY_URL` and the FMP affiliate link.
 
+2026-12-18 UTC beta 1.0.414 (bridge 1.0.414): merged plus-app (Codex, b1900af3): HUD Desk+ build variant (com.eugene8080.huddeskplus, premium unlocked at build time), plus:pack/create/update, masked BMC tester sync (dry run default); the HUD Desk+ app is NOT created yet (waits for Even's answer on supporter betas and the BMC page). Merged share-analysis (Codex, b0977e36): A4 print layout in two-column rows, 2x2 charts, analysts summary beside the ANR chart (Demo 5 -> 4 pages). Built with the private library. Checked: tsc, full suite 2542 tests 2540 pass / 0 fail, private 129/132 (same 3 Sodium Haze image failures). Bridge restarted.
+
+2026-12-17 UTC worker Markets A4 print layout (Codex GPT-6, task `task_4dd8aa96ca0b`): bridge 1.0.414 gives PDF
+and A4 images the same column layout. Intraday and Valuation are paired. Forward multiples and Quarterly EPS are
+paired, with Fiscal years below when three tables cannot fit. EPS, GAAP EBIT, segment revenue and segment EBIT
+form a two-by-two grid. The analyst summary sits beside the target, price and spread plots, and the broker table
+uses the full width. Segment data tables, source and page numbers are retained. Fabrikam, the NVDA Demo stand-in,
+went from five to four A4 pages. Sampled table cells, legend text and chart values measured about 22 px of visible
+ink in 1,131 × 1,600 PNGs. All four previews reached Telegram. The full development suite recorded 2,532 passes
+and two skips with no failures. After merging main, the app build, 61 focused tests and G2/SMTP share checks
+passed. PDF text stayed inside the page bounds for all six Demo equities in English, German and Italian.
+The print uses the current palette while the design-system token work is on its own branch. No release or restart.
+
+2026-12-18 UTC beta 1.0.413 (bridge 1.0.413): merged share-analysis (Codex, 6afda8b3): WhatsApp Images sends one inline photo per A4 page in order (caption on page 1 only, resumable without duplicates), email keeps one message with all page PNGs, last page rebalanced (>= 30 % fill). Worker: 22 px table ink after downscaling to 1600 px; PNG 1.47 MB vs JPEG 3.38 MB, so PNG. Checked: tsc, full suite 2533 tests 2531 pass / 0 fail. Bridge restarted. Open: album grouping and WhatsApp recompression on the phone.
+
+2026-12-17 UTC worker plus-app (Codex GPT-6, task `task_a33d77884d86`): added the HUD Desk+ build and release commands, a separate generated Even Hub manifest, and supporter tester sync with a dry run, masked addresses, and local invitation ownership. Packed 1.0.412 with the private library and verified the package ID and phone heading. TypeScript, the normal app build, both local packs and focused Plus tests passed. The full suite ran 2,540 tests with 2,538 passes, zero failures and two skips. The workspace doctor reported missing local Whisper files. The BMC API documents membership messages. A pilot must confirm a private membership message or an API-backed question field before automated invitations. Even's approval of the unpublished supporter use remains open. The coordinator owns creation, upload, beta promotion, live tester sync and push. See `docs/supporters.md`.
+
+2026-12-17 UTC worker WhatsApp company analysis photos (Codex GPT-6, task `task_87a1f87ba21c`): bridge 1.0.413
+sends one inline PNG per A4 page in order, with a caption on page one. After a refusal, the same share resumes at
+the failed page within the bridge's ten-minute send window. An uncertain delivery stops the share and asks the
+user to check WhatsApp. Email Images still sends one message with all PNGs. PDF and PNG share larger table text
+and move whole broker rows to fill short final pages. At 1,131 × 1,600 px, sampled broker lettering measured 22 px
+of visible ink in a downscaled render. The seven 48-broker Demo pages were 115–304 kB each, 1.47 MB as PNG versus
+3.38 MB as quality-92 JPEG. The 38-broker regression filled at least 30% of the last page. All seven Demo previews
+were sent to Telegram. Beeper Desktop's live API 5.0.0 schema confirmed the outbound attachment type `image`.
+The app build and G2/SMTP checks passed. The full suite during development passed 2,526 tests with two skips.
+The final focused company-share and Beeper run passed 62 tests, and the updated phone retry test passed.
+WhatsApp album display and phone-side compression await an on-device beta check. No release or restart.
+
 2026-12-18 UTC beta 1.0.412 (bridge 1.0.412): merged share-analysis fix (Codex, 45121e09): the Images format sends PNG pages (one email with every page; WhatsApp one stitched PNG document), PDF stays separate; Markdown email is multipart with aligned monospace HTML tables, plain text and the .md attachment; WhatsApp text in code fences. Merged overlay-flow follow-up 4 (private 72b9ab6; public worklog squashed as 470c12a2): pinch anywhere sizes only the globe (0.4x-3x), double tap resets, the saved image uses the same size. Built with the private library. Checked: tsc, full suite 2526 tests 2524 pass / 0 fail, private suite (same 3 Sodium Haze image failures). Bridge restarted. Open: Eugene's check of PNG and PDF in WhatsApp and table alignment in Gmail web and mobile.
 
 2026-12-17 UTC worker share-analysis format fix (Codex GPT-6, task `task_2d49d62ec934`): Beta 1.0.411 forwarded

@@ -894,21 +894,26 @@ The settings (chosen provider, watchlists) are in `.local/markets/settings.json`
 
 Choose **Share** on the phone's company view or from the G2 company menu. Pick a
 format and one of your own destinations, then confirm. PDF is the default and the app
-remembers the last format across phone and glasses. Each share sends one email or one
-WhatsApp message.
+remembers the last format across phone and glasses.
 
 - **PDF** sends one searchable A4 portrait document with vector charts.
-- **A4 images** attaches separate PNG pages to one email. WhatsApp receives the same A4
-  pages together as one PNG document, with the page boundaries kept.
+- **A4 images** attaches separate PNG pages to one email. WhatsApp receives each A4 page
+  as an inline photo, in order, with a caption on the first photo. If a page is refused,
+  the share stops. Retry from the same share screen within 10 minutes to continue from
+  that page. If delivery is uncertain, check the chat before sharing again.
 - **Text (Markdown)** puts the tables and source in the email body with a Markdown
   attachment. The HTML email uses monospace tables that scroll sideways when needed.
   WhatsApp receives the tables in monospace code blocks. Longer reports go as one
   Markdown attachment. The text explains that the charts are omitted.
 
-PDF and PNG use the same layout with the ticker, company name, date, page numbers and source
-data time on each page. Broker tables continue at row boundaries with the column headings
-repeated. The paired PC uses its installed Chrome or Edge for print output. Text also works
-when the PC has neither browser. Demo mode simulates delivery in the app.
+PDF and PNG use the same A4 layout with the ticker, company name, date, page numbers and source
+data time on each page. The first row pairs Intraday with Valuation, and the next row fits Forward
+multiples, Quarterly EPS and Fiscal years into as many columns as their text allows. The four
+financial charts form a two-by-two grid when they fit. The analyst summary sits beside its
+target, price and spread charts. The full-width broker table repeats its column headings at page
+breaks. WhatsApp photos are rendered at a 1,600 px long side. The paired PC uses its installed
+Chrome or Edge for print output. Text also works without either browser. Demo mode simulates
+delivery in the app.
 
 For email, open **Settings > Email**, expand **Email accounts > Advanced > Add a mailbox**,
 and copy the setup command for your mail provider. Run it on the PC hosting your bridge.
