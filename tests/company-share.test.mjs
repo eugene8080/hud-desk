@@ -13,10 +13,18 @@ import { appLoader } from './app-loader.mjs';
 const load = appLoader();
 const { addCompanyShare, companyShareReport } = load('company-share');
 const { sampleMarkets } = load('markets-demo');
-const demo = () => {
+const demo = (brokerCount = 0) => {
   const { document } = parseHTML('<html><body></body></html>');
   const symbol = 'NWTR US Equity';
   const company = { view: sampleMarkets.company(symbol), intraday: sampleMarkets.intraday(symbol) };
+  if (brokerCount) {
+    const analysts = company.view.analysts;
+    const brokers = Array.from({ length: brokerCount }, (_, i) => {
+      const broker = analysts.brokers[i % analysts.brokers.length];
+      return { ...broker, firm: `Broker ${i + 1} ${broker.firm}` };
+    });
+    company.view = { ...company.view, analysts: { ...analysts, brokers, brokerCount } };
+  }
   return companyShareReport(document, company, 'demo', '2Y', Date.parse('2026-12-17T10:01:00Z'));
 };
 const png = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ipE8AAAAASUVORK5CYII=', 'base64');
@@ -46,6 +54,7 @@ test('Chromium prints searchable A4 PDF and the same PNG pages, with table conti
       `<section><h5>Continuation test</h5><table class="cv-table"><thead><tr><th>Firm fixture</th><th>Count</th></tr></thead><tbody>${rows}</tbody></table></section></div>`) });
     const [pdf] = await printAnalysis(layout, 'pdf');
     const images = await printAnalysis(layout, 'images');
+    const photos = await printAnalysis(layout, 'whatsapp-images');
     assert.ok(pdf.length < 1024 * 1024);
     const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
     const task = getDocument({ data: new Uint8Array(pdf), verbosity: 0 });
@@ -53,26 +62,61 @@ test('Chromium prints searchable A4 PDF and the same PNG pages, with table conti
     try {
       assert.ok(doc.numPages >= 3);
       assert.equal(images.length, doc.numPages);
+      assert.equal(photos.length, doc.numPages);
       const texts = [];
       for (let i = 1; i <= doc.numPages; i++) {
         const page = await doc.getPage(i);
         const { width, height } = page.getViewport({ scale: 1 });
         assert.ok(Math.abs(width - 595.28) < 1 && Math.abs(height - 841.89) < 1);
-        const printed = (await page.getTextContent()).items.map(item => item.str).join(' ');
+        const items = (await page.getTextContent()).items;
+        const printed = items.map(item => item.str).join(' ');
         assert.match(printed, /NWTR US/);
         assert.match(printed, /Source Demo data/);
         assert.match(printed, new RegExp(`\\b${i}\\s*\\/\\s*${doc.numPages}\\b`));
         texts.push(printed);
         assert.ok(Math.abs(images[i - 1].readUInt32BE(16) - 1587) < 3);
         assert.ok(Math.abs(images[i - 1].readUInt32BE(20) - 2245) < 3);
+        assert.ok(Math.abs(photos[i - 1].readUInt32BE(16) - 1131) < 3);
+        assert.ok(Math.abs(photos[i - 1].readUInt32BE(20) - 1600) < 3);
+        const rows = items.filter(item => /^Fixture row /.test(item.str));
+        for (const row of rows) assert.ok(row.height * 1600 / height >= 22);
+        if (i === doc.numPages) assert.ok(height - rows.at(-1).transform[5] >= height * 0.30);
       }
       assert.equal(texts.join(' ').match(/Fixture row \d+\b/g).length, 100);
       assert.ok(texts.filter(text => text.includes('Firm fixture')).length >= 2);
     } finally { await task.destroy(); }
-    const [imageSheet] = await printAnalysis(analysisLayout(report), 'image-sheet');
-    assert.equal(imageSheet.subarray(1, 4).toString(), 'PNG');
-    assert.ok(imageSheet.readUInt32BE(20) > images[0].readUInt32BE(20));
   });
+
+test('the last broker page fills at least 30 percent of the printable body', { skip: !analysisBrowser() }, async () => {
+  const brokerCount = 38;
+  const layout = analysisLayout(demo(brokerCount));
+  const [pdf] = await printAnalysis(layout, 'pdf');
+  const photos = await printAnalysis(layout, 'whatsapp-images');
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const task = getDocument({ data: new Uint8Array(pdf), verbosity: 0 });
+  const doc = await task.promise;
+  try {
+    assert.equal(photos.length, doc.numPages);
+    const brokerNumbers = [];
+    for (let i = 1; i <= doc.numPages; i++) {
+      const page = await doc.getPage(i);
+      const { height } = page.getViewport({ scale: 1 });
+      const { items } = await page.getTextContent();
+      const rows = items.filter(item => /^Broker \d+\b/.test(item.str));
+      brokerNumbers.push(...rows.map(item => Number(item.str.match(/^Broker (\d+)/)[1])));
+      if (i === doc.numPages) {
+        const heading = items.find(item => item.str === 'Analysts');
+        const footer = items.find(item => item.str.startsWith('Source Demo data'));
+        assert.ok(rows.length > 3);
+        const lowest = Math.min(...items.filter(item => item.transform[5] > footer.transform[5] + 14).map(item => item.transform[5]));
+        const fraction = (heading.transform[5] - lowest) / (heading.transform[5] - footer.transform[5]);
+        assert.ok(fraction >= 0.30, `last broker page fill: ${fraction}`);
+        assert.ok(rows.every(row => row.height * 1600 / height >= 22));
+      }
+    }
+    assert.deepEqual(brokerNumbers, Array.from({ length: brokerCount }, (_, i) => i + 1));
+  } finally { await task.destroy(); }
+});
 
 test('phone shows available mailboxes and formats, remembers format, and sends once after confirmation', async () => {
   const { document } = parseHTML('<main></main>');
@@ -80,10 +124,10 @@ test('phone shows available mailboxes and formats, remembers format, and sends o
   const sends = [];
   let options = { whatsapp: true, print: true, accounts: [{ id: 'personal', address: 'owner@example.test' }, { id: 'work', address: 'work@example.test' }] };
   let format = 'pdf';
-  let fail = false;
+  let failure;
   addCompanyShare(panel, { view: { symbol: 'NWTR US Equity' } }, 'demo', () => ({
     options: async () => options, format: () => format, remember: value => { format = value; },
-    send: async (...args) => { if (fail) throw new Error('fixture refusal'); sends.push(args); },
+    send: async (...args) => { sends.push(args); if (failure) throw failure; },
   }), demo);
   const click = async title => {
     const button = [...panel.querySelectorAll('button')].find(node => node.textContent === title && !node.hidden);
@@ -106,12 +150,24 @@ test('phone shows available mailboxes and formats, remembers format, and sends o
   await click('Share');
   assert.equal(panel.querySelector('[aria-pressed="true"]').textContent, 'A4 images');
   await click('Send to my WhatsApp');
-  assert.match(panel.querySelector('[role=status]').textContent, /one PNG file/);
-  fail = true;
+  assert.match(panel.querySelector('[role=status]').textContent, /each A4 page is sent as a photo/i);
+  const shareProgress = { sent: 1, total: 3 };
+  failure = Object.assign(new Error('analysis-album-failed'), { shareProgress });
   await click('Send');
-  assert.match(panel.querySelector('[role=status]').textContent, /fixture refusal/);
+  assert.match(panel.querySelector('[role=status]').textContent, /Sent 1 of 3 pages\. Retry to continue\./);
+  failure = undefined;
+  await click('Send');
+  assert.equal(sends.at(-1)[3], sends.at(-2)[3]);
+  assert.equal(sends.at(-1)[2], sends.at(-2)[2]);
   await click('Close');
-  fail = false;
+  await click('Share');
+  await click('Send to my WhatsApp');
+  failure = Object.assign(new Error('analysis-album-uncertain'), { shareProgress });
+  await click('Send');
+  assert.match(panel.querySelector('[role=status]').textContent, /Sent 1 of 3 pages\. Check WhatsApp/);
+  assert.ok([...panel.querySelectorAll('button')].every(button => button.textContent !== 'Send'));
+  await click('Close');
+  failure = undefined;
   for (const [label, expected] of [['PDF', 'pdf'], ['Text (Markdown)', 'text']]) {
     await click('Share');
     await click(label);
@@ -134,12 +190,12 @@ function bridge(t) {
     id, type, accountID: 'fixture', title: 'Message yourself', participants: { items, total: items.length, hasMore: false },
   });
   const state = { rows: [chatItem(otherChat, [self, notSelf]), chatItem(ownChat, [self, ownPhone])], profile: address };
-  const chatWrites = [], uploads = [], mailWrites = [], rawMails = [], printed = [];
+  const chatWrites = [], chatAttempts = [], uploads = [], mailWrites = [], rawMails = [], printed = [];
   const server = createBridge({
     token: 'fixture', privateHosts: ['device.example.test'], beeperConfig: {},
     analysisShareOptions: { hasPrinter: () => true, printer: async (_, format) => {
       printed.push(format);
-      return format === 'pdf' ? [fakePdf] : format === 'image-sheet' ? [png] : [png, png, png];
+      return format === 'pdf' ? [fakePdf] : [png, png, png];
     } },
     beeperOptions: { clientOptions: { readToken: async () => 'fixture', transport: async (url, { body }) => {
       if (url.pathname === '/v1/accounts') return Response.json([{ accountID: 'fixture', bridge: { type: 'whatsapp' }, user: { ...self, phoneNumber: ownPhone.phoneNumber } }]);
@@ -148,7 +204,13 @@ function bridge(t) {
         uploads.push(JSON.parse(body));
         return Response.json({ uploadID: 'fixture-upload' });
       }
-      chatWrites.push([decodeURIComponent(url.pathname), JSON.parse(body)]);
+      const write = [decodeURIComponent(url.pathname), JSON.parse(body)];
+      chatAttempts.push(write);
+      if (state.refuse?.(write[1])) return Response.json({ error: 'fixture refusal' }, { status: 400 });
+      if (state.disconnect?.(write[1])) throw new Error('fixture disconnect');
+      if (state.invalidReply?.(write[1])) return new Response('invalid JSON');
+      if (state.serverError?.(write[1])) return Response.json({}, { status: 500 });
+      chatWrites.push(write);
       return Response.json({ pendingMessageID: 'fixture-message' });
     } } },
     mailConfig: { windowDays: 30, refreshSeconds: 120, oauthClientFile: 'fixture.json',
@@ -182,7 +244,7 @@ function bridge(t) {
   const send = (target, format = 'pdf', extra = {}, headers) => request({
     target, format, ...(target === 'email' && { account: 'first' }), report: demo(), sendId: 'fixture-001', ...extra,
   }, headers);
-  return { request, send, chatWrites, uploads, mailWrites, rawMails, printed, state, ownChat, otherChat, address, chatItem, self, ownPhone, notSelf };
+  return { request, send, chatWrites, chatAttempts, uploads, mailWrites, rawMails, printed, state, ownChat, otherChat, address, chatItem, self, ownPhone, notSelf };
 }
 
 test('three A4 PNGs arrive in one self-addressed Gmail message, and a repeated share is deduplicated', async t => {
@@ -208,21 +270,89 @@ test('three A4 PNGs arrive in one self-addressed Gmail message, and a repeated s
   assert.deepEqual(h.mailWrites[1].attachments.map(part => [part.contentType, part.content]), [['application/pdf', fakePdf]]);
 });
 
-test('WhatsApp sends Images as one full-size PNG document and PDF as one PDF, deduplicating repeats', async t => {
+test('WhatsApp sends consecutive inline A4 PNGs with one caption and deduplicates the album', async t => {
   const h = bridge(t);
   assert.equal((await h.send('whatsapp', 'images')).status, 200);
   assert.equal((await h.send('whatsapp', 'images')).status, 200);
-  assert.deepEqual(h.printed, ['image-sheet']);
-  assert.equal(h.chatWrites.length, 1);
-  assert.equal(h.chatWrites[0][0], `/v1/chats/${h.ownChat}/messages`);
-  assert.equal(h.chatWrites[0][1].attachment.mimeType, 'image/png');
-  assert.equal(h.chatWrites[0][1].attachment.type, 'file');
-  assert.deepEqual(Buffer.from(h.uploads[0].content, 'base64'), png);
+  assert.deepEqual(h.printed, ['whatsapp-images']);
+  assert.equal(h.chatWrites.length, 3);
+  h.chatWrites.forEach(([path, { text, attachment }], i) => {
+    assert.equal(path, `/v1/chats/${h.ownChat}/messages`);
+    assert.equal(attachment.mimeType, 'image/png');
+    assert.equal(attachment.type, 'image');
+    assert.match(attachment.fileName, new RegExp(`${i + 1}-of-3\\.png$`));
+    assert.equal(text, i === 0 ? 'NWTR US Equity analysis, 17 Dec 2026, 3 pages' : undefined);
+    assert.deepEqual(Buffer.from(h.uploads[i].content, 'base64'), png);
+  });
   assert.equal((await h.send('whatsapp', 'pdf', { sendId: 'fixture-pdf' })).status, 200);
-  assert.deepEqual(h.printed, ['image-sheet', 'pdf']);
-  assert.equal(h.chatWrites.length, 2);
-  assert.equal(h.chatWrites[1][1].attachment.mimeType, 'application/pdf');
-  assert.deepEqual(Buffer.from(h.uploads[1].content, 'base64'), fakePdf);
+  assert.deepEqual(h.printed, ['whatsapp-images', 'pdf']);
+  assert.equal(h.chatWrites.length, 4);
+  assert.equal(h.chatWrites[3][1].attachment.mimeType, 'application/pdf');
+  assert.deepEqual(Buffer.from(h.uploads[3].content, 'base64'), fakePdf);
+});
+
+test('WhatsApp stops at a refused page and retries from that page without repeating delivered pages', async t => {
+  const h = bridge(t);
+  const page = ([, request]) => Number(request.attachment.fileName.match(/(\d+)-of-3/)[1]);
+  h.state.refuse = request => request.attachment.fileName.includes('2-of-3');
+  const failed = await h.send('whatsapp', 'images');
+  assert.equal(failed.answer.error, 'analysis-album-failed');
+  assert.deepEqual(failed.answer.shareProgress, { sent: 1, total: 3 });
+  assert.deepEqual(h.chatAttempts.map(page), [1, 2]);
+  h.state.refuse = undefined;
+  assert.equal((await h.send('whatsapp', 'images')).status, 200);
+  assert.equal((await h.send('whatsapp', 'images')).status, 200);
+  assert.deepEqual(h.chatAttempts.map(page), [1, 2, 2, 3]);
+  assert.deepEqual(h.chatWrites.map(page), [1, 2, 3]);
+});
+
+test('another WhatsApp photo share cannot interleave with an album in progress', async () => {
+  const pending = Promise.withResolvers();
+  const started = Promise.withResolvers();
+  const deliveries = [];
+  const routes = analysisShareRoutes({
+    chat: {
+      selfWhatsApp: async () => ({ id: 'owner', limits: { caption: 1024 } }),
+      async share({ file, sendId }) {
+        const { name } = await file();
+        deliveries.push({ name, sendId });
+        if (deliveries.length === 1) {
+          started.resolve();
+          await pending.promise;
+        }
+        return { ok: true };
+      },
+    },
+    printer: async () => [png, png],
+  });
+  const input = { target: 'whatsapp', format: 'images', report: demo(), sendId: 'fixture-first' };
+  const send = data => routes['POST /api/markets/share'](new URLSearchParams(), data);
+  const first = send(input);
+  await started.promise;
+  try {
+    assert.strictEqual(send(input), first);
+    assert.throws(() => send({ ...input, sendId: 'fixture-second' }), /analysis-print-busy/);
+    assert.equal(deliveries.length, 1);
+  } finally { pending.resolve(); }
+  await first;
+  assert.match(deliveries[0].sendId, /-1$/);
+  assert.equal(deliveries[1].sendId, deliveries[0].sendId.replace(/-1$/, '-2'));
+});
+
+test('WhatsApp cannot replay an album when a page has an uncertain delivery', async t => {
+  for (const mode of ['disconnect', 'invalidReply', 'serverError']) {
+    await t.test(mode, async t => {
+      const h = bridge(t);
+      h.state[mode] = request => request.attachment.fileName.includes('2-of-3');
+      const uncertain = await h.send('whatsapp', 'images');
+      assert.equal(uncertain.answer.error, 'analysis-album-uncertain');
+      assert.deepEqual(uncertain.answer.shareProgress, { sent: 1, total: 3 });
+      h.state[mode] = undefined;
+      assert.deepEqual(await h.send('whatsapp', 'images'), uncertain);
+      assert.equal(h.chatAttempts.length, 2);
+      assert.equal(h.chatWrites.length, 1);
+    });
+  }
 });
 
 test('Markdown appears in the email and attachment, or in one WhatsApp message with an attachment only if too long', async t => {

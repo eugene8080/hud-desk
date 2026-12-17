@@ -80,7 +80,7 @@ const assetURL = value => typeof value === 'string' && value.length <= 4096 &&
 // .../resources/messages/methods/send; added in Desktop API v4.2.499, 2026-01-23): a file is uploaded
 // first, POST /v1/assets/upload/base64 { content, fileName, mimeType } -> { uploadID, ..., error? }, then
 // sent with the message, POST /v1/chats/{chatID}/messages { text?, attachment: { uploadID, fileName,
-// mimeType } } -> { chatID, pendingMessageID }. One attachment per message. The bridge uploads
+// mimeType, type? } } -> { chatID, pendingMessageID }. Outgoing photos use type 'image'. The bridge uploads
 // only the types below. text/plain (2026-12-02,
 // task share-article-text): a web article too long for one message goes as a .txt file, which a phone
 // opens with its own text viewer (a .md needs a Markdown app on Android).
@@ -168,12 +168,12 @@ function permitted(method, path, body, query) {
       if (method === 'POST' && (sameKeys(body, ['attachment']) ||
           (sameKeys(body, ['text', 'attachment']) && text(body.text) && utf8Length(body.text) <= MAX_SHARE_TEXT_BYTES))) {
         const { attachment } = body;
-        const document = sameKeys(attachment, ['uploadID', 'fileName', 'mimeType', 'type']) &&
-          attachment.type === 'file' && attachment.mimeType === 'image/png';
-        if ((sameKeys(attachment, ['uploadID', 'fileName', 'mimeType']) || document) && uploadId(attachment.uploadID) &&
+        const image = sameKeys(attachment, ['uploadID', 'fileName', 'mimeType', 'type']) &&
+          attachment.type === 'image' && attachment.mimeType === 'image/png';
+        if ((sameKeys(attachment, ['uploadID', 'fileName', 'mimeType']) || image) && uploadId(attachment.uploadID) &&
             shareFileName(attachment.fileName) && SHARE_TYPES.has(attachment.mimeType)) {
           const file = { uploadID: attachment.uploadID, fileName: attachment.fileName, mimeType: attachment.mimeType,
-            ...(document && { type: 'file' }) };
+            ...(image && { type: 'image' }) };
           return JSON.stringify(Object.hasOwn(body, 'text') ? { text: body.text, attachment: file } : { attachment: file });
         }
       }
@@ -236,7 +236,7 @@ export function createBeeperClient(tokenFile, {
         await sleep(Math.min(3000, wait));
         continue;
       }
-      if (response.status >= 500 && (body?.replyToMessageID || body?.reactionKey)) {
+      if (response.status >= 500 && (body?.replyToMessageID || body?.reactionKey || body?.attachment?.type === 'image')) {
         throw new BeeperError('send-uncertain', 502);
       }
       throw new BeeperError(response.status === 401 || response.status === 403 ? 'beeper-auth' : 'beeper-request', 502);
@@ -634,15 +634,19 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
         const uploaded = await request('POST', uploadPath, { body: { content: bytes.toString('base64'), fileName: name, mimeType } });
         if (!uploadId(uploaded?.uploadID) || uploaded.error) throw new BeeperError('upload-failed', 502);
         attachment = { uploadID: uploaded.uploadID, fileName: name, mimeType,
-          ...(upload.asDocument === true && mimeType === 'image/png' && { type: 'file' }) };
+          ...(upload.asImage === true && mimeType === 'image/png' && { type: 'image' }) };
       }
       let sent;
       try {
         sent = await request('POST', messagePath(chatId), { body: attachment
           ? (text(message) ? { text: message, attachment } : { attachment }) : { text: message } });
       } catch (error) {
-        // No answer: the message may have arrived. Every other failure is Beeper's refusal.
-        if (error?.code === 'beeper-network') { uncertain = true; throw new BeeperError('delivery uncertain', 502); }
+        // A photo can have been accepted even if Beeper lost its reply or returned an invalid one.
+        if (error?.code === 'beeper-network' || error?.code === 'send-uncertain' ||
+            (attachment?.type === 'image' && error?.code === 'beeper-response')) {
+          uncertain = true;
+          throw new BeeperError('delivery uncertain', 502);
+        }
         throw error;
       }
       if (!text(sent?.pendingMessageID)) { uncertain = true; throw new BeeperError('delivery uncertain', 502); }

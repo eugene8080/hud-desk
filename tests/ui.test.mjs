@@ -1403,7 +1403,7 @@ test('Markets share on glasses picks and remembers a format, confirms a self des
   assert.match(choices, /Email to me/);
   await h.pickRow(1);
   assert.match(voiceBody(h), /For your own use/);
-  assert.match(voiceBody(h), /one PNG file/);
+  assert.match(voiceBody(h), /each A4 page is sent as a photo/i);
   assert.equal(sends.length, 0);
   await h.tap();
   assert.match(voiceBody(h), /Sent to your WhatsApp/);

@@ -71,7 +71,7 @@ const css = `
   html, body { margin: 0; background: var(--surface); color: var(--text); font: 13px/1.36 Arial, sans-serif;
     -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   ${phoneCharts}
-  .sheet { width: 210mm; height: calc(297mm - 1px); padding: 12mm 13mm; display: flex;
+  .sheet { width: 210mm; height: calc(297mm - 1px); padding: 9mm 10mm; display: flex;
     flex-direction: column; break-after: page; overflow: hidden; }
   .sheet:last-child { break-after: auto; }
   header { flex: none; border-bottom: 1px solid var(--line); padding-bottom: 7px; margin-bottom: 10px; }
@@ -84,8 +84,13 @@ const css = `
   footer span:last-child { white-space: nowrap; }
   .print-block { display: flow-root; margin-bottom: 9px; }
   .cv h5 { margin-top: 4px; }
-  .cv-table :is(th, td) { white-space: normal; overflow-wrap: anywhere; vertical-align: top; }
+  .cv-table { font-size: 21.5px; line-height: 1.14; }
+  .cv-table :is(th, td) { padding-block: 1px; white-space: normal; overflow-wrap: anywhere; vertical-align: top; }
   .cv-table .num { white-space: nowrap; }
+  .cv-brokers-table { font-family: Arial, sans-serif; }
+  .cv-brokers-table :is(th, td) { overflow-wrap: break-word; }
+  .cv-brokers-table td:nth-child(4) { white-space: normal; }
+  .cv-brokers-table tbody tr:nth-child(even) { background: #f3f4f5; }
   .cv-scroll, .cv-brokers-scroll { max-height: none; overflow: visible; }
   figcaption { font-weight: 600; }
   .cv .cv-legend.cv-legend-rows { display: flex; gap: 3px 12px; align-items: baseline; }
@@ -108,6 +113,7 @@ export function paginateAnalysis() {
   const template = document.querySelector('#sheet');
   const content = document.querySelector('#content').content.firstElementChild;
   const sheets = [];
+  const tableParts = new WeakMap();
   let main;
   function newSheet() {
     const sheet = template.content.firstElementChild.cloneNode(true);
@@ -116,7 +122,10 @@ export function paginateAnalysis() {
     document.body.append(sheet);
     main = sheet.querySelector('main');
   }
-  const fits = () => main.scrollHeight <= main.clientHeight;
+  const fits = (page = main) => page.scrollHeight <= page.clientHeight;
+  const fill = page => page.lastElementChild
+    ? (page.lastElementChild.getBoundingClientRect().bottom - page.getBoundingClientRect().top) / page.clientHeight
+    : 0;
   function block(section) {
     const wrapper = document.createElement('div');
     wrapper.className = 'print-block';
@@ -128,33 +137,62 @@ export function paginateAnalysis() {
   for (const section of Array.from(content?.children ?? [])) {
     const element = block(section);
     if (fits()) continue;
-    if (main.children.length > 1) {
-      newSheet();
-      main.append(element);
-      if (fits()) continue;
-    }
-    element.remove();
     const table = section.querySelector('table');
     const tbody = table?.querySelector('tbody');
-    if (!tbody || section.querySelector('svg') || section.querySelectorAll('table').length !== 1) throw new Error('analysis-page-limit');
+    if (!tbody || section.querySelector('svg') || section.querySelectorAll('table').length !== 1) {
+      newSheet();
+      main.append(element);
+      if (!fits()) throw new Error('analysis-page-limit');
+      continue;
+    }
+    element.remove();
     const rows = Array.from(tbody.rows);
-    // Clone the table and its headers for each continuation. A row moves whole to the next sheet.
+    // Use the remaining space before starting a continuation, repeating the heading and column labels.
     const continuation = () => {
       const part = section.cloneNode(true);
       const body = part.querySelector('tbody');
       body.replaceChildren();
-      block(part);
-      return body;
+      const wrapper = block(part);
+      const result = { wrapper, body, section };
+      tableParts.set(wrapper, result);
+      return result;
     };
-    let body = continuation();
+    let part = continuation();
     for (const row of rows) {
-      body.append(row);
+      part.body.append(row);
       if (fits()) continue;
-      if (body.rows.length === 1) throw new Error('analysis-page-limit');
+      row.remove();
+      const placed = Array.from(part.body.rows);
+      const hasEarlierContent = main.children.length > 1;
+      if (placed.length < 3 && hasEarlierContent) part.wrapper.remove();
+      else if (!placed.length) throw new Error('analysis-page-limit');
       newSheet();
-      body = continuation();
-      body.append(row);
+      part = continuation();
+      if (placed.length < 3 && hasEarlierContent) part.body.append(...placed);
+      part.body.append(row);
       if (!fits()) throw new Error('analysis-page-limit');
+    }
+  }
+  // If the report ends in a few table rows, move whole rows from the preceding continuation.
+  // For a separate section, move the preceding block when both sheets still fit.
+  const lastPageTarget = 0.32;
+  if (sheets.length > 1 && fill(main) < lastPageTarget) {
+    const previous = sheets.at(-2).querySelector('main');
+    const tail = previous.lastElementChild;
+    const from = tableParts.get(tail);
+    const to = tableParts.get(main.firstElementChild);
+    if (from && to && from.section === to.section) {
+      while (fill(main) < lastPageTarget && from.body.rows.length > 3) {
+        const row = from.body.lastElementChild;
+        to.body.prepend(row);
+        if (!fits() || fill(previous) < 0.30) {
+          from.body.append(row);
+          break;
+        }
+      }
+    } else if (tail && previous.children.length > 1) {
+      main.prepend(tail);
+      if (!fits() || fill(previous) < 0.30) previous.append(tail);
     }
   }
   return sheets.map((sheet, i) => {
