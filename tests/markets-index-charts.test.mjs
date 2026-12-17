@@ -280,7 +280,7 @@ test('index on free plans (Combined FMP + Twelve Data): page 1 daily 3-month cha
   const lead = company.tickerLeadPages(sec, 'twelve-fmp');
   assert.equal(lead.length, 2);
   assert.equal(lead[0].kind, 'daily');
-  assert.match(lead[0].footer, /^Source: FMP · /);
+  assert.match(lead[0].footer, /^Data powered by FMP · /);
   assert.equal(lead[1].kind, 'intraday');
   assert.equal(lead[1].heading, 'Today via SPY (tracks the S&P 500)');
   assert.match(lead[1].footer, /^Source: Twelve Data · /);

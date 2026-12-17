@@ -390,6 +390,25 @@ so two currencies are never mixed.
   (not tracked): `01-phone-settings-fmp.png`, `02-glasses-watchlist-fmp.png`, `03-glasses-company-overview-fmp.png`,
   `04-phone-company-card-fmp.png`, `05-glasses-company-intraday-fmp.png`, `06-glasses-company-quarters-fmp.png`.
 
+## Data credits (2026-12-18)
+
+FMP, Eugene's affiliate partner, asked for a small "Data powered by FMP" label on the glasses. Each provider is credited
+only for its own data, so the label follows the data a page shows (the `source` the data carries), never the setting.
+`dataCredit()` in `app/src/markets.ts` decides:
+
+- FMP alone: `Data powered by FMP`.
+- A page or list that shows both Twelve Data and FMP data: `Data: Twelve Data, FMP`. "Powered by" is kept for FMP as the
+  sole source only.
+- Bloomberg, Twelve Data alone, Yahoo, Demo data: no credit, the footer is unchanged (`Source ...`). A combined
+  (Twelve Data + FMP) page whose data came only from Twelve Data names no FMP either.
+
+Where it shows: it replaces the "Source: FMP" words in each glasses page's existing source line (quote page and its
+footer, company pages per section, daily and intraday chart pages, index stand-in), and heads the one-row watchlist
+note (it takes the place of "Oldest quote ..." there; the row 0 label already shows the data time). No new row, no
+image. The HUD home complications carry no source line (prices only), so they show no credit; the Markets pages carry it.
+The phone keeps "Source: FMP" (company view, charts, card) and adds no badge. The credit text stays English in all nine
+languages (a brand credit, as the FMP and Bloomberg names do). Tests: `tests/markets-credit.test.mjs`.
+
 ## Twelve Data + FMP together (`app/src/markets-combined.ts`)
 
 Since 2026-12-11 (worker markets-settings-finish) Twelve Data + FMP is the first of the source radios, **Twelve Data + FMP

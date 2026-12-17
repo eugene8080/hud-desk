@@ -790,10 +790,10 @@ export function chartLead(series: IntradayView | undefined, missingLine: string,
 export function tickerLeadPages(result: IntradayRead, provider: string): CompanyPage[] {
   const pages: CompanyPage[] = [];
   if (result.daily) {
-    pages.push({ kind: 'daily', series: result.daily, footer: dailySource(result.daily, provider, result.dailyError) });
+    pages.push({ kind: 'daily', series: result.daily, footer: dailySource(result.daily, provider, result.dailyError, true) });
   }
   if (result.intraday) {
-    pages.push({ kind: 'intraday', series: result.intraday, footer: intradaySource(result.intraday, provider, result.intradayError) });
+    pages.push({ kind: 'intraday', series: result.intraday, footer: intradaySource(result.intraday, provider, result.intradayError, true) });
     return pages;
   }
   if (result.standIn) {
@@ -801,7 +801,7 @@ export function tickerLeadPages(result: IntradayRead, provider: string): Company
       kind: 'intraday',
       series: result.standIn.series,
       heading: standInHeader(result.standIn.standIn),
-      footer: intradaySource(result.standIn.series, provider, result.standInError),
+      footer: intradaySource(result.standIn.series, provider, result.standInError, true),
     });
   }
   return pages.length ? pages : [chartLead(undefined, intradayMissingLine(result.intradayError))];
@@ -846,8 +846,8 @@ export function companyPages(view: CompanyView): CompanyPage[] {
 
 // Source, data time and delay (Even's Finance track rules), as every Markets page writes them.
 // A kept view adds 'old: <reason>' (sourceLine's stale wording).
-export const companySource = (view: CompanyRead, provider: string, now = Date.now()) =>
-  sourceLine({ ok: true, provider, source: view.source, delayNote: view.delayNote ?? '', asOf: view.asOf, ...(view.stale && { stale: view.stale }) }, now);
+export const companySource = (view: CompanyRead, provider: string, now = Date.now(), credit = false) =>
+  sourceLine({ ok: true, provider, source: view.source, delayNote: view.delayNote ?? '', asOf: view.asOf, ...(view.stale && { stale: view.stale }) }, now, credit);
 
 // Per-page attribution for the glasses when a combined source mixes providers across pages.
 export function companyPageSource(view: CompanyRead, page: CompanyPage, provider: string, now = Date.now()): string {
@@ -861,10 +861,10 @@ export function companyPageSource(view: CompanyRead, page: CompanyPage, provider
       return sourceLine({
         ok: true, provider, source: picked.source, delayNote: picked.delayNote ?? '', asOf: picked.asOf,
         ...(view.stale && { stale: view.stale }),
-      }, now);
+      }, now, true);
     }
   }
-  return companySource(view, provider, now);
+  return companySource(view, provider, now, true);
 }
 
 // Which entries can have a company view: company shares only (asset class equity, markets-asset-class.ts). The class
