@@ -1,0 +1,30 @@
+button[data-external-url]:not(.btn-link), button#whats-new-full {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--accent, #77dea0);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.external-url-sheet {
+  box-sizing: border-box;
+  width: min(90%, 480px);
+  padding: 16px;
+  border: 1px solid var(--ctl-line, #728178);
+  border-radius: 12px;
+  color: var(--text, #f2f2f2);
+  background: var(--surface, #141a16);
+}
+
+.external-url-sheet::backdrop { background: #0009; }
+.external-url-sheet h2 { margin: 0 0 12px; font-size: 1.1em; }
+.external-url-sheet textarea { box-sizing: border-box; width: 100%; font: inherit; overflow-wrap: anywhere; }
+.external-url-sheet button { margin: 8px 8px 0 0; }
+.external-url-sheet p { margin: 8px 0 0; }
+.external-url-sheet p:empty { display: none; }
+
+button[data-external-url]:not(.btn-link, .key-get-link) { font: inherit; }

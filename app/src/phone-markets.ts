@@ -71,7 +71,7 @@ type KeyPanel = {
   form: HTMLFormElement;
   keyLabel: HTMLLabelElement;
   keyField: KeyFieldHandle;
-  getKeyLink: HTMLAnchorElement;
+  getKeyLink: HTMLButtonElement;
   replacing: boolean;
 };
 
@@ -114,10 +114,7 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
     keyForm.id = isFmp ? 'markets-fmp-form' : 'markets-twelve-form';
     const keyLabel = el(doc, 'label');
     keyLabel.htmlFor = inputId;
-    const getKeyLink = el(doc, 'a', 'key-get-link');
-    getKeyLink.href = isFmp ? FMP_SIGNUP_URL : TWELVE_DATA_SIGNUP_URL;
-    getKeyLink.target = '_blank';
-    getKeyLink.rel = 'noreferrer';
+    const getKeyLink = externalUrl('', isFmp ? FMP_SIGNUP_URL : TWELVE_DATA_SIGNUP_URL, 'key-get-link');
     const keyHead = el(doc, 'div', 'key-head');
     const keyLinks = el(doc, 'div', 'mkt-key-links');
     keyLinks.append(getKeyLink);
@@ -435,25 +432,25 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
 
   const shownQuotes = () => quotes?.provider === settings?.provider ? quotes : null;
 
+  function externalUrl(label: string, url: string, className = '') {
+    const button = el(doc, 'button', className, label);
+    button.type = 'button';
+    button.dataset.externalUrl = url;
+    return button;
+  }
+
   function linkifySource(text: string, sourceName: string) {
     const at = text.indexOf(sourceName);
     if (at < 0) return;
     const prefix = text.slice(0, at);
     const suffix = text.slice(at + sourceName.length);
-    const makeLink = (label: string, href: string) => {
-      const link = el(doc, 'a', '', label);
-      link.href = href;
-      link.target = '_blank';
-      link.rel = 'noreferrer';
-      return link;
-    };
     const parts: Array<string | HTMLElement> = [prefix];
     if (sourceName === COMBINED_SOURCE) {
-      parts.push(makeLink(TWELVE_DATA_SOURCE, 'https://twelvedata.com/'), ', ', makeLink(FMP_SOURCE, FMP_HOME_URL));
+      parts.push(externalUrl(TWELVE_DATA_SOURCE, 'https://twelvedata.com/'), ', ', externalUrl(FMP_SOURCE, FMP_HOME_URL));
     } else if (sourceName === FMP_SOURCE) {
-      parts.push(makeLink(FMP_SOURCE, FMP_HOME_URL));
+      parts.push(externalUrl(FMP_SOURCE, FMP_HOME_URL));
     } else {
-      parts.push(makeLink(sourceName, 'https://twelvedata.com/'));
+      parts.push(externalUrl(sourceName, 'https://twelvedata.com/'));
     }
     parts.push(suffix);
     source.replaceChildren(...parts);
@@ -496,7 +493,6 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
         cancel: tr('cancel'),
       },
     });
-    panel.getKeyLink.href = isFmp ? FMP_SIGNUP_URL : TWELVE_DATA_SIGNUP_URL;
     panel.getKeyLink.textContent = tr(isFmp ? 'marketsFmpGetKey' : 'marketsGetKey');
   }
 
@@ -516,22 +512,15 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
     const fmpPhrase = tr('marketsFmpTermsLink');
     const twelveAt = sentence.indexOf(twelvePhrase);
     const fmpAt = sentence.indexOf(fmpPhrase);
-    const link = (phrase: string, href: string) => {
-      const node = el(doc, 'a', '', phrase);
-      node.href = href;
-      node.target = '_blank';
-      node.rel = 'noreferrer';
-      return node;
-    };
     if (twelveAt < 0 || fmpAt < 0 || twelveAt > fmpAt) {
       ownKeys.replaceChildren(sentence);
       return;
     }
     ownKeys.replaceChildren(
       sentence.slice(0, twelveAt),
-      link(twelvePhrase, TWELVE_DATA_TERMS),
+      externalUrl(twelvePhrase, TWELVE_DATA_TERMS),
       sentence.slice(twelveAt + twelvePhrase.length, fmpAt),
-      link(fmpPhrase, FMP_TERMS_URL),
+      externalUrl(fmpPhrase, FMP_TERMS_URL),
       sentence.slice(fmpAt + fmpPhrase.length),
     );
   }

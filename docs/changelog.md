@@ -13,7 +13,7 @@ me and a section in the Even App settings help section".
 | --------------------------- | ----------------------------------------------------------------- |
 | `README.md`, "What's new"   | the newest 3 versions, between `<!-- changelog:start/end -->`    |
 | `site/changelog.html`       | every version, anchor `#v1-0-394`, linked from the menu and footer |
-| `app/src/changelog-data.ts` | the newest 10 versions, bundled into the phone app (offline)      |
+| `app/src/changelog-data.ts` | every entry as text, bundled into the phone app (offline)         |
 
 `tests/changelog.test.mjs` fails when app/app.json's version has no entry (or is not the newest), when an output is
 stale, when a bullet carries internal detail (worker names, file paths, test counts) or private data, and when a
@@ -44,13 +44,31 @@ the beta:update build note.
 
 ## Phone app
 
-Settings > Help > What's new (first section of the Help card, `app/index.html`) lists the bundled versions and links
-"Full changelog" to the website page. The text stays English; the labels are i18n keys (`whatsNew*`) in all nine
-languages, and a non-English phone shows one line saying the list is in English.
+Settings > Help > What's new (first section of the Help card, `app/index.html`) previews the newest ten entries.
+Full changelog opens every entry in a full-screen view, including grouped version ranges. Close or Android Back
+returns to the same Help card. Both views work offline. The changes stay in English and non-English phones show
+a translated note in each view.
+
+## Phone link audit
+
+The installed Even Hub SDK (0.0.16) has no external-browser method. Buttons for web destinations show the URL
+in a dismissible dialog with Copy text and a selectable URL. This keeps the current view open.
+
+| Phone location | Destination | Action |
+| --- | --- | --- |
+| Settings > Help > What's new | Project website changelog | Full-screen changelog inside HUD Desk |
+| Pairing help | HUD Desk website setup guide | Show URL and Copy |
+| Settings > Help > Setup | Orca GitHub repo and HUD Desk GitHub repo | Show URL and Copy |
+| Settings > Markets | Twelve Data pricing and FMP registration | Show URL and Copy |
+| Markets quote attribution, including standalone HUD Markets | Twelve Data homepage and FMP homepage | Show URL and Copy |
+| Settings > Markets > Own keys | Twelve Data terms and FMP terms | Show URL and Copy |
+| Settings > AI Chat and wake intent | OpenRouter API key page and Jev Router pricing | Show URL and Copy |
+| HUD style preview and licence options | Configured premium purchase URL | Show URL and Copy |
+| HUD Desk privacy and terms | Website and store listing | No link in the phone UI |
 
 After an update, a note under the header reads "Updated to 1.0.NNN — What's new" (`app/src/whats-new.ts`). A tap
-opens the section; the × hides it; both store the version under `whats-new-seen` in the Even app's storage (outside
-the demo namespace), so it shows once. A fresh install stores the version silently. A phone that was paired before
+opens the section and the × hides it. Both store the version under `whats-new-seen` in the Even app's storage, outside
+the demo namespace, so it shows once. A fresh install stores the version silently. A phone that was paired before
 the note existed (a stored pairing code, nothing under `whats-new-seen`) counts as updated and sees the note once.
 
 ## Backfill (2026-12-16)

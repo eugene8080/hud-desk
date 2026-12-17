@@ -307,11 +307,10 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
     }
   }
 
-  function makeBuyLink(href: string): HTMLAnchorElement {
-    const link = el('a', 'btn-link sec', tr('hudLicenceBuy'));
-    link.href = href;
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
+  function makeBuyLink(href: string): HTMLButtonElement {
+    const link = el('button', 'btn-link sec', tr('hudLicenceBuy'));
+    link.type = 'button';
+    link.dataset.externalUrl = href;
     return link;
   }
 

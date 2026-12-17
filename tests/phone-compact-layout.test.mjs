@@ -116,7 +116,7 @@ test('Settings cards and module pages use compact inline rows and grouped action
   assert.ok(keyHeads.length >= 2, 'Twelve Data and FMP key headers exist');
   for (const head of keyHeads) {
     assert.ok(head.querySelector('label'), 'key-head has label');
-    assert.ok(head.querySelector('a.key-get-link'), 'key-head has inline Get a free key link');
+    assert.ok(head.querySelector('button.key-get-link'), 'key-head has inline Get a free key action');
   }
 });
 
@@ -178,6 +178,10 @@ test('real browser geometry: listed label/control pairs share one row at 390 px 
     }
     if (pathname === '/src/fonts/hd-mono.woff2') {
       res.writeHead(200, { 'Content-Type': 'font/woff2' }).end(fontBytes);
+      return;
+    }
+    if (pathname === '/src/external-url.css') {
+      res.writeHead(200, { 'Content-Type': 'text/css' }).end(readFileSync(new URL('../app/src/external-url.css', import.meta.url)));
       return;
     }
     res.writeHead(404).end();
@@ -285,10 +289,11 @@ test('real browser geometry: listed label/control pairs share one row at 390 px 
           kh.className = 'key-head';
           const kl = document.createElement('label');
           kl.id = 'test-mkt-key-l';
-          const ka = document.createElement('a');
+          const ka = document.createElement('button');
           ka.id = 'test-mkt-key-a';
           ka.className = 'key-get-link';
-          ka.href = '#';
+          ka.type = 'button';
+          ka.dataset.externalUrl = 'https://example.com/';
           kh.append(kl, ka);
           const kf = document.createElement('div');
           kf.className = 'key-field';
