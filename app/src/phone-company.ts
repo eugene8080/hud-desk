@@ -253,7 +253,7 @@ function buildAnrChartSvg(
 
 function anrSection(
   doc: Document, summary: AnalystSummaryModel, history: AnalystHistoryPoint[] | undefined,
-  historyMonthly: AnalystHistoryPoint[] | undefined, width: number, id: string,
+  historyMonthly: AnalystHistoryPoint[] | undefined, width: number, id: string, initialPeriod: AnalystPeriod,
 ): HTMLElement {
   const section = el(doc, 'section', 'cv-block cv-anr');
   const heading = el(doc, 'h5', '', t('marketsCoAnalysts'));
@@ -320,7 +320,7 @@ function anrSection(
     return section;
   }
 
-  let activePeriod: AnalystPeriod = '2Y';
+  let activePeriod = initialPeriod;
   const chips = el(doc, 'div', 'seg cv-anr-periods');
   chips.setAttribute('role', 'group');
   chips.setAttribute('aria-label', t('marketsCoAnrPeriodTitle'));
@@ -358,7 +358,7 @@ function anrSection(
     buttons.push(btn);
     chips.append(btn);
   }
-  drawPeriod(activePeriod);
+  drawPeriod(initialPeriod);
   section.append(chips, stats, chartBox);
   return section;
 }
@@ -664,7 +664,8 @@ export function renderDailyPanel(doc: Document, series: DailySeriesView, provide
   return figure;
 }
 
-export function renderCompanyPanel(doc: Document, view: CompanyRead, provider: string, width = 320, now = Date.now(), prices?: IntradayRead): HTMLElement {
+export function renderCompanyPanel(doc: Document, view: CompanyRead, provider: string, width = 320, now = Date.now(),
+  prices?: IntradayRead, anrPeriod: AnalystPeriod = '2Y'): HTMLElement {
   const panel = el(doc, 'div', 'cv');
   const id = `cv-${view.symbol.replace(/[^A-Za-z0-9]/g, '-').toLowerCase()}`;
   panel.id = id;
@@ -707,7 +708,7 @@ export function renderCompanyPanel(doc: Document, view: CompanyRead, provider: s
   if (years) panel.append(table(doc, years, `${id}-y`));
   panel.append(...charts);
   const summary = analystSummaryModel(view);
-  if (summary) panel.append(anrSection(doc, summary, view.analysts?.history, view.analysts?.historyMonthly, w, `${id}-anr`));
+  if (summary) panel.append(anrSection(doc, summary, view.analysts?.history, view.analysts?.historyMonthly, w, `${id}-anr`, anrPeriod));
   if (view.analysts?.brokers?.length) {
     const totalBrokers = Math.max(view.analysts.brokers.length, view.analysts.brokerCount ?? 0);
     panel.append(brokerTableSection(doc, view.analysts.brokers, totalBrokers, view.currency, `${id}-br`));

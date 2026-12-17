@@ -28,6 +28,8 @@ import { AI_DEFAULT_ENGINE_KEY, aiColumns, aiContextLabel, aiContextSources, aiC
 import type { AiEngineChoice, NewsOverview, PictureEngine, ProcessingModel } from './api';
 import { calendarError, eventReviewLines, pendingEvent } from './ai-calendar';
 import { applyPage, extraDimmingLabel, getLang, LANG_AUTO, LANG_NAMES, parseLangPref, resolveLang, setLang, t as tr, type Key, type Lang, type LangPref } from './i18n';
+import { funnelTranscript } from './voice-funnel';
+import { createMishearingTracker } from './voice-mishearings';
 import { buildPowerLevelTimeline, createWakeWord, parseWakeFollowUp, parseWakeWait, pickWakeAck, POWER_LEVEL_HOLD_MS, POWER_LEVEL_MAX, POWER_LEVEL_OVERLOAD, randomPowerLevel, wakeCommandLabel, wakeNumberCorrection, wakeVocabulary, WAKE_COMMAND_PHRASES, WAKE_NUMBER_PHRASES, type WakeCommand, type WakePhase, wakeTimingLine } from './wake-word';
 import { createPowerLevelSound } from './power-level-sound';
 import { createPowerExplosionAudio, createPowerExplosionSound } from './power-level-explosion-sound';
@@ -129,6 +131,8 @@ import {
 } from './hud-home/styles/jarvis-panel';
 import { mountPrivateHudMotionControls, privatePhoneExtras, privateHudStyle, privateHudStyles, type BandJarvisFrame, type HudImageTile } from './hud-home/styles/private-registry';
 import { ANR_PERIODS, chartLead, companyCandidate, companyPageSource, companyPages, companySource, companyTitle, mayOfferCompany, readMarketSecurity, tickerLeadPages, withChartFirst, type CompanyPage } from './markets-company';
+import { addCompanyShare, companyImageSender, companyShareFailure, companyShareLabel, companyShareSent, companyShareUnavailable, renderCompanyShare,
+  type CompanyShareDelivery, type CompanyShareDestination, type ShareCompany } from './company-share';
 import { anrPeriodLabel, quotePicturePages, renderCompanyPage, tickerCompanyFooter } from './markets-company-glasses';
 import type { AnalystPeriod } from './markets-contract';
 import { deskAi, isPhoneAi, PHONE_AI, PhoneAi, PhoneAiError } from './ai-phone';
@@ -359,6 +363,8 @@ let readerWrites: Promise<void> = Promise.resolve();
 let panelWrites: Promise<void> = Promise.resolve();
 let sessionCursorWrites: Promise<void> = Promise.resolve();
 let modules: GlassModule[] = ['coding'];
+// heard -> meant pairs for scripts/voice-mishearings.mjs; the bridge keeps them in a capped local file (no audio).
+const mishearings = createMishearingTracker(pair => { void api.voiceMishearing(pair).catch(() => {}); });
 let activeModule: GlassModule = 'coding';
 const initialPositions = (): Record<GlassModule, ModulePosition> => ({
   coding: { page: 0, cursor: 0 }, email: { page: 0, cursor: 0 }, chat: { page: 0, cursor: 0 },
@@ -2738,6 +2744,8 @@ function showModule(mounted?: SessionMenuScreen, opening = false) {
 }
 
 function selectModule(next: GlassModule) {
+  // A module opened by hand (not by a voice dispatch) right after a missed command is what that command meant.
+  if (!wakePrompt?.dispatching) mishearings.resolved(next, 'tap');
   cancelModuleSwitch();
   if (next !== 'markets') marketPrefetcher.stop();
   activeModule = next;
@@ -5571,6 +5579,7 @@ type TickerScreen = { heading: string; pages: CompanyPage[]; footer: string; pen
   quoteText?: string; leadPages?: CompanyPage[]; };
 const MARKETS_COMPANY_DETAIL_ID = 1151;
 const MARKETS_ANR_PERIOD_ID = 1152;
+const MARKETS_COMPANY_SHARE_ID = 1153;
 let marketsAnrPeriod: AnalystPeriod = '2Y';
 
 function pickAnrPeriod(screen: TextScreen, after: () => unknown) {
@@ -5767,6 +5776,7 @@ async function openMarketCompany(identity: CompanyRead, provider: string, first:
   const overview = (ticker: TickerScreen) => Math.max(0, ticker.pages.findIndex(page => page.kind === 'overview'));
   const screen: TextScreen = { kind: 'text', title: ' ', text: '', fine: companyFont(), offset: startOverview ? overview(initialTicker) : 0, tickerView: initialTicker };
   marketCompanyScreen = screen;
+  let shareCompany = hasSaved ? saved : undefined;
   let reading = true;
   const apply = async (request: Promise<MarketSecurity>, opening = false, savedMs: number | null = null, t0 = startedAt) => {
     try {
@@ -5779,6 +5789,7 @@ async function openMarketCompany(identity: CompanyRead, provider: string, first:
         return;
       }
       const company = 'view' in next ? companyScreenOf(next.view, provider, next) : notice(marketsErrorText(next.error), next);
+      shareCompany = 'view' in next ? next : undefined;
       company.pendingPage = screen.tickerView?.pendingPage;
       screen.tickerView = company;
       if (opening && startOverview) screen.offset = overview(company);
@@ -5794,6 +5805,11 @@ async function openMarketCompany(identity: CompanyRead, provider: string, first:
   };
   const actions: NonNullable<TextScreen['menuActions']> = [
     { id: 1001, label: tr('refresh'), run: async up => { if (up) await show(screen); await refresh(); } },
+    { id: MARKETS_COMPANY_SHARE_ID, label: tr('shareDoc'), run: async up => {
+      const back = up ?? (() => showMarketTicker(screen, actions));
+      if (shareCompany) await openCompanyShare(shareCompany, provider, marketsAnrPeriod, back);
+      else await show({ kind: 'text', title: tr('shareDoc'), text: tr(reading ? 'loadingShort' : 'marketsShareImageFailed'), onBack: back, onClick: back });
+    } },
     ...marketLookupActions(screen, symbol, lookupActive && provider),
     // The detail page's double-click restores the company page and its data time.
     { id: MARKETS_COMPANY_DETAIL_ID, label: tr('marketsCoDetail'), run: async up => {
@@ -5815,6 +5831,81 @@ async function openMarketCompany(identity: CompanyRead, provider: string, first:
   await showMarketTicker(screen, actions);
   const savedMs = hasSaved ? Date.now() - startedAt : null;
   await apply(first, true, savedMs, startedAt);
+}
+
+function companyShareDelivery(): CompanyShareDelivery {
+  const revision = connectionRevision;
+  const check = () => {
+    if (revision !== connectionRevision) throw new Error(tr('marketsShareConnectionChanged'));
+  };
+  return {
+    options: async () => {
+      check();
+      if (!demoConnection && !modules.includes('email') && !modules.includes('chat')) return [];
+      const reply = await api.analysisShare.options();
+      check();
+      return (['whatsapp', 'email'] as const).filter(option => reply.options?.includes(option));
+    },
+    send: async (target, image, id) => {
+      check();
+      if (!(await api.analysisShare.send(target, image.bytes, id, image.name)).ok) throw new Error(tr('readerNotDone'));
+    },
+  };
+}
+
+async function openCompanyShare(company: ShareCompany, provider: string, period: AnalystPeriod, back: () => unknown) {
+  const delivery = companyShareDelivery();
+  const owner = current;
+  let options: CompanyShareDestination[];
+  try { options = await delivery.options(); }
+  catch (error) {
+    if (current === owner) await show({ kind: 'text', title: tr('shareDoc'), text: companyShareFailure(error), onBack: back, onClick: back });
+    return;
+  }
+  if (current !== owner) return;
+  if (!options.length) {
+    await show({ kind: 'text', title: tr('shareDoc'), text: companyShareUnavailable(options).join('\n\n'), onBack: back, onClick: back });
+    return;
+  }
+  await show({
+    kind: 'list', textPicker: true, title: ' ', items: [tr('shareDoc'), ...options.map(companyShareLabel)],
+    headings: [0], selected: 1, paintedSelection: 1, onBack: back,
+    onPick: i => {
+      const target = options[i - 1];
+      if (target) void reviewCompanyShare(company, provider, period, delivery, target, back);
+    },
+  });
+}
+
+async function reviewCompanyShare(company: ShareCompany, provider: string, period: AnalystPeriod,
+  delivery: CompanyShareDelivery, target: CompanyShareDestination, back: () => unknown) {
+  const body = [companyShareLabel(target), companyTitle(company.view), tr('marketsShareOwnUse')].join('\n\n');
+  const screen: TextScreen = {
+    kind: 'text', title: tr('shareDoc'), text: body, voice: true, voiceHint: tr('shareReviewHint'),
+  };
+  const id = newSendId();
+  let sending = false, confirmed = false;
+  let send: ((id: string) => Promise<void>) | undefined;
+  screen.onBack = () => { if (!sending) void back(); };
+  screen.onClick = async () => {
+    if (sending || confirmed || current !== screen) return;
+    sending = true;
+    await redrawSharePage(screen, body, tr(send ? 'sending' : 'sharePreparing'));
+    try {
+      if (!send) {
+        const images = await renderCompanyShare(document, company, provider, period);
+        send = companyImageSender(images, (image, partId) => delivery.send(target, image, partId));
+        await redrawSharePage(screen, body, tr('sending'));
+      }
+      await send(id);
+      confirmed = true;
+      await redrawSharePage(screen, companyShareSent(target), tr('shareBackHint'));
+    } catch (error) {
+      confirmed = (error as Error).message === 'delivery uncertain';
+      await redrawSharePage(screen, `${companyShareFailure(error)}\n\n${body}`, tr(confirmed ? 'shareBackHint' : 'shareRetryHint'));
+    } finally { sending = false; }
+  };
+  await show(screen);
 }
 
 function marketLookupActions(screen: TextScreen, symbol: string, provider?: string): NonNullable<TextScreen['menuActions']> {
@@ -11271,6 +11362,10 @@ function closeManualMic() {
   });
 }
 
+// The transcriber prompt when no screen is mounted yet (voice-funnel.ts): the module names and the always-valid commands,
+// so the first utterance after the wake word is biased too. Free dictation (AI Chat text, mail replies) never uses it.
+const WAKE_DEFAULT_COMMANDS: ReadonlySet<string> = new Set(['coding', 'email', 'chat', 'reader', 'ai', 'markets', 'hud', 'menu', 'recent', 'commands']);
+
 const wakeWord = createWakeWord({
   mic: wakeMic,
   packet: (...args) => api.wakeWord(...args),
@@ -11278,7 +11373,7 @@ const wakeWord = createWakeWord({
     await wakeCue;
     if (!wakeReady && !pcm.some(sample => sample !== 0)) return '';
     const prompt = wakeChoice ? wakeVocabulary(new Set(['stop']), wakeChoice.labels.length)
-      : wakePrompt ? wakeVocabulary(wakeIntentScreen(wakePrompt).commands, wakePrompt.targets.length) : undefined;
+      : wakeVocabulary(wakePrompt ? wakeIntentScreen(wakePrompt).commands : WAKE_DEFAULT_COMMANDS, wakePrompt?.targets.length ?? 0);
     return (wakeReady ? (await api.transcribe(pcm, 'en', preview ? 1600 : 25_000, prompt)).text
       : await wakeDeadline(phoneAi.transcribe(pcm, prompt), 25_000, 'Phone transcription timed out')).trim();
   },
@@ -12700,6 +12795,18 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
     if (target) return offerWakeChoice(prompt, [String(target)], active,
       (_index, valid) => runWakeCommand({ select: target }, valid, false, '', false, true));
   }
+  // The speech-error funnel (voice-funnel.ts): a mishearing of a command word ("ai chet") is repaired before any
+  // Understanding provider sees it. Outside a follow-up window a sure match runs like a grammar match; in one (chatter
+  // is likely) it is only context for Understanding, "ai chet (likely: ai chat)".
+  let likely: string | undefined;
+  if (!command && !failed && !resolved && heard.trim()) {
+    const funnel = funnelTranscript(heard, wakeIntentScreen(prompt).commands);
+    likely = funnel.hint;
+    if (funnel.match && !inFollowUp) {
+      command = funnel.match.command;
+      diag(`Hey Jarvis funnel ${funnel.match.via} -> ${funnel.match.command}`, true, 'wake-word-timing');
+    }
+  }
   let understood = false;
   const parsed = command;
   const mode = wakeUnderstanding;
@@ -12722,7 +12829,7 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
     // A slow provider must not look like a missed command: the transcript and "Understanding…" until it answers.
     void showWakeCaption({ phase: 'understanding', state: tr('wakeIntentThinking'), words: heard });
     try {
-      const verdict = await timeWakeWork('understand', understandVoice(heard, wakeIntentScreen(prompt), understand, inFollowUp, voiceIntentAutoRunScore[mode]));
+      const verdict = await timeWakeWork('understand', understandVoice(heard, wakeIntentScreen(prompt), understand, inFollowUp, voiceIntentAutoRunScore[mode], likely));
       if (!stillCurrent()) return;
       recordUnderstanding(mode, heard, { ranking: verdict.ranking, failure: verdict.kind === 'retry' ? verdict.failure : undefined });
       if (verdict.ranking) intentBadge = badgeFor(verdict.ranking[0].score);
@@ -12765,6 +12872,8 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
           void clearWakeCaption();
         }
         if (command === 'stop' && parsed !== 'stop') wakeWord.interrupt();
+        // Learn from use: a command that followed a miss within 10 s names what the miss meant.
+        if (typeof command === 'string' && command !== 'stop') mishearings.resolved(command, 'voice', heard);
         return true;
       }
       failed = true;
@@ -12784,6 +12893,7 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
   if (activeModule !== prompt.module) { selectModule(prompt.module); cancelModuleSwitch(); }
   // In the follow-up window, unrecognised nearby speech never flashes "Not a navigation command" and never closes
   // targets; a sentence Understanding read and rejected does.
+  if (heard.trim() && !failed && !resolved) mishearings.miss(heard);
   if (inFollowUp && !failed) {
     if (understood) void showWakeResult('', tr('wakeNotNavigation'));
     else showWakeFollowChatter();
@@ -15399,6 +15509,7 @@ async function main() {
     // one) in Messaging's saved order (Unread first too, where the bridge sorts); a send is one bridge call,
     // once per send id.
     chatShareOffered: () => canSendToChat(),
+    marketsMountShare: (panel, company, provider) => addCompanyShare(panel, company, provider, companyShareDelivery),
     // The owner's own chat as '<name> (You)' (2026-12-02), as on the glasses.
     recentChats: async page => withSelfTitles(await api.chat.list([], page, PHONE_CHAT_PAGE, chat?.sort() ?? 'recent')),
     shareSource: id => api.reader.share(id),

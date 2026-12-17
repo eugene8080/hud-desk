@@ -804,7 +804,7 @@ function withoutWakeWord(phrase: string) {
 
 // The phrase as the matcher reads it: lower case, letters, digits and % only, no wake word or "please", and
 // "open the X" / "go to (the) X" read as "open X" ("Open the reader." matched nothing until 2026-12-16).
-function wakePhrase(text: string) {
+export function wakePhrase(text: string) {
   return withoutWakeWord(plainPhrase(text)).replace(/ please$/, '')
     .replace(/^(?:open|go to|switch to) (?:the )?(?=\S)/, 'open ');
 }

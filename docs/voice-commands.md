@@ -5,7 +5,7 @@
 > that is not a navigation command answers **Not a navigation command** and sends nothing anywhere. Sections marked
 > *history* describe 1.0.388 and earlier and are kept for their measurements.
 
-Generated: 2026-12-16
+Generated: 2026-12-16 (Speech errors section: 2026-12-18)
 
 The glasses' **?** page has two pages. Page 1 lists the keys (`keysAll` in `app/src/i18n/*.ts`). Page 2 lists the
 voice commands (`app/src/voice-commands.ts`). A swipe, **Right** / **PgDn** or a short **Space** turns to page 2;
@@ -131,6 +131,75 @@ The Jev run takes the bridge's configured private host in `HUD_BENCHMARK_BRIDGE_
 token file in `HUD_BENCHMARK_BRIDGE_TOKEN_FILE`. It connects over loopback and reads only the bridge's key status
 before classification. `--legacy-labels` sends the original choice labels and `--legacy-threshold` applies the old
 94-point cutoff. Both flags use the current unit check.
+
+## Speech errors (2026-12-18)
+
+Eugene, 2026-12-18: "when I voice ... ai chat I might hear chet or check instead of chat. and Jev does not assign a high
+probability that that might be chat. so it's really more of a voice to text problem ... is jev even the right tool for
+the job?" Jev, Ollama and OpenRouter Understanding are text classifiers: they judge what a sentence means and assume the
+words are right. A sound error ("ai chet") is a transcription error, so it is repaired before Understanding, the same
+way for every choice (PC Jev, phone Jev, the local model, Off). Jev stays for paraphrases ("take me back to where I
+saw my holdings"), which the grammar and the funnel cannot know.
+
+The layers, in the order a command goes through them:
+
+1. **Transcriber prompt.** Every command utterance after the wake word, the first one too, goes to the transcriber
+   with a short vocabulary prompt: the command phrases valid on the current screen and the visible row numbers
+   (`wakeVocabulary` in `app/src/wake-word.ts`, `Glasses commands: coding, email, messaging, ai chat, ...`). Before a screen
+   is mounted the prompt names the module commands (`WAKE_DEFAULT_COMMANDS` in `app/src/main.ts`). The prompt goes to the
+   local Whisper server, the cloud engines (`bridge/local-cloud-dispatch.mjs`, "Possible vocabulary, only when heard")
+   and the phone's OpenRouter transcription. Free dictation (AI Chat message text, mail replies) never gets it. The command part stays
+   short (about 150 characters with ten commands): a long Whisper prompt makes the model write words nobody said.
+2. **Whole-phrase grammar** (`matchWakeCommand`): exact phrases, one edit in a word of five letters or more.
+3. **Funnel** (`app/src/voice-funnel.ts`), only when the grammar missed and the transcript is at most five words with no
+   digits:
+   * **Alias table** (`MISHEARING_ALIASES`): a heard word in a command slot becomes the command word, and the result
+     must be exactly one of that command's accepted phrases. "open ai chet", "ai check", "open ai jet" give
+     "open ai chat". "check my mail" has no such phrase and is left alone, as is any sentence that only mentions a command
+     word. `star` and `stop` are not aliases of each other: "star this mail" heard as "stop" closed the session.
+   * **Sound key** (`soundKey`, the Markets voice directory's approach with ch/sh/j merged and voiced stops merged with
+     voiceless ones): the phrase and every accepted phrase valid on this screen become consonant skeletons ("chat",
+     "chet", "chad", "shat", "jet" are all `Xt`). A command wins with an exact key match and no other command at that
+     distance, or one edit when the key has at least five letters and no other command is within one edit. "Open
+     masseging" opens Messaging; "ai chuck" matches nothing and falls through.
+   * The funnel runs only the module commands, home, menu, recent, commands, next / previous module and refresh. It never
+     runs stop, back, next, previous, page, percent or the power level commands, and only a command valid on the mounted
+     screen. A sure match runs like a grammar match (`Hey Jarvis funnel alias -> ai` in the bridge's timing log). In the
+     follow-up window, where chatter is likely, a funnel match is context only, never a run.
+4. **Understanding.** When the funnel found a candidate but did not run it, Understanding gets the original words plus
+   the candidate: `open AI chet (likely: open ai chat)`. Page numbers and the page / percent unit are still read from the
+   original words.
+
+### Learning from use
+
+When a command misses and, within 10 seconds, the user says it again and it matches, or opens that module by hand, the
+phone reports `heard -> meant` to the PC bridge (`POST /api/voice-mishearing`). The bridge appends one line of text
+(`heard`, `meant`, `via`, time) to `bridge/.voice-mishearings.jsonl`: gitignored, no audio, only phrases of at most six
+words, nothing that contains an address, link or long number, at most 64 KB (the oldest lines go first). The words
+are on the PC only. `node scripts/voice-mishearings.mjs` summarises the file (`--min <n>`, default 2) and prints
+proposed `MISHEARING_ALIASES` rows for pairs the grammar and funnel still miss. A person reads the proposals and adds the
+accepted ones by hand; nothing is ever added automatically.
+
+### Measurement (2026-12-18, invented transcripts)
+
+`tests/fixtures/voice-intent.json` has 115 rows: the 83 earlier paraphrase and negative rows, and 32 new ones (16
+mishearings of command words, 16 sentences that only contain a command-sounding word: "check my mail", "what did Chad
+say", "cody is coding"). Every row misses the grammar by construction (`tests/voice-intent.test.mjs`). The new
+mishearings that the grammar's one-edit rule already catches ("massaging", "open market", "open mail") are not rows.
+`node scripts/benchmark-voice-intent.mjs --offline` is the grammar alone; add `--funnel` for the funnel.
+
+| Stage                       | Rows run | Correct | False actions | Mishearing rows fixed |
+|-----------------------------|---------:|--------:|--------------:|----------------------:|
+| Grammar alone               |        0 |       0 |             0 |                0 of 16 |
+| Grammar plus funnel         |       15 |      15 |             0 |               15 of 16 |
+
+Left over: "go to chad" (Messaging or AI Chat is not knowable from "chat" alone). The 83 earlier rows and the 16 negatives
+produce no funnel run. Not measured with a provider: Understanding still decides the other rows, and its numbers in
+"Classifier measurement" are unchanged.
+
+To check on the glasses: say "Hey Jarvis" and then "AI chat" a few times, "open messaging", "open email" and "check my
+mail" (it must stay **Not a navigation command**). Mishearings of AI chat as "chet" or "check" should now open AI Chat;
+the bridge timing log shows `Hey Jarvis funnel alias -> ai` for them.
 
 ## Stocks by voice (removed 2026-12-16)
 
