@@ -13,6 +13,16 @@ export const CHANGELOG_URL = "https://eugene8080.github.io/hud-desk/changelog.ht
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "1.0.408",
+    "anchor": "v1-0-408",
+    "date": "2026-12-17",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "Hey Jarvis understands commands better when speech is misheard, such as \"AI chet\" for AI Chat."
+    ]
+  },
+  {
     "version": "1.0.407",
     "anchor": "v1-0-407",
     "date": "2026-12-17",
@@ -100,17 +110,6 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     "paragraphs": [],
     "items": [
       "Fixes and polish."
-    ]
-  },
-  {
-    "version": "1.0.397",
-    "anchor": "v1-0-397",
-    "date": "2026-12-16",
-    "publicRelease": false,
-    "paragraphs": [],
-    "items": [
-      "New: a running changelog. Settings > Help > What's new lists recent versions, the phone shows a short note after each update, and the full history is on the website.",
-      "Fixed: AI Readout and AI Labels on Messaging pictures failed with every engine (bad request). The local model is now picked by its picture-reading ability."
     ]
   }
 ];

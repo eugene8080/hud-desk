@@ -701,6 +701,8 @@ export const api = {
     call<unknown>('POST', '/api/wake-intent', { messages, ids }, 16_000),
   wakeJev: (request: IntentRequest) =>
     call<{ result: unknown; calls: number; reason?: string; status?: number }>('POST', '/api/wake-intent/jev', request, 10_000),
+  // The speech-error funnel's local log (voice-mishearings.ts): a command that missed and what the user then did.
+  voiceMishearing: (pair: { heard: string; meant: string; via: string }) => call<{ recorded: boolean }>('POST', '/api/voice-mishearing', pair, 3000),
   wakeJevKey: (key?: string | null) => call<{ saved?: boolean; calls?: number; error?: string }>(
     key === undefined ? 'GET' : 'POST', '/api/wake-intent/jev/key', key === undefined ? undefined : { key }, 5000),
   transcribe: (pcm: Uint8Array, inputLang = lang, timeout = 0, prompt?: string) =>
