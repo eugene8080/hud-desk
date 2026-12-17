@@ -25,8 +25,14 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
      after the worker's last report) conflicts with the design-system print CSS (app/src/phone-company.ts,
      bridge/analysis-layout.mjs): a worker reconciles it onto main. Worktree folders share-analysis, links-help,
      plus-app, markets-store still on disk (Codex lock); remove empty folders later.
-  5. FMP affiliate link: when it arrives set FMP_SIGNUP_URL (opens in place since 1.0.415). Public Even Hub publishing
-     waits for it (Eugene 2026-12-18); betas continue.
+  5. FMP affiliate (2026-12-18): FMP agreed commission, a user discount, a coupon code and a quarterly audit; KYC and
+     a call pending, then the agreement, then FMP sends the affiliate link and coupon code. FMP asks for a credit: a small
+     "Data powered by FMP" label on the glasses and the affiliate link on the phone's Get your key button (not built yet;
+     Eugene to say when). Eugene's reply sent 2026-12-18 (password via WhatsApp, call booked, credit agreed, asked whether
+     coupon sales count across browsers, a soft ask for a small free-plan perk). When the link arrives: set FMP_SIGNUP_URL,
+     run npm run site:redirects, edit site/index.html's FMP link, release. Public Even Hub publishing waits for it.
+     Chesly: reply sent 2026-12-18 (complimentary plan to the supporters' address, discount code, event stream, testers
+     offer, privacy wording check, company details). Chesly source shipped in beta 1.0.420; live check open.
   6. Phone checks pending: share PDF/images/Markdown and the 2-tap flow, WhatsApp album, Gmail table alignment, colour
      themes, Markets cache second-open speed, Hey Jarvis mishearing fix, HUD names/initials, phone extra pinch and bottom bar,
      money links reopen on return. 2026-12-18 glasses would not take the first screen: the glasses battery was flat.
