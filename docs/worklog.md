@@ -26,7 +26,8 @@ in the rewritten range mentions it. Local main reset to the new origin/main; wor
 reader-video and video-300g branch from before 9b66bd6b and are not affected. Open: GitHub still serves the old
 commits by SHA until it garbage-collects them; a GitHub Support request purges them sooner (Eugene's call). The
 Even Hub version notes for 1.0.400-1.0.402 still name the feature: the CLI cannot edit notes (upload -m only); the
-choice is deleting those three builds (evenhub rm) or the portal. Waits on Eugene.
+choice was deleting those three builds or the portal. Eugene chose deletion: `evenhub rm` removed 1.0.400, 1.0.401 and
+1.0.402 (ok), beta stays on 1.0.403, and `evenhub ls` now lists no version note with the feature's name.
 
 2026-12-16 UTC beta 1.0.403 (bridge unchanged, 1.0.397): merged premium-overlay (Claude Opus, 80dbb2b7): a premium phone feature moved to the private library behind the name-neutral app/src/phone-extras.ts hook (entitled with any sodium- style licence); built with the private library. Also merged ci-green (main CI green, run 49909411733).
 
