@@ -13,6 +13,16 @@ export const CHANGELOG_URL = "https://eugene8080.github.io/hud-desk/changelog.ht
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "1.0.406",
+    "anchor": "v1-0-406",
+    "date": "2026-12-17",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "Fixes and polish."
+    ]
+  },
+  {
     "version": "1.0.405",
     "anchor": "v1-0-405",
     "date": "2026-12-17",
@@ -101,17 +111,6 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     "paragraphs": [],
     "items": [
       "Power level now reads up to 200,000,000. Hit the maximum and Jarvis overloads and explodes, with sound on the phone; say stop, back or exit, or double-click the ring, to cancel."
-    ]
-  },
-  {
-    "version": "1.0.395",
-    "anchor": "v1-0-395",
-    "date": "2026-12-16",
-    "publicRelease": false,
-    "paragraphs": [],
-    "items": [
-      "Hey Jarvis waits for you to start speaking: choose 3, 5, 10 or 15 s under Settings > Hey Jarvis > Wait for a command (default 5 s), counted from when the cue appears.",
-      "Long commands are no longer cut short when you start late."
     ]
   }
 ];

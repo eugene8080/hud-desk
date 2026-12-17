@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.406 — 2026-12-17
+
+- Fixes and polish.
+
 ## 1.0.405 — 2026-12-17
 
 - Fixes and polish. Sound effects play more reliably.

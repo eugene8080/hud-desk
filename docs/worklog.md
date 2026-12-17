@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-18 UTC beta 1.0.406 (bridge unchanged, 1.0.397): merged overlay-flow follow-up (Claude Sonnet 5.5, ef220500, squashed as b3f46d9c so no private name enters public history; private 9f40964): the phone extra scan runs on the glasses' power-level plan (same frames, pace, sound, explosion; about 10 s, 20 s with the maximum). Built with the private library. Checked: tsc, full suite 2493 tests 2491 pass / 0 fail / 2 skipped, private 116/119 (same 3 Sodium Haze image failures as before the merge). Changelog: Fixes and polish.
+
 2026-12-18 UTC worker overlay-flow, follow-up 2 (Claude Sonnet 5.5, task `task_ad79d28ba05f`; same branch, main merged, not released,
 no push). Eugene on 1.0.405 (built before the first follow-up): "[the feature] from phone is very short, only about two three
 seconds. I want them the same length as the runs up to 10 to 15 seconds on the G2". 1.0.405 held the 2.6 s scan; the first
