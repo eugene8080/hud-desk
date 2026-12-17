@@ -890,6 +890,22 @@ The settings (chosen provider, watchlists) are in `.local/markets/settings.json`
 - **WhatsApp commands from Messaging**: the routes take plain query strings and answer short JSON, so a Messaging
   command handler can call `quotes` / `detail` and write `detailLines()` as text. Not built.
 
+## Share a company analysis
+
+Choose **Share** on the phone's company view or from the G2 company menu. Choose
+**Send to my WhatsApp** or **Email to me**, then confirm. The phone renders numbered,
+unbranded PNGs with the security name, ticker, date and source timestamps. Long reports
+break between sections or broker rows to keep the images readable in chat. Each PNG
+arrives as one WhatsApp message or email.
+
+Market data stays subject to your data provider's terms. This action is for personal use,
+so the bridge limits delivery to your own accounts. It only offers WhatsApp when Beeper
+identifies a unique direct chat whose complete participant list belongs to the connected
+WhatsApp account owner. Email goes to the first configured Email mailbox. Gmail verifies
+the OAuth profile address, and IMAP/SMTP requires both login names to match the mailbox
+address. The share request accepts no recipient address or chat ID. Demo mode simulates
+delivery in the app.
+
 ## Phone bar and a shared picture (2026-12-10)
 
 The phone's bottom bar is icons only (Eugene: "do i need any text at all? why not just icons?"). Coding, Email,

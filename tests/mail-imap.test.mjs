@@ -188,8 +188,11 @@ function harness(t, gmail, yahoo = false) {
   t.after(() => server.emit('close'));
   function request(path, body, { token = 'fake-bridge', host = privateHost } = {}) {
     return new Promise(resolve => {
-      const req = Readable.from(body ? [Buffer.from(JSON.stringify(body))] : []);
-      Object.assign(req, { url: path, method: body ? 'POST' : 'GET', headers: { host, authorization: `Bearer ${token}` } });
+      const binary = Buffer.isBuffer(body);
+      const req = Readable.from(body ? [binary ? body : Buffer.from(JSON.stringify(body))] : []);
+      Object.assign(req, { url: path, method: body ? 'POST' : 'GET', headers: {
+        host, authorization: `Bearer ${token}`, ...(binary && { 'content-type': 'application/octet-stream' }),
+      } });
       const res = {
         setHeader() {},
         writeHead(statusCode) { this.statusCode = statusCode; },
@@ -213,6 +216,22 @@ function harness(t, gmail, yahoo = false) {
   };
   return { ...fake, request, get, labels, threads, action, images, logs };
 }
+
+test('a company analysis sent through SMTP goes only to the authenticated mailbox', async t => {
+  const h = harness(t, false);
+  const bytes = Buffer.from('iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+ipE8AAAAASUVORK5CYII=', 'base64');
+  const path = '/api/markets/share?target=email&name=Analysis.png&sendId=fixture-self';
+  assert.deepEqual((await h.request('/api/markets/share')).answer.options, ['email']);
+  assert.equal((await h.request(path + '&to=other%40example.test', bytes)).status, 400);
+  assert.equal((await h.request(path, bytes)).status, 200);
+  assert.equal(h.sent.length, 1);
+  assert.deepEqual(h.sent[0].envelope, { from: address, to: [address] });
+  const mime = await simpleParser(h.sent[0].raw);
+  assert.equal(mime.to.value[0].address, address);
+  assert.equal(mime.cc, undefined);
+  assert.equal(mime.bcc, undefined);
+  assert.deepEqual(mime.attachments[0].content, bytes);
+});
 
 test('Yahoo handles mixed-case Inbox, special-use fallbacks, paged SEARCH and explicit Seen changes', async t => {
   const h = harness(t, false, true);

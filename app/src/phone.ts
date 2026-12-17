@@ -21,6 +21,7 @@ import { createReaderFolder, FOLDER_ISSUES } from './reader-folder';
 import { createPhoneLibrary } from './phone-library';
 import { createPhoneNews } from './phone-news';
 import { createPhoneMarkets } from './phone-markets';
+import type { ShareCompany } from './company-share';
 import type { MarketQuotaInfo, MarketQuote, MarketQuotes, MarketSecurity, MarketWatchlist, MarketsSettings, MarketsSource } from './markets';
 import type { MarketThreshold } from './markets-read';
 import { createPhoneOffline } from './phone-offline';
@@ -246,6 +247,7 @@ export type PhoneDeps = {
   // (newest first, every network), what a document's message carries (its link, else the file the bridge
   // attaches), and the two sends: a document (the bridge reads its file itself) and the glasses picture.
   chatShareOffered(): boolean;
+  marketsMountShare?(panel: HTMLElement, company: ShareCompany, provider: string): void;
   recentChats(page: number): Promise<ChatPage>;
   shareSource(id: string): Promise<ReaderShareSource>;
   // attach (2026-12-02): the web article's text goes as its .txt (the review named it).
@@ -489,6 +491,7 @@ export function createPhone(deps: PhoneDeps) {
     seenOnPhone: deps.marketsSeenOnPhone,
     choiceSource: deps.marketsChoiceSource ? () => deps.marketsChoiceSource!() : undefined,
     openOnGlasses: deps.marketsOpenOnGlasses,
+    mountShare: deps.marketsMountShare,
     reveal: id => { revealSetting(id); },
   });
   // Offline reading (2026-12-07): Settings > Reader > Offline reading.
