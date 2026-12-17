@@ -29,8 +29,11 @@ export type SendToChat = {
   what(chat: ChatItem): Promise<ChatReview>;
   // One send to the chat under the review's send id, carrying what that review showed.
   send(chat: ChatItem, sendId: string, reviewed: ChatReview): Promise<void>;
-  // How it ended, for the diagnostic line: sent, or a send that failed.
-  done(result: 'chat' | 'chat-failed'): void;
+  // How it ended, for the diagnostic line: sent (with the chat it went to), or a send that failed.
+  done(result: 'chat' | 'chat-failed', chat?: ChatItem): void;
+  // The host leaves at once after a sent message (2026-12-18: send closes the screen it came from, one tap): the view then
+  // does not show its own "Sent to ..." and Close. A failed send always stays on screen, with its reason.
+  leaveOnSent?: boolean;
   // Cancel (and Close after a send): the host takes the view away.
   close(): void;
 };
@@ -149,20 +152,25 @@ export function sendToChatView(options: SendToChat): HTMLElement {
       sending = true;
       send.disabled = other.disabled = true;
       note.textContent = t('sending');
+      // Progress on the button itself, and no second tap while it is sent (the disabled button ignores clicks; `sending`
+      // is the second guard, and the send id the bridge's: a repeat could not send twice anyway).
+      send.textContent = t('sending');
       try {
         await options.send(chat, sendId, what);
         sent = true;
+        // The host's own handling (closing its screen) must never read as a failed send: the message is already gone.
+        if (options.leaveOnSent) { try { options.done('chat', chat); } catch { /* the host's problem, not the send's */ } return; }
         note.textContent = t('shareSentTo', chatTarget(chat));
         send.hidden = other.hidden = true;
         close.textContent = t('shareClose');
-        options.done('chat');
+        options.done('chat', chat);
       } catch (e) {
         const reason = (e as Error).message;
         note.textContent = chatShareError(reason);
         options.done('chat-failed');
         // The bridge does not send it again under this id after an unanswered send: no retry offered.
+        send.textContent = t('shareSend');
         if (reason === 'delivery uncertain') { sent = true; send.hidden = true; }
-        else send.textContent = t('shareSend');
         other.disabled = false;
       } finally {
         sending = false;

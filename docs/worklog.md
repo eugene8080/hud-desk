@@ -16,6 +16,25 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-17 UTC worker hud-live (Codex GPT-6, `task_0a5957c478c6`): the foreground HUD holds one paired, private
+wait for Messaging, unread Email and Coding changes. Beeper Desktop events refresh the shared chat list, and
+Coding uses the existing Orca snapshot. Email still follows the configured provider cache cadence. The phone
+falls back to 10-second reads in foreground, keeps minute reads on the inactive mounted HUD and stops reads
+when leaving HUD home. Repaints coalesce over one second and only changed image tiles use the glasses write queue.
+The clock keeps its minute timer and changed tiles get turns between Jarvis frames. Bridge and app update prompt
+target 1.0.409 on main 1.0.408. The worktree build leaves beta publication, push and the bridge restart to the coordinator.
+
+Two-minute synthetic Messaging fixture, after warm-up, one message every five seconds. Visible arrivals 2/24 →
+24/24, maximum live delay 4.0 s. Phone bridge requests 1 → 24/min for list and wait requests, plus a message-history
+request for each changed chat preview in production. Changed tile writes 2 → 13/min including the clock. Idle in
+both versions was 1 phone request and 1 clock tile write per minute. Three messages within one second became one
+tile write. While Coding is shown, the PC samples its shared Coding state about 15 times per minute even when it
+stays unchanged. On a paired G2 simulator with a synthetic bridge, a Coding reply appeared in 4.34 s and only the lower
+right quadrant changed. The simulator and fixture terminals were closed. TypeScript, app build and the full suite
+passed on the merged tree, with 2,514 passed and 2 skipped. HUD goldens stayed unchanged. Physical G2 check remains open.
+
+2026-12-18 UTC beta 1.0.408 (bridge 1.0.408): merged voice-funnel (Claude Sonnet 5.5, 5032b4f4): speech-error funnel between transcription and the command grammar (alias table + sound-key match for module/home/menu/recent/refresh commands, never stop/back/page), Whisper vocabulary on the first utterance, Understanding gets the likely correction as context, local mishearing log (bridge, gitignored) with a proposal script. Benchmark offline: grammar alone 0/16 mishearing rows, with the funnel 15/16, 0 false actions on 115 rows. Built with the private library. Checked: tsc, full suite, private suite (same 3 Sodium Haze image failures). Bridge restarted. Open: Eugene's G2 check (AI chat repeatedly; check my mail must not navigate); Jev/Ollama not re-measured.
+
 2026-12-18 UTC beta 1.0.407 (bridge 1.0.407): merged share-analysis (Codex, 1499b4ad): Share on the Markets company view, phone and G2, sends numbered unbranded PNGs (source and data time kept) only to the user's own WhatsApp note-to-self chat (verified from Beeper account and participant ids) or the first configured mailbox; the bridge picks the destination itself and refuses anything else. Built with the private library. Checked: tsc, full suite 2502 tests 2500 pass / 0 fail / 2 skipped, private 116/119 (same 3 Sodium Haze image failures). Bridge restarted after upload. Open: Eugene's phone and G2 check of both destinations.
 
 2026-12-18 UTC worker voice-funnel (Claude Sonnet 5.5, task `task_5a4d1aa14bb1`; branch `eugene8080/voice-funnel`, main merged, not released, no push, no bridge restart). Eugene: "chet or check instead of chat ... it's really more of a voice to text problem ... is jev even the right tool?" Answer: Jev stays for paraphrases; sound errors are now repaired before any Understanding choice. Built: `app/src/voice-funnel.ts` (alias table `MISHEARING_ALIASES`, consonant-skeleton `soundKey`, clear-winner rule; runs only module commands, home, menu, recent, commands, module switch, refresh, never stop/back/page/power level; a sure match runs outside the follow-up window and is only a hint inside it), `understandVoice` takes `likely` so providers see `open AI chet (likely: open ai chat)`, `main.ts` `runWakeCommand` calls the funnel after the grammar and number correction, and the transcriber prompt now has a module-command fallback (`WAKE_DEFAULT_COMMANDS`) when no screen is mounted; the prompt was already sent for the first utterance whenever a wake popup exists (`wakePrompt`), and the bridge passes it to Whisper and the cloud engines. Learning: `app/src/voice-mishearings.ts` tracker (miss, then a matching command or a module tap within 10 s), `POST /api/voice-mishearing`, `bridge/voice-mishearings.mjs` (gitignored `bridge/.voice-mishearings.jsonl`, text only, max 6 words, 64 KB, no addresses or long numbers), `scripts/voice-mishearings.mjs` proposes alias rows; nothing is auto-added. `store/privacy-and-terms.md` now names the local list. Bridge changed: BRIDGE_VERSION and LATEST_BRIDGE_VERSION set to 1.0.407 (the next beta; change both if the release number differs). Benchmark (`scripts/benchmark-voice-intent.mjs --offline [--funnel]`, fixture 115 rows, 32 new): grammar alone fixes 0 of 16 mishearing rows; grammar plus funnel runs 15 of 16, 15 correct, 0 false actions on all 115 rows (the 16 new negatives such as "check my mail" included). Left over: "go to chad" (Messaging or AI Chat is ambiguous). Not measured with Jev, Ollama or OpenRouter (no provider reachable from this worktree). Not done: the follow-up window does not run funnel matches (chatter risk); no phone or glasses test; docs/voice-commands.md "Speech errors".
@@ -64,6 +83,22 @@ at 360 CSS px and sent to Eugene's Telegram (current + 4). Checked: all text tok
 greys: 5.7). Open: Eugene's pick (asked via the coordinator); the orange rule vs Bloomberg amber. Not done: phase 2 (tokens module,
 replacing literals, guard test, full guide); no app code changed.
 
+2026-12-18 UTC worker overlay-flow, follow-up 3 (Claude Sonnet 5.5, task `task_ad79d28ba05f`, continued; same branch, main merged, not
+released, no push). Eugene on beta 1.0.406 (screenshots): after a scan, Share to chat showed "Sent to ..." with a Close button and then the
+result bar again, so leaving took Send + Close + X; and on the photo screen in Standby an empty ring sat in the centre while the small
+globe was drawn on top of the X, so tapping X started the scan. (1) Send now sends and closes the whole view in one tap, back on Settings
+where Open was, with a short toast ("Sent to <chat>"); Save to PC the same ("Saved on the PC"). A failed send or save stays in the view with
+the reason and a retry (Send keeps its send id); while sending the button shows "Sending..." and repeat taps do nothing. Public hook:
+`app/src/phone-chat.ts` `sendToChatView` gains `leaveOnSent` and `done(result, chat)`; `app/src/phone-extras.ts` `chat.picker` `done` carries the
+chat's name; `app/src/main.ts` passes it. The Reader share panel and the glasses picture sheet keep their own "Sent to ..." sheet. New test
+`tests/chat-send-leave.test.mjs`. (2) Cause of the globe on the X: the view's blanket rule for full-screen canvases also matched the globe canvas
+inside the bar's centre button; being absolute it left the button and landed at the bar's left edge (a positioned ancestor), leaving the ring
+empty. Fix: the rule now targets only the view's own canvases, the globe canvas is static inside its button, and the X sits above everything with
+its 44 px target. A real-browser test (headless Chromium, 320 and 390 px, four stages) checks the globe is a child of the centre button, inside
+the ring, and that elementFromPoint at and around the X's centre is the X; it fails on the old CSS (checked). Checked: public
+`HUD_PRIVATE_STYLES=0` tsc and build exit 0, full suite 2496 tests, 2494 pass / 0 fail / 2 skipped; private tsc and build exit 0, private
+suite 122 / 125 (the same 3 Sodium Haze goldens). Also removed a private test file name from the previous entry. Not checked on a phone.
+
 2026-12-18 UTC beta 1.0.406 (bridge unchanged, 1.0.397): merged overlay-flow follow-up (Claude Sonnet 5.5, ef220500, squashed as b3f46d9c so no private name enters public history; private 9f40964): the phone extra scan runs on the glasses' power-level plan (same frames, pace, sound, explosion; about 10 s, 20 s with the maximum). Built with the private library. Checked: tsc, full suite 2493 tests 2491 pass / 0 fail / 2 skipped, private 116/119 (same 3 Sodium Haze image failures as before the merge). Changelog: Fixes and polish.
 
 2026-12-18 UTC worker overlay-flow, follow-up 2 (Claude Sonnet 5.5, task `task_ad79d28ba05f`; same branch, main merged, not released,
@@ -76,6 +111,7 @@ extra's own run takes the same plan through the host (`phone-extras.ts` `powerRu
 style's own: 145 ms single tile and Sodium bands, 125 ms Smoked Twin). Durations (nominal, from the plan): 10.0 s at 145 ms, 8.6 s at
 125 ms, and for 200,000,000 plus 10 s of explosion = 20.0 s; on the glasses BLE lag makes a run a little longer (Eugene: 10-15 s;
 the animator drops frames but lands the last, so the phone's clock matches the nominal length, not the lag). The sound takes the plan's
+pace. Tests: `tests/power-explosion.test.mjs` (plan), the private library's flow tests (fake clock: same frames, phase order
 pace. Tests: `tests/power-explosion.test.mjs` (plan), the private flow test (fake clock: same frames, phase order
 and end as the plan; sound scheduled through the whole count-up; close mid-scan stops sound and explosion and shows no result bar).
 Checked: public `HUD_PRIVATE_STYLES=0` tsc and build exit 0, full suite 2491 pass / 0 fail / 2 skipped; private tsc and build exit

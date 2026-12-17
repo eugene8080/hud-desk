@@ -44,7 +44,7 @@ export function setConnection(c: ({ base: string } &
 
 export const currentBase = () => base;
 
-async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown, timeoutMs = method === 'GET' ? 8000 : 0, keepalive = false, requestLang = lang): Promise<T> {
+async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown, timeoutMs = method === 'GET' ? 8000 : 0, keepalive = false, requestLang = lang, cancel?: AbortSignal): Promise<T> {
   if (demo) return demoCall(lang, method, path, body) as T;
   if (!base) throw new Error('Bridge is not connected');
   const binary = body instanceof Uint8Array;
@@ -57,6 +57,7 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown, tim
     if (relayRequest) return relayRequest(method, urlPath,
       binary ? body : body ? new TextEncoder().encode(JSON.stringify(body)) : undefined, contentType, timeoutMs, keepalive);
     const timeout = timeoutMs && typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(timeoutMs) : undefined;
+    const signals = [cancel, timeout, connectionSignal].filter((signal): signal is AbortSignal => !!signal);
     return fetch(`${base}${urlPath}`, {
       method,
       keepalive,
@@ -66,14 +67,14 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown, tim
       },
       body: binary ? (body as BodyInit) : body ? JSON.stringify(body) : undefined,
       // A read stalled by the phone radio must not pin the glasses poll until the screen is on.
-      signal: timeout && connectionSignal && typeof AbortSignal.any === 'function'
-        ? AbortSignal.any([timeout, connectionSignal]) : timeout ?? connectionSignal,
+      signal: signals.length > 1 && typeof AbortSignal.any === 'function' ? AbortSignal.any(signals) : signals[0],
     });
   };
   let res: Response;
   try {
     res = await req();
   } catch (e) {
+    cancel?.throwIfAborted();
     if (path.startsWith('/api/wake-intent') && e instanceof Error && e.name === 'TimeoutError') throw e;
     // A disconnected POST may already have delivered input. Never replay it.
     if (method === 'POST') throw new Error('Delivery uncertain. Reopen the thread before sending again.');
@@ -86,6 +87,7 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown, tim
     res = await req();
   }
   const data = await res.json();
+  cancel?.throwIfAborted();
   connectionSignal?.throwIfAborted();
   if (!res.ok) {
     const error = new Error(data.error || res.statusText);
@@ -453,7 +455,7 @@ export const api = {
   // A page the glasses rejected: one line of sizes, no text (bridge logs '[app] page rejected ...'). Older bridges answer 404.
   diagPage: (line: string) => call<{ ok: boolean }>('POST', '/api/diag/page', { line }, 5000),
   // search: the modules this bridge searches (capabilities.search); an older bridge omits it.
-  capabilities: () => call<{ voice: boolean; wakeWord?: boolean; wakeFollowUp?: boolean; wakeWait?: boolean; wakeIntent?: boolean; wakeJev?: boolean; hudAgenda?: boolean; hudCodingMessages?: boolean; bridgeVersion?: string; modules?: string[]; search?: string[]; ai?: AiEngineId[]; aiCalendar?: boolean; aiChatEngine?: boolean; chatFeatures?: ChatFeatures; chatTranslateTargets?: string[]; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: ReaderPdfSetting[]; readerCloudProxy?: ReaderCloudProxy; readerExport?: boolean; readerLibrary?: boolean; readerNews?: number; chatShare?: boolean; chatSort?: string[]; codingSort?: string[]; codingBoard?: boolean; slashCommands?: string[]; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }>; widget?: boolean; localCloudAi?: boolean; markets?: { providers: MarketsProviderInfo[] } }>('GET', '/api/capabilities'),
+  capabilities: () => call<{ voice: boolean; wakeWord?: boolean; wakeFollowUp?: boolean; wakeWait?: boolean; wakeIntent?: boolean; wakeJev?: boolean; hudAgenda?: boolean; hudCodingMessages?: boolean; hudChanges?: boolean; bridgeVersion?: string; modules?: string[]; search?: string[]; ai?: AiEngineId[]; aiCalendar?: boolean; aiChatEngine?: boolean; chatFeatures?: ChatFeatures; chatTranslateTargets?: string[]; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: ReaderPdfSetting[]; readerCloudProxy?: ReaderCloudProxy; readerExport?: boolean; readerLibrary?: boolean; readerNews?: number; chatShare?: boolean; chatSort?: string[]; codingSort?: string[]; codingBoard?: boolean; slashCommands?: string[]; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }>; widget?: boolean; localCloudAi?: boolean; markets?: { providers: MarketsProviderInfo[] } }>('GET', '/api/capabilities'),
   // Markets (2026-12-10; capabilities.markets, bridge/markets.mjs, docs/markets.md): the bridge's MarketsSource. A failure's
   // message is the bridge's code ('terminal-offline', 'bad symbol', ...): app/src/markets.ts marketsErrorText names it.
   analysisShare: {
@@ -492,8 +494,12 @@ export const api = {
   // The HUD home (2026-12-11; capabilities.hudAgenda, bridge/hud.mjs): today's next timed events in the phone's zone,
   // title and times only. A calendar that cannot be read answers no events with a short reason.
   hud: {
-    codingMessages: () => call<{ ok: true; items: { from: string; text: string }[] } | { ok: false; error: string }>(
-      'GET', '/api/hud/coding-messages', undefined, 12_000),
+    direct: () => !relay,
+    changes: (revisions: Partial<Record<'messages' | 'mail' | 'coding', string>>, signal: AbortSignal) =>
+      call<{ ok: true; revisions: typeof revisions }>('GET', `/api/hud/changes?${new URLSearchParams(revisions)}`,
+        undefined, 65_000, false, lang, signal),
+    codingMessages: (live = false) => call<{ ok: true; items: { from: string; text: string }[] } | { ok: false; error: string }>(
+      'GET', live ? '/api/hud/coding-messages?live=1' : '/api/hud/coding-messages', undefined, 12_000),
     agenda: (zone: string, count = 4) => call<{ ok: boolean; zone: string; events: { title: string; startAt: number; endAt?: number }[]; error?: string }>(
       'GET', `/api/hud/agenda?${new URLSearchParams({ zone, count: String(count) })}`, undefined, 20_000),
   },
@@ -611,7 +617,7 @@ export const api = {
     networks: () => call<string[]>('GET', '/api/chat/networks'),
     // sort (2026-12-02): 'unread' asks a bridge that offers it (capabilities.chatSort) for the unread chats
     // first; 'recent' sends no ?sort=, the request an older bridge has always had.
-    list: (networks: string[], page: number, size?: number, sort: ChatSort = 'recent') => call<ChatPage>('GET', `/api/chat/list?${new URLSearchParams({ networks: networks.join(','), page: String(page), ...(size === undefined ? {} : { size: String(size) }), ...(sort === 'recent' ? {} : { sort }) })}`),
+    list: (networks: string[], page: number, size?: number, sort: ChatSort = 'recent', freshHud = false) => call<ChatPage>('GET', `/api/chat/list?${new URLSearchParams({ networks: networks.join(','), page: String(page), ...(size === undefined ? {} : { size: String(size) }), ...(sort === 'recent' ? {} : { sort }), ...(freshHud && { hud: '1' }) })}`),
     messages: (id: string) => call<ChatConversation>('GET', `/api/chat/messages?${new URLSearchParams({ id })}`),
     transcribe: (chatId: string, messageId: string) =>
       call<{ text: string; language: string }>('POST', '/api/chat/transcribe', { chatId, messageId }, 360000),

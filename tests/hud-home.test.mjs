@@ -14,6 +14,7 @@ import { loadI18n } from './load-i18n.mjs';
 import { appLoader, registeredHudStyleIds } from './app-loader.mjs';
 import * as pure from '../app/src/hud-home/hud-pure.mjs';
 import { createHud as createBridgeHud, latestCodingMessage } from '../bridge/hud.mjs';
+import { createHudChanges } from '../bridge/hud-changes.mjs';
 import { createBridge } from '../bridge/server.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
@@ -40,7 +41,7 @@ const data = load('hud-home/hud-data.ts', { './exchanges': exchanges, './hud-cat
 const crisp = load('hud-home/hud-crisp.ts', { '../fine-text': fine });
 const render = load('hud-home/hud-render.ts', { '../fine-text': fine, './hud-pure.mjs': pure, './hud-fonts': fonts,
   './hud-data': data, './hud-crisp': crisp, './hud-catalog': catalog, './styles/private-registry': privateRegistry, './hud-weather-cluster': load('hud-home/hud-weather-cluster.ts') });
-const feed = load('hud-home/hud-feed.ts', { './exchanges': exchanges, './hud-catalog': catalog });
+const feed = load('hud-home/hud-feed.ts', { './exchanges': exchanges, './hud-catalog': catalog }, { AbortController });
 const design = load('hud-home/hud-design.ts');
 const track1Scaled = load('hud-home/styles/track1-scaled.ts');
 const vectorLedger = load('hud-home/styles/vector-ledger.ts', { '../hud-design': design, './track1-scaled': track1Scaled });
@@ -183,6 +184,13 @@ test('GET /api/hud/coding-messages is private, paired, read-only and returns pre
   assert.deepEqual(await get('device.example.test'), { status: 200, data: { ok: true, items: [
     { from: 'Atlas', text: 'Import skips dupes.' }, { from: 'Beacon', text: 'Retries pass.' },
   ] } });
+  const changesPath = '/api/hud/changes?coding=';
+  assert.equal((await get('public.example.test', true, 'GET', changesPath)).status, 403);
+  assert.equal((await get('device.example.test', false, 'GET', changesPath)).status, 401);
+  const changes = await get('device.example.test', true, 'GET', changesPath);
+  assert.equal(changes.status, 200);
+  assert.deepEqual(Object.keys(changes.data.revisions), ['coding']);
+  assert.match(changes.data.revisions.coding, /^[0-9a-f]{64}$/);
 });
 
 test('the app carries the editor renderer, fonts and the v1 design the build script writes', () => {
@@ -376,6 +384,122 @@ test('with the bridge, chat and coding messages every minute, agenda every 5 min
   assert.deepEqual(counts, { m: 10, c: 10, a: 2, u: 5 });
   assert.ok(changed >= 4 && changed <= 6, `${changed} redraws for 4 new message texts and the first reads`);
   assert.deepEqual(plain(f.state.messages), [{ from: 'Sam', text: 'note 3' }]);
+});
+
+function hudTestClock() {
+  let time = NOW, sequence = 0;
+  const timers = new Map();
+  const setTimer = (fn, ms) => { timers.set(++sequence, { fn, at: time + ms }); return sequence; };
+  const clearTimer = id => timers.delete(id);
+  const flush = () => new Promise(setImmediate);
+  return {
+    now: () => time, setTimer, clearTimer,
+    sleep: (ms, _value, { signal } = {}) => new Promise(resolve => {
+      const finish = () => { clearTimer(id); signal?.removeEventListener('abort', finish); resolve(); };
+      const id = setTimer(finish, ms);
+      signal?.addEventListener('abort', finish, { once: true });
+    }),
+    async advance(ms) {
+      const end = time + ms;
+      await flush();
+      for (;;) {
+        const next = [...timers].sort(([, a], [, b]) => a.at - b.at)[0];
+        if (!next || next[1].at > end) break;
+        const [id, { at, fn }] = next;
+        time = at;
+        clearTimer(id);
+        fn();
+        await flush();
+      }
+      time = end;
+    },
+  };
+}
+
+async function measureHud({ live, arrivals }) {
+  const clock = hudTestClock();
+  let serial = 0, waits = 0, lists = 0, writes = 0, acknowledged;
+  const changed = [], seenAt = new Map();
+  const arrivalsAt = new Map();
+  const route = createHudChanges({ messages: () => serial }, clock);
+  const { hud } = controller({ now: clock.now, demo: () => false });
+  // Measure one mounted Messaging slot and the ordinary clock. The other readers stay static.
+  const measured = feed.createHudFeed(feedDeps({
+    now: clock.now, setTimer: clock.setTimer, clearTimer: clock.clearTimer, foreground: () => live,
+    canWait: () => live, waitForChanges: async (known, signal) => {
+      waits++;
+      return (await route(new URLSearchParams(known), undefined, { signal })).revisions;
+    },
+    needs: () => ({ messages: true }),
+    readMessages: async () => { lists++; return { items: [{ from: 'Sam', text: `note ${serial}` }], unread: 1 }; },
+    changed: () => {
+      Object.assign(hud.feed.state, measured.state);
+      const frame = hud.frame();
+      const dirty = render.changedTiles(acknowledged, frame.tiles);
+      writes += dirty.length;
+      acknowledged = frame.tiles;
+      const text = measured.state.messages?.[0]?.text;
+      if (text && !seenAt.has(text)) {
+        seenAt.set(text, clock.now());
+        if (text !== 'note 0') changed.push(plain(dirty));
+      }
+    },
+  }));
+  for (const at of arrivals) clock.setTimer(() => { arrivalsAt.set(`note ${++serial}`, clock.now()); }, at);
+  measured.start();
+  await clock.advance(1000);
+  waits = lists = writes = 0;
+  changed.length = 0;
+  await clock.advance(2 * MIN);
+  measured.stop();
+  const latencies = [...arrivalsAt].flatMap(([text, at]) => seenAt.has(text) ? [seenAt.get(text) - at] : []);
+  return { waits, lists, writes, latencies, changed };
+}
+
+test('two minutes of chat traffic and idle count bridge requests and acknowledged HUD tiles', async t => {
+  const arrivals = Array.from({ length: 24 }, (_, i) => 2000 + i * 5000);
+  const before = await measureHud({ live: false, arrivals });
+  const after = await measureHud({ live: true, arrivals });
+  const idleBefore = await measureHud({ live: false, arrivals: [] });
+  const idleAfter = await measureHud({ live: true, arrivals: [] });
+  for (const [label, { waits, lists, writes, latencies }] of Object.entries({ before, after, idleBefore, idleAfter })) {
+    t.diagnostic(`${label}: ${(waits + lists) / 2} bridge requests/min (${waits} waits, ${lists} lists), ${writes / 2} tile writes/min, ${latencies.length} arrivals displayed, max ${Math.max(0, ...latencies)} ms latency`);
+  }
+  assert.equal(after.latencies.length, arrivals.length);
+  assert.ok(Math.max(...after.latencies) <= 5000, `${after.latencies}`);
+  assert.equal(after.changed.filter(tiles => tiles.length === 2).length, 2, 'only the two minute changes also send the clock tile');
+  assert.ok(after.changed.every(tiles => tiles.includes(2) && tiles.length <= 2), `${after.changed}`);
+  assert.ok(idleAfter.waits + idleAfter.lists <= idleBefore.lists);
+  assert.equal(idleAfter.lists, 0);
+  assert.equal(idleAfter.writes, idleBefore.writes);
+});
+
+test('messages arriving together produce one tile write with the latest content', async () => {
+  const after = await measureHud({ live: true, arrivals: [2000, 2300, 2700] });
+  assert.deepEqual(after.changed, [[2]]);
+  assert.equal(after.latencies.length, 1);
+  assert.ok(after.latencies[0] <= 5000);
+});
+
+test('a mounted HUD uses the 10-second fallback only in foreground', async () => {
+  const clock = hudTestClock();
+  let foreground = true;
+  const reads = [];
+  const f = feed.createHudFeed(feedDeps({
+    now: clock.now, setTimer: clock.setTimer, clearTimer: clock.clearTimer, foreground: () => foreground,
+    needs: () => ({ messages: true }),
+    readMessages: async fresh => { reads.push([clock.now() - NOW, fresh]); return { items: [], unread: 0 }; },
+  }));
+  f.start();
+  await clock.advance(20_000);
+  assert.deepEqual(reads, [[0, true], [10_000, true], [20_000, true]]);
+  foreground = false;
+  f.syncLive();
+  await clock.advance(110_000);
+  assert.deepEqual(reads.slice(3), [[120_050, false]]);
+  f.stop();
+  await clock.advance(MIN);
+  assert.equal(reads.length, 4);
 });
 
 test('the rail ball starts on the module last open and wraps in both directions', () => {

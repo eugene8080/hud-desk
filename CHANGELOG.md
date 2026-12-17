@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.408 — 2026-12-17
+
+- Hey Jarvis understands commands better when speech is misheard, such as "AI chet" for AI Chat.
+
 ## 1.0.407 — 2026-12-17
 
 - Markets: share a company analysis to your own WhatsApp or email, from the phone or the glasses.

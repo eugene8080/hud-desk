@@ -88,8 +88,8 @@ function codingMessages({ listThreads, readHistory }, now) {
     previous = next;
     return items.slice(0, CODING_ROWS);
   }
-  return async () => {
-    if (now() < expiresAt) return cached;
+  return async query => {
+    if (query?.get('live') !== '1' && now() < expiresAt) return cached;
     return pending ??= load().then(items => ({ ok: true, items }), () => ({ ok: false, error: 'unavailable' }))
       .then(result => {
         cached = result;
