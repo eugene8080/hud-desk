@@ -28,3 +28,5 @@ button[data-external-url]:not(.btn-link), button#whats-new-full {
 .external-url-sheet p:empty { display: none; }
 
 button[data-external-url]:not(.btn-link, .key-get-link) { font: inherit; }
+
+.in-place-note { flex-basis: 100%; margin: 4px 0 0; }

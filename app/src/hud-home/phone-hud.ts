@@ -379,7 +379,7 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
       actions.append(enter);
     }
     const buyHref = safeBuyHref(licence?.buyUrl);
-    if (buyHref) actions.append(makeBuyLink(buyHref));
+    if (buyHref) actions.append(makeBuyLink(buyHref), el('p', 'note in-place-note', tr('inPlaceNote')));
     box.append(actions);
     return box;
   }
@@ -568,7 +568,7 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
       }
 
       const buyHref = safeBuyHref(licence.buyUrl);
-      if (buyHref) actions.append(makeBuyLink(buyHref));
+      if (buyHref) actions.append(makeBuyLink(buyHref), el('p', 'note in-place-note', tr('inPlaceNote')));
       parts.push(actions);
     }
 
