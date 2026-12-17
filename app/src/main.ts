@@ -28,6 +28,8 @@ import { AI_DEFAULT_ENGINE_KEY, aiColumns, aiContextLabel, aiContextSources, aiC
 import type { AiEngineChoice, NewsOverview, PictureEngine, ProcessingModel } from './api';
 import { calendarError, eventReviewLines, pendingEvent } from './ai-calendar';
 import { applyPage, extraDimmingLabel, getLang, LANG_AUTO, LANG_NAMES, parseLangPref, resolveLang, setLang, t as tr, type Key, type Lang, type LangPref } from './i18n';
+import { funnelTranscript } from './voice-funnel';
+import { createMishearingTracker } from './voice-mishearings';
 import { buildPowerLevelTimeline, createWakeWord, parseWakeFollowUp, parseWakeWait, pickWakeAck, POWER_LEVEL_HOLD_MS, POWER_LEVEL_MAX, POWER_LEVEL_OVERLOAD, randomPowerLevel, wakeCommandLabel, wakeNumberCorrection, wakeVocabulary, WAKE_COMMAND_PHRASES, WAKE_NUMBER_PHRASES, type WakeCommand, type WakePhase, wakeTimingLine } from './wake-word';
 import { createPowerLevelSound } from './power-level-sound';
 import { createPowerExplosionAudio, createPowerExplosionSound } from './power-level-explosion-sound';
@@ -361,6 +363,8 @@ let readerWrites: Promise<void> = Promise.resolve();
 let panelWrites: Promise<void> = Promise.resolve();
 let sessionCursorWrites: Promise<void> = Promise.resolve();
 let modules: GlassModule[] = ['coding'];
+// heard -> meant pairs for scripts/voice-mishearings.mjs; the bridge keeps them in a capped local file (no audio).
+const mishearings = createMishearingTracker(pair => { void api.voiceMishearing(pair).catch(() => {}); });
 let activeModule: GlassModule = 'coding';
 const initialPositions = (): Record<GlassModule, ModulePosition> => ({
   coding: { page: 0, cursor: 0 }, email: { page: 0, cursor: 0 }, chat: { page: 0, cursor: 0 },
@@ -2740,6 +2744,8 @@ function showModule(mounted?: SessionMenuScreen, opening = false) {
 }
 
 function selectModule(next: GlassModule) {
+  // A module opened by hand (not by a voice dispatch) right after a missed command is what that command meant.
+  if (!wakePrompt?.dispatching) mishearings.resolved(next, 'tap');
   cancelModuleSwitch();
   if (next !== 'markets') marketPrefetcher.stop();
   activeModule = next;
@@ -11356,6 +11362,10 @@ function closeManualMic() {
   });
 }
 
+// The transcriber prompt when no screen is mounted yet (voice-funnel.ts): the module names and the always-valid commands,
+// so the first utterance after the wake word is biased too. Free dictation (AI Chat text, mail replies) never uses it.
+const WAKE_DEFAULT_COMMANDS: ReadonlySet<string> = new Set(['coding', 'email', 'chat', 'reader', 'ai', 'markets', 'hud', 'menu', 'recent', 'commands']);
+
 const wakeWord = createWakeWord({
   mic: wakeMic,
   packet: (...args) => api.wakeWord(...args),
@@ -11363,7 +11373,7 @@ const wakeWord = createWakeWord({
     await wakeCue;
     if (!wakeReady && !pcm.some(sample => sample !== 0)) return '';
     const prompt = wakeChoice ? wakeVocabulary(new Set(['stop']), wakeChoice.labels.length)
-      : wakePrompt ? wakeVocabulary(wakeIntentScreen(wakePrompt).commands, wakePrompt.targets.length) : undefined;
+      : wakeVocabulary(wakePrompt ? wakeIntentScreen(wakePrompt).commands : WAKE_DEFAULT_COMMANDS, wakePrompt?.targets.length ?? 0);
     return (wakeReady ? (await api.transcribe(pcm, 'en', preview ? 1600 : 25_000, prompt)).text
       : await wakeDeadline(phoneAi.transcribe(pcm, prompt), 25_000, 'Phone transcription timed out')).trim();
   },
@@ -12785,6 +12795,18 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
     if (target) return offerWakeChoice(prompt, [String(target)], active,
       (_index, valid) => runWakeCommand({ select: target }, valid, false, '', false, true));
   }
+  // The speech-error funnel (voice-funnel.ts): a mishearing of a command word ("ai chet") is repaired before any
+  // Understanding provider sees it. Outside a follow-up window a sure match runs like a grammar match; in one (chatter
+  // is likely) it is only context for Understanding, "ai chet (likely: ai chat)".
+  let likely: string | undefined;
+  if (!command && !failed && !resolved && heard.trim()) {
+    const funnel = funnelTranscript(heard, wakeIntentScreen(prompt).commands);
+    likely = funnel.hint;
+    if (funnel.match && !inFollowUp) {
+      command = funnel.match.command;
+      diag(`Hey Jarvis funnel ${funnel.match.via} -> ${funnel.match.command}`, true, 'wake-word-timing');
+    }
+  }
   let understood = false;
   const parsed = command;
   const mode = wakeUnderstanding;
@@ -12807,7 +12829,7 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
     // A slow provider must not look like a missed command: the transcript and "Understanding…" until it answers.
     void showWakeCaption({ phase: 'understanding', state: tr('wakeIntentThinking'), words: heard });
     try {
-      const verdict = await timeWakeWork('understand', understandVoice(heard, wakeIntentScreen(prompt), understand, inFollowUp, voiceIntentAutoRunScore[mode]));
+      const verdict = await timeWakeWork('understand', understandVoice(heard, wakeIntentScreen(prompt), understand, inFollowUp, voiceIntentAutoRunScore[mode], likely));
       if (!stillCurrent()) return;
       recordUnderstanding(mode, heard, { ranking: verdict.ranking, failure: verdict.kind === 'retry' ? verdict.failure : undefined });
       if (verdict.ranking) intentBadge = badgeFor(verdict.ranking[0].score);
@@ -12850,6 +12872,8 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
           void clearWakeCaption();
         }
         if (command === 'stop' && parsed !== 'stop') wakeWord.interrupt();
+        // Learn from use: a command that followed a miss within 10 s names what the miss meant.
+        if (typeof command === 'string' && command !== 'stop') mishearings.resolved(command, 'voice', heard);
         return true;
       }
       failed = true;
@@ -12869,6 +12893,7 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
   if (activeModule !== prompt.module) { selectModule(prompt.module); cancelModuleSwitch(); }
   // In the follow-up window, unrecognised nearby speech never flashes "Not a navigation command" and never closes
   // targets; a sentence Understanding read and rejected does.
+  if (heard.trim() && !failed && !resolved) mishearings.miss(heard);
   if (inFollowUp && !failed) {
     if (understood) void showWakeResult('', tr('wakeNotNavigation'));
     else showWakeFollowChatter();

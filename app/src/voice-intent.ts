@@ -121,11 +121,13 @@ export function intentChoices(screen: IntentScreen, text: string): IntentChoice[
 }
 
 export async function understandVoice(text: string, screen: IntentScreen, provider: IntentProvider,
-  followUp = false, minConfidence = voiceIntentAutoRunScore.local): Promise<Verdict> {
+  followUp = false, minConfidence = voiceIntentAutoRunScore.local, likely?: string): Promise<Verdict> {
   const invalid = { kind: 'retry', failure: { reason: 'invalid' } } as const;
   if (!text.trim() || text.length > 600) return invalid;
   const choices = intentChoices(screen, text);
-  const answer = await provider({ transcript: text, module: screen.module, page: screen.page,
+  // likely: the speech-error funnel's candidate (voice-funnel.ts). The classifier sees the transcript as heard plus the
+  // candidate, "ai chet (likely: ai chat)"; numbers and units are still read from the transcript alone.
+  const answer = await provider({ transcript: likely ? `${text.trim()} (likely: ${likely})` : text, module: screen.module, page: screen.page,
     choices: choices.map(({ id, label }) => ({ id, label })) });
   const failure = readIntentFailure(answer);
   if (failure) return { kind: 'retry', failure };
