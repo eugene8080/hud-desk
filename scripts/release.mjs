@@ -156,8 +156,12 @@ export function listingHasVersion(output, version) {
 
 export function realDeps(rootDir = root) {
   const exec = (command, args, { cwd = rootDir, env, capture = true } = {}) => {
-    const result = spawnSync(command, args, { cwd, env: { ...process.env, ...env }, encoding: 'utf8',
-      maxBuffer: 512 * 1024 * 1024, stdio: capture ? ['ignore', 'pipe', 'pipe'] : 'inherit', shell: false });
+    // Windows: npm and npx are .cmd shims, which Node only runs through a shell (spawnSync 'npx' gives ENOENT, and a
+    // .cmd without a shell gives EINVAL). Only these two fixed-argument commands take the shell route; everything
+    // else (node, git, evenhub through node) still runs without a shell, so user text is never shell-parsed.
+    const shim = process.platform === 'win32' && (command === 'npm' || command === 'npx');
+    const result = spawnSync(shim ? `${command}.cmd` : command, args, { cwd, env: { ...process.env, ...env }, encoding: 'utf8',
+      maxBuffer: 512 * 1024 * 1024, stdio: capture ? ['ignore', 'pipe', 'pipe'] : 'inherit', shell: shim });
     return { code: result.status ?? 1, stdout: result.stdout ?? '', stderr: result.stderr ?? result.error?.message ?? '' };
   };
   return {
