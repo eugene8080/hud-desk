@@ -16,6 +16,18 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-17 UTC worker HUD labels (Codex GPT-6, `task_69e11ef9f302`): Settings > HUD home adds compact,
+localized Chat/Code names and Code label rows. Defaults are Full and Workspace. The previous preview reader
+emitted one row per session handle, so distinct handles in a worktree with the same newest assistant text
+produced the same display row. The new reader skips repeated handles and keeps both label sources. The phone
+collapses identical label and text pairs and numbers later Coding rows with a shared label before the clipping
+edge. Local Claude Code and Codex Workspace labels come from the discovered project or worktree folder.
+Messaging and Coding pages use their existing data. The simulator verified the two rows at 360 px, option
+persistence after reload, Initials changing both HUD lists and Session changing only the Coding list. Bridge
+target 1.0.412. TypeScript, the app build and all seven HUD goldens passed. The full run had 2,523 passes,
+2 skips and one obsolete select-count assertion. After correcting that assertion, the 167-test affected run
+and the final focused checks passed. The worktree leaves beta publication, push and the bridge restart to integration.
+
 2026-12-18 UTC beta 1.0.410 (bridge unchanged, 1.0.409): merged changelog-inapp (Codex, 47e9a324): Settings > Help > Full changelog opens all versions in-app with Close and Back; every phone link that would navigate the Even WebView away now shows the URL with Copy (SDK 0.0.16 has no external-browser call); audit table in docs/changelog.md. Built with the private library. Checked: tsc, full suite 2522 tests 2520 pass / 0 fail, private 122/125 (same 3 Sodium Haze image failures). Open: Android back gesture in the changelog view on the phone.
 
 2026-12-17 UTC worker share-analysis follow-up (Codex GPT-6, task `task_b869ca11b50f`): Phone and G2 choose
