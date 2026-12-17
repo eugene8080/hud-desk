@@ -13,7 +13,9 @@ test('phone templates, translations, and code cannot add navigating anchors or o
     // Includes static HTML, HTML embedded in strings (including locale strings),
     // and the factories used by the phone modules to create DOM elements.
     assert.equal(source.match(/<a(?=[\s/>])|\b(?:createElement|createElementNS|el)\s*\([^\n)]*?['"`]a['"`]/i)?.[0], undefined, file);
-    assert.equal(source.match(/\b(?:window|globalThis)\s*\.\s*open\s*\(|\b(?:window|document|top|self|globalThis)\.location\s*=(?!=)|\blocation\s*\.\s*(?:assign\s*\(|replace\s*\(|href\s*=(?!=))/)?.[0], undefined, file);
+    // The one allowed navigation: openInPlace() in in-place-link.ts, for the explicit money-link list (2026-12-18).
+    const navigating = source.match(/\b(?:window|globalThis)\s*\.\s*open\s*\(|\b(?:window|document|top|self|globalThis)\.location\s*=(?!=)|\blocation\s*\.\s*(?:assign\s*\(|replace\s*\(|href\s*=(?!=))/)?.[0];
+    assert.equal(file === 'src/in-place-link.ts' ? navigating?.replace(/^location\s*\.\s*assign\s*\($/, '') || undefined : navigating, undefined, file);
   }
 });
 
