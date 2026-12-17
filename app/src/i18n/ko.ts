@@ -456,6 +456,7 @@ export const ko: Record<Key, string> = {
   themeLight: '라이트',
   themeDark: '다크',
   themeSystem: '시스템',
+  colourThemeLabel: '색상 테마',
   filtersTitle: '필터',
   filtersNote: '글래스의 세션 목록도 같은 필터를 씁니다.',
   resetTimeAria: '초기화 시간',

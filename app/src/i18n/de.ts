@@ -455,6 +455,7 @@ export const de: Record<Key, string> = {
   themeLight: 'Hell',
   themeDark: 'Dunkel',
   themeSystem: 'System',
+  colourThemeLabel: 'Farbschema',
   filtersTitle: 'Filter',
   filtersNote: 'Die Sitzungsliste der Brille nutzt dieselben Filter.',
   resetTimeAria: 'Reset-Zeit',

@@ -133,10 +133,13 @@ export function deriveColours(def) {
  * derived ones. Each: { id, name, source, colours: { dark, light } }.
  */
 export function colourThemes(tokens) {
+  // The app's themes are PALETTES entries (app: true, tuned by scripts/design-themes.mjs); their untuned definitions
+  // are left out of the derived list so each theme appears once, as the app ships it.
   return [
-    ...Object.entries(tokens.PALETTES).map(([id, p]) => ({ id: `palette-${id}`, name: `${p.name} (design system)`, source: 'palette',
+    ...Object.entries(tokens.PALETTES).map(([id, p]) => ({ id: `palette-${id}`, name: `${p.name} (${p.app ? 'app' : 'design system'})`, source: 'palette',
       colours: { dark: { ...p.dark }, light: { ...p.light } } })),
-    ...COLOUR_THEME_DEFS.map(def => ({ id: def.id, name: def.name, source: def.source, colours: deriveColours(def) })),
+    ...COLOUR_THEME_DEFS.filter(def => !tokens.PALETTES[def.id]?.app)
+      .map(def => ({ id: def.id, name: def.name, source: def.source, colours: deriveColours(def) })),
   ];
 }
 

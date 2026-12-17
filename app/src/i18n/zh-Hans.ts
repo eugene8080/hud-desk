@@ -457,6 +457,7 @@ export const zhHans: Record<Key, string> = {
   themeLight: '浅色',
   themeDark: '深色',
   themeSystem: '跟随系统',
+  colourThemeLabel: '配色主题',
   filtersTitle: '筛选',
   filtersNote: '眼镜上的会话列表使用相同的筛选。',
   resetTimeAria: '重置时间',

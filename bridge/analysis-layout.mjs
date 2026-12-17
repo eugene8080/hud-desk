@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { parseHTML } from 'linkedom';
-import { ACTIVE_PALETTE, FONTS, PALETTES, SYSTEM, shareDeclarations } from '../app/src/design/tokens.mjs';
+import { APP_THEMES, DEFAULT_THEME, FONTS, PALETTES, SYSTEM, shareDeclarations } from '../app/src/design/tokens.mjs';
 import { chartRulesFrom, fontFacesCss, shareCss } from '../app/src/design/share-css.mjs';
 
 // Only inert elements and geometry emitted by phone-company.ts may reach the print browser.
@@ -67,13 +67,20 @@ const appStyle = readFileSync(new URL('../app/index.html', import.meta.url), 'ut
 const shareFonts = [...new Set([SYSTEM.type.uiFont, SYSTEM.type.valueFont])].map(id => FONTS[id]).filter(font => font.file)
   .map(font => ({ family: font.family, weight: font.weight, format: font.file.endsWith('.woff2') ? 'woff2' : 'truetype',
     base64: readFileSync(new URL(`../${font.file}`, import.meta.url)).toString('base64') }));
-const css = shareCss({ declarations: shareDeclarations(PALETTES[ACTIVE_PALETTE], SYSTEM), theme: SYSTEM.share.theme,
-  chartRules: chartRulesFrom(appStyle), fontFaces: fontFacesCss(shareFonts) });
+const chartRules = chartRulesFrom(appStyle), fontFaces = fontFacesCss(shareFonts);
+// One stylesheet per colour theme, made when first asked for. A report names the phone's theme (report.palette, checked
+// against APP_THEMES by bridge/analysis-share.mjs); a report without one prints in the default theme.
+const sheets = new Map();
+export function shareSheet(palette) {
+  const id = APP_THEMES.includes(palette) ? palette : DEFAULT_THEME;
+  if (!sheets.has(id)) sheets.set(id, shareCss({ declarations: shareDeclarations(PALETTES[id], SYSTEM), theme: SYSTEM.share.theme, chartRules, fontFaces }));
+  return sheets.get(id);
+}
 
 export function analysisHtml(layout) {
   return `<!doctype html><html data-theme="${SYSTEM.share.theme}"><head><meta charset="utf-8">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src data:">
-    <title>${esc(layout.title)}</title><style>${css}</style></head><body>
+    <title>${esc(layout.title)}</title><style>${shareSheet(layout.palette)}</style></head><body>
     <template id="sheet"><article class="sheet"><header><h1>${esc(layout.title)}</h1><p>${esc(layout.subtitle)}</p></header>
       <main class="cv"></main><footer><span>${esc(layout.source)}</span><span>24 / 24</span></footer></article></template>
     <template id="content">${layout.content}</template></body></html>`;

@@ -461,10 +461,10 @@ function appendAxes(doc: Document, root: SVGElement, plotLeft: number, plotRight
 
 // Chart geometry tokens (HUD Desk Design System, docs/design-system.md 'Data visualisation'; app/src/design/tokens.mjs
 // SYSTEM.chart): the page's --chart-bar-radius, --chart-bar-width (% of a slot) and --chart-labels. Read when a chart
-// is drawn, clamped to the schema's range; a host without computed styles (tests, linkedom) gets the shipped values,
-// which reproduce the 1.0.406 charts exactly (60 % bars, 55 % stacks, 4 px corners, value labels above).
+// is drawn, clamped to the schema's range; a host without computed styles (tests, linkedom) gets the shipped values:
+// Option 1 since 2026-12-18 (90 % bars, 85 % stacks, square corners, value labels above; 1.0.406 drew 60 %, 55 %, 4 px).
 export type ChartStyle = { barRadius: number; barWidth: number; labels: boolean; estLine: number };
-export const CHART_DEFAULTS: ChartStyle = { barRadius: 4, barWidth: 0.6, labels: true, estLine: 1.5 };
+export const CHART_DEFAULTS: ChartStyle = { barRadius: 0, barWidth: 0.9, labels: true, estLine: 1.5 };
 export function chartStyle(doc: Document): ChartStyle {
   let css: CSSStyleDeclaration | undefined;
   try { css = doc.defaultView?.getComputedStyle?.(doc.documentElement); } catch { css = undefined; }

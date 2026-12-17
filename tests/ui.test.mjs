@@ -118,6 +118,9 @@ vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/phone-hea
 // document parts to change, and it reads and saves its choice through the stub bridge.
 const themeExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/theme.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: themeExports });
+// The colour theme (2026-12-18, app/src/colour-theme.ts): the real module, which only sets html[data-palette].
+const colourThemeExports = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/colour-theme.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: colourThemeExports });
 // The phone page's glasses strip and value rows (2026-12-01): the real modules.
 const mirrorExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/glasses-mirror.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: mirrorExports, Proxy, Reflect, Uint8Array, Uint8ClampedArray, ArrayBuffer });
@@ -466,6 +469,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './slash': slashExports,
     './phone-header': phoneHeaderExports,
     './theme': themeExports,
+    './colour-theme': colourThemeExports,
     './demo-mode': demoModeExports,
     './licence': options.licence ?? licenceExports,
     './key-awake': keyAwakeExports,

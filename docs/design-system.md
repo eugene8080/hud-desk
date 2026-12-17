@@ -1,9 +1,8 @@
 # HUD Desk Design System
 
-Updated: 2026-12-18 UTC (phase 3: system tokens beyond colour, theme-coloured charts, the playground). Status: the
-system is in code (tokens, one chart mapping, guard tests); the app still wears its
-1.0.406 colours (`ACTIVE_PALETTE = 'current'`) until Eugene picks a colour theme. Three candidate themes are previewed
-on the real screens (see 'Colour themes').
+Updated: 2026-12-18 UTC (built: Option 1 and eight colour themes, see 18). Status: the app ships Option 1's system and
+eight user-selectable colour themes (Settings > Appearance > Colour theme), default Bloomberg Amber; the analyst chart is
+always in Bloomberg's colours. Not yet released (the coordinator uploads the beta).
 
 Eugene, 2026-12-18: "the point of the design system is to unify the design ... there should be a unified set of colors;
 right now you have different colors for the stack columns and the analyst ANR page. more broadly the design system
@@ -21,7 +20,9 @@ Files:
 file                                  what
 ------------------------------------  ---------------------------------------------
 app/src/design/tokens.mjs             every colour: palettes, fixed colours, the
-                                      one chart mapping, the switch
+                                      one chart mapping, the app themes, SYSTEM
+app/src/colour-theme.ts               the Settings choice: sets html[data-palette]
+scripts/design-themes.mjs             derives and tunes the 8 app themes
 scripts/build-tokens.mjs              npm run tokens: writes the CSS regions
 scripts/design-check.mjs              contrast and colour-blind measures, limits
 scripts/design-preview.mjs            chart-panel previews per palette (phase 1)
@@ -450,8 +451,9 @@ Inconsistencies found (each is fixed by choosing a candidate theme or listed as 
 Items 8-12 change layout pixels, so they are left for a pass after the theme pick (one change at a time, with the
 compact-layout geometry test as the check).
 
-## 13. Colour themes (the candidates)
+## 13. Colour themes (the phase-2 candidates)
 
+Superseded on 2026-12-18 by Eugene's pick (section 18); kept in `PALETTES` for the playground and the checks.
 Three themes of the ONE system; all meet the limits in 2.5 in dark and light. Previews of the same real screens in
 each (Demo data, 360 CSS px) went to Eugene's Telegram on 2026-12-18.
 
@@ -474,8 +476,10 @@ themes; only Terminal Amber's accent (and so its target line) is amber.
 
 ## 14. How tokens reach the page
 
-`npm run tokens` writes the active palette into the marked regions (`/* design tokens: generated ... */`) of
-`app/index.html` (dark in `:root`, light in `html[data-theme="light"]`) and `app/src/markets-entry.css`. The CSS stays
+`npm run tokens` writes the default theme (`DEFAULT_THEME`) into the marked regions (`/* design tokens: generated ... */`)
+of `app/index.html` (dark in `:root`, light in `html[data-theme="light"]`) and `app/src/markets-entry.css`, and each
+other app theme into a third region of `app/index.html` as two rule blocks, `html[data-palette="<id>"]` (dark) and
+`html[data-palette="<id>"][data-theme="light"]` (light; the extra attribute outranks the default's light block). The CSS stays
 inline in `app/index.html` so the theme applies before the first paint (the inline theme script sets `data-theme`
 from the cached choice). `node scripts/build-tokens.mjs --check` and `tests/design-tokens.test.mjs` fail when a region
 is out of date.
@@ -485,8 +489,8 @@ is out of date.
 Eugene, 2026-12-18: "fonts also need selection for font type and sizes. buttons need selection. spacing between
 buttons. card styles, space between cards. this is a full design system build." Every one of these is now a token in
 `SYSTEM` (`app/src/design/tokens.mjs`), with its allowed range in `SYSTEM_SCHEMA`, generated into `:root` by
-`npm run tokens`. The shipped values reproduce 1.0.406 exactly (the style, compact-layout and geometry tests pass
-unchanged):
+`npm run tokens`. The values below are 1.0.406's (now `LEGACY_SYSTEM`); since 2026-12-18 the app ships Option 1
+(section 18):
 
 ```
 group    token        shipped   range or choices                css
@@ -627,3 +631,64 @@ have printed the charts without their series and band colours. It now prints in 
 chart colour. Tests: `tests/design-tokens.test.mjs` (the share page carries the tokens, the embedded font and the phone's
 chart rules; no colour literal in the share layout or stylesheet), `tests/company-share.test.mjs` (the real print of a
 PDF and PNG pages, unchanged and passing).
+
+## 18. The shipped system and the colour themes (2026-12-18)
+
+Eugene, 2026-12-18: "For evertying but the following adjustments, i want Option 1: multiple color themes selectable ...
+i want tokyo night, nord, night owl, Tyrell Gold, cyberpurnk (netrunner megenta), VSCode dark Modern. Bloomberg Terminal
+Amber and bloomberg terminal navy. analyst colors always stay on bloomberg."
+
+- **System**: `SYSTEM` = Option 1 (`docs/design-system/options/option-1.json`): the phone's sans font, type 12 / 14.5 /
+  16.5 / 20 px, ghost buttons with 16 px corners, raised cards with 4 px corners, 2 px gaps between controls, square
+  bars at 90 % of their slot, 0.5 px gridlines. Added to his export: the analyst chart is `bloomberg`, the estimate
+  outline 1.5 px (the token did not exist when he exported), value chips follow the theme, shares print light.
+  1.0.406's system is `LEGACY_SYSTEM`.
+- **Colour themes**: eight `PALETTES` entries marked `app: true`, in Settings order (`APP_THEMES`). The user chooses one in
+  Settings > Appearance > Colour theme (one compact row, saved like Appearance, shared with Demo mode); Light / Dark /
+  System still picks the half. `DEFAULT_THEME = 'bloomberg-terminal'` (one constant; then `npm run tokens`).
+- **Where the colours come from**: each theme's editor colours (`scripts/playground/colour-themes.mjs`), derived to the
+  22 tokens with every text 4.5:1 and every mark 3:1, then tuned by `scripts/design-themes.mjs`, which writes the
+  literal values into `tokens.mjs` (`node scripts/design-themes.mjs --check` and the tests hold them in step).
+  Only derived semantic colours are tuned, never the editors' base colours: gains and losses (moved in lightness, then
+  turned toward teal and orange) until they are apart under every colour-vision deficiency, and, in light mode, the
+  accent where its text on its own selection tint fell under 4.5:1 (Tokyo Night was 4.497:1).
+- **Buy / Hold / Sell** are not theme colours: the analyst chart and its key use Bloomberg's fixed colours in every theme
+  (FIXED `bbg*`), measured once (bands at least 8.6 dE apart).
+- **Value chips** follow the theme: the accent mixed with 15 % of the text colour on a 12 % accent tint (the plain accent
+  fell to 3.98:1 in Netrunner light; the mix is at least 5.00:1 in every theme and mode).
+- **Shares** print in the phone's theme: the phone adds `report.palette` when the bridge's `GET /api/markets/share`
+  lists it in `palettes` (an older bridge refuses unknown fields, so it gets none and prints its own default); the
+  bridge accepts only `APP_THEMES` and prints its default theme for a report without one.
+- **Checks** (`tests/phone-style.test.mjs`): text, muted text, links, selection, chips, error and warning text, the
+  keyboard warning, field borders and focus rings meet WCAG in every theme, dark and light.
+
+Scores (colour-blind distance, OKLab dE x100, the smallest over normal vision, deuteranopia, protanopia and
+tritanopia). Gain / loss fills need 8.5, gain / loss text 6, adjacent series 7. "before" is the derived value, "after"
+what ships; **LOW** marks a pair under its limit.
+
+```
+theme                mode   fill       text       lowest series pair
+-------------------  -----  ---------  ---------  ------------------------
+Bloomberg Amber      dark   21.6       21.6       15.9 (4/5)
+Bloomberg Amber      light  10.9       12.1        5.0 (2/3) LOW
+Bloomberg Navy       dark    7.9->8.9   6.1       10.8 (2/3)
+Bloomberg Navy       light   3.3->8.9   7.1        5.8 (2/3) LOW
+Tokyo Night          dark    9.0        9.0        7.2 (4/5)
+Tokyo Night          light   6.8->8.6   6.8        3.0 (4/5) LOW
+Nord                 dark   10.7        2.8->6.3   6.2 (2/3) LOW
+Nord                 light   4.7->8.6   2.7->6.1   2.8 (4/5) LOW, also 2/3
+Night Owl            dark   17.2       12.3        8.2 (5/6)
+Night Owl            light   2.2->9.2   4.1->6.2   7.8 (2/3)
+Tyrell Gold          dark   15.9       11.5        8.7 (5/6)
+Tyrell Gold          light   7.3->8.7   8.0        4.6 (3/4) LOW
+Netrunner Magenta    dark   21.4       21.4       18.3 (1/2)
+Netrunner Magenta    light  17.3       14.1        5.3 (5/6) LOW
+VS Code Dark Modern  dark    6.2->8.8   4.4->6.2   7.3 (3/4)
+VS Code Dark Modern  light   6.2->8.8   6.6        1.9 (5/6) LOW, also 2/3 3/4 4/5
+```
+
+Every gain / loss pair now meets its limit. The LOW series pairs are the editors' own colours (stacked segments, which
+also carry legend values and a Numbers table), mostly in light mode where the derivation darkens pale colours toward one
+another; they are reported, not changed. VS Code Dark Modern light is the weakest (its yellow and grey series meet at
+1.9). A visible effect of the tuning: Nord dark's loss text is a pale rose (`#fdc1c4`) to stay apart from its gain green.
+`node scripts/design-themes.mjs --report` prints this table.

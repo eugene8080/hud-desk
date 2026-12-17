@@ -8,10 +8,20 @@ import { newSendId } from './compose';
 export type ShareCompany = Extract<MarketSecurity, { view: unknown }>;
 export type CompanyShareFormat = 'pdf' | 'images' | 'text';
 export type CompanyShareDestination = { target: 'whatsapp' } | { target: 'email'; account: string; address: string };
-export type CompanyShareOptions = { whatsapp: boolean; accounts: Array<{ id: string; address: string }>; print: boolean };
+// palettes (bridges from the design-system release on): the colour themes the bridge can print a share in. An older
+// bridge omits it and refuses a report field it does not know, so the phone sends its theme only when it is listed.
+export type CompanyShareOptions = { whatsapp: boolean; accounts: Array<{ id: string; address: string }>; print: boolean; palettes?: string[] };
 export type CompanyShareReport = {
   name: string; title: string; subtitle: string; source: string; content: string; omitted: string; attached: string; caption?: string;
+  /** The phone's colour theme (html[data-palette], app/src/colour-theme.ts): the PDF and images print in it. */
+  palette?: string;
 };
+
+/** The report with the page's colour theme, when the bridge prints that theme (options.palettes). */
+export function withSharePalette(report: CompanyShareReport, doc: Document, palettes: readonly string[] | undefined): CompanyShareReport {
+  const palette = doc.documentElement?.getAttribute('data-palette') ?? '';
+  return palette && palettes?.includes(palette) ? { ...report, palette } : report;
+}
 export type CompanyShareRequest = { target: CompanyShareDestination['target']; account?: string; format: CompanyShareFormat; report: CompanyShareReport; sendId: string };
 export type CompanyShareDelivery = {
   options(): Promise<CompanyShareOptions>;
@@ -136,7 +146,8 @@ export function addCompanyShare(
     const revision = ++pickerRevision;
     const session = delivery();
     const period = panel.querySelector<HTMLButtonElement>('.cv-anr-periods [aria-pressed="true"]')?.dataset.period as AnalystPeriod | undefined;
-    const attempts = companyShareAttempts(session, () => reportOf(doc, company, provider, period));
+    let palettes: string[] | undefined;
+    const attempts = companyShareAttempts(session, () => withSharePalette(reportOf(doc, company, provider, period), doc, palettes));
     clearTimeout(toastTimer);
     toast.hidden = true;
     button.hidden = true;
@@ -147,6 +158,7 @@ export function addCompanyShare(
     try {
       const options = await session.options();
       if (revision !== pickerRevision) return;
+      palettes = Array.isArray(options.palettes) ? options.palettes : undefined;
       const unavailable = companyShareUnavailable(options).join(' ');
       status.textContent = unavailable;
       const destinations = companyShareDestinations(options);

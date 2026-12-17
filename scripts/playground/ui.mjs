@@ -58,20 +58,22 @@ export function stepColour(hex, dir, big = false) {
 // ---- State ----
 // Presets: the saved options first (docs/design-system/options/*.json, Eugene's exports: "set this as a new option 1
 // ... i might try more options"), then the palettes. An option carries colours AND system; a palette carries colours
-// and the shipped system, with the analyst chart in the one mapping (series) except for the legacy palette (grey).
+// and a system: an app theme (tokens.APP_THEMES) the shipped one (Option 1, Bloomberg analyst chart); the 1.0.406
+// palette its own (LEGACY_SYSTEM); a phase-1 candidate the shipped one with the analyst chart in the one mapping.
+// With nothing chosen the playground opens on the app's default theme (tokens.DEFAULT_THEME).
 export function presetList(tokens, options = []) {
-  return [...options.map(o => ({ id: o.id, name: o.name })), ...Object.entries(tokens.PALETTES).map(([id, p]) => ({ id, name: p.name }))];
+  return [...options.map(o => ({ id: o.id, name: o.name })), ...Object.entries(tokens.PALETTES).map(([id, p]) => ({ id, name: p.app ? `${p.name} (app)` : p.name }))];
 }
-export function initialState(tokens, preset = 'current', options = []) {
+export function initialState(tokens, preset = tokens.DEFAULT_THEME ?? 'current', options = []) {
   const option = options.find(o => o.id === preset);
   if (option) {
     return { preset: option.id, base: option.basedOn, mode: 'dark', screen: 'company', colourTheme: 'custom',
       colours: clone(option.colours), system: tokens.normalizeSystem(clone(option.system)) };
   }
-  const id = tokens.PALETTES[preset] ? preset : 'current';
+  const id = tokens.PALETTES[preset] ? preset : (tokens.DEFAULT_THEME ?? 'current');
   const pal = tokens.PALETTES[id];
-  const system = clone(tokens.SYSTEM);
-  system.chart.anr = pal.legacy ? 'grey' : 'series';
+  const system = clone(pal.legacy && tokens.LEGACY_SYSTEM ? tokens.LEGACY_SYSTEM : tokens.SYSTEM);
+  if (!pal.legacy && !pal.app) system.chart.anr = 'series';
   return { preset: id, base: id, mode: 'dark', screen: 'company', colourTheme: `palette-${id}`, colours: { dark: { ...pal.dark }, light: { ...pal.light } }, system };
 }
 /** A stored state if it is valid against the token schema, else null (a bad or old save is ignored, never trusted). */

@@ -451,6 +451,7 @@ export const ja: Record<Key, string> = {
   themeLight: 'ライト',
   themeDark: 'ダーク',
   themeSystem: 'システム',
+  colourThemeLabel: 'カラーテーマ',
   filtersTitle: '絞り込み',
   filtersNote: 'グラスのセッション一覧も同じ絞り込みを使います。',
   resetTimeAria: 'リセット時刻',

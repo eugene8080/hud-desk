@@ -465,6 +465,7 @@ export const en = {
   themeLight: 'Light',
   themeDark: 'Dark',
   themeSystem: 'System',
+  colourThemeLabel: 'Colour theme',
   filtersTitle: 'Filters',
   filtersNote: 'The glasses’ session list uses the same filters.',
   resetTimeAria: 'Reset time',

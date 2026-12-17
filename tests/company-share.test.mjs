@@ -9,6 +9,7 @@ import { analysisLayout } from '../bridge/analysis-layout.mjs';
 import { analysisBrowser, printAnalysis } from '../bridge/analysis-print.mjs';
 import { analysisShareRoutes, ANALYSIS_INPUT_LIMIT } from '../bridge/analysis-share.mjs';
 import { appLoader } from './app-loader.mjs';
+import { APP_THEMES } from '../app/src/design/tokens.mjs';
 
 const load = appLoader();
 const { companyShareReport } = load('company-share');
@@ -150,13 +151,16 @@ test('Fabrikam fits the A4 column layout in fewer pages with text inside the pag
       assert.ok(right.x - left.x > 150 && Math.abs(left.y - right.y) < 2);
     };
     sideBySide(find('Intraday'), find('Valuation (USD m)'));
-    const forward = find('Forward multiples'), fiscal = find('Fiscal years');
-    sideBySide(forward, find('Quarterly EPS (adjusted)'));
-    assert.ok(forward.page === fiscal.page && forward.y > fiscal.y && Math.abs(forward.x - fiscal.x) < 2);
+    // Eugene, 2026-12-17: "the foward multiples, quarterly EPS, and Fiscal years can got in a second row". With the
+    // design system's print sizes (app/src/design/share-css.mjs: s2 in a three-column row) the three fit side by side.
+    // (The quarterly heading wraps in its column, so its first line is matched.)
+    const forward = find('Forward multiples'), quarters = find('Quarterly EPS'), fiscal = find('Fiscal years');
+    sideBySide(forward, quarters);
+    sideBySide(quarters, fiscal);
     const eps = find('EPS (USD)'), revenue = find('Revenue by segment'), ebit = find('EBIT by segment');
     sideBySide(eps, find('GAAP EBIT'));
     sideBySide(revenue, ebit);
-    assert.ok(eps.page === revenue.page && eps.y > revenue.y);
+    assert.ok(eps.page < revenue.page || (eps.page === revenue.page && eps.y > revenue.y), 'EPS and EBIT before the segments');
     const summary = find('Consensus'), spread = find('Spread (Tgt-Px)'), brokers = find('Firm');
     assert.ok(summary.page === spread.page && spread.x - summary.x > 150 && spread.y < summary.y);
     assert.ok(brokers.page >= spread.page && Math.abs(brokers.x - summary.x) < 2);
@@ -359,7 +363,8 @@ function bridge(t) {
 
 test('three A4 PNGs arrive in one self-addressed Gmail message, and a repeated share is deduplicated', async t => {
   const h = bridge(t);
-  assert.deepEqual((await h.request()).answer, { whatsapp: true, accounts: [{ id: 'first', address: h.address }], print: true });
+  // palettes: the colour themes a share prints in (app/src/design/tokens.mjs APP_THEMES; the phone sends its own only if listed).
+  assert.deepEqual((await h.request()).answer, { whatsapp: true, accounts: [{ id: 'first', address: h.address }], print: true, palettes: [...APP_THEMES] });
   assert.equal((await h.send('whatsapp', 'images', { chatId: h.otherChat })).status, 400);
   assert.equal((await h.send('email', 'images', { to: 'other@example.test' })).status, 400);
   assert.equal((await h.send('email', 'images', { cc: 'other@example.test' })).status, 400);
@@ -504,6 +509,29 @@ test('any verified mailbox can be selected by ID, and unconnected accounts and o
   assert.equal(deliveries[0].account, 'work');
   await send({ ...input, account: 'personal', sendId: 'fixture-multi2' });
   assert.equal(deliveries[1].account, 'personal');
+});
+
+test('a share prints in the phone\'s colour theme when the bridge lists it; an unknown theme is refused', async () => {
+  // Eugene, 2026-12-18: the colour themes. The phone adds report.palette only when GET lists the theme (an older bridge
+  // refuses an unknown report field); the bridge accepts only its own themes.
+  const { withSharePalette } = load('company-share');
+  const page = parseHTML('<html data-palette="nord"><body></body></html>').document;
+  const report = demo();
+  assert.equal(withSharePalette(report, page, APP_THEMES).palette, 'nord');
+  assert.equal('palette' in withSharePalette(report, page, undefined), false, 'an older bridge: no field');
+  assert.equal('palette' in withSharePalette(report, page, ['tokyo-night']), false, 'a theme the bridge lacks: no field');
+  const deliveries = [];
+  const routes = analysisShareRoutes({ mail: {
+    selfMailboxes: () => [{ id: 'work', address: 'work@example.test' }],
+    selfAttachment: async (account, bundle) => { deliveries.push(bundle); return { ok: true }; },
+  }, hasPrinter: () => false });
+  assert.deepEqual((await routes['GET /api/markets/share']()).palettes, [...APP_THEMES]);
+  const send = input => routes['POST /api/markets/share'](new URLSearchParams(), input);
+  const input = { target: 'email', format: 'text', sendId: 'fixture-palette', account: 'work' };
+  assert.throws(() => send({ ...input, report: { ...report, palette: 'current' } }), /bad request/, 'not an app theme');
+  assert.throws(() => send({ ...input, report: { ...report, palette: 7 } }), /bad request/);
+  await send({ ...input, report: withSharePalette(report, page, APP_THEMES) });
+  assert.equal(deliveries.length, 1);
 });
 
 test('ambiguous or incomplete WhatsApp identity and a mismatched Gmail profile fail closed', async t => {

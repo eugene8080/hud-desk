@@ -12,6 +12,7 @@ import { readFileSync } from 'node:fs';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { loadI18n } from './load-i18n.mjs';
 import { hdMonoChars, monoWidth } from './hd-mono-font.mjs';
+import { DEFAULT_THEME, PALETTES } from '../app/src/design/tokens.mjs';
 
 const html = readFileSync(new URL('../app/index.html', import.meta.url), 'utf8');
 const css = html.slice(html.indexOf('<style>'), html.indexOf('</style>'));
@@ -91,18 +92,21 @@ test('the keyboard button: quiet, red warning, dashed wait, accent working; no o
   assert.doesNotMatch(css, /data-state/, 'colours do not follow data-state');
   assert.doesNotMatch(html, /#b7791f|#2f7d5b/i, 'the amber and the old armed green are gone');
   assert.doesNotMatch(rule('.tab.key.warn') + rule('.tab.key.wait') + rule('.tab.key.on'), /--warn|#ffb000|#b7791f/i, 'no orange or amber on the button');
-  // Theme tokens: dark uses --bad (#ff5f56) with black ink; light uses #c5221f with white ink.
+  // Theme tokens: dark uses --bad with the accent's ink; light uses the darker error text with the accent's ink
+  // (the default colour theme's values, app/src/design/tokens.mjs).
   const dark = css.slice(css.indexOf(':root {'), css.indexOf('html[data-theme="light"]'));
-  const light = css.slice(css.indexOf('html[data-theme="light"]'));
+  // Up to the colour themes' own blocks (html[data-palette], 2026-12-18): this checks the default theme.
+  const light = css.slice(css.indexOf('html[data-theme="light"]'), css.indexOf('html[data-palette='));
   // The tokens are generated (app/src/design/tokens.mjs): each may point at another, so resolve before comparing.
   const tokensOf = text => Object.fromEntries([...text.matchAll(/(--[a-z0-9-]+):\s*([^;]+);/g)].map(m => [m[1], m[2].trim()]));
   const darkTokens = tokensOf(dark), lightTokens = { ...darkTokens, ...tokensOf(light) };
   const resolve = (tokens, name) => { const ref = /^var\((--[a-z0-9-]+)\)$/.exec(tokens[name]); return ref ? resolve(tokens, ref[1]) : tokens[name]; };
   assert.equal(darkTokens['--key-warn'], 'var(--bad)');
-  assert.equal(resolve(darkTokens, '--key-warn'), '#ff5f56');
-  assert.equal(resolve(darkTokens, '--key-warn-ink'), '#000000');
-  assert.equal(resolve(lightTokens, '--key-warn'), '#c5221f');
-  assert.equal(resolve(lightTokens, '--key-warn-ink'), '#ffffff');
+  const theme = PALETTES[DEFAULT_THEME];
+  assert.equal(resolve(darkTokens, '--key-warn'), theme.dark.negative);
+  assert.equal(resolve(darkTokens, '--key-warn-ink'), theme.dark.accentInk);
+  assert.equal(resolve(lightTokens, '--key-warn'), theme.light.negativeText);
+  assert.equal(resolve(lightTokens, '--key-warn-ink'), theme.light.accentInk);
   assert.equal(phoneHeader.keyButtonClass('off', true), 'tab key warn');
   assert.equal(phoneHeader.keyButtonClass('off', false), 'tab key');
   assert.equal(phoneHeader.keyButtonClass('armed', true), 'tab key wait');

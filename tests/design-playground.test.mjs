@@ -175,7 +175,7 @@ test('charts in the previews follow the series tokens and the chart geometry tok
   // The one mapping: bars, the session line and the first segment are series 1; Buy is series 2.
   for (const role of ['--cv-actual: var(--series-1);', '--cv-intraday: var(--series-1);', '--cv-s0: var(--series-1);']) assert.ok(css.includes(role), role);
   assert.match(css, /--cv-anr-buy: color-mix\(in srgb, var\(--series-2\)/);
-  assert.ok(css.includes('--chart-bar-radius: 4;') && css.includes('--chart-labels: above;'));
+  assert.ok(css.includes(`--chart-bar-radius: ${tokens.SYSTEM.chart.barRadius};`) && css.includes('--chart-labels: above;'));
   // The real renderer draws classes (coloured by those variables) and reads its geometry from the tokens.
   const { phoneCompany, company, demo } = loadCompanyModules();
   const view = company.parseCompanyView(JSON.parse(JSON.stringify(demo.demoCompany('FBKM US Equity'))));
@@ -211,7 +211,9 @@ test('saved options: each export in docs/design-system/options is a preset, list
   assert.equal(api.control('preset').choices[0], 'option-1');
   key(document.querySelector('[data-control="preset"]'), 'ArrowUp');
   assert.equal(api.state.preset, options[1]?.id ?? 'current');
-  assert.equal(api.state.system.button.style, tokens.SYSTEM.button.style);
+  // The 1.0.406 palette brings its own system back (LEGACY_SYSTEM); an app theme brings the shipped one (Option 1).
+  const next = tokens.PALETTES[api.state.preset];
+  assert.equal(api.state.system.button.style, (next?.legacy ? tokens.LEGACY_SYSTEM : tokens.SYSTEM).button.style);
   key(document.querySelector('[data-control="preset"]'), 'ArrowDown');
   assert.equal(api.state.system.chart.anr, 'bloomberg');
   key(document, 'e');
@@ -300,9 +302,10 @@ test('the estimate outline weight and the value chips are tokens', () => {
   assert.ok(decl(s).includes('--chart-est-w: 1.5px;'), 'shipped: 1.5 px, as 1.0.406');
   s.chart.estLine = 0.75;
   assert.ok(decl(s).includes('--chart-est-w: 0.75px;'));
-  assert.ok(decl(s).includes('--chip-ink: var(--chip-g2-ink);'), 'shipped chips: G2 green');
-  s.chip.style = 'theme';
-  assert.ok(decl(s).includes('--chip-ink: var(--accent);'));
+  // Shipped chips follow the colour theme (2026-12-18); 1.0.406's were G2 green.
+  assert.ok(decl(s).includes('--chip-ink: color-mix(in srgb, var(--accent) 85%, var(--text));'), 'shipped chips: the theme');
+  s.chip.style = 'g2';
+  assert.ok(decl(s).includes('--chip-ink: var(--chip-g2-ink);'));
   assert.deepEqual(tokens.validateSystem({ ...s, chart: { ...s.chart, estLine: 5 } }).length, 1);
   const html = readFileSync(new URL('../app/index.html', import.meta.url), 'utf8');
   assert.match(html, /\.cv-bar-est \{[^}]*stroke-width: var\(--chart-est-w\);/);

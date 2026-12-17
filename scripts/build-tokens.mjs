@@ -10,16 +10,31 @@
 //        node scripts/build-tokens.mjs --check   exit 1 if a region differs (tests/design-tokens.test.mjs does the same)
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { REGION_END, REGION_START, rootDeclarations, themeDeclarations } from '../app/src/design/tokens.mjs';
+import { APP_THEMES, DEFAULT_THEME, REGION_END, REGION_START, rootDeclarations, themeDeclarations } from '../app/src/design/tokens.mjs';
 
-// file, the theme of each region in order of appearance, and the indent the file uses inside a block.
+// file, the theme of each region in order of appearance, and the indent the file uses inside a block. 'palettes' is
+// the region of whole rules after the light block: one html[data-palette="<id>"] block per app theme other than the
+// default (its dark tokens), and one html[data-palette="<id>"][data-theme="light"] block (its light tokens; the extra
+// attribute outranks html[data-theme="light"], and the dark block comes after that one, so each wins where it should).
+// The page sets data-palette before its first paint (app/index.html's inline script; app/src/colour-theme.ts).
 export const TARGETS = [
-  { file: 'app/index.html', themes: ['dark', 'light'], indent: '        ' },
+  { file: 'app/index.html', themes: ['dark', 'light', 'palettes'], indent: '        ' },
   { file: 'app/src/markets-entry.css', themes: ['dark'], indent: '  ' },
 ];
 
-/** The text of one region, markers included, for a theme at an indent. */
+// A palette block carries only what a palette changes: the fixed colours (--fixed-*) are the same for all, in :root.
+const ownDeclarations = (theme, id) => themeDeclarations(theme, id).filter(line => !line.startsWith('--fixed-'));
+function paletteRules(indent) {
+  const rule = indent.slice(2);
+  return APP_THEMES.filter(id => id !== DEFAULT_THEME).flatMap(id => [
+    `${rule}html[data-palette="${id}"] {`, ...ownDeclarations('dark', id).map(line => indent + line), `${rule}}`,
+    `${rule}html[data-palette="${id}"][data-theme="light"] {`, ...ownDeclarations('light', id).map(line => indent + line), `${rule}}`,
+  ]);
+}
+
+/** The text of one region, markers included, for a theme ('dark', 'light' or 'palettes') at an indent. */
 export function region(theme, indent) {
+  if (theme === 'palettes') return [REGION_START, ...paletteRules(indent), indent.slice(2) + REGION_END].join('\n');
   return [REGION_START, ...(theme === 'dark' ? rootDeclarations() : themeDeclarations(theme)), REGION_END].map((line, i) => (i === 0 ? '' : indent) + line).join('\n');
 }
 
