@@ -13,9 +13,8 @@ import { appLoader } from './app-loader.mjs';
 const load = appLoader();
 const { addCompanyShare, companyShareReport } = load('company-share');
 const { sampleMarkets } = load('markets-demo');
-const demo = (brokerCount = 0) => {
+const demo = (brokerCount = 0, symbol = 'NWTR US Equity') => {
   const { document } = parseHTML('<html><body></body></html>');
-  const symbol = 'NWTR US Equity';
   const company = { view: sampleMarkets.company(symbol), intraday: sampleMarkets.intraday(symbol) };
   if (brokerCount) {
     const analysts = company.view.analysts;
@@ -118,6 +117,75 @@ test('the last broker page fills at least 30 percent of the printable body', { s
   } finally { await task.destroy(); }
 });
 
+test('Fabrikam fits the A4 column layout in fewer pages with text inside the page', { skip: !analysisBrowser() }, async () => {
+  const layout = analysisLayout(demo(0, 'FBKM US Equity'));
+  const [pdf] = await printAnalysis(layout, 'pdf');
+  const photos = await printAnalysis(layout, 'whatsapp-images');
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const task = getDocument({ data: new Uint8Array(pdf), verbosity: 0 });
+  const doc = await task.promise;
+  try {
+    assert.ok(doc.numPages < 5, 'the previous Fabrikam layout took five A4 pages');
+    assert.equal(photos.length, doc.numPages);
+    const text = [];
+    for (let i = 1; i <= doc.numPages; i++) {
+      const page = await doc.getPage(i);
+      const { width, height } = page.getViewport({ scale: 1 });
+      const { items } = await page.getTextContent();
+      for (const item of items.filter(item => item.str?.trim())) {
+        const [x, y] = item.transform.slice(4);
+        assert.ok(x >= 0 && x + item.width <= width && y > 0 && y + item.height <= height, item.str);
+        text.push({ label: item.str, page: i, x, y });
+      }
+      assert.ok(items.some(item => item.str.startsWith('Source Demo data')));
+      assert.ok(items.some(item => item.str === `${i} / ${doc.numPages}`));
+    }
+    const find = label => {
+      const item = text.find(item => item.label.startsWith(label));
+      assert.ok(item, label);
+      return item;
+    };
+    const sideBySide = (left, right) => {
+      assert.equal(left.page, right.page);
+      assert.ok(right.x - left.x > 150 && Math.abs(left.y - right.y) < 2);
+    };
+    sideBySide(find('Intraday'), find('Valuation (USD m)'));
+    const forward = find('Forward multiples'), fiscal = find('Fiscal years');
+    sideBySide(forward, find('Quarterly EPS (adjusted)'));
+    assert.ok(forward.page === fiscal.page && forward.y > fiscal.y && Math.abs(forward.x - fiscal.x) < 2);
+    const eps = find('EPS (USD)'), revenue = find('Revenue by segment'), ebit = find('EBIT by segment');
+    sideBySide(eps, find('GAAP EBIT'));
+    sideBySide(revenue, ebit);
+    assert.ok(eps.page === revenue.page && eps.y > revenue.y);
+    const summary = find('Consensus'), spread = find('Spread (Tgt-Px)'), brokers = find('Firm');
+    assert.ok(summary.page === spread.page && spread.x - summary.x > 150 && spread.y < summary.y);
+    assert.ok(brokers.page >= spread.page && Math.abs(brokers.x - summary.x) < 2);
+    assert.ok(find('Action').x - brokers.x > 400);
+  } finally { await task.destroy(); }
+});
+
+test('compact financial tables use all three columns when their values fit', { skip: !analysisBrowser() }, async () => {
+  const table = (title, type) => `<section class="cv-block"><h5>${title}</h5>
+    <table class="cv-table ${type}"><tbody><tr><th>FY26</th><td class="num">123.45</td></tr></tbody></table></section>`;
+  const content = `<div class="cv"><div class="cv-pair">${table('Forward fixture', '')}</div>
+    ${table('Quarter fixture', 'cv-quarters')}${table('Fiscal fixture', 'cv-years')}</div>`;
+  const [pdf] = await printAnalysis(analysisLayout({ ...demo(), content }), 'pdf');
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const task = getDocument({ data: new Uint8Array(pdf), verbosity: 0 });
+  const doc = await task.promise;
+  try {
+    assert.equal(doc.numPages, 1);
+    const page = await doc.getPage(1);
+    const { items } = await page.getTextContent();
+    const headings = ['Forward fixture', 'Quarter fixture', 'Fiscal fixture']
+      .map(title => items.find(item => item.str === title)?.transform);
+    assert.ok(headings.every(Boolean));
+    const [forward, quarter, fiscal] = headings;
+    assert.ok(quarter[4] - forward[4] > 150 && fiscal[4] - quarter[4] > 150);
+    assert.ok(headings.every(item => Math.abs(item[5] - forward[5]) < 2));
+  } finally { await task.destroy(); }
+});
+
 test('phone shows available mailboxes and formats, remembers format, and sends once after confirmation', async () => {
   const { document } = parseHTML('<main></main>');
   const panel = document.querySelector('main');
@@ -128,7 +196,7 @@ test('phone shows available mailboxes and formats, remembers format, and sends o
   addCompanyShare(panel, { view: { symbol: 'NWTR US Equity' } }, 'demo', () => ({
     options: async () => options, format: () => format, remember: value => { format = value; },
     send: async (...args) => { sends.push(args); if (failure) throw failure; },
-  }), demo);
+  }), () => demo());
   const click = async title => {
     const button = [...panel.querySelectorAll('button')].find(node => node.textContent === title && !node.hidden);
     assert.ok(button, title);

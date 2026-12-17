@@ -906,11 +906,14 @@ remembers the last format across phone and glasses.
   WhatsApp receives the tables in monospace code blocks. Longer reports go as one
   Markdown attachment. The text explains that the charts are omitted.
 
-PDF and PNG use the same layout with the ticker, company name, date, page numbers and source
-data time on each page. Broker tables continue at row boundaries with the column headings
-repeated. The print layout gives table text more room, and WhatsApp photos are rendered
-at a 1,600 px long side. The paired PC uses its installed Chrome or Edge for print output. Text also works
-when the PC has neither browser. Demo mode simulates delivery in the app.
+PDF and PNG use the same A4 layout with the ticker, company name, date, page numbers and source
+data time on each page. The first row pairs Intraday with Valuation, and the next row fits Forward
+multiples, Quarterly EPS and Fiscal years into as many columns as their text allows. The four
+financial charts form a two-by-two grid when they fit. The analyst summary sits beside its
+target, price and spread charts. The full-width broker table repeats its column headings at page
+breaks. WhatsApp photos are rendered at a 1,600 px long side. The paired PC uses its installed
+Chrome or Edge for print output. Text also works without either browser. Demo mode simulates
+delivery in the app.
 
 For email, open **Settings > Email**, expand **Email accounts > Advanced > Add a mailbox**,
 and copy the setup command for your mail provider. Run it on the PC hosting your bridge.

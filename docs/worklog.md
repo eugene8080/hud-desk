@@ -16,6 +16,17 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-17 UTC worker Markets A4 print layout (Codex GPT-6, task `task_4dd8aa96ca0b`): bridge 1.0.414 gives PDF
+and A4 images the same column layout. Intraday and Valuation are paired. Forward multiples and Quarterly EPS are
+paired, with Fiscal years below when three tables cannot fit. EPS, GAAP EBIT, segment revenue and segment EBIT
+form a two-by-two grid. The analyst summary sits beside the target, price and spread plots, and the broker table
+uses the full width. Segment data tables, source and page numbers are retained. Fabrikam, the NVDA Demo stand-in,
+went from five to four A4 pages. Sampled table cells, legend text and chart values measured about 22 px of visible
+ink in 1,131 × 1,600 PNGs. All four previews reached Telegram. The full development suite recorded 2,532 passes
+and two skips with no failures. After merging main, the app build, 61 focused tests and G2/SMTP share checks
+passed. PDF text stayed inside the page bounds for all six Demo equities in English, German and Italian.
+The print uses the current palette while the design-system token work is on its own branch. No release or restart.
+
 2026-12-18 UTC beta 1.0.413 (bridge 1.0.413): merged share-analysis (Codex, 6afda8b3): WhatsApp Images sends one inline photo per A4 page in order (caption on page 1 only, resumable without duplicates), email keeps one message with all page PNGs, last page rebalanced (>= 30 % fill). Worker: 22 px table ink after downscaling to 1600 px; PNG 1.47 MB vs JPEG 3.38 MB, so PNG. Checked: tsc, full suite 2533 tests 2531 pass / 0 fail. Bridge restarted. Open: album grouping and WhatsApp recompression on the phone.
 
 2026-12-17 UTC worker plus-app (Codex GPT-6, task `task_a33d77884d86`): added the HUD Desk+ build and release commands, a separate generated Even Hub manifest, and supporter tester sync with a dry run, masked addresses, and local invitation ownership. Packed 1.0.412 with the private library and verified the package ID and phone heading. TypeScript, the normal app build, both local packs and focused Plus tests passed. The full suite ran 2,540 tests with 2,538 passes, zero failures and two skips. The workspace doctor reported missing local Whisper files. The BMC API documents membership messages. A pilot must confirm a private membership message or an API-backed question field before automated invitations. Even's approval of the unpublished supporter use remains open. The coordinator owns creation, upload, beta promotion, live tester sync and push. See `docs/supporters.md`.
