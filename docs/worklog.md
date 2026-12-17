@@ -16,6 +16,17 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-18 UTC worker design-system, phase 1 (Claude Opus 5.5, task `task_8f36dc8ed2c9`; branch eugene8080/design-system, not released,
+no push). Eugene: the ANR chart is grey; wants Bloomberg-based, modern / Blade Runner options and a "HUD Desk Design System".
+Done: `docs/design-system.md` (draft): inventory of every phone colour with path:line, the semantic token list, four options
+(Terminal Amber, Sodium Street, Neon Rain, Phosphor Desk) and their checks. `scripts/design-options.mjs` holds the option values and
+the checks (WCAG contrast; deuteranopia / protanopia / tritanopia by Machado 2009 + OKLab distance); `scripts/design-preview.mjs`
+renders the real phone company panel (Demo FBKM US Equity, linkedom) into one page per option. Captured with the Chrome extension
+at 360 CSS px and sent to Eugene's Telegram (current + 4). Checked: all text tokens >= 4.5:1 (lowest 4.9:1), chart marks >= 3:1
+(lowest 5.0:1), ANR target >= 3:1 and price >= 4.5:1 on every band, Buy/Hold/Sell min dE 11.8-17.3 in every vision type (today's
+greys: 5.7). Open: Eugene's pick (asked via the coordinator); the orange rule vs Bloomberg amber. Not done: phase 2 (tokens module,
+replacing literals, guard test, full guide); no app code changed.
+
 2026-12-18 UTC beta 1.0.406 (bridge unchanged, 1.0.397): merged overlay-flow follow-up (Claude Sonnet 5.5, ef220500, squashed as b3f46d9c so no private name enters public history; private 9f40964): the phone extra scan runs on the glasses' power-level plan (same frames, pace, sound, explosion; about 10 s, 20 s with the maximum). Built with the private library. Checked: tsc, full suite 2493 tests 2491 pass / 0 fail / 2 skipped, private 116/119 (same 3 Sodium Haze image failures as before the merge). Changelog: Fixes and polish.
 
 2026-12-18 UTC worker overlay-flow, follow-up 2 (Claude Sonnet 5.5, task `task_ad79d28ba05f`; same branch, main merged, not released,
