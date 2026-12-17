@@ -227,6 +227,7 @@ const phoneIntl = zone => Object.create(Intl, { DateTimeFormat: { value: functio
 // Exercise the real controller with a simulated Even bridge: no agent input,
 // microphone access, network, or hardware claims.
 async function harness(count = 2, voice = false, mode = 'tap', savedView = '', startupResult = 0, rejectAlignedMenu = false, savedWorkspaces = '', savedUsage = '', savedOpen = '', options = {}) {
+  const activeHudModules = options.hudModules ?? hudModules;
   const elements = new Map(Object.entries(options.elements ?? {}));
   // focused: the id of the stub element with the focus (2026-12-03: focus() and blur() fire the element's own
   // listener, as the page does; dispatchEvent runs the listener of the event's type).
@@ -396,18 +397,18 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './power-level-secret': powerLevelSecretExports,
     './power-level-explosion': powerExplosionExports,
     './power-level-explosion-sound': powerExplosionSoundExports,
-    ...hudModules,
+    ...activeHudModules,
     ...(!options.storeHud && { './hud-home/hud-home': {
-      ...hudModules['./hud-home/hud-home'],
-      createHudHome: deps => hudModules['./hud-home/hud-home'].createHudHome(
-        deps, hudModules['./hud-home/styles'].HUD_STYLE_FACTORIES.map(({ id }) => id),
+      ...activeHudModules['./hud-home/hud-home'],
+      createHudHome: deps => activeHudModules['./hud-home/hud-home'].createHudHome(
+        deps, activeHudModules['./hud-home/styles'].HUD_STYLE_FACTORIES.map(({ id }) => id),
       ),
     } }),
     ...(options.hudJarvisAnimator && { './hud-home/hud-jarvis-anim': options.hudJarvisAnimator,
       './hud-home/styles/jarvis-panel': appLoader()('hud-home/styles/jarvis-panel') }),
     ...(options.hudPhone && { './hud-home/phone-hud': { createPhoneHud: options.hudPhone } }),
     ...(options.motionStyles && { './hud-home/styles/private-registry': {
-      ...hudModules['./hud-home/styles/private-registry'],
+      ...activeHudModules['./hud-home/styles/private-registry'],
       privateHudStyles: options.motionStyles,
       privateHudStyle: id => options.motionStyles.find(style => style.id === id),
     } }),
@@ -510,6 +511,8 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
   vm.runInNewContext(source, {
     exports: {}, require: name => imports[name], document: pageDocument, Event, performance, Date: options.Date ?? Date,
     __APP_VERSION__: '1.0.12',
+    __PLUS_BUILD__: options.plusBuild,
+    __PHONE_APP_NAME__: options.plusBuild ? 'HUD Desk+' : undefined,
     location: { search: '' }, window: {
       AudioContext: options.AudioContext,
       addEventListener(name, fn, capture) { (capture === true ? captureListeners : windowListeners).set(name, fn); },
@@ -3134,6 +3137,25 @@ test('Calibrate probes the mounted HUD when the glasses missed foreground enter'
   assert.equal(probeStarts, 1);
   assert.match(h.diagPages.at(-1), /calibration blocked: glasses app exited$/);
   assert.equal(phone.headMotionStatus(), 'off');
+});
+
+test('only HUD Desk+ unlocks installed premium styles without a licence', async () => {
+  const id = 'example-premium';
+  const base = hudModules['./hud-home/styles'].HUD_STYLE_FACTORIES[0];
+  const modules = hudHomeModules({ fine: fineExports, glyphs: glyphExports, prop: propExports,
+    privateStyles: [{ id, factory: hud => ({ ...base.factory(hud), id, name: 'Example Premium' }) }] });
+  for (const plusBuild of [false, true]) {
+    let phone;
+    const h = await moduleHarness({ plusBuild, hudModules: modules, storeHud: true, storage: { 'hud-style': id },
+      hudPhone: (_doc, deps) => { phone = deps; return { render() {}, async refreshWatchlist() {} }; } });
+    assert.equal(phone.styles().some(style => style.id === id), plusBuild);
+    assert.equal(phone.style(), plusBuild ? id : 'vector-ledger');
+    assert.equal(phone.allStyles().find(style => style.id === id).locked ?? false, !plusBuild);
+    assert.equal(phone.licence()?.status ?? null, plusBuild ? null : 'none');
+    const title = plusBuild ? 'HUD Desk+ 1.0.12' : 'HUD Desk 1.0.12';
+    assert.equal(h.elements.get('app-heading').textContent, title);
+    assert.equal(h.elements.get('help-version').textContent, title);
+  }
 });
 
 test('HUD style and Extra dimming are reachable from the HUD menu and redraw the HUD at the chosen level', async () => {
