@@ -16,6 +16,72 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-18 UTC beta 1.0.412 (bridge 1.0.412): merged share-analysis fix (Codex, 45121e09): the Images format sends PNG pages (one email with every page; WhatsApp one stitched PNG document), PDF stays separate; Markdown email is multipart with aligned monospace HTML tables, plain text and the .md attachment; WhatsApp text in code fences. Merged overlay-flow follow-up 4 (private 72b9ab6; public worklog squashed as 470c12a2): pinch anywhere sizes only the globe (0.4x-3x), double tap resets, the saved image uses the same size. Built with the private library. Checked: tsc, full suite 2526 tests 2524 pass / 0 fail, private suite (same 3 Sodium Haze image failures). Bridge restarted. Open: Eugene's check of PNG and PDF in WhatsApp and table alignment in Gmail web and mobile.
+
+2026-12-17 UTC worker share-analysis format fix (Codex GPT-6, task `task_2d49d62ec934`): Beta 1.0.411 forwarded
+the selected format from phone and G2. The bridge had turned WhatsApp Images into PDF because the send API has one
+attachment. It now sends the complete A4 layout in one PNG document. Email still attaches the A4 pages individually
+to one message. Markdown email carries plain text and a monospace HTML alternative alongside the original attachment.
+The Demo PNG measured 1,587 by 8,972 pixels and 660,450 bytes. Orca preview checked desktop and 360 px mobile widths
+with Gmail's documented whitespace rewrite. The wide broker table scrolled horizontally with rows intact.
+Focused tests covered format selection, final attachment MIME types, Markdown fences and MIME alternatives.
+TypeScript and app build passed. Full suite recorded 2,524 passes, zero failures and two skips.
+Bridge version 1.0.412. Live Gmail and WhatsApp clients await the device check.
+
+2026-12-18 UTC worker overlay-flow (Claude Sonnet 5.5): phone extra, pinch to size the globe. Two fingers anywhere on the photo size only the globe (0.4x to 3x, never past 46 % of the screen's short side); the reading block and labels keep their size; one finger still drags; a double tap on the globe sets the size back to 1. Touch-action none covers the whole photo screen. The saved picture uses the same size and place. Checked: tsc and build in both modes, private extra tests 84/84, public tree has no private names. Not tried on a phone.
+
+2026-12-18 UTC beta 1.0.411 (bridge 1.0.411): merged share-analysis follow-up (Codex, 43ae4be1): one self-only delivery per Markets share as PDF (default; A4 pages printed on the PC), A4 PNG pages or Markdown; Email to me lists every connected mailbox, chosen by account id (worker Demo sizes: PDF 4 pages 304,887 bytes, 4 PNGs 661,540, Markdown 3,542). Merged hud-live follow-up (Codex, 01eb2830): Settings > HUD home Chat/Code names (Full or Initials) and Code label (Workspace or Session); identical Coding previews from two sessions of one worktree collapsed, different ones numbered (bridge target lowered from 1.0.412 to this release). Merged overlay-flow follow-up 3 (private ebb87e3; public worklog squashed as 061b58c8): one 64 px bottom bar in every stage, one X at the right, Share. Private tests updated for the two new HUD settings rows (private 3276b8a). Eugene 2026-12-18: betas continue; public Even Hub publishing waits for the FMP affiliate link. Checked: tsc, full suite 2526 tests 2524 pass / 0 fail, private 122/125 (same 3 Sodium Haze image failures). Bridge restarted.
+
+2026-12-17 UTC worker HUD labels (Codex GPT-6, `task_69e11ef9f302`): Settings > HUD home adds compact,
+localized Chat/Code names and Code label rows. Defaults are Full and Workspace. The previous preview reader
+emitted one row per session handle, so distinct handles in a worktree with the same newest assistant text
+produced the same display row. The new reader skips repeated handles and keeps both label sources. The phone
+collapses identical label and text pairs and numbers later Coding rows with a shared label before the clipping
+edge. Local Claude Code and Codex Workspace labels come from the discovered project or worktree folder.
+Messaging and Coding pages use their existing data. The simulator verified the two rows at 360 px, option
+persistence after reload, Initials changing both HUD lists and Session changing only the Coding list. Bridge
+target 1.0.412. TypeScript, the app build and all seven HUD goldens passed. The full run had 2,523 passes,
+2 skips and one obsolete select-count assertion. After correcting that assertion, the 167-test affected run
+and the final focused checks passed. The worktree leaves beta publication, push and the bridge restart to integration.
+
+2026-12-18 UTC beta 1.0.410 (bridge unchanged, 1.0.409): merged changelog-inapp (Codex, 47e9a324): Settings > Help > Full changelog opens all versions in-app with Close and Back; every phone link that would navigate the Even WebView away now shows the URL with Copy (SDK 0.0.16 has no external-browser call); audit table in docs/changelog.md. Built with the private library. Checked: tsc, full suite 2522 tests 2520 pass / 0 fail, private 122/125 (same 3 Sodium Haze image failures). Open: Android back gesture in the changelog view on the phone.
+
+2026-12-17 UTC worker share-analysis follow-up (Codex GPT-6, task `task_b869ca11b50f`): Phone and G2 choose
+PDF, A4 PNGs or Markdown and remember the format. The PC prints one A4 layout with selectable text and
+vector charts. One email carries all PNGs or the selected document. Beeper sends one PDF for the A4 image
+choice and attaches over-limit Markdown in one message. Email offers each verified connected mailbox and
+sends from that mailbox to its own address. The Demo report has four pages, a 304,887-byte PDF,
+661,540 bytes of PNGs and 3,542 bytes of Markdown. The Demo PDF preview was sent to Telegram.
+TypeScript, the app build and the full suite passed with 2,521 passes, no failures and two skips.
+Bridge version is 1.0.411. Live delivery and the physical device check await release.
+
+2026-12-18 UTC worker overlay-flow, follow-up 4 (Claude Sonnet 5.5; same branch, main merged, not released, no push). Eugene on beta 1.0.409
+(two annotated screenshots): the bottom bar was tall with the X at the far left; the result sheet was taller, with an empty top row, a small X at
+its top right and a second X over the left edge of Save to PC. "I think we should unify the bottom controls on the standby and share pages ... the
+same height. close x is moved to the same spot in line with the text on the right side. share with chat is shortened to 'share'". Now the phone
+extra's view has ONE bottom bar in every stage: the same height (64 px, was about 100 and 190 px), the stage's controls on the left (Take photo and
+Gallery; the globe button centred in the whole bar; nothing but the X while scanning; Save to PC, Share, Retake after the scan) and exactly one X at
+the right end of the same row, a 44 px target. The result sheet's X, its empty row and its buttons are gone; the tray is now only a sheet above the
+bar for a status line or the chat picker, and it is not shown when it has nothing to say. Cause of the overlap: the old tray covered the bar and
+carried its own X while the bar's X stayed under it. "Share to chat" is "Share" in all nine languages; the longer labels in French, German, Spanish
+and Italian were shortened so the three buttons and the X fit in one row at 320 px (measured with the app's own font). No public code changed. The
+Chromium layout test now checks, in 320 px (all nine languages) and 390 px: equal bar height across the four stages, one X at the right end in the
+row's middle, a tap at the X's centre and at each button's centre reaches only that element, no overlaps, no clipped label. Checked: public `HUD_PRIVATE_STYLES=0` tsc and
+build exit 0, full suite 2522 tests, 2520 pass / 0 fail / 2 skipped; private tsc and build exit 0, private suite 122 / 125 (the same 3 Sodium
+Haze goldens). Not checked on a phone.
+
+2026-12-17 UTC worker changelog-inapp (Codex GPT-6, `task_1853defb4eb9`): Settings > Help > What's new
+keeps the ten-entry preview and opens an offline full-screen changelog. The generated text covers all
+177 versions in 161 entries through 1.0.409. Close and browser Back return to the open Help card.
+The installed Even SDK has no external-browser method, so website, GitHub, provider, terms and purchase
+buttons show a selectable URL with Copy. The audit is in `docs/changelog.md`. TypeScript, the app and
+standalone Markets builds, and the changelog and store checks passed. The full suite passed with 2,520
+passes and two skips. Changelog and navigation tests passed again after the reloaded-history fix.
+An Orca mobile-width component
+preview checked the full list, Close, Escape and history Back. The Android Even app gesture still needs
+a device check. Beta publication, push and bridge restart stay with the coordinator.
+
+2026-12-18 UTC beta 1.0.409 (bridge 1.0.409): merged overlay-flow follow-up 2 (Claude Sonnet 5.5, d389c662, squashed as 444720cb; private 9bd1bc1): Send/Save close the phone extra view in one tap with a toast, failures stay, no double send; the globe sits inside the centre button (a CSS selector also matched the globe canvas and put it over the X). Merged hud-live (Codex, fa5a5b4c): bridge change waits, Beeper burst coalescing, Coding refresh and dirty-tile redraws, so HUD messages and Coding change within seconds (worker: 24 synthetic messages visible within 4 s; idle 1 read and 1 write a minute). Changelog: three older entries that named the hidden power-level feature replaced by Fixes and polish (CHANGELOG.md, app What's new, site). Checked: tsc, full suite 2519 tests 2517 pass / 0 fail, private 122/125 (same 3 Sodium Haze image failures). Bridge restarted.
 2026-12-18 UTC design-system playground: Colour theme menu (Claude Opus 5.5, direct request from Eugene; branch eugene8080/design-system,
 not released, no push). Eugene: "a color themes drop down just for the colors section ... include my color themes from my
 claude-usage-widget repo. add some blade runner, cyberpunk, vscode, bloomberg terminal themes". Done: `scripts/playground/colour-themes.mjs`

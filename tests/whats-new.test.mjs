@@ -7,7 +7,7 @@ import { readFileSync } from 'node:fs';
 import { parseHTML } from 'linkedom';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { loadI18n } from './load-i18n.mjs';
-import { APP_COUNT, parseChangelog } from '../scripts/changelog.mjs';
+import { APP_COUNT, parseChangelog, versionLabel } from '../scripts/changelog.mjs';
 
 const source = path => new URL(`../app/src/${path}`, import.meta.url);
 const transpile = url => ts.transpileModule(readFileSync(url, 'utf8'), {
@@ -28,12 +28,12 @@ function load() {
 }
 
 function page() {
-  const { document } = parseHTML(`<!doctype html><html><head></head><body>
-    <header id="app-header"></header>
-    <main id="page-home"></main>
-    <details id="whats-new"><p id="whats-new-english" hidden></p><div id="whats-new-list"></div>
-      <p><a id="whats-new-full" href="#">Full changelog</a></p></details>
-  </body></html>`);
+  const { document } = parseHTML(read('app/index.html'));
+  const full = document.getElementById('full-changelog');
+  // LinkeDOM does not implement native dialogs. Use the same open state and events as the browser.
+  full.open = false;
+  full.showModal = () => { full.open = true; };
+  full.close = () => { full.open = false; };
   return document;
 }
 
@@ -50,25 +50,75 @@ test('shouldShowNote: only after an update, never on a fresh install', () => {
   assert.equal(whatsNew.shouldShowNote('', '1.0.394', true), true, 'paired before the note existed');
 });
 
-test('the section draws the bundled entries as text and links the website', () => {
+test('the section previews recent changes and offers the full changelog as a button', () => {
   const { whatsNew, data } = load();
   const doc = page();
   whatsNew.createWhatsNew(doc, { version: '1.0.394', store: memoryStore(), previousInstall: async () => false, open: () => true });
   const entries = doc.querySelectorAll('#whats-new-list .wn-entry');
   const expected = Math.min(APP_COUNT, parseChangelog(read('CHANGELOG.md')).entries.length);
   assert.equal(entries.length, expected);
-  assert.equal(data.CHANGELOG.length, expected);
   assert.equal(entries[0].querySelector('strong').textContent, data.CHANGELOG[0].version);
-  assert.equal(doc.getElementById('whats-new-full').getAttribute('href'), 'https://eugene8080.github.io/hud-desk/changelog.html');
+  assert.equal(doc.getElementById('whats-new-full').localName, 'button');
   assert(doc.getElementById('whats-new-english').hidden, 'English needs no "listed in English" line');
   assert(doc.getElementById('whats-new-style'), 'the styles are injected once');
+});
+
+test('Full changelog draws every version or version range and Back returns to the open Help section', t => {
+  const { whatsNew } = load();
+  const doc = page();
+  const view = doc.defaultView;
+  const originalHistory = view.history;
+  const initialState = { previous: 'help' };
+  let pushes = 0;
+  const history = {
+    state: initialState,
+    pushState(state, _, url) {
+      assert.equal(url, undefined, 'the WebView stays on the plugin URL');
+      this.state = state;
+      pushes++;
+    },
+    back() {
+      this.state = initialState;
+      view.dispatchEvent(Object.assign(new view.Event('popstate'), { state: this.state }));
+    },
+  };
+  view.history = history;
+  t.after(() => { view.history = originalHistory; });
+  whatsNew.createWhatsNew(doc, { version: '1.0.394', store: memoryStore(), previousInstall: async () => false, open: () => true });
+  const section = doc.getElementById('whats-new');
+  section.setAttribute('open', '');
+  const full = doc.getElementById('full-changelog');
+  const trigger = doc.getElementById('whats-new-full');
+  trigger.click();
+  assert.equal(full.open, true);
+  assert.equal(history.state.previous, 'help');
+  assert.equal(history.state.hudDeskChangelog, true);
+  const entries = parseChangelog(read('CHANGELOG.md')).entries;
+  assert.deepEqual([...full.querySelectorAll('.wn-head strong')].map(node => node.textContent), entries.map(versionLabel));
+  assert.deepEqual([...full.querySelectorAll('li')].map(node => node.textContent), entries.flatMap(entry => entry.items));
+  doc.getElementById('full-changelog-close').click();
+  assert.equal(full.open, false);
+  assert.equal(history.state, initialState);
+  assert(section.hasAttribute('open'));
+
+  trigger.click();
+  assert.equal(full.open, true);
+  history.back(); // Android's Back gesture lands on the same Help history entry.
+  assert.equal(full.open, false);
+
+  history.state = { ...initialState, hudDeskChangelog: true }; // WebView reloaded on the changelog entry.
+  trigger.click();
+  assert.equal(full.open, true);
+  assert.equal(pushes, 2, 'reopening after reload reuses the existing entry');
+  doc.getElementById('full-changelog-close').click();
+  assert.equal(full.open, false);
 });
 
 test('entries are text, never HTML', () => {
   const { whatsNew } = load();
   const doc = page();
   const list = doc.getElementById('whats-new-list');
-  whatsNew.renderEntries(doc, list, [{ version: '1.0.1', anchor: 'v1-0-1', date: '2026-12-16', publicRelease: true,
+  whatsNew.renderEntries(doc, list, [{ version: '1.0.1', date: '2026-12-16', publicRelease: true,
     paragraphs: ['<img src=x onerror=alert(1)>'], items: ['<b>bold</b>'] }]);
   assert.equal(list.querySelector('img'), null);
   assert.equal(list.querySelector('b'), null);

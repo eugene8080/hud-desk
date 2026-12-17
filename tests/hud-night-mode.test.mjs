@@ -242,7 +242,7 @@ test('Settings > HUD home shows Night mode next to HUD text size and displays th
   card.render();
 
   const selects = [...document.querySelectorAll('#hud-style select')];
-  assert.equal(selects.length, 3);
+  assert.equal(selects.length, 5);
   assert.equal(selects[1].getAttribute('aria-label'), 'HUD text size');
   assert.equal(selects[2].getAttribute('aria-label'), 'Night mode');
   assert.deepEqual([...selects[2].options].map(o => o.value), ['off', 'on', 'auto']);

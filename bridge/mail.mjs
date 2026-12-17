@@ -4,7 +4,7 @@ import { createGmail, MailError } from './gmail.mjs';
 import { createImapAccount } from './mail-imap.mjs';
 import { bodyHtml, bodyText, header, htmlImages, parseFrom } from './mail-text.mjs';
 import { fetchPublicImage } from './remote-image.mjs';
-import { outgoing, readDraft, replyFields, selfImageMail } from './mail-compose.mjs';
+import { outgoing, readDraft, replyFields, selfAttachmentMail } from './mail-compose.mjs';
 import { gmailAiDrafts } from './ai-mail-drafts.mjs';
 import { readView } from './image.mjs';
 import { MAX_RESULTS, readSearch, resultCache, snippetOf } from './search.mjs';
@@ -682,17 +682,17 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
     // One send per sendId: a repeated request (a double key press, a retry after a dropped
     // answer) returns the first result and never sends twice.
     const sends = new Map();
-    function send(input, image) {
+    function send(input, attachment) {
       const draft = readDraft(input);
       const remembered = sends.get(draft.sendId);
       if (remembered) return remembered.result;
       const result = (async () => {
         const original = draft.mode === 'new' ? undefined : threadId(input.threadId);
-        if (image) await verifyAddress();
-        const raw = image ? (await selfImageMail(account.address, image)).toString('base64url') : await outgoing(draft, original, latest);
+        if (attachment) await verifyAddress();
+        const raw = attachment ? (await selfAttachmentMail(account.address, attachment)).toString('base64url') : await outgoing(draft, original, latest);
         const thread = draft.mode === 'forward' ? undefined : original;
         let sent;
-        if (image) {
+        if (attachment) {
           sent = await run(() => call.sendSelfAttachment(raw)).catch(error => {
             if (error instanceof MailError && error.status < 500) throw error;
             throw new MailError('send-uncertain', 502);
@@ -708,7 +708,7 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
       })();
       sends.set(draft.sendId, { result, at: Date.now() });
       // A failed send may be tried again with the same id.
-      result.catch(error => { if (!image || error.code !== 'send-uncertain') sends.delete(draft.sendId); });
+      result.catch(error => { if (!attachment || error.code !== 'send-uncertain') sends.delete(draft.sendId); });
       for (const [key, entry] of sends) if (Date.now() - entry.at > SEND_MEMORY_MS) sends.delete(key);
       return result;
     }
@@ -727,7 +727,7 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
     return [account.id, {
       id: account.id, short: account.short, address: account.address, health, labels, labelCatalog, categoryCounts, labelIndex, order, unread, recentlyRead,
       summary, open, mark, sortDate, selections, act, compose, send, image, pdf, pdfs, search: searchThreads, aiDrafts,
-      selfImage: (file, sendId) => send({ mode: 'new', to: account.address, cc: '', sendId }, file),
+      selfAttachment: (bundle, sendId) => send({ mode: 'new', to: account.address, cc: '', sendId }, bundle),
     }];
   }));
 
@@ -1008,8 +1008,13 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
     if (!file.bytes.length) throw new MailError('not found', 404);
     return file;
   }
-  // Use the first configured mailbox. Its identity cannot be selected or overridden by a share request.
-  const self = accounts.values().next().value;
+  const selfAccount = async account => {
+    if (!account?.selfAttachment) return null;
+    try {
+      await account.health.refresh();
+      return account.health.read() === true ? account : null;
+    } catch { return null; }
+  };
   return { routes, pdf, pdfKey, aiDrafts: key => accountOf(key).aiDrafts, warm: warmAll, close: () => clearInterval(timer),
     // Reuse the Email snapshots, including local mark-as-read changes, at the configured provider refresh rate.
     hudRevision: () => [...accounts.values()].map(account => {
@@ -1025,12 +1030,12 @@ export function createMail(config, { gmailOptions, imapOptions, coldWaitMs = 300
         return [keys, selections];
       } catch { return null; }
     }),
-    ...(self?.selfImage && {
-      selfImage: self.selfImage,
-      selfImageAvailable: async () => {
-        await self.health.refresh();
-        return self.health.read() === true;
-      },
-    }),
+    selfMailboxes: async () => (await Promise.all([...accounts.values()].map(selfAccount)))
+      .filter(Boolean).map(({ id, address }) => ({ id, address })),
+    selfAttachment: async (key, bundle, sendId) => {
+      const account = await selfAccount(accounts.get(key));
+      if (!account) throw new MailError('no-self-email', 409);
+      return account.selfAttachment(bundle, sendId);
+    },
   };
 }

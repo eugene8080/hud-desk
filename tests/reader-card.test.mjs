@@ -163,7 +163,7 @@ test('unpaired phone can save and remove its own OpenRouter key without a bridge
   } });
   await settle();
   const provider = () => c.document.querySelector(`[data-engine="${id}"]`);
-  assert.equal(provider().querySelector('a').href, 'https://openrouter.ai/keys');
+  assert.equal(provider().querySelector('button[data-external-url]').dataset.externalUrl, 'https://openrouter.ai/keys');
   const field = provider().querySelector('input[type="password"]');
   field.value = 'sk-or-v1-0000111122223333abcd';
   c.click(provider().querySelector('.ai-key-row button'));
@@ -2272,7 +2272,7 @@ test('changing HUD style keeps the redrawn picker focused at the same viewport p
     const before = original.getBoundingClientRect().top;
     Object.defineProperty(original, 'value', { value: 'prism-chassis' });
     original.dispatchEvent(new view.Event('change'));
-    assert.equal(document.querySelectorAll('select').length, 4, 'perspective is now available');
+    assert.ok(document.querySelector('select[aria-label="Text perspective"]'), 'perspective is now available');
     assert.ok(focused === document.querySelector('select'), 'the replacement style picker owns focus');
     assert.equal(focused.getBoundingClientRect().top, before);
   } finally {

@@ -7,6 +7,7 @@
          insets read 0 and nothing changes. -->
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <title>HUD Desk</title>
+    <link rel="stylesheet" href="./src/external-url.css" />
     <style>
       /* Phone page in the D Lens style (Eugene, 2026-12-01: "lets use D Lens with these settings. but i
          want the light/dark/system choice in the app so the user can choose"). Tokens from his export of
@@ -568,8 +569,8 @@
       .hud-locked-price { font-family: var(--font-head); font-weight: var(--head-weight); font-size: var(--s2); color: var(--text); }
       .hud-locked-packs { font-size: var(--s1); color: var(--muted); }
       .hud-locked-actions, .hud-licence-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 0; }
-      .hud-locked-actions button, .hud-licence-actions button, .hud-locked-actions a.btn-link, .hud-licence-actions a.btn-link { margin-top: 0; }
-      a.btn-link { display: inline-flex; align-items: center; justify-content: center; min-height: var(--tap); min-width: var(--tap); padding: 0 16px; border-radius: 999px; text-decoration: none; font-size: var(--s2); font-weight: 500; color: var(--text); background: var(--surface); border: 1px solid var(--ctl-line); }
+      .hud-locked-actions button, .hud-licence-actions button { margin-top: 0; }
+      button.btn-link { background: var(--surface); border: 1px solid var(--ctl-line); }
       #hud-licence { margin-top: 0; padding-top: 0; border-top: 1px solid var(--line); }
       #part-licence-fold { display: grid; gap: 8px; padding-bottom: 8px; }
       #part-licence-fold textarea { margin-top: 0; font-family: var(--font-value); font-size: var(--s1); }
@@ -639,7 +640,7 @@
       .mkt-add button { margin: 0; flex: none; }
       #markets-providers { margin-top: 4px; border-top: 1px solid var(--line); }
       #markets-change { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; }
-      #markets-change-settings, #markets-key-needed-settings, .mkt-key-links a { margin: 0; padding: 0 2px; min-width: 0; color: var(--accent); background: none; font-weight: 600;
+      #markets-change-settings, #markets-key-needed-settings, .mkt-key-links button { margin: 0; padding: 0 2px; min-width: 0; color: var(--accent); background: none; font-weight: 600;
         text-decoration: underline; text-underline-offset: 3px; }
       .mkt-key-links { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; margin: 0; }
       .mkt-key-links button { margin: 0; }
@@ -1831,7 +1832,7 @@
               <option value="off" data-i18n="hudStartOff">Off</option>
             </select></label>
           <p class="note" id="wake-understanding-hint"></p>
-          <p class="note" id="wake-jev-router-price" hidden><a href="https://openrouter.ai/typesafe/jev-router" target="_blank" rel="noopener noreferrer" data-i18n="wakeIntentJevRouterPrice">Price varies by the model the router selects.</a></p>
+          <p class="note" id="wake-jev-router-price" hidden><button type="button" data-external-url="https://openrouter.ai/typesafe/jev-router" data-i18n="wakeIntentJevRouterPrice">Price varies by the model the router selects.</button></p>
           <p class="note" id="wake-jev-unavailable" data-i18n="wakeIntentJevUnavailable" hidden>TypeSafe Jev needs a compatible paired PC bridge to hold your key.</p>
           <div id="wake-jev-key" hidden></div>
           <p class="note" id="wake-jev-status" role="status" hidden></p>
@@ -1865,7 +1866,7 @@
           <summary data-i18n="whatsNewTitle">What's new</summary>
           <p class="note" id="whats-new-english" data-i18n="whatsNewEnglish" hidden>The changes are listed in English.</p>
           <div id="whats-new-list"></div>
-          <p><a id="whats-new-full" href="https://eugene8080.github.io/hud-desk/changelog.html" target="_blank" rel="noopener" data-i18n="whatsNewFull">Full changelog</a></p>
+          <p><button type="button" id="whats-new-full" aria-haspopup="dialog" data-i18n="whatsNewFull">Full changelog</button></p>
         </details>
         <details>
           <summary data-i18n="setupTitle">Getting started on your PC</summary>
@@ -1926,6 +1927,16 @@
       </div>
       </section>
     </main>
+    <dialog id="full-changelog" aria-labelledby="full-changelog-title">
+      <header class="wn-screen-header">
+        <h2 id="full-changelog-title" data-i18n="whatsNewFull">Full changelog</h2>
+        <button type="button" id="full-changelog-close" class="sec" autofocus data-i18n="shareClose">Close</button>
+      </header>
+      <div class="wn-screen-content">
+        <p class="note" id="full-changelog-english" data-i18n="whatsNewEnglish" hidden>The changes are listed in English.</p>
+        <div id="full-changelog-list"></div>
+      </div>
+    </dialog>
     <template id="reader-folder-panel">
       <div class="reader-folder">
         <p class="note folder-drop" data-i18n="readerFolderDrop">Drop files on your PC in:</p>

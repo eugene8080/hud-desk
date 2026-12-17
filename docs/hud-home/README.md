@@ -431,7 +431,7 @@ A design that names another outline font draws that slot in the renderer's fallb
 | `nyse` (`market.open` NYSE), `hkex` (`market.close` HKEX) | `app/src/hud-home/exchanges.ts`: regular sessions in the exchange's own IANA zone (daylight saving from the zone), weekends, the HKEX / SSE / TSE lunch breaks (the HKEX morning counts to 12:00), and a 2026-2027 holiday table with half days for NYSE/Nasdaq and HKEX only. The other eight exchanges of the catalogue know weekends and sessions only. No pre-market or auctions. | Drawn every minute |
 | `spx` `ndx` `hsi` (`index.move`), `nvda` `tcnt` (`ticker.price`), `nvdac` `tcntc` (`ticker.change`) | The Markets module's selected source through its own readers and saved-first caches (`markets-desk` `quotesFor`): Bloomberg `SPX Index`, `NDX Index`, `HSI Index`, `NVDA US Equity`, `700 HK Equity` (one detail read each, through the bridge); FMP and Twelve Data + FMP `^GSPC`, `^NDX`, `^HSI`, `NVDA`, `0700.HK`; Twelve Data `SPX`, `NDX`, `HSI`, `NVDA`, `700:HKEX`. Demo mode: invented values. | Per symbol at most every 5 minutes (FMP alone: every 15) and only while its exchange is open, plus one read after each close; none while the source's daily credits are 80 % used or its daily limit is reached. A day of minute ticks reads a US symbol at most 80 times. |
 | `msgs` (`feed.messages`, `messages.unread`) | The Messaging module's filtered chat list. The title and count use the list's unread count. The newest incoming message for each shown chat is read again when the chat's activity time changes. | Beeper events trigger a list refresh on the PC. The HUD reads after the bridge detects a change. |
-| `feed.codingMessages`, `feed.coding`, `coding.waiting`, `coding.done` | `GET /api/hud/coding-messages` returns up to six Coding previews from recent sessions and reuses previews for unchanged sessions. The alerts and counts use the Coding list's waiting and finished states. | When the bridge's Coding snapshot changes. |
+| `feed.codingMessages`, `feed.coding`, `coding.waiting`, `coding.done` | `GET /api/hud/coding-messages` provides recent-session previews for the visible rows and reuses previews for unchanged sessions. The alerts and counts use the Coding list's waiting and finished states. | When the bridge's Coding snapshot changes. |
 | `mail.unread` | The Email module's mailbox and label selection. | When the bridge's cached Email data changes. Mail arrival still depends on the bridge's configured Gmail or IMAP refresh interval. |
 | `agenda` (`feed.agenda`) | New bridge route `GET /api/hud/agenda?zone=&count=` (`bridge/hud.mjs`, behind the pairing token and the private-host gate, capability `hudAgenda`): today's next timed events in the phone's zone from the calendars AI Chat reads; title, start and end only. | Every 5 minutes |
 | `spxarc` (`claude.5h`) | `GET /api/usage` (the Coding Usage page's source): `claude.session.usedPercent` | Every 2 minutes |
@@ -456,6 +456,19 @@ A design that names another outline font draws that slot in the renderer's fallb
   countdowns keep their real exchanges. Outside Demo mode nothing is mapped.
 
 ### Complications: what each slot shows (Settings > HUD home)
+
+- **Chat/Code names** defaults to **Full**. **Initials** uses the first letters of the first two words, or the
+  first two letters of a single word. Spaces, hyphens, underscores, dots and camel-case boundaries split
+  words. Emoji and symbols do not count as letters. Names beginning with Chinese, Japanese or Korean letters
+  keep up to two characters from those scripts (for example `山田太郎` becomes `山田`). This changes the HUD
+  preview lists only. Messaging and Coding pages keep their own labels.
+- **Code label** defaults to **Workspace**. Orca previews use the worktree's display name for child worktrees
+  and the workspace name otherwise. Plain Claude Code and Codex sessions discovered outside Orca use the
+  project folder name (the Git worktree folder for linked checkouts, the Git root for normal checkouts, or the
+  session's working folder outside Git). **Session** shows the title used in the Coding page, falling back to
+  Workspace for previews from older bridges or sessions without a title. Identical label and text pairs
+  appear once. When separate previews share a label, a number before later labels stays visible when the
+  renderer clips long names.
 
 Added 2026-12-11 (worker hud-complications, NOT merged), after Eugene's G2 check of 1.0.275: "when I go to settings
 there's no way to change these complications. I want to be able to swap the stocks or change the stock exchange",

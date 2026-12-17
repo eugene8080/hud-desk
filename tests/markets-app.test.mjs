@@ -607,8 +607,8 @@ test('the Settings Markets card offers the source radios, the keys they need, an
   assert.match(document.getElementById('markets-own-keys').textContent, /Your own keys; Twelve Data's terms and FMP's terms apply/);
   const password = document.getElementById('markets-key');
   assert.equal(password.type, 'password');
-  assert.equal(password.closest('form').querySelector('a').textContent, 'Get a free key');
-  assert.equal(password.closest('form').querySelector('a').href, twelve.TWELVE_DATA_SIGNUP_URL);
+  assert.equal(password.closest('form').querySelector('button[data-external-url]').textContent, 'Get a free key');
+  assert.equal(password.closest('form').querySelector('button[data-external-url]').dataset.externalUrl, twelve.TWELVE_DATA_SIGNUP_URL);
   radios[2].checked = true;
   radios[2].dispatchEvent(new document.defaultView.Event('change'));
   await settle();
@@ -622,8 +622,8 @@ test('the Settings Markets card offers the source radios, the keys they need, an
   document.getElementById('markets-refresh').dispatchEvent(new document.defaultView.Event('click'));
   await settle();
   assert.match(document.querySelector('#markets-list').textContent, /42\.50.*Quote time/);
-  const attribution = document.querySelector('#markets-source a');
-  assert.equal(attribution.href, 'https://twelvedata.com/');
+  const attribution = document.querySelector('#markets-source button[data-external-url]');
+  assert.equal(attribution.dataset.externalUrl, 'https://twelvedata.com/');
   assert.match(attribution.parentElement.textContent, /^Source: Twelve Data.*delay depends on the exchange and your plan/);
   const remove = [...document.querySelectorAll('#markets-twelve-form button')].find(button => button.textContent === 'Remove key');
   remove.dispatchEvent(new document.defaultView.Event('click'));

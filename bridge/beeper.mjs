@@ -168,9 +168,12 @@ function permitted(method, path, body, query) {
       if (method === 'POST' && (sameKeys(body, ['attachment']) ||
           (sameKeys(body, ['text', 'attachment']) && text(body.text) && utf8Length(body.text) <= MAX_SHARE_TEXT_BYTES))) {
         const { attachment } = body;
-        if (sameKeys(attachment, ['uploadID', 'fileName', 'mimeType']) && uploadId(attachment.uploadID) &&
+        const document = sameKeys(attachment, ['uploadID', 'fileName', 'mimeType', 'type']) &&
+          attachment.type === 'file' && attachment.mimeType === 'image/png';
+        if ((sameKeys(attachment, ['uploadID', 'fileName', 'mimeType']) || document) && uploadId(attachment.uploadID) &&
             shareFileName(attachment.fileName) && SHARE_TYPES.has(attachment.mimeType)) {
-          const file = { uploadID: attachment.uploadID, fileName: attachment.fileName, mimeType: attachment.mimeType };
+          const file = { uploadID: attachment.uploadID, fileName: attachment.fileName, mimeType: attachment.mimeType,
+            ...(document && { type: 'file' }) };
           return JSON.stringify(Object.hasOwn(body, 'text') ? { text: body.text, attachment: file } : { attachment: file });
         }
       }
@@ -434,14 +437,16 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
       (!row.bridge?.type && text(row.network).toLowerCase() === 'whatsapp'))
       .map(row => [row.accountID, accountOwner(row.user)]));
     if (!owners.size) return null;
-    const ids = new Set();
+    const ids = new Map();
     const cursors = new Set();
     let cursor;
     for (let i = 0; i < 16; i++) {
       const page = await request('GET', '/v1/chats', { query: { cursor } });
       if (!Array.isArray(page?.items)) return null;
       for (const item of page.items) {
-        if (verifiedWhatsAppSelf(item, owners.get(item.accountID))) ids.add(item.id);
+        if (verifiedWhatsAppSelf(item, owners.get(item.accountID))) ids.set(item.id, {
+          id: item.id, limits: shareLimits({ network: 'WhatsApp', capabilities: shareCapabilities(item.capabilities) }),
+        });
       }
       if (ids.size > 1) return null;
       if (page.hasMore === false) return ids.values().next().value ?? null;
@@ -605,7 +610,7 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
   // with it), else 'too long for this chat' (413) and nothing is sent; never more than
   // MAX_SHARE_TEXT_BYTES on any chat (refused the same way, before the send id is remembered).
   const shares = new Map();
-  function share({ chatId, sendId, text: message, file = null }) {
+  function share({ chatId, sendId, text: message, file = null, verifiedLimits }) {
     if (!validId(chatId) || typeof sendId !== 'string' || !SEND_ID.test(sendId) || typeof message !== 'string' ||
         !message.isWellFormed() || (file !== null && typeof file !== 'function')) throw badRequest();
     if (utf8Length(message) > MAX_SHARE_TEXT_BYTES) throw new BeeperError('too long for this chat', 413);
@@ -619,7 +624,7 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
     const result = (async () => {
       const upload = file ? await file() : null;
       if (!upload && !text(message)) throw badRequest();
-      const limits = chatLimits(chatId);
+      const limits = verifiedLimits ?? chatLimits(chatId);
       if (utf8Length(message) > (upload ? limits.caption : limits.text)) throw new BeeperError('too long for this chat', 413);
       let attachment;
       if (upload) {
@@ -628,7 +633,8 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
         if (bytes.length > MAX_SHARE_FILE_BYTES) throw new BeeperError('file over 50 MB', 413);
         const uploaded = await request('POST', uploadPath, { body: { content: bytes.toString('base64'), fileName: name, mimeType } });
         if (!uploadId(uploaded?.uploadID) || uploaded.error) throw new BeeperError('upload-failed', 502);
-        attachment = { uploadID: uploaded.uploadID, fileName: name, mimeType };
+        attachment = { uploadID: uploaded.uploadID, fileName: name, mimeType,
+          ...(upload.asDocument === true && mimeType === 'image/png' && { type: 'file' }) };
       }
       let sent;
       try {

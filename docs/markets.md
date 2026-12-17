@@ -892,19 +892,35 @@ The settings (chosen provider, watchlists) are in `.local/markets/settings.json`
 
 ## Share a company analysis
 
-Choose **Share** on the phone's company view or from the G2 company menu. Choose
-**Send to my WhatsApp** or **Email to me**, then confirm. The phone renders numbered,
-unbranded PNGs with the security name, ticker, date and source timestamps. Long reports
-break between sections or broker rows to keep the images readable in chat. Each PNG
-arrives as one WhatsApp message or email.
+Choose **Share** on the phone's company view or from the G2 company menu. Pick a
+format and one of your own destinations, then confirm. PDF is the default and the app
+remembers the last format across phone and glasses. Each share sends one email or one
+WhatsApp message.
 
-Market data stays subject to your data provider's terms. This action is for personal use,
-so the bridge limits delivery to your own accounts. It only offers WhatsApp when Beeper
-identifies a unique direct chat whose complete participant list belongs to the connected
-WhatsApp account owner. Email goes to the first configured Email mailbox. Gmail verifies
-the OAuth profile address, and IMAP/SMTP requires both login names to match the mailbox
-address. The share request accepts no recipient address or chat ID. Demo mode simulates
-delivery in the app.
+- **PDF** sends one searchable A4 portrait document with vector charts.
+- **A4 images** attaches separate PNG pages to one email. WhatsApp receives the same A4
+  pages together as one PNG document, with the page boundaries kept.
+- **Text (Markdown)** puts the tables and source in the email body with a Markdown
+  attachment. The HTML email uses monospace tables that scroll sideways when needed.
+  WhatsApp receives the tables in monospace code blocks. Longer reports go as one
+  Markdown attachment. The text explains that the charts are omitted.
+
+PDF and PNG use the same layout with the ticker, company name, date, page numbers and source
+data time on each page. Broker tables continue at row boundaries with the column headings
+repeated. The paired PC uses its installed Chrome or Edge for print output. Text also works
+when the PC has neither browser. Demo mode simulates delivery in the app.
+
+For email, open **Settings > Email**, expand **Email accounts > Advanced > Add a mailbox**,
+and copy the setup command for your mail provider. Run it on the PC hosting your bridge.
+Use a distinct account ID for each mailbox, such as `--account personal` and
+`--account work`. Each available
+mailbox then appears by address on the share sheet and sends from that account to its own
+address. See the [Email setup guide](email.md#bridge-setup).
+
+Market data stays subject to your data provider's terms. The bridge verifies connected
+mailboxes and the WhatsApp self-chat to keep delivery personal. The share request carries
+the selected mailbox ID and the bridge takes the recipient from that account. Gmail verifies
+the authenticated profile. IMAP/SMTP requires login names that match the mailbox address.
 
 ## Phone bar and a shared picture (2026-12-10)
 

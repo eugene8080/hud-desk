@@ -59,6 +59,7 @@ import { filterAgents, agentFilterName, codingThreads, originLabel, originToggle
 import { createPhone, keepInPlace, type Connection, type GlassesList, type ListModule } from './phone';
 import { bridgeUpdateAvailable } from './bridge-version';
 import { createWhatsNew, type WhatsNew } from './whats-new';
+import { installExternalUrls } from './external-url';
 import { PHONE_CHAT_PAGE, sendToChatView } from './phone-chat';
 import { fitHeader, keyButtonClass, KEY_WARN_KEY, type KeyState } from './phone-header';
 import { AWAKE_TEXT, createAwakeVideo, createKeyAwake, KEY_AWAKE_KEY, type AwakeStatus, type WakeLockLike } from './key-awake';
@@ -111,9 +112,9 @@ import { createDeskMarkets, isPhoneMarketsProvider, phoneMarketsModules } from '
 import { DEMO_MARKETS_PROVIDER, sampleMarkets } from './markets-demo';
 // The HUD home page (2026-12-11; docs/hud-home/README.md 'Glasses build v1').
 import { createHudHome, HUD_START_KEY, hudStartOn, type HudCanvas, type HudEvent, type HudMessage } from './hud-home/hud-home';
-import { checkOverride, HUD_NIGHT_MODE_KEY, HUD_NIGHT_MODES, HUD_TEXT_SIZE_KEY, HUD_TEXT_SIZES, parseHudNightMode, parseHudTextSize, parseOverrides, serializeOverrides, textPerspectiveOf, type HudBandOrder, type HudNightMode, type HudOverrides, type HudTextSize } from './hud-home/hud-catalog';
+import { checkOverride, HUD_CODE_LABEL_KEY, HUD_NAMES_KEY, HUD_NIGHT_MODE_KEY, HUD_NIGHT_MODES, HUD_TEXT_SIZE_KEY, HUD_TEXT_SIZES, parseHudCodeLabel, parseHudNames, parseHudNightMode, parseHudTextSize, parseOverrides, serializeOverrides, textPerspectiveOf, type HudBandOrder, type HudCodeLabel, type HudNames, type HudNightMode, type HudOverrides, type HudTextSize } from './hud-home/hud-catalog';
 import { HUD_STYLE_KEY, PREMIUM_HUD_STYLES, isPremiumHudStyle, overridesKey, restoreHudStylePrefs } from './hud-home/styles';
-import { usageMeters } from './hud-home/hud-data';
+import { usageMeters, type HudCodingMessage } from './hud-home/hud-data';
 import { createHudWeather } from './hud-home/hud-weather';
 import { createPhoneHud, type PhoneHud } from './hud-home/phone-hud';
 import { changedTiles, composeHudTiles, sliceHudTiles } from './hud-home/hud-render';
@@ -131,8 +132,10 @@ import {
 } from './hud-home/styles/jarvis-panel';
 import { mountPrivateHudMotionControls, privatePhoneExtras, privateHudStyle, privateHudStyles, type BandJarvisFrame, type HudImageTile } from './hud-home/styles/private-registry';
 import { ANR_PERIODS, chartLead, companyCandidate, companyPageSource, companyPages, companySource, companyTitle, mayOfferCompany, readMarketSecurity, tickerLeadPages, withChartFirst, type CompanyPage } from './markets-company';
-import { addCompanyShare, companyImageSender, companyShareFailure, companyShareLabel, companyShareSent, companyShareUnavailable, renderCompanyShare,
-  type CompanyShareDelivery, type CompanyShareDestination, type ShareCompany } from './company-share';
+import { addCompanyShare, COMPANY_SHARE_FORMAT_KEY, companyShareDestinations, companyShareFailure, companyShareFallback,
+  companyShareFormatLabel, companyShareFormats, companyShareLabel, companyShareReport, companyShareSent, companyShareUnavailable,
+  isCompanyShareUncertain, type CompanyShareDelivery, type CompanyShareDestination, type CompanyShareFormat,
+  type CompanyShareOptions, type CompanyShareReport, type ShareCompany } from './company-share';
 import { anrPeriodLabel, quotePicturePages, renderCompanyPage, tickerCompanyFooter } from './markets-company-glasses';
 import type { AnalystPeriod } from './markets-contract';
 import { deskAi, isPhoneAi, PHONE_AI, PhoneAi, PhoneAiError } from './ai-phone';
@@ -4395,7 +4398,7 @@ async function hudAgenda(): Promise<HudEvent[] | undefined> {
   const { ok, events, error } = await api.hud.agenda(zone, 4);
   return ok && !error ? events : undefined;
 }
-async function hudCodingMessages(live = false): Promise<HudMessage[]> {
+async function hudCodingMessages(live = false): Promise<HudCodingMessage[]> {
   if (!hudCodingMessagesOffered) return [];
   const result = await api.hud.codingMessages(live);
   if (!result.ok) throw new Error(result.error);
@@ -4636,6 +4639,12 @@ async function setHudTextSize(size: HudTextSize) {
   if (current !== s) return;
   s.menuActions = hudMenu();
   await show(s, false, true);
+}
+
+async function saveHudLabelPreference(key: typeof HUD_NAMES_KEY | typeof HUD_CODE_LABEL_KEY, value: HudNames | HudCodeLabel) {
+  await prefs.set(key, value).catch(e => diag((e as Error).message));
+  phoneHud?.render();
+  if (current?.kind === 'text' && current.hud) await repaintHud(current);
 }
 
 const isSingleTileJarvis = (s: Screen | null | undefined): s is TextScreen =>
@@ -5856,14 +5865,26 @@ function companyShareDelivery(): CompanyShareDelivery {
   return {
     options: async () => {
       check();
-      if (!demoConnection && !modules.includes('email') && !modules.includes('chat')) return [];
+      if (!demoConnection && !modules.includes('email') && !modules.includes('chat')) {
+        return { whatsapp: false, accounts: [], print: true };
+      }
       const reply = await api.analysisShare.options();
       check();
-      return (['whatsapp', 'email'] as const).filter(option => reply.options?.includes(option));
+      return { whatsapp: reply.whatsapp === true, accounts: reply.accounts ?? [], print: reply.print === true };
     },
-    send: async (target, image, id) => {
+    format: () => {
+      const saved = phonePrefs.get(COMPANY_SHARE_FORMAT_KEY);
+      return saved === 'images' || saved === 'text' ? saved : 'pdf';
+    },
+    remember: format => {
       check();
-      if (!(await api.analysisShare.send(target, image.bytes, id, image.name)).ok) throw new Error(tr('readerNotDone'));
+      phonePrefs.set(COMPANY_SHARE_FORMAT_KEY, format);
+      void prefs.set(COMPANY_SHARE_FORMAT_KEY, format).catch(error => diag((error as Error).message));
+    },
+    send: async (choice, format, report, sendId) => {
+      check();
+      if (!(await api.analysisShare.send({ target: choice.target, ...(choice.target === 'email' && { account: choice.account }),
+        format, report, sendId })).ok) throw new Error(tr('readerNotDone'));
     },
   };
 }
@@ -5871,52 +5892,70 @@ function companyShareDelivery(): CompanyShareDelivery {
 async function openCompanyShare(company: ShareCompany, provider: string, period: AnalystPeriod, back: () => unknown) {
   const delivery = companyShareDelivery();
   const owner = current;
-  let options: CompanyShareDestination[];
+  let options: CompanyShareOptions;
   try { options = await delivery.options(); }
   catch (error) {
     if (current === owner) await show({ kind: 'text', title: tr('shareDoc'), text: companyShareFailure(error), onBack: back, onClick: back });
     return;
   }
   if (current !== owner) return;
-  if (!options.length) {
+  const destinations = companyShareDestinations(options);
+  if (!destinations.length) {
     await show({ kind: 'text', title: tr('shareDoc'), text: companyShareUnavailable(options).join('\n\n'), onBack: back, onClick: back });
     return;
   }
-  await show({
-    kind: 'list', textPicker: true, title: ' ', items: [tr('shareDoc'), ...options.map(companyShareLabel)],
-    headings: [0], selected: 1, paintedSelection: 1, onBack: back,
-    onPick: i => {
-      const target = options[i - 1];
-      if (target) void reviewCompanyShare(company, provider, period, delivery, target, back);
-    },
-  });
+  const formats = companyShareFormats(options.print);
+  const pickFormat = () => {
+    const selected = Math.max(0, formats.indexOf(delivery.format())) + 1;
+    return show({
+      kind: 'list', textPicker: true, title: ' ', items: [tr('shareDoc'), ...formats.map(companyShareFormatLabel)],
+      headings: [0], selected, paintedSelection: selected, onBack: back,
+      onPick: i => {
+        const format = formats[i - 1];
+        if (!format) return;
+        try { delivery.remember(format); } catch (error) {
+          void show({ kind: 'text', title: tr('shareDoc'), text: companyShareFailure(error), onBack: back, onClick: back });
+          return;
+        }
+        const pickDestination = () => show({
+          kind: 'list', textPicker: true, title: ' ',
+          items: [companyShareFormatLabel(format), ...destinations.map(companyShareLabel), ...companyShareUnavailable(options)],
+          headings: [0, ...companyShareUnavailable(options).map((_, i) => destinations.length + 1 + i)],
+          selected: 1, paintedSelection: 1, onBack: pickFormat,
+          onPick: row => {
+            const target = destinations[row - 1];
+            if (target) void reviewCompanyShare(company, provider, period, delivery, target, format, pickDestination);
+          },
+        });
+        void pickDestination();
+      },
+    });
+  };
+  await pickFormat();
 }
 
 async function reviewCompanyShare(company: ShareCompany, provider: string, period: AnalystPeriod,
-  delivery: CompanyShareDelivery, target: CompanyShareDestination, back: () => unknown) {
-  const body = [companyShareLabel(target), companyTitle(company.view), tr('marketsShareOwnUse')].join('\n\n');
+  delivery: CompanyShareDelivery, target: CompanyShareDestination, format: CompanyShareFormat, back: () => unknown) {
+  const body = [companyShareLabel(target), companyTitle(company.view), companyShareFormatLabel(format),
+    companyShareFallback(target, format), tr('marketsShareOwnUse')].filter(Boolean).join('\n\n');
   const screen: TextScreen = {
     kind: 'text', title: tr('shareDoc'), text: body, voice: true, voiceHint: tr('shareReviewHint'),
   };
   const id = newSendId();
   let sending = false, confirmed = false;
-  let send: ((id: string) => Promise<void>) | undefined;
+  let report: CompanyShareReport | undefined;
   screen.onBack = () => { if (!sending) void back(); };
   screen.onClick = async () => {
     if (sending || confirmed || current !== screen) return;
     sending = true;
-    await redrawSharePage(screen, body, tr(send ? 'sending' : 'sharePreparing'));
+    await redrawSharePage(screen, body, tr('sharePreparing'));
     try {
-      if (!send) {
-        const images = await renderCompanyShare(document, company, provider, period);
-        send = companyImageSender(images, (image, partId) => delivery.send(target, image, partId));
-        await redrawSharePage(screen, body, tr('sending'));
-      }
-      await send(id);
+      report ??= companyShareReport(document, company, provider, period);
+      await delivery.send(target, format, report, id);
       confirmed = true;
       await redrawSharePage(screen, companyShareSent(target), tr('shareBackHint'));
     } catch (error) {
-      confirmed = (error as Error).message === 'delivery uncertain';
+      confirmed = isCompanyShareUncertain(error);
       await redrawSharePage(screen, `${companyShareFailure(error)}\n\n${body}`, tr(confirmed ? 'shareBackHint' : 'shareRetryHint'));
     } finally { sending = false; }
   };
@@ -14403,7 +14442,7 @@ let phoneExplosionScene: ReturnType<typeof explosionScene> | null = null;
 // 'phone-open' (2026-12-03): the closed-by-default cards (Filters, Mailbox, Add to Reader) opened on this phone.
 // 'phone-settings-open' (2026-12-07): the Settings cards and Reader parts opened on this phone (all start folded).
 // 'phone-share-footer' (2026-12-01): the HUD Desk line on shared documents (share.ts; 'off' leaves it off).
-const PHONE_PREF_KEYS = ['phone-ai-open', 'phone-closed', 'phone-open', 'phone-settings-open', SHARE_FOOTER_KEY] as const;
+const PHONE_PREF_KEYS = ['phone-ai-open', 'phone-closed', 'phone-open', 'phone-settings-open', SHARE_FOOTER_KEY, COMPANY_SHARE_FORMAT_KEY] as const;
 const phonePrefs = new Map<string, string>();
 let demoNote: 'demoKept' | 'demoNoSlot' | null = null;
 
@@ -14959,6 +14998,8 @@ async function loadPreferences() {
     setStyle: id => { hudHome.setStyle(id); },
   }, e => diag((e as Error).message), hudHome.styles());
   hudHome.setTextSize(parseHudTextSize(await prefs.get(HUD_TEXT_SIZE_KEY)));
+  hudHome.setNames(parseHudNames(await prefs.get(HUD_NAMES_KEY)));
+  hudHome.setCodeLabel(parseHudCodeLabel(await prefs.get(HUD_CODE_LABEL_KEY)));
   hudHome.setNightMode(parseHudNightMode(await prefs.get(HUD_NIGHT_MODE_KEY)));
   headMotionOn = privateHudStyles.some(style => style.motion) && await prefs.get(HEAD_MOTION_KEY) === 'on';
   syncHeadMotionHud(false);
@@ -14981,6 +15022,7 @@ function setPowerLevelSound(enabled: boolean) {
 }
 
 async function main() {
+  installExternalUrls(document);
   // A trusted tap can unlock Web Audio even when it lands outside the Jarvis settings.
   document.addEventListener('click', event => {
     // The switch's change handler sees the new value before deciding whether to unlock.
@@ -15158,6 +15200,16 @@ async function main() {
     setStyle: setHudStyle,
     textSize: () => hudHome.textSize(),
     setTextSize: setHudTextSize,
+    names: () => hudHome.names(),
+    setNames: async value => {
+      hudHome.setNames(value);
+      await saveHudLabelPreference(HUD_NAMES_KEY, value);
+    },
+    codeLabel: () => hudHome.codeLabel(),
+    setCodeLabel: async value => {
+      hudHome.setCodeLabel(value);
+      await saveHudLabelPreference(HUD_CODE_LABEL_KEY, value);
+    },
     nightMode: () => hudHome.nightMode(),
     setNightMode: setHudNightMode,
     headMotion: () => headMotionOn,
@@ -15708,8 +15760,12 @@ async function main() {
   // Capture the wake key ahead of both the glasses shortcuts and the phone's own controls.
   window.addEventListener('keydown', wakeOnKey, true);
   window.addEventListener('keyup', wakeOnKey, true);
+  // Leave Escape, Tab, and button activation to the phone dialogs while they have focus.
+  const inHelpDialog = (ev: KeyboardEvent) =>
+    (ev.target as Element | null)?.closest?.('#full-changelog[open], .external-url-sheet[open]');
   window.addEventListener('keyup', (ev: KeyboardEvent) => {
     keyArrived(); // a key reached the page: the phone button turns green and the screen stays on
+    if (inHelpDialog(ev)) return;
     const key = keyName(ev);
     // Space: short press pages (Reader); a hold that already started releases through LONG_PRESS_RELEASE.
     if (key === ' ' || key === 'Spacebar') {
@@ -15739,6 +15795,7 @@ async function main() {
   });
   window.addEventListener('keydown', (ev: KeyboardEvent) => {
     keyArrived();
+    if (inHelpDialog(ev)) return;
     const target = ev.target as HTMLElement | null;
     const arrow = keyName(ev);
     if (ARROWS.has(arrow)) { arrowsDown.add(arrow); diag(`Key: ${arrow} (${ev.key || '-'}/${ev.code || '-'}/${ev.keyCode ?? '-'})`); }

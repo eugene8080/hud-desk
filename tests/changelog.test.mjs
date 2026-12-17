@@ -135,11 +135,12 @@ test('the README block shows the newest versions and links the full list', () =>
   assert.throws(() => updateReadme('no markers', entries), /changelog:start/);
 });
 
-test('the app data carries the newest versions only', () => {
+test('the app data carries every entry and a limit for the recent preview', () => {
   const many = Array.from({ length: APP_COUNT + 4 }, (_, i) => `## 1.0.${100 - i} — 2026-12-16\n\n- Change ${i}.\n`).join('\n');
   const data = renderAppData(parseChangelog(many).entries);
-  assert.equal((data.match(/"version":/g) || []).length, APP_COUNT);
-  assert(data.includes('"version": "1.0.100"') && !data.includes(`"version": "1.0.${100 - APP_COUNT}"`));
+  assert.equal((data.match(/"version":/g) || []).length, APP_COUNT + 4);
+  assert(data.includes('"version": "1.0.100"') && data.includes(`"version": "1.0.${100 - APP_COUNT - 3}"`));
+  assert(data.includes(`RECENT_CHANGELOG_COUNT = ${APP_COUNT}`));
 });
 
 test('changelog-add puts a new version on top and refuses an older or repeated one', () => {
