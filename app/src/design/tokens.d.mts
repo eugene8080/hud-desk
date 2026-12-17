@@ -40,7 +40,8 @@ export interface SystemTokens {
   button: { style: 'filled' | 'tonal' | 'outline' | 'ghost'; radius: number; height: number; padX: number; gap: number; weight: number };
   card: { style: 'flat' | 'hairline' | 'raised'; radius: number; padY: number; padX: number; gap: number };
   spacing: { side: number; row: number; control: number; gap: number; ctlRadius: number };
-  chart: { barRadius: number; barWidth: number; gridWeight: number; labels: 'above' | 'none'; anr: 'grey' | 'series' | 'bloomberg' };
+  chart: { barRadius: number; barWidth: number; gridWeight: number; labels: 'above' | 'none'; anr: 'grey' | 'series' | 'bloomberg'; estLine: number };
+  chip: { style: 'g2' | 'theme' };
 }
 export type SchemaRule = { label: string; choices?: readonly (string | number)[]; min?: number; max?: number; step?: number; big?: number; unit?: string };
 export const SYSTEM_SCHEMA: Readonly<Record<keyof SystemTokens, Readonly<Record<string, SchemaRule>>>>;

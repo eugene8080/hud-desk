@@ -123,6 +123,10 @@ const SHELL_CSS = `
   .pg-body { padding: 4px 0 4px 6px; }
   .pg-row { display: grid; grid-template-columns: minmax(80px, 1fr) 28px minmax(118px, 160px) 28px; gap: 4px; align-items: center; min-height: 34px; }
   .pg-label { font-size: 13px; color: var(--pg-muted); overflow-wrap: anywhere; }
+  .pg-row-wide { grid-template-columns: minmax(80px, 1fr) minmax(0, 216px); }
+  .pg-select { width: 100%; min-height: 32px; padding: 4px 6px; font: 13px system-ui, sans-serif; color: var(--pg-ink); background: #111;
+    border: 1px solid var(--pg-line); border-radius: 6px; }
+  .pg-select optgroup { color: var(--pg-muted); } .pg-select option { color: var(--pg-ink); background: #111; }
   .pg-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .pg-value { min-width: 0; display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 4px 8px; border: 1px solid var(--pg-line); border-radius: 6px; background: #111; cursor: pointer; font-variant-numeric: tabular-nums; }
   .pg-swatch { width: 16px; height: 16px; border-radius: 3px; border: 1px solid #555; flex: none; }

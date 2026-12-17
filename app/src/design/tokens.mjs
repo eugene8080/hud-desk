@@ -243,12 +243,12 @@ export function paletteDeclarations(theme, pal) {
   for (const [token, names] of Object.entries(CSS_VARS)) for (const name of names) out.push(`${name}: ${v[token]};`);
   if (theme === 'dark') {
     out.push('--sel-bg: var(--accent);', '--sel-ink: var(--accent-ink);');
-    out.push('--chip-bg: var(--fixed-g2-black);', '--chip-ink: var(--fixed-g2-green);', '--chip-line: var(--fixed-g2-green-dim);');
+    out.push('--chip-g2-bg: var(--fixed-g2-black);', '--chip-g2-ink: var(--fixed-g2-green);', '--chip-g2-line: var(--fixed-g2-green-dim);');
     out.push('--key-warn: var(--bad);', '--key-warn-ink: var(--accent-ink);');
     for (const [token, value] of Object.entries(FIXED)) { hexToRgb(value); out.push(`${FIXED_VARS[token]}: ${value};`); }
   } else {
     out.push('--sel-bg: color-mix(in srgb, var(--accent) 13%, var(--surface));', '--sel-ink: var(--accent);');
-    out.push('--chip-bg: var(--fixed-chip-light-bg);', '--chip-ink: var(--fixed-chip-light-ink);', '--chip-line: var(--fixed-chip-light-line);');
+    out.push('--chip-g2-bg: var(--fixed-chip-light-bg);', '--chip-g2-ink: var(--fixed-chip-light-ink);', '--chip-g2-line: var(--fixed-chip-light-line);');
     out.push(`--key-warn: ${pal.legacy ? '#c5221f' : 'var(--bad-text)'};`, '--key-warn-ink: var(--accent-ink);');
   }
   // Chart roles: the unified map, or for the legacy palette its 1.0.406 mapping (dark in :root, light overrides).
@@ -331,6 +331,10 @@ export const SYSTEM_SCHEMA = {
     gridWeight: { min: 0, max: 2, step: 0.5, big: 1, unit: 'px', label: 'Gridline weight' },
     labels: { choices: ['above', 'none'], label: 'Value labels' },
     anr: { choices: ['grey', 'series', 'bloomberg'], label: 'Analyst chart colours' },
+    estLine: { min: 0.5, max: 3, step: 0.25, big: 1, unit: 'px', label: 'Estimate outline weight' },
+  },
+  chip: {
+    style: { choices: ['g2', 'theme'], label: 'Value chips (G2 green or theme)' },
   },
 };
 
@@ -340,7 +344,10 @@ export const SYSTEM = {
   button: { style: 'filled', radius: 999, height: 44, padX: 16, gap: 8, weight: 600 },
   card: { style: 'flat', radius: 14, padY: 10, padX: 12, gap: 8 },
   spacing: { side: 12, row: 44, control: 30, gap: 8, ctlRadius: 8 },
-  chart: { barRadius: 4, barWidth: 60, gridWeight: 1, labels: 'above', anr: 'grey' },
+  chart: { barRadius: 4, barWidth: 60, gridWeight: 1, labels: 'above', anr: 'grey', estLine: 1.5 },
+  // Value chips (Demo: sample data, a language or font name in a row): G2 green, as the glasses show them, or the
+  // theme's accent (Eugene, 2026-12-18: "i think you forgot to include the green on back buttons in the theme").
+  chip: { style: 'g2' },
 };
 
 /**
@@ -393,7 +400,7 @@ const px = n => `${n}px`;
 export function systemDeclarations(system = SYSTEM) {
   const problems = validateSystem(system);
   if (problems.length) throw new Error(`design tokens: ${problems.join('; ')}`);
-  const { type, button, card, spacing, chart } = system;
+  const { type, button, card, spacing, chart, chip } = system;
   const out = [
     `--font-head: ${FONTS[type.uiFont].stack};`, `--font-body: ${FONTS[type.uiFont].stack};`, `--font-value: ${FONTS[type.valueFont].stack};`,
     `--s1: ${px(type.s1)};`, `--s2: ${px(type.s2)};`, `--s3: ${px(type.s3)};`, `--s4: ${px(type.s4)};`,
@@ -404,7 +411,7 @@ export function systemDeclarations(system = SYSTEM) {
     `--btn-h: ${px(button.height)};`, `--btn-radius: ${px(button.radius)};`, `--btn-pad: ${px(button.padX)};`,
     `--btn-gap: ${px(button.gap)};`, `--btn-weight: ${button.weight};`,
     `--chart-bar-radius: ${chart.barRadius};`, `--chart-bar-width: ${chart.barWidth};`, `--chart-grid-w: ${px(chart.gridWeight)};`,
-    `--chart-labels: ${chart.labels};`,
+    `--chart-labels: ${chart.labels};`, `--chart-est-w: ${px(chart.estLine)};`,
     ...Object.entries(ANR_STYLES[chart.anr]).map(([name, value]) => `${name}: ${value};`),
   ];
   // Button style: what a primary button's fill, ink and outline are, as references to the colour tokens.
@@ -422,6 +429,10 @@ export function systemDeclarations(system = SYSTEM) {
     raised: ['0 solid transparent', '0 2px 10px color-mix(in srgb, var(--fixed-shade) 45%, transparent)'],
   }[card.style];
   out.push(`--card-border: ${CARD[0]};`, `--card-shadow: ${CARD[1]};`);
+  // Value chips: the palette's G2 look, or a tint of the theme's accent with the accent as ink.
+  out.push(...(chip.style === 'g2'
+    ? ['--chip-bg: var(--chip-g2-bg);', '--chip-ink: var(--chip-g2-ink);', '--chip-line: var(--chip-g2-line);']
+    : ['--chip-bg: color-mix(in srgb, var(--accent) 12%, var(--bg));', '--chip-ink: var(--accent);', '--chip-line: color-mix(in srgb, var(--accent) 45%, var(--surface));']));
   return out;
 }
 

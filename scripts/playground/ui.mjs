@@ -20,6 +20,8 @@ export const SCREENS = [
   { id: 'type', label: 'Type specimen' },
 ];
 const SYSTEM_GROUP = { Type: 'type', Buttons: 'button', Cards: 'card', Spacing: 'spacing', Charts: 'chart' };
+// The colour-theme dropdown's sections, in order (colour-themes.mjs 'source').
+const THEME_GROUPS = [['palette', 'Design system'], ['widget', 'From claude-usage-widget'], ['new', 'Blade Runner, Cyberpunk, VS Code, Bloomberg']];
 const clone = value => JSON.parse(JSON.stringify(value));
 
 // ---- Colour maths for Up / Down on a colour: change OKLCH lightness, keep hue and chroma (clip chroma to sRGB) ----
@@ -112,12 +114,26 @@ export function controlsFor(tokens, state, options = [], themes = []) {
   ];
   // The Colour menu's first control: a precomposed colour theme. It replaces the 22 colours (dark and light) and nothing
   // else; editing any single colour afterwards shows 'Custom'.
+  // A dropdown (Eugene, 2026-12-18: "can you make that a drop down so i can see them? but i still want to be able to
+  // click on it and use the keyboard to arrow and see the immediate change"): a native select, grouped by source;
+  // Up / Down on it change the theme at once. A theme other than the shipped palette also turns the value chips to
+  // the theme's accent (they are colours too), the shipped palette back to G2 green.
   if (themes.length) {
-    out.push({ group: 'Colour', id: 'colour-theme', label: 'Colour theme', choices: themes.map(th => th.id),
+    out.push({ group: 'Colour', id: 'colour-theme', label: 'Colour theme', dropdown: true, choices: themes.map(th => th.id),
+      groups: THEME_GROUPS.map(([source, label]) => ({ label, ids: themes.filter(th => th.source === source).map(th => th.id) })).filter(g => g.ids.length),
       names: { custom: 'Custom (edited)', ...Object.fromEntries(themes.map(th => [th.id, th.name])) },
       get: () => state.colourTheme ?? 'custom',
-      set: v => { const th = themes.find(x => x.id === v); if (!th) return; state.colours = clone(th.colours); state.colourTheme = v; } });
+      set: v => {
+        const th = themes.find(x => x.id === v);
+        if (!th) return;
+        state.colours = clone(th.colours);
+        state.colourTheme = v;
+        state.system.chip.style = v === 'palette-current' ? 'g2' : 'theme';
+      } });
   }
+  out.push({ group: 'Colour', id: 'chip-style', label: tokens.SYSTEM_SCHEMA.chip.style.label, rule: tokens.SYSTEM_SCHEMA.chip.style,
+    choices: tokens.SYSTEM_SCHEMA.chip.style.choices, names: { g2: 'G2 green', theme: 'Theme accent' },
+    get: () => state.system.chip.style, set: v => { state.system.chip.style = v; } });
   for (const token of tokens.BASE_TOKENS) {
     out.push({ group: 'Colour', id: `colour-${token}`, label: token, colour: true,
       get: () => state.colours[state.mode][token], set: v => { state.colours[state.mode][token] = v; state.colourTheme = 'custom'; } });
@@ -196,6 +212,16 @@ export function createPlayground(doc, host) {
   function paintRow(control) {
     const row = rows.get(control.id);
     if (!row) return;
+    const select = row.querySelector('.pg-select');
+    if (select) {
+      // A browser sets the value directly; a DOM without a settable value (tests) gets the selected attribute.
+      try { select.value = control.get(); } catch {
+        for (const option of select.querySelectorAll('option')) {
+          if (option.getAttribute('value') === control.get()) option.setAttribute('selected', ''); else option.removeAttribute('selected');
+        }
+      }
+      return;
+    }
     const value = row.querySelector('.pg-value');
     value.setAttribute('aria-valuetext', valueText(control));
     row.querySelector('.pg-text').textContent = valueText(control);
@@ -213,6 +239,7 @@ export function createPlayground(doc, host) {
   }
 
   function buildRow(control) {
+    if (control.dropdown) return buildDropdown(control);
     const value = el('div', { class: 'pg-value', role: 'spinbutton', tabindex: 0, 'aria-label': control.label, 'data-control': control.id });
     if (control.colour) value.append(el('span', { class: 'pg-swatch', 'aria-hidden': 'true' }));
     value.append(el('span', { class: 'pg-text' }));
@@ -233,6 +260,23 @@ export function createPlayground(doc, host) {
       }
     });
     const row = el('div', { class: 'pg-row' }, el('span', { class: 'pg-label', text: control.label }), minus, value, plus);
+    rows.set(control.id, row);
+    paintRow(control);
+    return row;
+  }
+  function buildDropdown(control) {
+    const select = el('select', { class: 'pg-select', 'aria-label': control.label, 'data-control': control.id });
+    select.append(el('option', { value: 'custom', disabled: true, text: control.names.custom }));
+    for (const group of control.groups) {
+      const optgroup = el('optgroup', { label: group.label });
+      for (const id of group.ids) optgroup.append(el('option', { value: id, text: control.names[id] }));
+      select.append(optgroup);
+    }
+    // 'input' fires as the arrow keys move a closed select and when a choice is clicked: the change shows at once.
+    const pick = () => change(control, select.value);
+    select.addEventListener('input', pick);
+    select.addEventListener('change', pick);
+    const row = el('div', { class: 'pg-row pg-row-wide' }, el('span', { class: 'pg-label', text: control.label }), select);
     rows.set(control.id, row);
     paintRow(control);
     return row;
@@ -334,7 +378,8 @@ export function createPlayground(doc, host) {
 
   function keydown(event) {
     const target = event.target;
-    const typing = target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA';
+    // A field or a dropdown keeps its own keys (typing, type-to-find, Left / Right in a select); Esc still works.
+    const typing = target?.tagName === 'INPUT' || target?.tagName === 'TEXTAREA' || target?.tagName === 'SELECT';
     if (event.key === 'Escape') {
       const keys = doc.getElementById('pg-keys');
       if (keys && !keys.hidden) { overlay(false); return; }

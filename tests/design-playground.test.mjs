@@ -60,8 +60,11 @@ test('every control is reachable by Tab: one focusable value per token, in menus
   assert.deepEqual(titles.map(t => t.textContent), GROUPS, 'one menu per group, in order');
   for (const title of titles) assert.equal(title.tagName, 'BUTTON', 'menu titles are buttons (Tab, Enter, Space)');
   api.openAll();
+  // Every control has one focusable element: a spinbutton, or a native select for a dropdown (the colour themes).
   const values = [...document.querySelectorAll('.pg-value')];
-  assert.equal(values.length, api.controls.length, 'a value element for every control');
+  const dropdowns = [...document.querySelectorAll('select.pg-select')];
+  assert.equal(values.length + dropdowns.length, api.controls.length, 'a focusable element for every control');
+  for (const select of dropdowns) assert.ok(!select.hasAttribute('tabindex') || select.getAttribute('tabindex') === '0', 'a select is in the Tab order');
   for (const value of values) {
     assert.equal(value.getAttribute('tabindex'), '0', `${value.getAttribute('aria-label')} is in the Tab order`);
     assert.equal(value.getAttribute('role'), 'spinbutton');
@@ -182,9 +185,9 @@ test('charts in the previews follow the series tokens and the chart geometry tok
   assert.deepEqual({ ...phoneCompany.chartStyle(page.document) }, { ...phoneCompany.CHART_DEFAULTS }, 'no computed style: the shipped geometry');
   const styled = vars => ({ defaultView: { getComputedStyle: () => ({ getPropertyValue: name => vars[name] ?? '' }) }, documentElement: {} });
   assert.deepEqual({ ...phoneCompany.chartStyle(styled({ '--chart-bar-radius': '0', '--chart-bar-width': '80', '--chart-labels': 'none' })) },
-    { barRadius: 0, barWidth: 0.8, labels: false });
+    { barRadius: 0, barWidth: 0.8, labels: false, estLine: 1.5 });
   assert.deepEqual({ ...phoneCompany.chartStyle(styled({ '--chart-bar-radius': '50', '--chart-bar-width': '5' })) },
-    { barRadius: 8, barWidth: 0.3, labels: true }, 'clamped to the schema');
+    { barRadius: 8, barWidth: 0.3, labels: true, estLine: 1.5 }, 'clamped to the schema');
   // A colour step keeps hue: lighter is lighter, and the top of the range stops.
   assert.notEqual(stepColour('#4d94ff', 1), '#4d94ff');
   assert.equal(stepColour('#ffffff', 1), null);
@@ -257,20 +260,53 @@ test('colour themes: every one is valid and readable, and choosing one changes t
   const system = JSON.stringify(pg.state.system);
   const themeControl = page.document.querySelector('[data-control="colour-theme"]');
   assert.ok(themeControl, 'the Colour menu has a Colour theme control');
+  assert.equal(themeControl.tagName, 'SELECT', 'a dropdown that shows every theme');
   assert.equal(themeControl.closest('.pg-body').id, 'pg-menu-colour');
+  assert.deepEqual([...themeControl.querySelectorAll('optgroup')].map(g => g.getAttribute('label')),
+    ['Design system', 'From claude-usage-widget', 'Blade Runner, Cyberpunk, VS Code, Bloomberg']);
+  assert.equal(themeControl.querySelectorAll('optgroup option').length, themes.length);
   const event = (target, k) => { const e = new page.window.Event('keydown', { bubbles: true, cancelable: true }); Object.assign(e, { key: k, shiftKey: false }); target.dispatchEvent(e); };
-  event(themeControl, 'ArrowDown');
-  event(themeControl, 'ArrowDown');
+  // An arrow key on a closed select moves its value and fires 'input': the theme applies at once.
+  for (const option of themeControl.querySelectorAll('option')) {
+    if (option.getAttribute('value') === 'dracula') option.setAttribute('selected', ''); else option.removeAttribute('selected');
+  }
+  themeControl.dispatchEvent(new page.window.Event('input', { bubbles: true }));
+  assert.equal(pg.state.colourTheme, 'dracula');
+  assert.equal(pg.state.system.chip.style, 'theme', 'value chips follow a theme');
+  // Letters and Left / Right stay with the select (type-to-find), not the playground shortcuts.
+  const screen = pg.state.screen;
+  event(themeControl, 'ArrowRight');
+  assert.equal(pg.state.screen, screen);
   const chosen = themes.find(t => t.id === pg.state.colourTheme);
   assert.ok(chosen && chosen.source !== 'palette', `a derived theme is chosen (${pg.state.colourTheme})`);
   assert.deepEqual(pg.state.colours, chosen.colours);
-  assert.equal(JSON.stringify(pg.state.system), system, 'type, buttons, cards, spacing and charts unchanged');
+  const before = JSON.parse(system), after = JSON.parse(JSON.stringify(pg.state.system));
+  delete before.chip; delete after.chip;
+  assert.deepEqual(after, before, 'type, buttons, cards, spacing and charts unchanged');
   assert.match(page.document.getElementById('pg-status').textContent, /colour-blind/);
   // Editing one colour makes the theme Custom; the export still validates.
   event(page.document.querySelector('[data-control="colour-accent"]'), 'ArrowUp');
   assert.equal(pg.state.colourTheme, 'custom');
   // (choosing a theme rebuilt the rows, so look the control up again)
-  assert.equal(page.document.querySelector('[data-control="colour-theme"]').getAttribute('aria-valuetext'), 'Custom (edited)');
+  const options = [...page.document.querySelector('[data-control="colour-theme"]').querySelectorAll('option')];
+  assert.equal(options.find(o => o.hasAttribute('selected'))?.getAttribute('value'), 'custom', 'the dropdown shows Custom (edited)');
   assert.deepEqual(tokens.validateTokenSet(pg.exportSet()), []);
   void document; void api; void key;
+});
+
+test('the estimate outline weight and the value chips are tokens', () => {
+  const decl = system => tokens.systemDeclarations(system).join(' ');
+  const s = JSON.parse(JSON.stringify(tokens.SYSTEM));
+  assert.ok(decl(s).includes('--chart-est-w: 1.5px;'), 'shipped: 1.5 px, as 1.0.406');
+  s.chart.estLine = 0.75;
+  assert.ok(decl(s).includes('--chart-est-w: 0.75px;'));
+  assert.ok(decl(s).includes('--chip-ink: var(--chip-g2-ink);'), 'shipped chips: G2 green');
+  s.chip.style = 'theme';
+  assert.ok(decl(s).includes('--chip-ink: var(--accent);'));
+  assert.deepEqual(tokens.validateSystem({ ...s, chart: { ...s.chart, estLine: 5 } }).length, 1);
+  const html = readFileSync(new URL('../app/index.html', import.meta.url), 'utf8');
+  assert.match(html, /\.cv-bar-est \{[^}]*stroke-width: var\(--chart-est-w\);/);
+  const { phoneCompany } = loadCompanyModules();
+  const styled = vars => ({ defaultView: { getComputedStyle: () => ({ getPropertyValue: name => vars[name] ?? '' }) }, documentElement: {} });
+  assert.equal(phoneCompany.chartStyle(styled({ '--chart-est-w': '0.75px' })).estLine, 0.75);
 });

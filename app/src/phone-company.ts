@@ -463,8 +463,8 @@ function appendAxes(doc: Document, root: SVGElement, plotLeft: number, plotRight
 // SYSTEM.chart): the page's --chart-bar-radius, --chart-bar-width (% of a slot) and --chart-labels. Read when a chart
 // is drawn, clamped to the schema's range; a host without computed styles (tests, linkedom) gets the shipped values,
 // which reproduce the 1.0.406 charts exactly (60 % bars, 55 % stacks, 4 px corners, value labels above).
-export type ChartStyle = { barRadius: number; barWidth: number; labels: boolean };
-export const CHART_DEFAULTS: ChartStyle = { barRadius: 4, barWidth: 0.6, labels: true };
+export type ChartStyle = { barRadius: number; barWidth: number; labels: boolean; estLine: number };
+export const CHART_DEFAULTS: ChartStyle = { barRadius: 4, barWidth: 0.6, labels: true, estLine: 1.5 };
 export function chartStyle(doc: Document): ChartStyle {
   let css: CSSStyleDeclaration | undefined;
   try { css = doc.defaultView?.getComputedStyle?.(doc.documentElement); } catch { css = undefined; }
@@ -477,6 +477,8 @@ export function chartStyle(doc: Document): ChartStyle {
     barRadius: num('--chart-bar-radius', CHART_DEFAULTS.barRadius, 0, 8),
     barWidth: num('--chart-bar-width', CHART_DEFAULTS.barWidth * 100, 30, 90) / 100,
     labels: read('--chart-labels') !== 'none',
+    // The estimate outline (Eugene, 2026-12-18: "can these EPS estimates outlines be made thinner").
+    estLine: num('--chart-est-w', CHART_DEFAULTS.estLine, 0.5, 3),
   };
 }
 
@@ -509,7 +511,7 @@ function barChart(doc: Document, chart: BarChartModel, width: number, id: string
   chart.points.forEach((p, i) => {
     const x = centre(i) - barW / 2, end = y(p.value);
     const estimate = p.kind === 'estimate';
-    const bar = svg(doc, 'path', { d: estimate ? barPath(x + 0.75, barW - 1.5, zero, end + (p.value >= 0 ? 0.75 : -0.75), style.barRadius) : barPath(x, barW, zero, end, style.barRadius),
+    const bar = svg(doc, 'path', { d: estimate ? barPath(x + style.estLine / 2, barW - style.estLine, zero, end + (p.value >= 0 ? style.estLine / 2 : -style.estLine / 2), style.barRadius) : barPath(x, barW, zero, end, style.barRadius),
       class: estimate ? 'cv-bar cv-bar-est' : 'cv-bar' });
     bar.append(svg(doc, 'title', {}, `${p.label} ${estimate ? t('marketsCoEstimate') : t('marketsCoActual')}: ${p.text}`));
     root.append(bar);

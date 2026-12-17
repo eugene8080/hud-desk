@@ -55,9 +55,9 @@
         --series-6: #7a7a7a;
         --sel-bg: var(--accent);
         --sel-ink: var(--accent-ink);
-        --chip-bg: var(--fixed-g2-black);
-        --chip-ink: var(--fixed-g2-green);
-        --chip-line: var(--fixed-g2-green-dim);
+        --chip-g2-bg: var(--fixed-g2-black);
+        --chip-g2-ink: var(--fixed-g2-green);
+        --chip-g2-line: var(--fixed-g2-green-dim);
         --key-warn: var(--bad);
         --key-warn-ink: var(--accent-ink);
         --fixed-g2-black: #000000;
@@ -130,6 +130,7 @@
         --chart-bar-width: 60;
         --chart-grid-w: 1px;
         --chart-labels: above;
+        --chart-est-w: 1.5px;
         --cv-anr-buy: color-mix(in srgb, var(--text) 20%, var(--surface));
         --cv-anr-hold: color-mix(in srgb, var(--text) 13.3%, var(--surface));
         --cv-anr-sell: color-mix(in srgb, var(--text) 6.7%, var(--surface));
@@ -142,6 +143,9 @@
         --btn-line: transparent;
         --card-border: 0 solid transparent;
         --card-shadow: none;
+        --chip-bg: var(--chip-g2-bg);
+        --chip-ink: var(--chip-g2-ink);
+        --chip-line: var(--chip-g2-line);
         /* end design tokens */
         /* 20 px chevron drawn as a mask: the colour comes from the element, the stroke here only marks the shape. */
         --chev-right: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3E%3Cpath d='M7.5 4.5 13 10l-5.5 5.5' fill='none' stroke='black' stroke-width='2.25' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
@@ -180,9 +184,9 @@
         --series-6: #8a8a88;
         --sel-bg: color-mix(in srgb, var(--accent) 13%, var(--surface));
         --sel-ink: var(--accent);
-        --chip-bg: var(--fixed-chip-light-bg);
-        --chip-ink: var(--fixed-chip-light-ink);
-        --chip-line: var(--fixed-chip-light-line);
+        --chip-g2-bg: var(--fixed-chip-light-bg);
+        --chip-g2-ink: var(--fixed-chip-light-ink);
+        --chip-g2-line: var(--fixed-chip-light-line);
         --key-warn: #c5221f;
         --key-warn-ink: var(--accent-ink);
         --band: 50%;
@@ -692,7 +696,7 @@
       .cv-legend .cv-lv { color: var(--text); font-family: var(--font-value); font-variant-numeric: tabular-nums; text-align: right; }
       .cv-key { width: 10px; height: 10px; border-radius: 2px; flex: none; }
       .cv-key.cv-k-actual { background: var(--cv-actual); }
-      .cv-key.cv-k-est { border: 1.5px solid var(--cv-est); background: var(--cv-est-wash); }
+      .cv-key.cv-k-est { border: var(--chart-est-w) solid var(--cv-est); background: var(--cv-est-wash); }
       .cv-key.cv-k-net { height: 2px; border-radius: 0; background: var(--text); }
       .cv-key.cv-k-none { visibility: hidden; }
       .cv-key.cv-s0, .cv-seg.cv-s0 { background: var(--cv-s0); fill: var(--cv-s0); }
@@ -717,7 +721,7 @@
       .cv-intraday-line { fill: none; stroke: var(--cv-intraday); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
       .cv-intraday-baseline { stroke: var(--muted); stroke-width: 1; stroke-dasharray: 4 4; }
       .cv-bar { fill: var(--cv-actual); }
-      .cv-bar-est { fill: var(--cv-est-wash); stroke: var(--cv-est); stroke-width: 1.5; }
+      .cv-bar-est { fill: var(--cv-est-wash); stroke: var(--cv-est); stroke-width: var(--chart-est-w); }
       .cv-net-ring { stroke: var(--surface); stroke-width: 6; stroke-linecap: round; }
       .cv-net { stroke: var(--text); stroke-width: 2; stroke-linecap: round; }
       .cv-numbers { margin-top: 4px; }
