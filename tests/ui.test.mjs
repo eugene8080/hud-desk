@@ -32,6 +32,8 @@ const jarvisDisplay = appLoader()('jarvis-display');
 const FINE_TILES_FOR_TEST = appLoader()('fine-text').FINE_TILES;
 const voiceCommandsExports = appLoader({ stubs: { i18n: i18nExports } })('voice-commands');
 const voiceIntentExports = appLoader({ stubs: { i18n: i18nExports } })('voice-intent');
+const voiceFunnelExports = appLoader()('voice-funnel');
+const voiceMishearingsExports = appLoader()('voice-mishearings');
 const glassesTransport = appLoader()('glasses-transport');
 const bootJarvisExports = appLoader()('boot-jarvis');
 const powerLevelSoundExports = appLoader()('power-level-sound');
@@ -415,6 +417,8 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     // The '?' page 2 rows (2026-12-15), against the same dictionary as the app.
     './voice-commands': voiceCommandsExports,
     './voice-intent': voiceIntentExports,
+    './voice-funnel': voiceFunnelExports,
+    './voice-mishearings': voiceMishearingsExports,
     './ai-chat': aiExports,
     './ai-calendar': aiCalendarExports,
     './ai-phone': options.phoneAiBackend ? {

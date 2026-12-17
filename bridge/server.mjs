@@ -24,6 +24,7 @@ import { leaveOnStop } from './lifecycle.mjs';
 import { createWakeWord, MAX_WAKE_WORD_BYTES, WakeWordError } from './wake-word.mjs';
 import { createVoiceIntent } from './voice-intent.mjs';
 import { createJevIntent } from './jev-intent.mjs';
+import { createMishearingLog } from './voice-mishearings.mjs';
 import { createReader, MAX_BODY_BYTES, ReaderError } from './reader.mjs';
 import { createAi, createItemContext } from './ai-chat.mjs';
 import { createMailContext } from './ai-mail.mjs';
@@ -424,6 +425,7 @@ export function createBridge({
   // pass marketsOptions.providers (fake providers) and marketsOptions.dir (a temporary settings folder).
   marketsConfig = null, marketsOptions = null,
   wakeWordFactory = createWakeWord, voiceIntent = createVoiceIntent(), jevIntent = createJevIntent(),
+  mishearingLog = createMishearingLog(),
 } = {}) {
   const agents = createLocalAgents(localAgentsConfig, localAgentsOptions);
   const { routes, listThreads, readHistory, orcaAvailable, orcaKnown, orcaRows, peekOrcaRow, summaryThreads } =
@@ -769,6 +771,8 @@ export function createBridge({
   } });
   routes['POST /api/wake-intent'] = (_q, input) => voiceIntent(input);
   routes['POST /api/wake-intent/jev'] = (_q, input) => jevIntent.decide(input);
+  // The speech-error funnel's learning log (docs/voice-commands.md, "Speech errors"): transcript text only, local file.
+  routes['POST /api/voice-mishearing'] = (_q, input) => mishearingLog.record(input);
   routes['GET /api/wake-intent/jev/key'] = () => jevIntent.settings();
   routes['POST /api/wake-intent/jev/key'] = (_q, input) => jevIntent.save(input);
   const direct = (req, res) => {
