@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.409 — 2026-12-17
+
+- HUD home: messages and Coding update within seconds instead of once a minute.
+
 ## 1.0.408 — 2026-12-17
 
 - Hey Jarvis understands commands better when speech is misheard, such as "AI chet" for AI Chat.
@@ -37,11 +41,11 @@ Settings > Help > What's new are generated from it (`npm run changelog`). To add
 
 ## 1.0.400 — 2026-12-16
 
-- Power level: the sound no longer cuts out just before 200,000,000; the boom now lands with the explosion on the glasses.
+- Fixes and polish.
 
 ## 1.0.399 — 2026-12-16
 
-- Power level: the overload explosion looks like a real fireball now, and the static screen at the end is gone; the hiss plays as the cloud fades.
+- Fixes and polish.
 
 ## 1.0.398 — 2026-12-16
 
@@ -54,7 +58,7 @@ Settings > Help > What's new are generated from it (`npm run changelog`). To add
 
 ## 1.0.396 — 2026-12-16
 
-- Power level now reads up to 200,000,000. Hit the maximum and Jarvis overloads and explodes, with sound on the phone; say stop, back or exit, or double-click the ring, to cancel.
+- Fixes and polish.
 
 ## 1.0.395 — 2026-12-16
 

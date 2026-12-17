@@ -13,6 +13,16 @@ export const CHANGELOG_URL = "https://eugene8080.github.io/hud-desk/changelog.ht
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "1.0.409",
+    "anchor": "v1-0-409",
+    "date": "2026-12-17",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "HUD home: messages and Coding update within seconds instead of once a minute."
+    ]
+  },
+  {
     "version": "1.0.408",
     "anchor": "v1-0-408",
     "date": "2026-12-17",
@@ -89,22 +99,12 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     "publicRelease": false,
     "paragraphs": [],
     "items": [
-      "Power level: the sound no longer cuts out just before 200,000,000; the boom now lands with the explosion on the glasses."
+      "Fixes and polish."
     ]
   },
   {
     "version": "1.0.399",
     "anchor": "v1-0-399",
-    "date": "2026-12-16",
-    "publicRelease": false,
-    "paragraphs": [],
-    "items": [
-      "Power level: the overload explosion looks like a real fireball now, and the static screen at the end is gone; the hiss plays as the cloud fades."
-    ]
-  },
-  {
-    "version": "1.0.398",
-    "anchor": "v1-0-398",
     "date": "2026-12-16",
     "publicRelease": false,
     "paragraphs": [],
