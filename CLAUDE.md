@@ -102,6 +102,11 @@ available' from it; update-beta.mjs refuses otherwise; `--bridge-unchanged` only
 User changelog (Eugene, 2026-12-16): before the upload run `npm run changelog:add -- <version> "<change>" [...]` (user words, no
 internal detail); it writes CHANGELOG.md, the README, site/changelog.html, the app's What's new and features.md's what's new
 (docs/changelog.md); beta:update refuses a version without an entry.
+HUD Desk+ supporters' beta (Eugene, 2026-12-18: Buy Me a Coffee on the quietsignal Gmail, supporters invited as
+beta testers of the never-published app com.eugene8080.huddeskplus, "everything else ... is a go"): after every
+HUD Desk beta upload also run `npm run plus:update -- "<changelog>"` (same version, premium unlocked) and check
+`evenhub ls com.eugene8080.huddeskplus`. Tester sync: `npm run plus:testers` (dry run; `-- --apply` after the dry run
+matches); supporter emails never go into tracked files or chat. docs/supporters.md has the flow.
 Bridge restarts no longer need his approval (Eugene, 2026-12-04: "you don't need to ask me about restarting
 the bridge in the future"): after a release whose bridge part should go live, run `npm run bridge:restart`
 (it checks ownership and health), check `/api/capabilities` bridgeVersion, and report it. Simulator or

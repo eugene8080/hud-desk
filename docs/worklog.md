@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-18 UTC HUD Desk+ created on Even Hub (Eugene: Buy Me a Coffee on the quietsignal Gmail, supporters as beta testers "is ok since that's what ocuclaw ... did", "everything else ... is a go"): `npm run plus:pack` built .local/plus/hud-desk-plus-1.0.414.ehpk (1,962,480 bytes); `evenhub create` for com.eugene8080.huddeskplus "HUD Desk+" (first try: fetch failed, nothing created per `evenhub ls`; retry created app and Private build 1.0.414); `evenhub promote 1.0.414 --to beta` -> beta 1.0.414. Testers: none yet. CLAUDE.md release policy now adds plus:update after each beta. Open: Eugene creates the BMC page (membership tier, question "Your Even Realities account email"), sends its URL (Settings > Help row) and stores the BMC API token in Windows Credential Manager for plus:testers.
+
 2026-12-18 UTC beta 1.0.414 (bridge 1.0.414): merged plus-app (Codex, b1900af3): HUD Desk+ build variant (com.eugene8080.huddeskplus, premium unlocked at build time), plus:pack/create/update, masked BMC tester sync (dry run default); the HUD Desk+ app is NOT created yet (waits for Even's answer on supporter betas and the BMC page). Merged share-analysis (Codex, b0977e36): A4 print layout in two-column rows, 2x2 charts, analysts summary beside the ANR chart (Demo 5 -> 4 pages). Built with the private library. Checked: tsc, full suite 2542 tests 2540 pass / 0 fail, private 129/132 (same 3 Sodium Haze image failures). Bridge restarted.
 
 2026-12-17 UTC worker Markets A4 print layout (Codex GPT-6, task `task_4dd8aa96ca0b`): bridge 1.0.414 gives PDF
