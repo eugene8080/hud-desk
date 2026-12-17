@@ -163,7 +163,7 @@ test('unpaired phone can save and remove its own OpenRouter key without a bridge
   } });
   await settle();
   const provider = () => c.document.querySelector(`[data-engine="${id}"]`);
-  assert.equal(provider().querySelector('a').href, 'https://openrouter.ai/keys');
+  assert.equal(provider().querySelector('button[data-external-url]').dataset.externalUrl, 'https://openrouter.ai/keys');
   const field = provider().querySelector('input[type="password"]');
   field.value = 'sk-or-v1-0000111122223333abcd';
   c.click(provider().querySelector('.ai-key-row button'));

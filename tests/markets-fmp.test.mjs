@@ -542,15 +542,15 @@ test('source switching shares ONE phone watchlist across phone radios while keep
     assert.equal(radios.find(i => i.value === 'fmp').checked, true);
     assert.equal(document.querySelector('#markets-providers input[type="checkbox"]'), null);
     assert.equal(document.getElementById('markets-key'), null, 'Twelve Data key stays hidden while FMP is selected');
-    const links = [...document.querySelectorAll('#markets-settings-card a')];
+    const links = [...document.querySelectorAll('#markets-settings-card button[data-external-url]')];
     const signup = links.find(a => a.textContent === 'Get a free key');
-    assert.equal(signup.href, fmp.FMP_SIGNUP_URL, 'uses single exported FMP_SIGNUP_URL constant');
+    assert.equal(signup.dataset.externalUrl, fmp.FMP_SIGNUP_URL, 'uses single exported FMP_SIGNUP_URL constant');
     assert.match(document.getElementById('markets-card').textContent, /AAPL, 0700\.HK or \^GSPC/);
     assert.equal(document.getElementById('markets-fmp-credits'), null);
     assert.doesNotMatch(document.getElementById('markets-settings-card').textContent, /calls today|250 calls/);
     assert.ok(!document.body.textContent.includes(fmpKey), 'key never shown in DOM');
-    const sourceLink = document.querySelector('#markets-source a');
-    assert.equal(sourceLink.href, fmp.FMP_HOME_URL);
+    const sourceLink = document.querySelector('#markets-source button[data-external-url]');
+    assert.equal(sourceLink.dataset.externalUrl, fmp.FMP_HOME_URL);
     assert.match(sourceLink.parentElement.textContent, /^Source: FMP.*delay depends on your FMP plan/);
 
     // Remove key clears FMP key but keeps Twelve Data key.

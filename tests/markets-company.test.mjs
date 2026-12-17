@@ -724,10 +724,10 @@ test('terms line: one note at the foot of Settings > Markets in all nine languag
     assert.equal(document.getElementById('markets-terms'), null);
     const terms = document.getElementById('markets-own-keys');
     assert.equal(terms.textContent, i18n.t('marketsOwnKeysNote'));
-    const links = [...terms.querySelectorAll('a')];
-    assert.deepEqual(links.map(link => link.getAttribute('href')), ['https://twelvedata.com/terms', 'https://site.financialmodelingprep.com/terms-of-service']);
+    const links = [...terms.querySelectorAll('button[data-external-url]')];
+    assert.deepEqual(links.map(link => link.dataset.externalUrl), ['https://twelvedata.com/terms', 'https://site.financialmodelingprep.com/terms-of-service']);
     assert.deepEqual(links.map(link => link.textContent), [i18n.t('marketsTwelveTermsLink'), i18n.t('marketsFmpTermsLink')]);
-    assert.ok(links.every(link => link.getAttribute('rel') === 'noreferrer'));
+    assert.ok(links.every(link => link.type === 'button'));
     // The note's text size is --s1 (12 px); the card's inner width at 360 px is 312 px. No word is wider (nothing
     // overflows), and the sentence wraps to the rows below, as every note on the card does.
     const sentence = i18n.t('marketsOwnKeysNote');

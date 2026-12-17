@@ -1126,7 +1126,7 @@ test('minimal quota line: silent below 80% and on paid plans, shows usage from 8
   phone.showQuotes({ answer: quoteAnswer });
   const srcEl = document.getElementById('markets-source');
   assert.match(srcEl.textContent, /FMP: 212 of 250 calls today, resets \d\d:\d\d/);
-  assert.equal(srcEl.querySelector('a')?.textContent, 'FMP', 'provider link stays intact when quota is appended');
+  assert.equal(srcEl.querySelector('button[data-external-url]')?.textContent, 'FMP', 'provider action stays intact when quota is appended');
   assert.doesNotMatch(document.getElementById('markets-settings-card').textContent, /212|calls today/i, 'Settings never shows quota counter');
 
   // Paid plan auto-detection on FMP (batch-quote succeeds -> limit becomes null).

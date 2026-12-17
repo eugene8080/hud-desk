@@ -461,7 +461,7 @@ test('source radios: one choice, keys for that choice, a missing key stays on th
     assert.equal(document.querySelector('#markets-twelve-form .note').textContent, 'No key saved yet');
     assert.equal(document.querySelector('#markets-fmp-form .note').textContent, 'No key saved yet');
     // 'Get a free key' sits under each field, one sign-up constant per provider.
-    assert.deepEqual([...document.querySelectorAll('.mkt-key-links a')].map(a => [a.textContent, a.getAttribute('href')]),
+    assert.deepEqual([...document.querySelectorAll('.mkt-key-links button')].map(button => [button.textContent, button.dataset.externalUrl]),
       [['Get a free key', twelve.TWELVE_DATA_SIGNUP_URL], ['Get a free key', fmp.FMP_SIGNUP_URL]]);
     assert.equal(document.getElementById('markets-credits'), null);
     assert.equal(document.getElementById('markets-fmp-credits'), null);
@@ -490,9 +490,9 @@ test('source radios: one choice, keys for that choice, a missing key stays on th
     await dm.source.saveSettings({ watchlist: ['NWTQ', '^INX1'] });
     document.getElementById('markets-refresh').dispatchEvent(new document.defaultView.Event('click'));
     await settle();
-    const sourceLinks = [...document.querySelectorAll('#markets-source a')];
+    const sourceLinks = [...document.querySelectorAll('#markets-source button[data-external-url]')];
     assert.deepEqual(sourceLinks.map(a => a.textContent), ['Twelve Data', 'FMP']);
-    assert.deepEqual(sourceLinks.map(a => a.href), ['https://twelvedata.com/', fmp.FMP_HOME_URL]);
+    assert.deepEqual(sourceLinks.map(button => button.dataset.externalUrl), ['https://twelvedata.com/', fmp.FMP_HOME_URL]);
 
     // Removing the FMP key leaves the combined radio selected and names the missing key.
     const removeFmp = [...document.querySelectorAll('#markets-fmp-form button')].find(b => b.textContent === 'Remove key');
