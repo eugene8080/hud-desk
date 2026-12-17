@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-17 UTC worker plus-app (Codex GPT-6, task `task_a33d77884d86`): added the HUD Desk+ build and release commands, a separate generated Even Hub manifest, and supporter tester sync with a dry run, masked addresses, and local invitation ownership. Packed 1.0.412 with the private library and verified the package ID and phone heading. TypeScript, the normal app build, both local packs and focused Plus tests passed. The full suite ran 2,540 tests with 2,538 passes, zero failures and two skips. The workspace doctor reported missing local Whisper files. The BMC API documents membership messages. A pilot must confirm a private membership message or an API-backed question field before automated invitations. Even's approval of the unpublished supporter use remains open. The coordinator owns creation, upload, beta promotion, live tester sync and push. See `docs/supporters.md`.
+
 2026-12-17 UTC worker WhatsApp company analysis photos (Codex GPT-6, task `task_87a1f87ba21c`): bridge 1.0.413
 sends one inline PNG per A4 page in order, with a caption on page one. After a refusal, the same share resumes at
 the failed page within the bridge's ten-minute send window. An uncertain delivery stops the share and asks the

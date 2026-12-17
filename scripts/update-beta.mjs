@@ -28,11 +28,11 @@ export function assertChangelogEntry(appVersion, markdown) {
   }
 }
 
-export function parseBetaArgs(args) {
+export function parseBetaArgs(args, variant = 'beta') {
   const bridgeUnchanged = args.includes('--bridge-unchanged');
   const changelog = args.filter(arg => arg !== '--bridge-unchanged').join(' ').trim();
   if (!changelog || changelog.length > 500) {
-    throw new Error('Supply a changelog of 1–500 characters: npm run beta:update -- "What changed"');
+    throw new Error(`Supply a changelog of 1–500 characters: npm run ${variant}:update -- "What changed"`);
   }
   return { bridgeUnchanged, changelog };
 }
