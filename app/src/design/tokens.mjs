@@ -119,13 +119,9 @@ export const roleMap = theme => ({
   '--cv-s0': 'var(--series-1)', '--cv-s1': 'var(--series-2)', '--cv-s2': 'var(--series-3)',
   '--cv-s3': 'var(--series-4)', '--cv-s4': 'var(--series-5)', '--cv-s5': 'var(--series-6)',
   '--cv-actual': 'var(--series-1)', '--cv-est': 'var(--series-1)', '--cv-intraday': 'var(--series-1)',
-  '--cv-anr-buy': `color-mix(in srgb, var(--series-2) ${BAND_STRENGTH[theme]}%, var(--surface))`,
-  '--cv-anr-hold': `color-mix(in srgb, var(--neutral) ${BAND_STRENGTH[theme]}%, var(--surface))`,
-  '--cv-anr-sell': `color-mix(in srgb, var(--bad) ${BAND_STRENGTH[theme]}%, var(--surface))`,
-  '--cv-anr-tgt': 'var(--accent)', '--cv-anr-px': 'var(--text)',
-  '--cv-anr-sp-pos': `color-mix(in srgb, var(--ok) ${BAND_STRENGTH[theme]}%, transparent)`,
-  '--cv-anr-sp-neg': `color-mix(in srgb, var(--bad) ${BAND_STRENGTH[theme]}%, transparent)`,
   '--cv-beat': 'var(--ok-text)', '--cv-miss': 'var(--bad-text)',
+  // What the analyst chart's bands and spread are drawn from (the colours come from SYSTEM.chart.anr, ANR_STYLES).
+  '--band': `${BAND_STRENGTH[theme]}%`, '--sp-pos-ink': 'var(--ok)', '--sp-neg-ink': 'var(--bad)', '--sp-alpha': 'var(--band)',
 });
 
 // 1.0.406's chart mapping, kept for the 'current' palette so the app looks the same until a candidate is chosen.
@@ -135,16 +131,43 @@ export const LEGACY_ROLES = {
     '--cv-s0': 'var(--series-1)', '--cv-s1': 'var(--series-2)', '--cv-s2': 'var(--series-3)',
     '--cv-s3': 'var(--series-4)', '--cv-s4': 'var(--series-5)', '--cv-s5': 'var(--series-6)',
     '--cv-actual': 'var(--accent)', '--cv-est': 'var(--accent)', '--cv-intraday': 'var(--accent)',
+    '--cv-beat': 'var(--accent)', '--cv-miss': 'var(--bad-text)',
+    '--band': '40%', '--sp-pos-ink': 'var(--ok)', '--sp-neg-ink': 'var(--bad)', '--sp-alpha': '35%',
+  },
+  light: { '--band': '50%', '--sp-pos-ink': 'var(--accent)', '--sp-neg-ink': 'var(--bad-text)', '--sp-alpha': '25%' },
+};
+
+/**
+ * The analyst (ANR) chart's colours: a system choice (SYSTEM.chart.anr), the same for every palette.
+ *   grey       1.0.406: three greys from the text colour, white target, grey price.
+ *   series     the one mapping: Buy = series 2, Hold = neutral, Sell = negative as bands; accent target; text price.
+ *   bloomberg  Eugene, 2026-12-18 (a screenshot of Bloomberg's ANR): "For the analyst Chart, lets follow bloomberg
+ *              colors ... right now yours is all greyed out". Solid green Buy, khaki Hold, red Sell bars, white target,
+ *              yellow price, green spread (FIXED bbg* colours: Bloomberg's look, not the theme's).
+ * The spread uses the palette's --sp-pos-ink / --sp-neg-ink at --sp-alpha, except under bloomberg.
+ */
+export const ANR_STYLES = {
+  grey: {
     '--cv-anr-buy': 'color-mix(in srgb, var(--text) 20%, var(--surface))',
     '--cv-anr-hold': 'color-mix(in srgb, var(--text) 13.3%, var(--surface))',
     '--cv-anr-sell': 'color-mix(in srgb, var(--text) 6.7%, var(--surface))',
     '--cv-anr-tgt': 'var(--text)', '--cv-anr-px': 'color-mix(in srgb, var(--text) 53.3%, var(--surface))',
-    '--cv-anr-sp-pos': 'color-mix(in srgb, var(--ok) 35%, transparent)', '--cv-anr-sp-neg': 'color-mix(in srgb, var(--bad) 35%, transparent)',
-    '--cv-beat': 'var(--accent)', '--cv-miss': 'var(--bad-text)',
+    '--cv-anr-sp-pos': 'color-mix(in srgb, var(--sp-pos-ink) var(--sp-alpha), transparent)',
+    '--cv-anr-sp-neg': 'color-mix(in srgb, var(--sp-neg-ink) var(--sp-alpha), transparent)',
   },
-  light: {
-    '--cv-anr-sp-pos': 'color-mix(in srgb, var(--accent) 25%, transparent)',
-    '--cv-anr-sp-neg': 'color-mix(in srgb, var(--bad-text) 25%, transparent)',
+  series: {
+    '--cv-anr-buy': 'color-mix(in srgb, var(--series-2) var(--band), var(--surface))',
+    '--cv-anr-hold': 'color-mix(in srgb, var(--neutral) var(--band), var(--surface))',
+    '--cv-anr-sell': 'color-mix(in srgb, var(--bad) var(--band), var(--surface))',
+    '--cv-anr-tgt': 'var(--accent)', '--cv-anr-px': 'var(--text)',
+    '--cv-anr-sp-pos': 'color-mix(in srgb, var(--sp-pos-ink) var(--sp-alpha), transparent)',
+    '--cv-anr-sp-neg': 'color-mix(in srgb, var(--sp-neg-ink) var(--sp-alpha), transparent)',
+  },
+  bloomberg: {
+    '--cv-anr-buy': 'var(--fixed-bbg-buy)', '--cv-anr-hold': 'var(--fixed-bbg-hold)', '--cv-anr-sell': 'var(--fixed-bbg-sell)',
+    '--cv-anr-tgt': 'var(--fixed-bbg-target)', '--cv-anr-px': 'var(--fixed-bbg-price)',
+    '--cv-anr-sp-pos': 'color-mix(in srgb, var(--fixed-bbg-spread) 85%, transparent)',
+    '--cv-anr-sp-neg': 'color-mix(in srgb, var(--fixed-bbg-sell) 85%, transparent)',
   },
 };
 
@@ -159,6 +182,8 @@ export const FIXED = {
   blackout: '#000000', blackoutHint: '#7a7a7a',
   sceneGround: '#15171a', sceneHigh: '#2b3036', sceneLow: '#111316', sceneInk: '#ffffff',
   recording: '#bd272c', recordingInk: '#ffffff',
+  // Bloomberg's analyst (ANR) chart, taken from Eugene's screenshot of it (2026-12-18): used by ANR_STYLES.bloomberg.
+  bbgBuy: '#22a022', bbgHold: '#bfb07a', bbgSell: '#c0182c', bbgTarget: '#ffffff', bbgPrice: '#f5e100', bbgSpread: '#2a9d2a',
   // The HUD Desk mark's words on a shared glasses picture (app/src/glasses-shot.ts, a canvas: no CSS).
   markInk: '#f2f2f2',
   shade: '#000000', light: '#ffffff',
@@ -305,6 +330,7 @@ export const SYSTEM_SCHEMA = {
     barWidth: { min: 30, max: 90, step: 5, big: 15, unit: '%', label: 'Bar width (of its slot)' },
     gridWeight: { min: 0, max: 2, step: 0.5, big: 1, unit: 'px', label: 'Gridline weight' },
     labels: { choices: ['above', 'none'], label: 'Value labels' },
+    anr: { choices: ['grey', 'series', 'bloomberg'], label: 'Analyst chart colours' },
   },
 };
 
@@ -314,8 +340,20 @@ export const SYSTEM = {
   button: { style: 'filled', radius: 999, height: 44, padX: 16, gap: 8, weight: 600 },
   card: { style: 'flat', radius: 14, padY: 10, padX: 12, gap: 8 },
   spacing: { side: 12, row: 44, control: 30, gap: 8, ctlRadius: 8 },
-  chart: { barRadius: 4, barWidth: 60, gridWeight: 1, labels: 'above' },
+  chart: { barRadius: 4, barWidth: 60, gridWeight: 1, labels: 'above', anr: 'grey' },
 };
+
+/**
+ * A system set with every token present: SYSTEM's value fills any token the set lacks (a set exported before that
+ * token existed). Unknown tokens are kept, so validateSystem still reports them.
+ */
+export function normalizeSystem(system) {
+  const out = {};
+  for (const group of new Set([...Object.keys(SYSTEM), ...Object.keys(system ?? {})])) {
+    out[group] = { ...(SYSTEM[group] ?? {}), ...((system ?? {})[group] ?? {}) };
+  }
+  return out;
+}
 
 /** Problems with a system token set against SYSTEM_SCHEMA (empty = valid). Unknown groups or keys are problems too. */
 export function validateSystem(system) {
@@ -367,6 +405,7 @@ export function systemDeclarations(system = SYSTEM) {
     `--btn-gap: ${px(button.gap)};`, `--btn-weight: ${button.weight};`,
     `--chart-bar-radius: ${chart.barRadius};`, `--chart-bar-width: ${chart.barWidth};`, `--chart-grid-w: ${px(chart.gridWeight)};`,
     `--chart-labels: ${chart.labels};`,
+    ...Object.entries(ANR_STYLES[chart.anr]).map(([name, value]) => `${name}: ${value};`),
   ];
   // Button style: what a primary button's fill, ink and outline are, as references to the colour tokens.
   const BUTTON = {

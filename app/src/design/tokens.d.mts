@@ -14,7 +14,8 @@ export interface Palette {
 export type FixedToken =
   | 'g2Black' | 'g2Green' | 'g2GreenDim' | 'g2Mint' | 'chipLightBg' | 'chipLightInk' | 'chipLightLine'
   | 'blackout' | 'blackoutHint' | 'sceneGround' | 'sceneHigh' | 'sceneLow' | 'sceneInk'
-  | 'recording' | 'recordingInk' | 'markInk' | 'shade' | 'light';
+  | 'recording' | 'recordingInk' | 'markInk' | 'shade' | 'light'
+  | 'bbgBuy' | 'bbgHold' | 'bbgSell' | 'bbgTarget' | 'bbgPrice' | 'bbgSpread';
 export const BASE_TOKENS: readonly BaseToken[];
 export const PALETTES: Readonly<Record<PaletteId, Palette>>;
 export const ACTIVE_PALETTE: PaletteId;
@@ -39,11 +40,13 @@ export interface SystemTokens {
   button: { style: 'filled' | 'tonal' | 'outline' | 'ghost'; radius: number; height: number; padX: number; gap: number; weight: number };
   card: { style: 'flat' | 'hairline' | 'raised'; radius: number; padY: number; padX: number; gap: number };
   spacing: { side: number; row: number; control: number; gap: number; ctlRadius: number };
-  chart: { barRadius: number; barWidth: number; gridWeight: number; labels: 'above' | 'none' };
+  chart: { barRadius: number; barWidth: number; gridWeight: number; labels: 'above' | 'none'; anr: 'grey' | 'series' | 'bloomberg' };
 }
 export type SchemaRule = { label: string; choices?: readonly (string | number)[]; min?: number; max?: number; step?: number; big?: number; unit?: string };
 export const SYSTEM_SCHEMA: Readonly<Record<keyof SystemTokens, Readonly<Record<string, SchemaRule>>>>;
 export const SYSTEM: Readonly<SystemTokens>;
+export const ANR_STYLES: Readonly<Record<'grey' | 'series' | 'bloomberg', Readonly<Record<string, string>>>>;
+export function normalizeSystem(system: unknown): SystemTokens;
 export function validateSystem(system: unknown): string[];
 export function validateTokenSet(set: unknown): string[];
 export function systemDeclarations(system?: SystemTokens): string[];

@@ -11,10 +11,10 @@
 //   the font files named in FONTS  embedded as data URIs (each SIL OFL 1.1; licence files beside them in the repo)
 //
 // Usage: node scripts/build-playground.mjs [--check]
-import { readFileSync, writeFileSync, existsSync, mkdirSync } from 'node:fs';
+import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
-import { FONTS } from '../app/src/design/tokens.mjs';
+import { FONTS, normalizeSystem, validateTokenSet } from '../app/src/design/tokens.mjs';
 
 const ROOT = new URL('..', import.meta.url);
 const OUT = new URL('docs/design-system/playground.html', ROOT);
@@ -60,6 +60,22 @@ function snapshots(assets) {
     out[name] = { body: lean, scroll };
   }
   return out;
+}
+
+// Saved options (docs/design-system/options/*.json, one exported set each, listed first as presets): Eugene's
+// exports, kept so he can compare them ("set this as a new option 1 in the html, i might try more options").
+// Each file: { name, note?, basedOn, colours: { dark, light }, system }; its id is the file name.
+export function options() {
+  const dir = new URL('docs/design-system/options/', ROOT);
+  if (!existsSync(dir)) return [];
+  return readdirSync(dir).filter(f => f.endsWith('.json')).sort((a, b) => a.localeCompare(b, 'en', { numeric: true })).map(file => {
+    const raw = JSON.parse(readFileSync(new URL(file, dir), 'utf8'));
+    const option = { id: file.replace(/\.json$/, ''), name: String(raw.name || file), note: raw.note ?? '', basedOn: raw.basedOn,
+      colours: raw.colours, system: normalizeSystem(raw.system) };
+    const problems = validateTokenSet({ palette: option.name, colours: option.colours, system: option.system });
+    if (problems.length) throw new Error(`build-playground: ${file}: ${problems.join('; ')}`);
+    return option;
+  });
 }
 
 // The components sheet and the type specimen: the page's own classes, so they follow every token.
@@ -160,7 +176,7 @@ async function bundle() {
 
 export async function buildPlayground() {
   const assets = [];
-  const data = { fontCss: fontCss(), appCss: appCss(), frameCss: FRAME_CSS, snapshots: snapshots(assets), assets, components: COMPONENTS, type: TYPE };
+  const data = { fontCss: fontCss(), appCss: appCss(), frameCss: FRAME_CSS, snapshots: snapshots(assets), assets, components: COMPONENTS, type: TYPE, options: options() };
   return shell(data, await bundle());
 }
 

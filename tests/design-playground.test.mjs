@@ -9,6 +9,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import * as tokens from '../app/src/design/tokens.mjs';
 import { createPlayground, controlsFor, initialState, parseStored, previewCss, stepColour, STORAGE_KEY, GROUPS } from '../scripts/playground/ui.mjs';
+import { options as savedOptions } from '../scripts/build-playground.mjs';
 import { loadCompanyModules } from './markets-company-load.mjs';
 
 const { parseHTML } = createRequire(import.meta.url)('linkedom');
@@ -30,7 +31,7 @@ test('the playground is one offline file: no external script, style, font or pic
 });
 
 // A page with the playground's shell elements, the controller built in it, and what it hands the frames.
-function setup(stored) {
+function setup(stored, options = []) {
   const { document, window } = parseHTML(`<!doctype html><html><body>
     <aside><button id="pg-help">?</button><div id="pg-panel"></div><p id="pg-status"></p>
     <div id="pg-export-box" hidden><textarea id="pg-export-text"></textarea></div></aside>
@@ -40,6 +41,7 @@ function setup(stored) {
   const downloads = [];
   const api = createPlayground(document, {
     tokens,
+    options,
     storage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) },
     frames: { render: (state, css) => renders.push({ screen: state.screen, css }) },
     download: (name, text) => downloads.push({ name, text }),
@@ -187,4 +189,33 @@ test('charts in the previews follow the series tokens and the chart geometry tok
   assert.notEqual(stepColour('#4d94ff', 1), '#4d94ff');
   assert.equal(stepColour('#ffffff', 1), null);
   assert.ok(controlsFor(tokens, state).every(c => c.label));
+});
+
+test('saved options: each export in docs/design-system/options is a preset, listed first, with its own system', () => {
+  const options = savedOptions();
+  const one = options.find(o => o.id === 'option-1');
+  assert.ok(one, 'Option 1 is saved');
+  assert.equal(one.name, 'Option 1');
+  assert.deepEqual(tokens.validateTokenSet({ palette: one.name, colours: one.colours, system: one.system }), []);
+  assert.equal(one.system.chart.anr, 'bloomberg', 'Option 1 draws the analyst chart in Bloomberg colours');
+  assert.equal(one.system.type.uiFont, 'system-sans', 'his own choices, kept');
+  // The built file carries it.
+  assert.ok(built.includes('"name":"Option 1"'));
+  // In the page: the first preset and the start state; choosing a palette brings the shipped system back.
+  const { document, api, key, downloads } = setup(null, options);
+  assert.equal(api.state.preset, 'option-1');
+  assert.equal(api.state.system.button.style, 'ghost');
+  assert.equal(api.control('preset').choices[0], 'option-1');
+  key(document.querySelector('[data-control="preset"]'), 'ArrowUp');
+  assert.equal(api.state.preset, options[1]?.id ?? 'current');
+  assert.equal(api.state.system.button.style, tokens.SYSTEM.button.style);
+  key(document.querySelector('[data-control="preset"]'), 'ArrowDown');
+  assert.equal(api.state.system.chart.anr, 'bloomberg');
+  key(document, 'e');
+  const set = JSON.parse(downloads[0].text);
+  assert.equal(set.preset, 'option-1');
+  assert.equal(set.basedOn, 'current');
+  assert.deepEqual(tokens.validateTokenSet(set), []);
+  // The preview CSS draws the analyst chart from the Bloomberg colours.
+  assert.ok(previewCss(tokens, api.state).includes('--cv-anr-buy: var(--fixed-bbg-buy);'));
 });

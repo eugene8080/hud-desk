@@ -54,40 +54,58 @@ export function stepColour(hex, dir, big = false) {
 }
 
 // ---- State ----
-export function initialState(tokens, preset = 'current') {
-  const pal = tokens.PALETTES[preset] ?? tokens.PALETTES.current;
-  return { preset: tokens.PALETTES[preset] ? preset : 'current', mode: 'dark', screen: 'company',
-    colours: { dark: { ...pal.dark }, light: { ...pal.light } }, system: clone(tokens.SYSTEM) };
+// Presets: the saved options first (docs/design-system/options/*.json, Eugene's exports: "set this as a new option 1
+// ... i might try more options"), then the palettes. An option carries colours AND system; a palette carries colours
+// and the shipped system, with the analyst chart in the one mapping (series) except for the legacy palette (grey).
+export function presetList(tokens, options = []) {
+  return [...options.map(o => ({ id: o.id, name: o.name })), ...Object.entries(tokens.PALETTES).map(([id, p]) => ({ id, name: p.name }))];
+}
+export function initialState(tokens, preset = 'current', options = []) {
+  const option = options.find(o => o.id === preset);
+  if (option) {
+    return { preset: option.id, base: option.basedOn, mode: 'dark', screen: 'company',
+      colours: clone(option.colours), system: tokens.normalizeSystem(clone(option.system)) };
+  }
+  const id = tokens.PALETTES[preset] ? preset : 'current';
+  const pal = tokens.PALETTES[id];
+  const system = clone(tokens.SYSTEM);
+  system.chart.anr = pal.legacy ? 'grey' : 'series';
+  return { preset: id, base: id, mode: 'dark', screen: 'company', colours: { dark: { ...pal.dark }, light: { ...pal.light } }, system };
 }
 /** A stored state if it is valid against the token schema, else null (a bad or old save is ignored, never trusted). */
-export function parseStored(tokens, text) {
+export function parseStored(tokens, text, options = []) {
   try {
     const raw = JSON.parse(text);
-    const set = { palette: 'stored', colours: raw?.colours, system: raw?.system };
+    const system = tokens.normalizeSystem(raw?.system);
+    const set = { palette: 'stored', colours: raw?.colours, system };
     if (tokens.validateTokenSet(set).length) return null;
-    if (!tokens.PALETTES[raw.preset] || !['dark', 'light'].includes(raw.mode)) return null;
-    return { preset: raw.preset, mode: raw.mode, screen: SCREENS.some(s => s.id === raw.screen) ? raw.screen : 'company',
-      colours: clone(raw.colours), system: clone(raw.system) };
+    const known = presetList(tokens, options).some(p => p.id === raw.preset);
+    const base = raw.base ?? raw.preset;
+    if (!known || !tokens.PALETTES[base] || !['dark', 'light'].includes(raw.mode)) return null;
+    return { preset: raw.preset, base, mode: raw.mode, screen: SCREENS.some(s => s.id === raw.screen) ? raw.screen : 'company',
+      colours: clone(raw.colours), system };
   } catch { return null; }
 }
 /** The token set Eugene sends back: the schema app/src/design/tokens.mjs validateTokenSet checks. */
-export function exportSet(tokens, state, now = new Date()) {
-  const base = tokens.PALETTES[state.preset];
-  return { palette: `${base.name} (edited)`, basedOn: state.preset, exported: now.toISOString(),
+export function exportSet(tokens, state, now = new Date(), options = []) {
+  const name = presetList(tokens, options).find(p => p.id === state.preset)?.name ?? state.preset;
+  return { palette: `${name} (edited)`, basedOn: state.base, preset: state.preset, exported: now.toISOString(),
     colours: clone(state.colours), system: clone(state.system) };
 }
 /** The CSS a preview frame gets: the dark colours and the system in :root, the light colours under data-theme. */
 export function previewCss(tokens, state) {
-  const pal = { legacy: !!tokens.PALETTES[state.preset].legacy, dark: state.colours.dark, light: state.colours.light };
+  const pal = { legacy: !!tokens.PALETTES[state.base]?.legacy, dark: state.colours.dark, light: state.colours.light };
   const root = [...tokens.paletteDeclarations('dark', pal), ...tokens.systemDeclarations(state.system)];
   return `:root { ${root.join(' ')} }\nhtml[data-theme="light"] { ${tokens.paletteDeclarations('light', pal).join(' ')} }`;
 }
 
 // ---- Controls: one descriptor per editable token ----
-export function controlsFor(tokens, state) {
+export function controlsFor(tokens, state, options = []) {
+  const presets = presetList(tokens, options);
   const out = [
-    { group: 'Theme', id: 'preset', label: 'Preset', choices: Object.keys(tokens.PALETTES), names: Object.fromEntries(Object.entries(tokens.PALETTES).map(([k, p]) => [k, p.name])),
-      get: () => state.preset, set: v => { const fresh = initialState(tokens, v); state.preset = v; state.colours = fresh.colours; } },
+    { group: 'Theme', id: 'preset', label: 'Preset', choices: presets.map(p => p.id), names: Object.fromEntries(presets.map(p => [p.id, p.name])),
+      // A preset brings its colours and its system (an option's own, or the shipped one for a palette).
+      get: () => state.preset, set: v => { const fresh = initialState(tokens, v, options); Object.assign(state, { preset: v, base: fresh.base, colours: fresh.colours, system: fresh.system }); } },
     { group: 'Theme', id: 'mode', label: 'Dark or light', choices: ['dark', 'light'], get: () => state.mode, set: v => { state.mode = v; } },
     { group: 'Theme', id: 'screen', label: 'Preview screen', choices: SCREENS.map(s => s.id), names: Object.fromEntries(SCREENS.map(s => [s.id, s.label])),
       get: () => state.screen, set: v => { state.screen = v; } },
@@ -140,8 +158,9 @@ const KEYS = [
  */
 export function createPlayground(doc, host) {
   const { tokens } = host;
+  const options = host.options ?? [];
   const storage = host.storage ?? null;
-  let state = (storage && parseStored(tokens, storage.getItem(STORAGE_KEY) ?? '')) || initialState(tokens, 'current');
+  let state = (storage && parseStored(tokens, storage.getItem(STORAGE_KEY) ?? '', options)) || initialState(tokens, options[0]?.id ?? 'current', options);
   const el = (tag, attrs = {}, ...kids) => {
     const node = doc.createElement(tag);
     for (const [k, v] of Object.entries(attrs)) {
@@ -177,7 +196,7 @@ export function createPlayground(doc, host) {
   function change(control, next) {
     if (next === control.get()) return;
     control.set(next);
-    if (control.id === 'preset') rebuildColourRows();
+    if (control.id === 'preset') rebuildColourRows(); // an option also changes every system value
     apply();
     announce(`${control.label}: ${valueText(control)}`);
   }
@@ -253,7 +272,7 @@ export function createPlayground(doc, host) {
     body.hidden = !next;
   }
   function fillMenus() {
-    controls = controlsFor(tokens, state);
+    controls = controlsFor(tokens, state, options);
     rows.clear();
     for (const group of GROUPS) menus.get(group).body.replaceChildren();
     for (const control of controls) menus.get(control.group).body.append(buildRow(control));
@@ -273,17 +292,17 @@ export function createPlayground(doc, host) {
 
   function resetToPreset() {
     const keep = { mode: state.mode, screen: state.screen };
-    state = { ...initialState(tokens, state.preset), ...keep };
+    state = { ...initialState(tokens, state.preset, options), ...keep };
     rebuildColourRows();
     apply();
-    announce(`Reset to ${tokens.PALETTES[state.preset].name}`);
+    announce(`Reset to ${presetList(tokens, options).find(p => p.id === state.preset)?.name}`);
   }
   function doExport() {
-    const set = exportSet(tokens, state);
+    const set = exportSet(tokens, state, new Date(), options);
     const problems = tokens.validateTokenSet(set);
     if (problems.length) { announce(`Export refused: ${problems[0]}`); return null; }
     const text = JSON.stringify(set, null, 2);
-    host.download?.(`hud-desk-tokens-${set.basedOn}.json`, text);
+    host.download?.(`hud-desk-tokens-${set.preset}.json`, text);
     const out = doc.getElementById('pg-export-text');
     if (out) { out.value = text; doc.getElementById('pg-export-box').hidden = false; }
     announce('Exported: hud-desk-tokens JSON (also shown below the menus to copy)');
@@ -339,6 +358,7 @@ export function createPlayground(doc, host) {
     get controls() { return controls; },
     control: id => controls.find(c => c.id === id),
     openAll: () => GROUPS.forEach(g => toggleMenu(g, true)),
-    toggleMenu, exportSet: () => exportSet(tokens, state), doExport, keydown, moveScreen,
+    presetName: () => presetList(tokens, options).find(p => p.id === state.preset)?.name ?? state.preset,
+    toggleMenu, exportSet: () => exportSet(tokens, state, new Date(), options), doExport, keydown, moveScreen,
   };
 }

@@ -75,14 +75,16 @@ function makeFrame(frame) {
 const main = makeFrame(document.getElementById('pg-main'));
 const side = makeFrame(document.getElementById('pg-side'));
 const label = document.getElementById('pg-screen-label');
+const presetName = id => DATA.options.find(o => o.id === id)?.name ?? tokens.PALETTES[id]?.name ?? id;
 createPlayground(document, {
   tokens,
+  options: DATA.options,
   storage: (() => { try { return globalThis.localStorage; } catch { return null; } })(),
   frames: {
     render(state, css) {
       main.render(state, css, state.screen);
       side.render(state, css, state.screen === 'components' ? 'type' : 'components');
-      if (label) label.textContent = `${SCREENS.find(s => s.id === state.screen).label} · ${state.mode} · ${tokens.PALETTES[state.preset].name}  (Left / Right for other screens)`;
+      if (label) label.textContent = `${SCREENS.find(s => s.id === state.screen).label} · ${state.mode} · ${presetName(state.preset)}  (Left / Right for other screens)`;
     },
   },
   download(name, text) {

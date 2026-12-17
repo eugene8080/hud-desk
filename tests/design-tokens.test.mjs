@@ -48,16 +48,13 @@ test('one mapping: a candidate palette\'s chart roles are references to base tok
   for (const theme of ['dark', 'light']) {
     const roles = tokens.roleMap(theme);
     for (const [name, value] of Object.entries(roles)) {
-      assert.match(name, /^--cv-/);
+      if (!name.startsWith('--cv-')) continue; // --band, --sp-*: the strengths and inks the analyst styles read
       assert.doesNotMatch(value, /#[0-9a-f]{3,8}|rgba?\(/i, `${name} holds a colour`);
       assert.match(value, /var\(--(series-[1-6]|accent|text|ok|bad|neutral|ok-text|bad-text|surface)\)/, name);
     }
     // Series order is shared: series 1 is the actuals, the session line and the first segment; Buy is series 2.
     for (const role of ['--cv-s0', '--cv-actual', '--cv-est', '--cv-intraday']) assert.equal(roles[role], 'var(--series-1)', role);
-    assert.match(roles['--cv-anr-buy'], /var\(--series-2\)/);
-    assert.match(roles['--cv-anr-hold'], /var\(--neutral\)/);
-    assert.match(roles['--cv-anr-sell'], /var\(--bad\)/);
-    assert.ok(roles['--cv-anr-buy'].includes(`${tokens.BAND_STRENGTH[theme]}%`), 'bands use the theme strength');
+    assert.equal(roles['--band'], `${tokens.BAND_STRENGTH[theme]}%`, 'bands use the theme strength');
   }
   // Every candidate emits the same declaration names (only values differ), so a switch cannot drop a role.
   const names = id => ['dark', 'light'].map(theme => tokens.themeDeclarations(theme, id).map(line => line.split(':')[0]).join(' '));
@@ -151,4 +148,28 @@ test('the phone\'s glasses previews paint only the fixed G2 green', () => {
   assert.ok(found.length > 0);
   for (const rgb of found) assert.equal(rgb, green, `glasses-mirror.ts rgba(${rgb})`);
   assert.doesNotMatch(text, /#[0-9a-f]{6}\b/i);
+});
+
+test('the analyst chart colours are a system choice: grey (1.0.406), series (the one mapping), bloomberg', () => {
+  const series = tokens.ANR_STYLES.series, grey = tokens.ANR_STYLES.grey, bbg = tokens.ANR_STYLES.bloomberg;
+  assert.match(series['--cv-anr-buy'], /var\(--series-2\) var\(--band\)/);
+  assert.match(series['--cv-anr-hold'], /var\(--neutral\)/);
+  assert.match(series['--cv-anr-sell'], /var\(--bad\)/);
+  assert.equal(series['--cv-anr-tgt'], 'var(--accent)');
+  assert.match(grey['--cv-anr-buy'], /var\(--text\) 20%/);
+  // Bloomberg's look (Eugene's screenshot, 2026-12-18): green / khaki / red bars, white target, yellow price.
+  assert.equal(bbg['--cv-anr-buy'], 'var(--fixed-bbg-buy)');
+  assert.equal(bbg['--cv-anr-tgt'], 'var(--fixed-bbg-target)');
+  assert.equal(bbg['--cv-anr-px'], 'var(--fixed-bbg-price)');
+  for (const style of Object.values(tokens.ANR_STYLES)) for (const value of Object.values(style)) assert.doesNotMatch(value, /#[0-9a-f]{3,8}/i);
+  // The shipped system keeps 1.0.406's greys; the chosen style is what systemDeclarations writes.
+  assert.equal(tokens.SYSTEM.chart.anr, 'grey');
+  const decl = anr => tokens.systemDeclarations({ ...tokens.SYSTEM, chart: { ...tokens.SYSTEM.chart, anr } }).join(' ');
+  assert.ok(decl('bloomberg').includes('--cv-anr-buy: var(--fixed-bbg-buy);'));
+  assert.ok(decl('grey').includes('--cv-anr-buy: color-mix(in srgb, var(--text) 20%, var(--surface));'));
+  // An older export without the token is completed with the shipped value, then valid.
+  const old = JSON.parse(JSON.stringify(tokens.SYSTEM));
+  delete old.chart.anr;
+  assert.notDeepEqual(tokens.validateSystem(old), []);
+  assert.deepEqual(tokens.validateSystem(tokens.normalizeSystem(old)), []);
 });

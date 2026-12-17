@@ -16,6 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-18 UTC design-system playground: Option 1 and Bloomberg analyst colours (Claude Opus 5.5, direct request from Eugene in the
+worker terminal; branch eugene8080/design-system, not released, no push). Eugene sent his export ("set this as a new option 1 in the html,
+i might try more options") and a Bloomberg ANR screenshot ("follow bloomberg colors ... right now yours is all greyed out"). Done: saved
+options `docs/design-system/options/*.json` become the first presets (Option 1 = his export, base Current, analyst chart Bloomberg); the
+analyst colours are a system token `chart.anr` (grey = 1.0.406, series = one mapping, bloomberg = FIXED bbg* green / khaki / red bars,
+white target, yellow price, green spread); `normalizeSystem` completes older exports. Checked in Chrome: Option 1 loads first with his
+fonts, ghost buttons, raised cards and the Bloomberg analyst chart. Measured Bloomberg: bands >= 8.6 dE in every vision type; price line
+1.6:1 on the khaki Hold band. App unchanged (shipped system keeps grey; the coordinator asked not to apply a set yet).
+
 2026-12-18 UTC worker design-system, phase 3 (Claude Opus 5.5, task `task_b9036104b05c`; branch eugene8080/design-system, main
 merged at a3f82c8f; not released, no push). Eugene: bars and stacks not in the theme colours; fonts, sizes, buttons, button gaps, card
 styles, card gaps to be selectable; "gen a html that I can play with ... full keyboard navigation". Done: (1) Charts: series 1 = each

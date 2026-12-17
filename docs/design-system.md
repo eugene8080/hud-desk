@@ -125,6 +125,25 @@ role (css)              token                      where
 --cv-beat / --cv-miss   positiveText / negText     beat and miss figures
 ```
 
+**The analyst chart's colours are a system choice** (`SYSTEM.chart.anr`, `ANR_STYLES`), because Eugene asked for
+Bloomberg's look there (2026-12-18, with a screenshot: "For the analyst Chart, lets follow bloomberg colors ... right
+now yours is all greyed out"):
+
+```
+style      Buy / Hold / Sell                 target  price   spread
+---------  --------------------------------  ------  ------  -------------
+grey       greys from the text (1.0.406)     text    grey    positive / neg
+series     series 2 / neutral / negative     accent  text    positive / neg
+           bands (the table above)
+bloomberg  green #22a022 / khaki #bfb07a /   white   yellow  green / red
+           red #c0182c, solid bars                   #f5e100
+```
+
+Bloomberg measured: bands Buy/Hold 11.3, Hold/Sell 22.9, Buy/Sell 8.6 dE at worst (deuteranopia), so the bands pass the
+8 dE limit; the lines are weaker on the khaki Hold band (white target 2.2:1, yellow price 1.6:1; 3.4 and 2.6:1 on green),
+as on Bloomberg; the surface halo under each line helps, and the stats table carries every figure. The shipped app keeps
+`grey`; the candidate palettes start on `series`; Option 1 uses `bloomberg`.
+
 A band is the colour at `BAND_STRENGTH` over the surface: 40 % on dark, 50 % on light (pastel bands on white lose their
 colour-blind separation below 50 %).
 
@@ -540,6 +559,11 @@ Esc               close the keys list, or the menu around the focus
 E / L / R         export JSON / dark-light / reset to the preset
 ?                 the list of keys
 ```
+
+Presets: the saved options come first (`docs/design-system/options/*.json`, one exported set per file, named by its
+`name`; Option 1 is Eugene's export of 2026-12-17 with the analyst chart in Bloomberg colours), then the four
+palettes. To add an option: save an export there (add a `name`), run `npm run playground`. An export made before a
+token existed is completed with the shipped value (`normalizeSystem`).
 
 The mouse works too (menu titles, the − / + beside each value, a click on a choice or colour). Choices are saved in the
 browser (localStorage) for the next visit. Export (E or the button) downloads `hud-desk-tokens-<preset>.json` and
