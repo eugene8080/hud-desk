@@ -37,7 +37,10 @@
     "pair:native": "node scripts/pair-native.mjs",
     "site:privacy": "node scripts/build-site-privacy.mjs",
     "changelog": "node scripts/changelog.mjs",
-    "changelog:add": "node scripts/changelog-add.mjs"
+    "changelog:add": "node scripts/changelog-add.mjs",
+    "release": "node scripts/release.mjs",
+    "hooks:install": "node scripts/install-hooks.mjs",
+    "worker:check": "node scripts/worker-check.mjs"
   },
   "dependencies": {
     "@mozilla/readability": "^0.6.0",
