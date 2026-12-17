@@ -16,6 +16,23 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-17 UTC worker hud-live (Codex GPT-6, `task_0a5957c478c6`): the foreground HUD holds one paired, private
+wait for Messaging, unread Email and Coding changes. Beeper Desktop events refresh the shared chat list, and
+Coding uses the existing Orca snapshot. Email still follows the configured provider cache cadence. The phone
+falls back to 10-second reads in foreground, keeps minute reads on the inactive mounted HUD and stops reads
+when leaving HUD home. Repaints coalesce over one second and only changed image tiles use the glasses write queue.
+The clock keeps its minute timer and changed tiles get turns between Jarvis frames. Bridge and app update prompt
+target 1.0.409 on main 1.0.408. The worktree build leaves beta publication, push and the bridge restart to the coordinator.
+
+Two-minute synthetic Messaging fixture, after warm-up, one message every five seconds. Visible arrivals 2/24 →
+24/24, maximum live delay 4.0 s. Phone bridge requests 1 → 24/min for list and wait requests, plus a message-history
+request for each changed chat preview in production. Changed tile writes 2 → 13/min including the clock. Idle in
+both versions was 1 phone request and 1 clock tile write per minute. Three messages within one second became one
+tile write. While Coding is shown, the PC samples its shared Coding state about 15 times per minute even when it
+stays unchanged. On a paired G2 simulator with a synthetic bridge, a Coding reply appeared in 4.34 s and only the lower
+right quadrant changed. The simulator and fixture terminals were closed. TypeScript, app build and the full suite
+passed on the merged tree, with 2,514 passed and 2 skipped. HUD goldens stayed unchanged. Physical G2 check remains open.
+
 2026-12-18 UTC beta 1.0.408 (bridge 1.0.408): merged voice-funnel (Claude Sonnet 5.5, 5032b4f4): speech-error funnel between transcription and the command grammar (alias table + sound-key match for module/home/menu/recent/refresh commands, never stop/back/page), Whisper vocabulary on the first utterance, Understanding gets the likely correction as context, local mishearing log (bridge, gitignored) with a proposal script. Benchmark offline: grammar alone 0/16 mishearing rows, with the funnel 15/16, 0 false actions on 115 rows. Built with the private library. Checked: tsc, full suite, private suite (same 3 Sodium Haze image failures). Bridge restarted. Open: Eugene's G2 check (AI chat repeatedly; check my mail must not navigate); Jev/Ollama not re-measured.
 
 2026-12-18 UTC beta 1.0.407 (bridge 1.0.407): merged share-analysis (Codex, 1499b4ad): Share on the Markets company view, phone and G2, sends numbered unbranded PNGs (source and data time kept) only to the user's own WhatsApp note-to-self chat (verified from Beeper account and participant ids) or the first configured mailbox; the bridge picks the destination itself and refuses anything else. Built with the private library. Checked: tsc, full suite 2502 tests 2500 pass / 0 fail / 2 skipped, private 116/119 (same 3 Sodium Haze image failures). Bridge restarted after upload. Open: Eugene's phone and G2 check of both destinations.

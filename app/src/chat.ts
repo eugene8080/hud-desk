@@ -643,10 +643,10 @@ export class Chat {
     return JSON.stringify(this.selected === null ? null : [...this.selected]);
   }
 
-  async list(page: number, size?: number) {
+  async list(page: number, size?: number, freshHud = false) {
     const networks = this.selected?.size ? await this.networks().catch(() => null) : null;
     const picks = this.selected && networks?.length !== 0 ? [...this.selected].sort() : [];
-    const result: ChatPage = this.selected?.size === 0 ? { items: [], hasMore: false, unread: 0, total: 0, totalExact: true, size } : await api.chat.list(picks, page, size, this.sort());
+    const result: ChatPage = this.selected?.size === 0 ? { items: [], hasMore: false, unread: 0, total: 0, totalExact: true, size } : await api.chat.list(picks, page, size, this.sort(), freshHud);
     const filterColumn = picks.length
       ? mailFilterColumn(picks.map(line))
       : `[${t(this.selected?.size === 0 ? 'mailNoLabels' : 'chatAllNetworks')}]`;

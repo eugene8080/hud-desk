@@ -1,14 +1,54 @@
 import assert from 'node:assert/strict';
-import { once } from 'node:events';
+import { EventEmitter, once } from 'node:events';
 import { request as httpRequest } from 'node:http';
 import test from 'node:test';
-import { accountOwner, createBeeperClient, readBeeperConfig, selfChatName, selfFacts, unreadCount } from '../bridge/beeper.mjs';
+import { accountOwner, createBeeper, createBeeperClient, readBeeperConfig, selfChatName, selfFacts, unreadCount } from '../bridge/beeper.mjs';
 import { createBridge } from '../bridge/server.mjs';
 import { createBeeperFixture, fixtureChatId } from '../scripts/beeper-fixture.mjs';
 
 const chatId = fixtureChatId(0);
 const messagesPath = `/v1/chats/${encodeURIComponent(chatId)}/messages`;
 const readToken = async () => 'fixture-token\r\n';
+
+test('the HUD shares a Beeper subscription and refreshes the list once for a burst', async t => {
+  let now = 0, lists = 0, latest = 0;
+  const sent = [];
+  const socket = Object.assign(new EventEmitter(), {
+    send: data => sent.push(JSON.parse(data)),
+    terminate: () => socket.emit('close'),
+  });
+  const emit = (type, rest = {}) => socket.emit('message', Buffer.from(JSON.stringify({ type, ...rest })));
+  const beeper = createBeeper(readBeeperConfig({}), {
+    speech: {}, hudNow: () => now,
+    openHudSocket: ({ headers }) => { assert.equal(headers.authorization, 'Bearer fixture-token'); return socket; },
+    clientOptions: { readToken, transport: async url => {
+      if (url.pathname === '/v1/accounts') return Response.json([]);
+      assert.equal(url.pathname, '/v1/chats');
+      lists++;
+      return Response.json({ hasMore: false, items: [{ id: chatId, unreadCount: 1, title: 'Sam',
+        lastActivity: new Date(1700000000000 + latest * 1000).toISOString(), preview: { text: `note ${latest}` } }] });
+    } },
+  });
+  t.after(beeper.close);
+  await beeper.hudRevision();
+  emit('ready');
+  assert.deepEqual(sent, [{ type: 'subscriptions.set', requestID: 'hud', chatIDs: ['*'] }]);
+  emit('subscriptions.updated', { requestID: 'hud' });
+  const initial = await beeper.hudRevision();
+  const warmReads = lists;
+  now += 30_000;
+  assert.deepEqual(await beeper.hudRevision(), initial);
+  assert.equal(lists, warmReads);
+  latest++;
+  emit('message.upserted');
+  now += 500;
+  latest++;
+  emit('chat.upserted');
+  assert.deepEqual(await beeper.hudRevision(), initial);
+  now += 500;
+  assert.notDeepEqual(await beeper.hudRevision(), initial);
+  assert.equal(lists, warmReads + 1);
+});
 
 async function serve(t, { config = {}, mailConfig = null, transport = () => assert.fail('Unexpected Beeper request'), coldWaitMs, sleep, speech, ollamaTransport } = {}) {
   const server = createBridge({ token: 'bridge-fixture', mailConfig, beeperConfig: config,
