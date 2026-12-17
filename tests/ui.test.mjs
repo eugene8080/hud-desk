@@ -481,7 +481,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './glasses-shot': shotExports,
     './share': shareExports,
     './chat-share': chatShareExports,
-    './company-share': { ...companyShareExports, renderCompanyShare: options.renderCompanyShare },
+    './company-share': { ...companyShareExports, companyShareReport: options.companyShareReport ?? companyShareExports.companyShareReport },
     // The phone's chat picker is DOM-only (tests/sharing.test.mjs); main.ts reads its page size.
     './phone-chat': { PHONE_CHAT_PAGE: 40 },
     './bridge-version': bridgeVersionExports,
@@ -1377,48 +1377,59 @@ test('Markets opens an index and a stock on the intraday chart', async () => {
   assert.deepEqual(markets.calls.slice(5), [['detail', 'FBKM US Equity']], 'Price and consensus uses the quote, with the chart on the company pages');
 });
 
-test('Markets share on glasses offers only own destinations, confirms, sends and shows the outcome', async () => {
+test('Markets share on glasses picks and remembers a format, confirms a self destination and shows the outcome', async () => {
   const market = marketModules['./markets-demo'];
   const sends = [];
-  let options = ['whatsapp', 'email'];
+  let options = { whatsapp: true, print: true, accounts: [{ id: 'work', address: 'work@example.test' }] };
   let fail = false;
   const h = await moduleHarness({ markets: demoMarketsSource(),
     capabilities: { modules: ['coding', 'markets', 'chat', 'email'], markets: { providers: [market.DEMO_MARKETS_PROVIDER] } },
     storage: { lang: 'en', module: 'markets', 'list-text': 'native' },
-    renderCompanyShare: async (_doc, company) => {
+    companyShareReport: (_doc, company) => {
       assert.equal(company.view.symbol, 'FBKM US Equity');
-      return [{ name: 'Fabrikam.png', bytes: Uint8Array.of(137), size: 1 }];
+      return { title: 'Fabrikam' };
     },
     analysisShare: {
-      options: async () => ({ options }),
-      send: async (...args) => { sends.push(args); if (fail) throw new Error('fixture refusal'); return { ok: true }; },
+      options: async () => options,
+      send: async input => { sends.push(input); if (fail) throw new Error('fixture refusal'); return { ok: true }; },
     },
   });
   await h.pickRow(4);
   await h.menu(1153);
+  assert.match(container(h, 'body').content, /PDF[\s\S]*A4 images[\s\S]*Markdown/);
+  await h.pickRow(2);
   const choices = container(h, 'body').content;
   assert.match(choices, /Send to my WhatsApp/);
   assert.match(choices, /Email to me/);
   await h.pickRow(1);
   assert.match(voiceBody(h), /For your own use/);
+  assert.match(voiceBody(h), /sent as a PDF/);
   assert.equal(sends.length, 0);
   await h.tap();
   assert.match(voiceBody(h), /Sent to your WhatsApp/);
-  assert.equal(sends[0][0], 'whatsapp');
+  assert.equal(sends[0].target, 'whatsapp');
+  assert.equal(sends[0].format, 'images');
+  assert.equal(h.storage.get('markets-share-format'), 'images');
   await h.back();
-  options = ['email'];
+  await h.back();
+  await h.back();
+  options = { ...options, whatsapp: false };
   await h.menu(1153);
-  assert.doesNotMatch(container(h, 'body').content, /WhatsApp/);
+  await h.pickRow(1);
+  assert.doesNotMatch(container(h, 'body').content, /Send to my WhatsApp/);
   await h.pickRow(1);
   fail = true;
   await h.tap();
   assert.match(voiceBody(h), /fixture refusal/);
+  assert.equal(sends[1].account, 'work');
   await h.back();
-  options = [];
+  await h.back();
+  await h.back();
+  options = { ...options, accounts: [] };
   await h.menu(1153);
   const unavailable = h.pages.at(-1).textObject.map(text => text.content).join(' ');
   assert.match(unavailable, /WhatsApp self-chat is unavailable/);
-  assert.match(unavailable, /email account is unavailable/);
+  assert.match(unavailable, /Connect a mailbox in Settings > Email/);
 });
 
 test('Markets glasses picker opens the Capital IQ mock watchlist and all company pages', async t => {

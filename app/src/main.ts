@@ -132,8 +132,10 @@ import {
 } from './hud-home/styles/jarvis-panel';
 import { mountPrivateHudMotionControls, privatePhoneExtras, privateHudStyle, privateHudStyles, type BandJarvisFrame, type HudImageTile } from './hud-home/styles/private-registry';
 import { ANR_PERIODS, chartLead, companyCandidate, companyPageSource, companyPages, companySource, companyTitle, mayOfferCompany, readMarketSecurity, tickerLeadPages, withChartFirst, type CompanyPage } from './markets-company';
-import { addCompanyShare, companyImageSender, companyShareFailure, companyShareLabel, companyShareSent, companyShareUnavailable, renderCompanyShare,
-  type CompanyShareDelivery, type CompanyShareDestination, type ShareCompany } from './company-share';
+import { addCompanyShare, COMPANY_SHARE_FORMAT_KEY, companyShareDestinations, companyShareFailure, companyShareFallback,
+  companyShareFormatLabel, companyShareFormats, companyShareLabel, companyShareReport, companyShareSent, companyShareUnavailable,
+  isCompanyShareUncertain, type CompanyShareDelivery, type CompanyShareDestination, type CompanyShareFormat,
+  type CompanyShareOptions, type CompanyShareReport, type ShareCompany } from './company-share';
 import { anrPeriodLabel, quotePicturePages, renderCompanyPage, tickerCompanyFooter } from './markets-company-glasses';
 import type { AnalystPeriod } from './markets-contract';
 import { deskAi, isPhoneAi, PHONE_AI, PhoneAi, PhoneAiError } from './ai-phone';
@@ -5857,14 +5859,26 @@ function companyShareDelivery(): CompanyShareDelivery {
   return {
     options: async () => {
       check();
-      if (!demoConnection && !modules.includes('email') && !modules.includes('chat')) return [];
+      if (!demoConnection && !modules.includes('email') && !modules.includes('chat')) {
+        return { whatsapp: false, accounts: [], print: true };
+      }
       const reply = await api.analysisShare.options();
       check();
-      return (['whatsapp', 'email'] as const).filter(option => reply.options?.includes(option));
+      return { whatsapp: reply.whatsapp === true, accounts: reply.accounts ?? [], print: reply.print === true };
     },
-    send: async (target, image, id) => {
+    format: () => {
+      const saved = phonePrefs.get(COMPANY_SHARE_FORMAT_KEY);
+      return saved === 'images' || saved === 'text' ? saved : 'pdf';
+    },
+    remember: format => {
       check();
-      if (!(await api.analysisShare.send(target, image.bytes, id, image.name)).ok) throw new Error(tr('readerNotDone'));
+      phonePrefs.set(COMPANY_SHARE_FORMAT_KEY, format);
+      void prefs.set(COMPANY_SHARE_FORMAT_KEY, format).catch(error => diag((error as Error).message));
+    },
+    send: async (choice, format, report, sendId) => {
+      check();
+      if (!(await api.analysisShare.send({ target: choice.target, ...(choice.target === 'email' && { account: choice.account }),
+        format, report, sendId })).ok) throw new Error(tr('readerNotDone'));
     },
   };
 }
@@ -5872,52 +5886,70 @@ function companyShareDelivery(): CompanyShareDelivery {
 async function openCompanyShare(company: ShareCompany, provider: string, period: AnalystPeriod, back: () => unknown) {
   const delivery = companyShareDelivery();
   const owner = current;
-  let options: CompanyShareDestination[];
+  let options: CompanyShareOptions;
   try { options = await delivery.options(); }
   catch (error) {
     if (current === owner) await show({ kind: 'text', title: tr('shareDoc'), text: companyShareFailure(error), onBack: back, onClick: back });
     return;
   }
   if (current !== owner) return;
-  if (!options.length) {
+  const destinations = companyShareDestinations(options);
+  if (!destinations.length) {
     await show({ kind: 'text', title: tr('shareDoc'), text: companyShareUnavailable(options).join('\n\n'), onBack: back, onClick: back });
     return;
   }
-  await show({
-    kind: 'list', textPicker: true, title: ' ', items: [tr('shareDoc'), ...options.map(companyShareLabel)],
-    headings: [0], selected: 1, paintedSelection: 1, onBack: back,
-    onPick: i => {
-      const target = options[i - 1];
-      if (target) void reviewCompanyShare(company, provider, period, delivery, target, back);
-    },
-  });
+  const formats = companyShareFormats(options.print);
+  const pickFormat = () => {
+    const selected = Math.max(0, formats.indexOf(delivery.format())) + 1;
+    return show({
+      kind: 'list', textPicker: true, title: ' ', items: [tr('shareDoc'), ...formats.map(companyShareFormatLabel)],
+      headings: [0], selected, paintedSelection: selected, onBack: back,
+      onPick: i => {
+        const format = formats[i - 1];
+        if (!format) return;
+        try { delivery.remember(format); } catch (error) {
+          void show({ kind: 'text', title: tr('shareDoc'), text: companyShareFailure(error), onBack: back, onClick: back });
+          return;
+        }
+        const pickDestination = () => show({
+          kind: 'list', textPicker: true, title: ' ',
+          items: [companyShareFormatLabel(format), ...destinations.map(companyShareLabel), ...companyShareUnavailable(options)],
+          headings: [0, ...companyShareUnavailable(options).map((_, i) => destinations.length + 1 + i)],
+          selected: 1, paintedSelection: 1, onBack: pickFormat,
+          onPick: row => {
+            const target = destinations[row - 1];
+            if (target) void reviewCompanyShare(company, provider, period, delivery, target, format, pickDestination);
+          },
+        });
+        void pickDestination();
+      },
+    });
+  };
+  await pickFormat();
 }
 
 async function reviewCompanyShare(company: ShareCompany, provider: string, period: AnalystPeriod,
-  delivery: CompanyShareDelivery, target: CompanyShareDestination, back: () => unknown) {
-  const body = [companyShareLabel(target), companyTitle(company.view), tr('marketsShareOwnUse')].join('\n\n');
+  delivery: CompanyShareDelivery, target: CompanyShareDestination, format: CompanyShareFormat, back: () => unknown) {
+  const body = [companyShareLabel(target), companyTitle(company.view), companyShareFormatLabel(format),
+    companyShareFallback(target, format), tr('marketsShareOwnUse')].filter(Boolean).join('\n\n');
   const screen: TextScreen = {
     kind: 'text', title: tr('shareDoc'), text: body, voice: true, voiceHint: tr('shareReviewHint'),
   };
   const id = newSendId();
   let sending = false, confirmed = false;
-  let send: ((id: string) => Promise<void>) | undefined;
+  let report: CompanyShareReport | undefined;
   screen.onBack = () => { if (!sending) void back(); };
   screen.onClick = async () => {
     if (sending || confirmed || current !== screen) return;
     sending = true;
-    await redrawSharePage(screen, body, tr(send ? 'sending' : 'sharePreparing'));
+    await redrawSharePage(screen, body, tr('sharePreparing'));
     try {
-      if (!send) {
-        const images = await renderCompanyShare(document, company, provider, period);
-        send = companyImageSender(images, (image, partId) => delivery.send(target, image, partId));
-        await redrawSharePage(screen, body, tr('sending'));
-      }
-      await send(id);
+      report ??= companyShareReport(document, company, provider, period);
+      await delivery.send(target, format, report, id);
       confirmed = true;
       await redrawSharePage(screen, companyShareSent(target), tr('shareBackHint'));
     } catch (error) {
-      confirmed = (error as Error).message === 'delivery uncertain';
+      confirmed = isCompanyShareUncertain(error);
       await redrawSharePage(screen, `${companyShareFailure(error)}\n\n${body}`, tr(confirmed ? 'shareBackHint' : 'shareRetryHint'));
     } finally { sending = false; }
   };
@@ -14404,7 +14436,7 @@ let phoneExplosionScene: ReturnType<typeof explosionScene> | null = null;
 // 'phone-open' (2026-12-03): the closed-by-default cards (Filters, Mailbox, Add to Reader) opened on this phone.
 // 'phone-settings-open' (2026-12-07): the Settings cards and Reader parts opened on this phone (all start folded).
 // 'phone-share-footer' (2026-12-01): the HUD Desk line on shared documents (share.ts; 'off' leaves it off).
-const PHONE_PREF_KEYS = ['phone-ai-open', 'phone-closed', 'phone-open', 'phone-settings-open', SHARE_FOOTER_KEY] as const;
+const PHONE_PREF_KEYS = ['phone-ai-open', 'phone-closed', 'phone-open', 'phone-settings-open', SHARE_FOOTER_KEY, COMPANY_SHARE_FORMAT_KEY] as const;
 const phonePrefs = new Map<string, string>();
 let demoNote: 'demoKept' | 'demoNoSlot' | null = null;
 

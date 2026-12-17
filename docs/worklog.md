@@ -18,6 +18,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 2026-12-18 UTC beta 1.0.410 (bridge unchanged, 1.0.409): merged changelog-inapp (Codex, 47e9a324): Settings > Help > Full changelog opens all versions in-app with Close and Back; every phone link that would navigate the Even WebView away now shows the URL with Copy (SDK 0.0.16 has no external-browser call); audit table in docs/changelog.md. Built with the private library. Checked: tsc, full suite 2522 tests 2520 pass / 0 fail, private 122/125 (same 3 Sodium Haze image failures). Open: Android back gesture in the changelog view on the phone.
 
+2026-12-17 UTC worker share-analysis follow-up (Codex GPT-6, task `task_b869ca11b50f`): Phone and G2 choose
+PDF, A4 PNGs or Markdown and remember the format. The PC prints one A4 layout with selectable text and
+vector charts. One email carries all PNGs or the selected document. Beeper sends one PDF for the A4 image
+choice and attaches over-limit Markdown in one message. Email offers each verified connected mailbox and
+sends from that mailbox to its own address. The Demo report has four pages, a 304,887-byte PDF,
+661,540 bytes of PNGs and 3,542 bytes of Markdown. The Demo PDF preview was sent to Telegram.
+TypeScript, the app build and the full suite passed with 2,521 passes, no failures and two skips.
+Bridge version is 1.0.411. Live delivery and the physical device check await release.
+
 2026-12-17 UTC worker changelog-inapp (Codex GPT-6, `task_1853defb4eb9`): Settings > Help > What's new
 keeps the ten-entry preview and opens an offline full-screen changelog. The generated text covers all
 177 versions in 161 entries through 1.0.409. Close and browser Back return to the open Help card.

@@ -172,10 +172,11 @@ export async function outgoing(draft, thread, latest, origin) {
 }
 
 // Only internal callers can build this MIME message. The bridge's own mailbox supplies both headers.
-export function selfImageMail(address, { name, bytes }) {
+export function selfAttachmentMail(address, { subject, text, files }) {
   return new MailComposer({
-    from: { address, name: '' }, to: [{ address, name: '' }], subject: name,
-    attachments: [{ filename: name, content: bytes, contentType: 'image/png', contentDisposition: 'attachment' }],
+    from: { address, name: '' }, to: [{ address, name: '' }], subject, text,
+    attachments: files.map(({ name, bytes, mimeType }) =>
+      ({ filename: name, content: bytes, contentType: mimeType, contentDisposition: 'attachment' })),
   }).compile().build();
 }
 

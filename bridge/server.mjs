@@ -51,7 +51,7 @@ import { createEvenAgent, EVEN_AGENT_KEY_FILE, isEvenAgentPath } from './even-ag
 import { createWatchPhotos } from './watch-photo.mjs';
 import { createPublicImageListener, readPublicImagesConfig } from './watch-public-img.mjs';
 import { createMarkets, MarketsError } from './markets.mjs';
-import { analysisShareRoutes } from './analysis-share.mjs';
+import { analysisShareRoutes, ANALYSIS_INPUT_LIMIT } from './analysis-share.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const DIST = join(here, '../app/dist');
@@ -397,7 +397,7 @@ const activityTrace = new Map();
 
 export function createBridge({
   token = process.env.EHO_TOKEN || secrets.token(),
-  mailConfig = local.mail, beeperConfig = local.beeper, privateHosts = local.privateHosts, mailOptions, beeperOptions,
+  mailConfig = local.mail, beeperConfig = local.beeper, privateHosts = local.privateHosts, mailOptions, beeperOptions, analysisShareOptions,
   relayConfig = null, identity,
   localAgentsConfig = config.localAgents, localAgentsOptions,
   // The Reader (2026-11-30) is on unless config.local.json has reader.enabled false. Folder intake
@@ -437,7 +437,7 @@ export function createBridge({
   const mail = settings && createMail(settings, { imaging, ...mailOptions });
   const beeperSettings = readBeeperConfig(beeperConfig);
   const chat = beeperSettings && createBeeper(beeperSettings, { imaging, ...beeperOptions });
-  const analysisShare = analysisShareRoutes({ chat, mail });
+  const analysisShare = analysisShareRoutes({ chat, mail, ...analysisShareOptions });
   const privateHostAllowed = allowPrivateHost(privateHosts);
   const evenAgent = evenAgentOptions && createEvenAgent({
     ...evenAgentOptions, privateHostAllowed, raw, send,
@@ -1052,9 +1052,11 @@ async function handlePrivate(req, res, url, module, route, token, privateHostAll
       if (Number(req.headers['content-length']) > limit) throw new ReaderError(tooBig, 413);
       try { input = await raw(req, limit); } catch { throw new ReaderError(tooBig, 413); }
     } else if (module === 'markets' && url.pathname === '/api/markets/share' && req.method === 'POST') {
-      if (!/^application\/octet-stream\b/i.test(String(req.headers['content-type'] ?? ''))) throw new MarketsError('bad request', 415);
-      if (Number(req.headers['content-length']) > MAX_EXPORT_IMAGE_BYTES) throw new MarketsError('image over 8 MB', 413);
-      try { input = await raw(req, MAX_EXPORT_IMAGE_BYTES); } catch { throw new MarketsError('image over 8 MB', 413); }
+      if (!/^application\/json\b/i.test(String(req.headers['content-type'] ?? ''))) throw new MarketsError('bad request', 415);
+      if (Number(req.headers['content-length']) > ANALYSIS_INPUT_LIMIT) throw new MarketsError('analysis-size', 413);
+      let bytes;
+      try { bytes = await raw(req, ANALYSIS_INPUT_LIMIT); } catch { throw new MarketsError('analysis-size', 413); }
+      try { input = JSON.parse(bytes.toString('utf8')); } catch { throw new MarketsError('bad request', 400); }
     } else if (module === 'chat' && url.pathname === '/api/chat/share-image') {
       // The glasses picture to a chat (2026-12-02): a PNG, up to 8 MB, as Save on the PC takes it.
       if (!/^application\/octet-stream\b/i.test(String(req.headers['content-type'] ?? ''))) throw new BeeperError('bad request', 415);

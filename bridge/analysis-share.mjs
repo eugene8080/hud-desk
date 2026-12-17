@@ -1,33 +1,95 @@
 import { MarketsError } from './markets.mjs';
-import { exportFileName, isPng, MAX_EXPORT_IMAGE_BYTES } from './reader-export.mjs';
+import { exportFileName } from './reader-export.mjs';
+import { analysisLayout } from './analysis-layout.mjs';
+import { analysisBrowser, printAnalysis, PRINT_ATTACHMENT_LIMIT } from './analysis-print.mjs';
 
-export function analysisShareRoutes({ chat, mail }) {
+export const ANALYSIS_INPUT_LIMIT = 2 * 1024 * 1024;
+const SEND_WINDOW = 10 * 60_000;
+const mime = { pdf: 'application/pdf', png: 'image/png', md: 'text/markdown' };
+const fields = { name: 120, title: 300, subtitle: 250, source: 1200, omitted: 300, attached: 300, content: ANALYSIS_INPUT_LIMIT };
+const badRequest = () => new MarketsError('bad request', 400);
+
+export function analysisShareRoutes({ chat, mail, printer = printAnalysis, hasPrinter = analysisBrowser }) {
   const ownChat = async () => await chat?.selfWhatsApp().catch(() => null);
-  const ownMail = async () => await mail?.selfImageAvailable?.().catch(() => false);
+  const mailboxes = () => mail?.selfMailboxes() ?? [];
+  const sends = new Map();
+  const file = (name, ext, bytes) => ({ name: exportFileName(name, ext), mimeType: mime[ext], bytes });
+
+  async function deliver(input) {
+    const { target, account, format, report, sendId } = input;
+    const selectedChat = target === 'whatsapp' ? await ownChat() : null;
+    if (target === 'whatsapp' && !selectedChat) throw new MarketsError('no-self-whatsapp', 409);
+    if (target === 'email' && !(await mailboxes()).some(box => box.id === account)) throw new MarketsError('no-self-email', 409);
+    const layout = analysisLayout(report);
+    let files, text = '';
+    if (format === 'text') {
+      text = layout.markdown;
+      const bytes = Buffer.from(text);
+      if (bytes.length > 256 * 1024) throw new MarketsError('analysis-size', 413);
+      files = [file(report.name, 'md', bytes)];
+      if (selectedChat) {
+        if (bytes.length <= selectedChat.limits.text) files = [];
+        // A long report still goes in a single WhatsApp message, with the complete Markdown attached.
+        else text = Buffer.byteLength(report.attached) <= selectedChat.limits.caption ? report.attached : '';
+      }
+    } else {
+      const actual = format === 'images' && !selectedChat ? 'images' : 'pdf';
+      const printed = await printer(layout, actual);
+      if (!printed.length || printed.reduce((sum, bytes) => sum + bytes.length, 0) > PRINT_ATTACHMENT_LIMIT) {
+        throw new MarketsError('analysis-size', 413);
+      }
+      files = printed.map((bytes, i) => file(actual === 'pdf' ? report.name : `${report.name} ${i + 1}-of-${printed.length}`,
+        actual === 'pdf' ? 'pdf' : 'png', bytes));
+    }
+    const id = `analysis-${sendId}`;
+    try {
+      if (selectedChat) return await chat.share({
+        chatId: selectedChat.id, sendId: id, text, verifiedLimits: selectedChat.limits,
+        file: files.length ? async () => files[0] : null,
+      });
+      return await mail.selfAttachment(account, {
+        subject: exportFileName(report.name, 'txt').slice(0, -4), text, files,
+      }, id);
+    } catch (error) {
+      throw new MarketsError(error.code ?? 'internal', error.status ?? 500);
+    }
+  }
+
   return {
     'GET /api/markets/share': async () => {
-      const [whatsapp, email] = await Promise.all([ownChat(), ownMail()]);
-      return { options: [...(whatsapp ? ['whatsapp'] : []), ...(email ? ['email'] : [])] };
+      const [whatsapp, accounts] = await Promise.all([ownChat(), mailboxes()]);
+      return { whatsapp: Boolean(whatsapp), accounts, print: Boolean(hasPrinter()) };
     },
-    'POST /api/markets/share': async (query, bytes) => {
-      const keys = [...query.keys()].filter(key => key !== 'lang').sort().join(',');
-      const target = query.get('target'), name = query.get('name'), id = query.get('sendId');
-      if (keys !== 'name,sendId,target' || !['whatsapp', 'email'].includes(target) ||
-          !name || name.length > 120 || !/^[a-zA-Z0-9-]{8,54}$/.test(id ?? '') || !isPng(bytes)) {
-        throw new MarketsError('bad request', 400);
+    'POST /api/markets/share': (query, input) => {
+      const keys = Object.keys(input ?? {}).sort().join(',');
+      const { target, account, format, report, sendId } = input ?? {};
+      if ([...query.keys()].some(key => key !== 'lang') || keys !== (target === 'email' ? 'account,format,report,sendId,target' : 'format,report,sendId,target') ||
+          !['email', 'whatsapp'].includes(target) || !['pdf', 'images', 'text'].includes(format) ||
+          (target === 'email' && (typeof account !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(account))) ||
+          typeof sendId !== 'string' || !/^[A-Za-z0-9-]{8,54}$/.test(sendId) ||
+          !report || Object.keys(report).length !== Object.keys(fields).length ||
+          Object.entries(fields).some(([key, max]) => typeof report[key] !== 'string' || !report[key].trim() || report[key].length > max)) {
+        throw badRequest();
       }
-      if (bytes.length > MAX_EXPORT_IMAGE_BYTES) throw new MarketsError('image over 8 MB', 413);
-      const file = { name: exportFileName(name.replace(/\.png$/i, ''), 'png'), mimeType: 'image/png', bytes };
-      const sendId = `analysis-${id}`;
-      if (target === 'whatsapp') {
-        const chatId = await ownChat();
-        if (!chatId) throw new MarketsError('no-self-whatsapp', 409);
-        try { return await chat.share({ chatId, sendId, text: '', file: async () => file }); }
-        catch (error) { throw new MarketsError(error.code ?? 'internal', error.status ?? 500); }
+      for (const [id, entry] of sends) if (entry.finished && Date.now() - entry.finished >= SEND_WINDOW) sends.delete(id);
+      const destination = JSON.stringify([target, account, format]);
+      const previous = sends.get(sendId);
+      if (previous) {
+        if (previous.destination !== destination) throw new MarketsError('send id already used', 409);
+        return previous.result;
       }
-      if (!await ownMail()) throw new MarketsError('no-self-email', 409);
-      try { return await mail.selfImage(file, sendId); }
-      catch (error) { throw new MarketsError(error.code ?? 'internal', error.status ?? 500); }
+      if (sends.size >= 128) throw new MarketsError('analysis-print-busy', 503);
+      const entry = { destination };
+      entry.result = deliver(input).then(result => {
+        entry.finished = Date.now();
+        return result;
+      }, error => {
+        if (['delivery uncertain', 'send-uncertain'].includes(error.code)) entry.finished = Date.now();
+        else sends.delete(sendId);
+        throw error;
+      });
+      sends.set(sendId, entry);
+      return entry.result;
     },
   };
 }
