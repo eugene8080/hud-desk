@@ -10,7 +10,7 @@ import { parseIntradayAnswer } from './markets-intraday';
 import type { WakeAction, WakePacket } from './wake-word';
 import { marketSearchTerm } from './markets-lookup';
 import type { IntentRequest } from './voice-intent';
-import type { CompanyShareDestination } from './company-share';
+import type { CompanyShareOptions, CompanyShareRequest } from './company-share';
 let token = '';
 let base = '';
 
@@ -459,9 +459,8 @@ export const api = {
   // Markets (2026-12-10; capabilities.markets, bridge/markets.mjs, docs/markets.md): the bridge's MarketsSource. A failure's
   // message is the bridge's code ('terminal-offline', 'bad symbol', ...): app/src/markets.ts marketsErrorText names it.
   analysisShare: {
-    options: () => call<{ options: CompanyShareDestination[] }>('GET', '/api/markets/share', undefined, 30000),
-    send: (target: CompanyShareDestination, png: Uint8Array, sendId: string, name: string) =>
-      call<{ ok: boolean }>('POST', `/api/markets/share?${new URLSearchParams({ target, sendId, name })}`, png, 180000),
+    options: () => call<CompanyShareOptions>('GET', '/api/markets/share', undefined, 30000),
+    send: (input: CompanyShareRequest) => call<{ ok: boolean }>('POST', '/api/markets/share', input, 180000),
   },
   markets: {
     settings: () => call<MarketsSettings>('GET', '/api/markets/settings', undefined, 15_000),

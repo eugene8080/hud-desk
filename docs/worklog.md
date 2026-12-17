@@ -16,6 +16,15 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-17 UTC worker share-analysis follow-up (Codex GPT-6, task `task_b869ca11b50f`): Phone and G2 choose
+PDF, A4 PNGs or Markdown and remember the format. The PC prints one A4 layout with selectable text and
+vector charts. One email carries all PNGs or the selected document. Beeper sends one PDF for the A4 image
+choice and attaches over-limit Markdown in one message. Email offers each verified connected mailbox and
+sends from that mailbox to its own address. The Demo report has four pages, a 304,886-byte PDF,
+661,380 bytes of PNGs and 3,542 bytes of Markdown. TypeScript, app build, and focused renderer, phone,
+G2 and bridge tests passed. Bridge version is 1.0.411. Live delivery and the physical device check
+await release.
+
 2026-12-18 UTC beta 1.0.409 (bridge 1.0.409): merged overlay-flow follow-up 2 (Claude Sonnet 5.5, d389c662, squashed as 444720cb; private 9bd1bc1): Send/Save close the phone extra view in one tap with a toast, failures stay, no double send; the globe sits inside the centre button (a CSS selector also matched the globe canvas and put it over the X). Merged hud-live (Codex, fa5a5b4c): bridge change waits, Beeper burst coalescing, Coding refresh and dirty-tile redraws, so HUD messages and Coding change within seconds (worker: 24 synthetic messages visible within 4 s; idle 1 read and 1 write a minute). Changelog: three older entries that named the hidden power-level feature replaced by Fixes and polish (CHANGELOG.md, app What's new, site). Checked: tsc, full suite 2519 tests 2517 pass / 0 fail, private 122/125 (same 3 Sodium Haze image failures). Bridge restarted.
 
 2026-12-17 UTC worker hud-live (Codex GPT-6, `task_0a5957c478c6`): the foreground HUD holds one paired, private
