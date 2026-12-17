@@ -145,6 +145,46 @@ test('Coding previews share concurrent refreshes and reread only changed session
   assert.deepEqual(reads, ['newer', 'older', 'older']);
 });
 
+test('HUD initials handle punctuation, camel case, CJK, emoji and single words', () => {
+  for (const [name, expected] of [
+    ['Ella Wren', 'EW'], ['Robin Marsh', 'RM'], ['Lake Circuit', 'LC'], ['orca-glass', 'OG'],
+    ['overlay-flow', 'OF'], ['overlay_flow', 'OF'], ['overlay.flow', 'OF'], ['overlayFlow', 'OF'],
+    ['HTTPServer', 'HS'], ['Claude', 'CL'], ['Élodie', 'ÉL'], ['金 小梅', '金小'], ['山田太郎', '山田'],
+    ['김민준', '김민'], ['☀️ Robin 🚀 Marsh', 'RM'], ['ℹ️ Ella Wren', 'EW'], ['✨', ''], ['Q', 'Q'],
+  ]) assert.equal(data.hudInitials(name), expected, name);
+});
+
+test('the bridge gives the HUD both labels, skips duplicate handles and leaves distinct sessions available', async () => {
+  const rows = [
+    { handle: 'one', worktreeName: 'overlay-flow', title: 'Verify first', lastOutputAt: 5 },
+    { handle: 'one', worktreeName: 'overlay-flow', title: 'Duplicate handle', lastOutputAt: 4 },
+    { handle: 'two', worktreeName: 'overlay-flow', title: 'Verify second', lastOutputAt: 3 },
+    { handle: 'three', worktreeName: 'overlay-flow', title: 'Review layout', lastOutputAt: 2 },
+    { handle: 'local:codex:fixture', workspaceName: 'local-project', title: 'Read the notes', lastOutputAt: 1 },
+  ];
+  const reads = [];
+  const bridge = createBridgeHud({ coding: {
+    listThreads: async () => rows,
+    readHistory: async handle => { reads.push(handle); return { text: handle === 'three' ? '> Layout fixed.' : '> Verification passed.' }; },
+  } });
+  const route = bridge.routes['GET /api/hud/coding-messages'];
+  const result = await route(new URLSearchParams({ labels: '1' }));
+  assert.deepEqual(reads, ['one', 'two', 'three', 'local:codex:fixture']);
+  assert.deepEqual((await route()).items.map(row => row.from), ['overlay-flow', 'overlay-flow', 'local-project']);
+  const { hud } = controller({ demo: () => false });
+  hud.feed.state.codingMessages = result.items;
+  const incoming = [{ from: 'Ella Wren', text: 'Same text.' }];
+  hud.feed.state.messages = incoming;
+  assert.deepEqual(plain(hud.data().codingFeed.map(row => row.from)), ['overlay-flow', '2 overlay-flow', 'local-project']);
+  hud.setCodeLabel('session');
+  assert.deepEqual(plain(hud.data().codingFeed.map(row => row.from)), ['Verify first', 'Verify second', 'Review layout', 'Read the notes']);
+  hud.setNames('initials');
+  assert.deepEqual(plain(hud.data().codingFeed.map(row => row.from)), ['VF', 'VS', 'RL', 'RT']);
+  assert.deepEqual(plain(hud.data().feed), [{ from: 'EW', text: 'Same text.' }]);
+  assert.equal(incoming[0].from, 'Ella Wren');
+  assert.equal(result.items[0].workspace, 'overlay-flow');
+});
+
 test('GET /api/hud/coding-messages is private, paired, read-only and returns previews only', async t => {
   const previews = [];
   const server = createBridge({
@@ -184,6 +224,8 @@ test('GET /api/hud/coding-messages is private, paired, read-only and returns pre
   assert.deepEqual(await get('device.example.test'), { status: 200, data: { ok: true, items: [
     { from: 'Atlas', text: 'Import skips dupes.' }, { from: 'Beacon', text: 'Retries pass.' },
   ] } });
+  const labelled = await get('device.example.test', true, 'GET', '/api/hud/coding-messages?labels=1');
+  assert.deepEqual(labelled.data.items[0], { from: 'Atlas', workspace: 'Atlas', session: 'A private title', text: 'Import skips dupes.' });
   const changesPath = '/api/hud/changes?coding=';
   assert.equal((await get('public.example.test', true, 'GET', changesPath)).status, 403);
   assert.equal((await get('device.example.test', false, 'GET', changesPath)).status, 401);

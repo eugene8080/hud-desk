@@ -3233,6 +3233,40 @@ test('HUD text size is reachable from the HUD long-press menu next to HUD style,
   assert.ok(h2.pages.at(-1).menuObject.menuItems.some(action => action.itemName === 'Text size: Larger'));
 });
 
+test('HUD list label preferences repaint HUD tiles, survive startup and leave the Coding page alone', async () => {
+  let settings;
+  const hudPhone = (_doc, deps) => {
+    settings = deps;
+    return { render() {}, async refreshWatchlist() {} };
+  };
+  const h = await moduleHarness({ storage: { 'hud-start': 'on' }, hudPhone });
+  assert.equal(settings.names(), 'full');
+  assert.equal(settings.codeLabel(), 'workspace');
+  const tileHash = () => createHash('sha256').update(JSON.stringify(shownTiles(h))).digest('hex');
+  const full = tileHash();
+  const page = h.pages.at(-1);
+  await settings.setNames('initials');
+  assert.equal(h.storage.get('hud-chat-code-names'), 'initials');
+  assert.notEqual(tileHash(), full);
+  const workspace = tileHash();
+  await settings.setCodeLabel('session');
+  assert.equal(h.storage.get('hud-code-label'), 'session');
+  assert.notEqual(tileHash(), workspace);
+  assert.equal(h.pages.at(-1), page, 'HUD remains mounted');
+
+  await h.tap();
+  const coding = h.pages.at(-1);
+  assert.ok(!isHudPage(coding), 'Coding opens from the HUD rail');
+  const writes = h.images.length;
+  await settings.setNames('full');
+  assert.equal(h.pages.at(-1), coding);
+  assert.equal(h.images.length, writes, 'the Coding page receives no paint');
+
+  await moduleHarness({ storage: { 'hud-start': 'on', 'hud-chat-code-names': 'initials', 'hud-code-label': 'session' }, hudPhone });
+  assert.equal(settings.names(), 'initials');
+  assert.equal(settings.codeLabel(), 'session');
+});
+
 test('HUD Night mode is reachable from the HUD long-press menu, persists, syncs phone UI, and redraws', async () => {
   let phoneNight = '';
   let phoneSetNight;

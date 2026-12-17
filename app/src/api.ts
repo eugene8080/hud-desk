@@ -497,8 +497,8 @@ export const api = {
     changes: (revisions: Partial<Record<'messages' | 'mail' | 'coding', string>>, signal: AbortSignal) =>
       call<{ ok: true; revisions: typeof revisions }>('GET', `/api/hud/changes?${new URLSearchParams(revisions)}`,
         undefined, 65_000, false, lang, signal),
-    codingMessages: (live = false) => call<{ ok: true; items: { from: string; text: string }[] } | { ok: false; error: string }>(
-      'GET', live ? '/api/hud/coding-messages?live=1' : '/api/hud/coding-messages', undefined, 12_000),
+    codingMessages: (live = false) => call<{ ok: true; items: { from: string; workspace?: string; session?: string; text: string }[] } | { ok: false; error: string }>(
+      'GET', `/api/hud/coding-messages?labels=1${live ? '&live=1' : ''}`, undefined, 12_000),
     agenda: (zone: string, count = 4) => call<{ ok: boolean; zone: string; events: { title: string; startAt: number; endAt?: number }[]; error?: string }>(
       'GET', `/api/hud/agenda?${new URLSearchParams({ zone, count: String(count) })}`, undefined, 20_000),
   },
