@@ -911,7 +911,8 @@ when the PC has neither browser. Demo mode simulates delivery in the app.
 
 For email, open **Settings > Email**, expand **Email accounts > Advanced > Add a mailbox**,
 and copy the setup command for your mail provider. Run it on the PC hosting your bridge.
-You can connect personal and work mailboxes with separate account IDs. Each available
+Use a distinct account ID for each mailbox, such as `--account personal` and
+`--account work`. Each available
 mailbox then appears by address on the share sheet and sends from that account to its own
 address. See the [Email setup guide](email.md#bridge-setup).
 

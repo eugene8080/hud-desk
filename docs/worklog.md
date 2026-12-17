@@ -20,10 +20,10 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 PDF, A4 PNGs or Markdown and remember the format. The PC prints one A4 layout with selectable text and
 vector charts. One email carries all PNGs or the selected document. Beeper sends one PDF for the A4 image
 choice and attaches over-limit Markdown in one message. Email offers each verified connected mailbox and
-sends from that mailbox to its own address. The Demo report has four pages, a 304,886-byte PDF,
-661,380 bytes of PNGs and 3,542 bytes of Markdown. TypeScript, app build, and focused renderer, phone,
-G2 and bridge tests passed. Bridge version is 1.0.411. Live delivery and the physical device check
-await release.
+sends from that mailbox to its own address. The Demo report has four pages, a 304,887-byte PDF,
+661,540 bytes of PNGs and 3,542 bytes of Markdown. The Demo PDF preview was sent to Telegram.
+TypeScript, the app build and the full suite passed with 2,521 passes, no failures and two skips.
+Bridge version is 1.0.411. Live delivery and the physical device check await release.
 
 2026-12-17 UTC worker changelog-inapp (Codex GPT-6, `task_1853defb4eb9`): Settings > Help > What's new
 keeps the ten-entry preview and opens an offline full-screen changelog. The generated text covers all
