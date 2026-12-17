@@ -12,6 +12,15 @@ export const RECENT_CHANGELOG_COUNT = 10;
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "1.0.421",
+    "date": "2026-12-17",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "Markets: easier key sign-up, with a link you can open in Chrome."
+    ]
+  },
+  {
     "version": "1.0.420",
     "date": "2026-12-17",
     "publicRelease": false,

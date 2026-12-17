@@ -8,7 +8,7 @@ This is Eugene's Windows/Android fork of [2ero20ne's Orca Glass](https://github.
 
 ## Availability
 
-As of 2026-12-15 the Even Hub **public build is 1.0.300** ( install it from [Even Hub](https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass)) and the **beta is 1.0.420**. Each public version is also on [GitHub Releases](https://github.com/eugene8080/hud-desk/releases) with its notes and the exact package Even Hub serves.
+As of 2026-12-15 the Even Hub **public build is 1.0.300** ( install it from [Even Hub](https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass)) and the **beta is 1.0.421**. Each public version is also on [GitHub Releases](https://github.com/eugene8080/hud-desk/releases) with its notes and the exact package Even Hub serves.
 
 **Newer builds:** betas come out often and go to Even Hub's Testing group. To join, email quietsignal.apps@gmail.com with the email address of your Even Realities account; the beta then appears in the Even app under Me > Beta tester. Even Hub's "Upload a build" adds versions to an app in your own developer account, so to run your own copy, build it from source under your own package ID.
 
@@ -19,6 +19,10 @@ See [current work](TODOS.md), [beta setup and release history](docs/beta-install
 ## What's new
 
 <!-- changelog:start -->
+### 1.0.421 (2026-12-17)
+
+- Markets: easier key sign-up, with a link you can open in Chrome.
+
 ### 1.0.420 (2026-12-17)
 
 - Messaging and Email without a PC: connect your own Chesly account.
@@ -26,10 +30,6 @@ See [current work](TODOS.md), [beta setup and release history](docs/beta-install
 ### 1.0.419 (2026-12-17)
 
 - Settings > Help: Support HUD Desk, with HUD Desk+ for supporters.
-
-### 1.0.418 (2026-12-17)
-
-- Markets opens instantly for your watchlist: its history is cached on your PC or phone and only new data is fetched.
 
 Every version: [CHANGELOG.md](CHANGELOG.md) and the [changelog on the website](https://eugene8080.github.io/hud-desk/changelog.html).
 <!-- changelog:end -->

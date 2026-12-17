@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.421 — 2026-12-17
+
+- Markets: easier key sign-up, with a link you can open in Chrome.
+
 ## 1.0.420 — 2026-12-17
 
 - Messaging and Email without a PC: connect your own Chesly account.
