@@ -28,7 +28,7 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   5. FMP affiliate link: when it arrives set FMP_SIGNUP_URL (opens in place since 1.0.415). Public Even Hub publishing
      waits for it (Eugene 2026-12-18); betas continue.
   6. Phone checks pending: share PDF/images/Markdown and the 2-tap flow, WhatsApp album, Gmail table alignment, colour
-     themes, Markets cache second-open speed, Hey Jarvis mishearing fix, HUD names/initials, Scouter pinch and bottom bar,
+     themes, Markets cache second-open speed, Hey Jarvis mishearing fix, HUD names/initials, phone extra pinch and bottom bar,
      money links reopen on return. 2026-12-18 glasses would not take the first screen: the glasses battery was flat.
   7. Open decisions he raised: Report a bug via GitHub copy vs form; the 'power level' public G2 easter egg may move to the
      private repo (not asked yet); optional history purge of old 'power level' changelog text (needs his go).
