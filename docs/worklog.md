@@ -16,6 +16,26 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-17 UTC worker overlay-gallery (Claude Opus 5.5, task `task_5b441d23151f`), branch `eugene8080/overlay-gallery`, not
+released, no push, no bridge restart (brief); bridge/ unchanged. Eugene tested beta 1.0.403 in the Even app (Android
+recording): the premium phone feature's gallery path and Save on the PC worked; its in-WebView camera route returned no
+photo, Download saved nothing on the phone, the result tray had no close, and the back gesture reached the Even app's
+exit dialog. Coordinator update the same day: use the SDK's own `captureImageFromCamera` / `pickImageFromAlbum`. Public
+changes (name-neutral): `app/src/phone-extras.ts` `PhoneExtraHost.photos` (`camera()`, `album()`, type `PhoneImage`);
+`app/src/main.ts` wires them to the Even bridge (`phoneImage()`, throws where the bridge lacks the call, so an extra
+can fall back to a file input); `app/app.json` declares `camera` and `album` permissions (descriptions name no
+feature; declared in public builds too, since one manifest serves both builds and the public code calls the SDK
+through the hook); `tests/hud-complications.test.mjs` pins the new list; `docs/hud-home/README.md` documents the hook;
+`docs/sdk-feature-requests.md` camera request rewritten as save / share image plus the back gesture to confirm. The
+private branch (the worker report has the copy steps) removes the in-WebView camera, the capture input, the Camera chip
+and Download, adds Close in the result tray, the back-gesture history entry, Gallery, and the SDK camera on the
+shutter. Checked: public `HUD_PRIVATE_STYLES=0` tsc and build exit 0, full suite 2486 pass / 0 fail / 2 skipped; private
+tsc and build exit 0, private suite 102 / 105 (the 3 failures are Sodium Haze golden images and fail identically on the
+private library's main without these changes). Not checked on a phone: the SDK camera and album in the Even app, the
+back gesture with the new history entry, the tray Close. Not done: a phone download (no SDK save or open-in-browser
+call; a `target=_blank` bridge URL and "press and hold to save" were not built because neither can be shown to work in
+the Even WebView).
+
 2026-12-16 UTC public history rewritten (Eugene approved): git filter-repo on a mirror clone, limited to the commits
 after 9b66bd6b (`--refs main eugene8080/ci-green ^9b66bd6b`), removed the premium phone feature's files and wording
 from 33 commits; 2 commits that only added those files are gone. Earlier history and the tags are unchanged (an

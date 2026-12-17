@@ -420,7 +420,13 @@ test('the phone card: one row per slot, partners side by side, a typed symbol is
 
 test('app.json asks for location (weather) and keeps the network whitelist empty', () => {
   const app = JSON.parse(readFileSync(new URL('../app/app.json', import.meta.url), 'utf8'));
-  assert.deepEqual(app.permissions.map(p => p.name), ['network', 'location', 'g2-microphone']);
+  assert.deepEqual(app.permissions.map(p => p.name), ['network', 'location', 'camera', 'album', 'g2-microphone']);
+  // camera / album (2026-12-17): the phone extras' photo calls (phone-extras.ts photos); public text, no feature name.
+  for (const name of ['camera', 'album']) {
+    const desc = app.permissions.find(p => p.name === name).desc;
+    assert.ok(desc.length >= 1 && desc.length <= 300, name);
+    assert.match(desc, /^Only when you tap/, name);
+  }
   assert.match(app.permissions.find(p => p.name === 'location').desc, /rounded to about 1 km.*Open-Meteo/);
   assert.deepEqual(app.permissions.find(p => p.name === 'network').whitelist, []);
 });
