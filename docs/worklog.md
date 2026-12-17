@@ -16,6 +16,18 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-17 UTC worker WhatsApp company analysis photos (Codex GPT-6, task `task_87a1f87ba21c`): bridge 1.0.413
+sends one inline PNG per A4 page in order, with a caption on page one. After a refusal, the same share resumes at
+the failed page within the bridge's ten-minute send window. An uncertain delivery stops the share and asks the
+user to check WhatsApp. Email Images still sends one message with all PNGs. PDF and PNG share larger table text
+and move whole broker rows to fill short final pages. At 1,131 × 1,600 px, sampled broker lettering measured 22 px
+of visible ink in a downscaled render. The seven 48-broker Demo pages were 115–304 kB each, 1.47 MB as PNG versus
+3.38 MB as quality-92 JPEG. The 38-broker regression filled at least 30% of the last page. All seven Demo previews
+were sent to Telegram. Beeper Desktop's live API 5.0.0 schema confirmed the outbound attachment type `image`.
+The app build and G2/SMTP checks passed. The full suite during development passed 2,526 tests with two skips.
+The final focused company-share and Beeper run passed 62 tests, and the updated phone retry test passed.
+WhatsApp album display and phone-side compression await an on-device beta check. No release or restart.
+
 2026-12-18 UTC beta 1.0.412 (bridge 1.0.412): merged share-analysis fix (Codex, 45121e09): the Images format sends PNG pages (one email with every page; WhatsApp one stitched PNG document), PDF stays separate; Markdown email is multipart with aligned monospace HTML tables, plain text and the .md attachment; WhatsApp text in code fences. Merged overlay-flow follow-up 4 (private 72b9ab6; public worklog squashed as 470c12a2): pinch anywhere sizes only the globe (0.4x-3x), double tap resets, the saved image uses the same size. Built with the private library. Checked: tsc, full suite 2526 tests 2524 pass / 0 fail, private suite (same 3 Sodium Haze image failures). Bridge restarted. Open: Eugene's check of PNG and PDF in WhatsApp and table alignment in Gmail web and mobile.
 
 2026-12-17 UTC worker share-analysis format fix (Codex GPT-6, task `task_2d49d62ec934`): Beta 1.0.411 forwarded

@@ -10,7 +10,7 @@ export type CompanyShareFormat = 'pdf' | 'images' | 'text';
 export type CompanyShareDestination = { target: 'whatsapp' } | { target: 'email'; account: string; address: string };
 export type CompanyShareOptions = { whatsapp: boolean; accounts: Array<{ id: string; address: string }>; print: boolean };
 export type CompanyShareReport = {
-  name: string; title: string; subtitle: string; source: string; content: string; omitted: string; attached: string;
+  name: string; title: string; subtitle: string; source: string; content: string; omitted: string; attached: string; caption?: string;
 };
 export type CompanyShareRequest = { target: CompanyShareDestination['target']; account?: string; format: CompanyShareFormat; report: CompanyShareReport; sendId: string };
 export type CompanyShareDelivery = {
@@ -41,11 +41,15 @@ export const companyShareUnavailable = (options: CompanyShareOptions) => [
 ];
 
 export function isCompanyShareUncertain(error: unknown): boolean {
-  return /^(delivery uncertain|send-uncertain)/i.test((error as Error).message);
+  return /^(delivery uncertain|send-uncertain|analysis-album-uncertain)/i.test((error as Error).message);
 }
 
 export function companyShareFailure(error: unknown): string {
   const reason = (error as Error).message;
+  const progress = (error as Error & { shareProgress?: { sent: number; total: number } }).shareProgress;
+  if (progress && (reason === 'analysis-album-failed' || reason === 'analysis-album-uncertain')) {
+    return t(reason === 'analysis-album-failed' ? 'marketsShareAlbumFailed' : 'marketsShareAlbumUncertain', progress.sent, progress.total);
+  }
   if (isCompanyShareUncertain(error)) return t('marketsShareUncertain');
   if (reason === 'no-self-whatsapp') return t('marketsShareNeedsMessaging');
   if (reason === 'no-self-email') return t('marketsShareNeedsEmail');
@@ -190,6 +194,7 @@ export function companyShareReport(
   const date = new Intl.DateTimeFormat(intlLocale(), { year: 'numeric', month: 'short', day: 'numeric' }).format(now);
   return {
     name: `${view.symbol.slice(0, 60)} analysis`, title, subtitle: [priceText, date].filter(Boolean).join(' · '),
+    caption: t('marketsShareAlbumCaption', view.symbol.slice(0, 60), date, '{pages}'),
     source: source.textContent ?? '', content: panel.outerHTML, omitted: t('marketsShareChartsOmitted'), attached: t('marketsShareTextAttached'),
   };
 }

@@ -1108,7 +1108,8 @@ async function handlePrivate(req, res, url, module, route, token, privateHostAll
     if (module === 'ai') return error instanceof AiError
       ? send(res, error.status, errorShape(error.code)) : send(res, 500, errorShape('internal'));
     if (module === 'markets') return error instanceof MarketsError
-      ? send(res, error.status, errorShape(error.code)) : send(res, 500, errorShape('internal'));
+      ? send(res, error.status, { ...errorShape(error.code), ...(error.shareProgress && { shareProgress: error.shareProgress }) })
+      : send(res, 500, errorShape('internal'));
     // Reader answers carry ok: false with the reason (the contract in docs/reader.md).
     if (module === 'reader') {
       return (error instanceof ReaderError || error instanceof ImageError) && error.status
