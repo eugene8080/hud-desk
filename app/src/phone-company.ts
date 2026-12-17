@@ -459,7 +459,29 @@ function appendAxes(doc: Document, root: SVGElement, plotLeft: number, plotRight
   }
 }
 
+// Chart geometry tokens (HUD Desk Design System, docs/design-system.md 'Data visualisation'; app/src/design/tokens.mjs
+// SYSTEM.chart): the page's --chart-bar-radius, --chart-bar-width (% of a slot) and --chart-labels. Read when a chart
+// is drawn, clamped to the schema's range; a host without computed styles (tests, linkedom) gets the shipped values,
+// which reproduce the 1.0.406 charts exactly (60 % bars, 55 % stacks, 4 px corners, value labels above).
+export type ChartStyle = { barRadius: number; barWidth: number; labels: boolean };
+export const CHART_DEFAULTS: ChartStyle = { barRadius: 4, barWidth: 0.6, labels: true };
+export function chartStyle(doc: Document): ChartStyle {
+  let css: CSSStyleDeclaration | undefined;
+  try { css = doc.defaultView?.getComputedStyle?.(doc.documentElement); } catch { css = undefined; }
+  const read = (name: string) => (css?.getPropertyValue?.(name) ?? '').trim();
+  const num = (name: string, fallback: number, lo: number, hi: number) => {
+    const value = Number.parseFloat(read(name));
+    return Number.isFinite(value) ? Math.min(hi, Math.max(lo, value)) : fallback;
+  };
+  return {
+    barRadius: num('--chart-bar-radius', CHART_DEFAULTS.barRadius, 0, 8),
+    barWidth: num('--chart-bar-width', CHART_DEFAULTS.barWidth * 100, 30, 90) / 100,
+    labels: read('--chart-labels') !== 'none',
+  };
+}
+
 function barChart(doc: Document, chart: BarChartModel, width: number, id: string): HTMLElement {
+  const style = chartStyle(doc);
   const { figure, caption } = chartFrame(doc, chart.title, id);
   const kinds = new Set(chart.points.map(p => p.kind === 'ltm' ? 'actual' : p.kind));
   if (kinds.size > 1) caption.append(legend(doc, [{ swatch: 'cv-k-actual', name: t('marketsCoActual') }, { swatch: 'cv-k-est', name: t('marketsCoEstimate') }]));
@@ -471,7 +493,7 @@ function barChart(doc: Document, chart: BarChartModel, width: number, id: string
     'aria-label': t('marketsCoChart', chart.title, chart.points.map(p => `${p.label} ${p.text}`).join(', ')) });
   const ltm = chart.points.some(p => p.kind === 'ltm');
   const slot = (plotRight - plotLeft) / (chart.points.length + (ltm ? 0.5 : 0));
-  const barW = Math.min(24, Math.max(4, slot * 0.6));
+  const barW = Math.min(24, Math.max(4, slot * style.barWidth));
   const centre = (i: number) => plotLeft + slot * (i + 0.5 + (ltm && chart.points[i].kind === 'ltm' ? 0.5 : 0));
   const plotBottom = CHART_HEIGHT - TICK_ROOM;
   const y = yScale([axis.min, axis.max], LABEL_ROOM, plotBottom - (axis.min < 0 ? LABEL_ROOM : 0));
@@ -487,11 +509,11 @@ function barChart(doc: Document, chart: BarChartModel, width: number, id: string
   chart.points.forEach((p, i) => {
     const x = centre(i) - barW / 2, end = y(p.value);
     const estimate = p.kind === 'estimate';
-    const bar = svg(doc, 'path', { d: estimate ? barPath(x + 0.75, barW - 1.5, zero, end + (p.value >= 0 ? 0.75 : -0.75)) : barPath(x, barW, zero, end),
+    const bar = svg(doc, 'path', { d: estimate ? barPath(x + 0.75, barW - 1.5, zero, end + (p.value >= 0 ? 0.75 : -0.75), style.barRadius) : barPath(x, barW, zero, end, style.barRadius),
       class: estimate ? 'cv-bar cv-bar-est' : 'cv-bar' });
     bar.append(svg(doc, 'title', {}, `${p.label} ${estimate ? t('marketsCoEstimate') : t('marketsCoActual')}: ${p.text}`));
     root.append(bar);
-    if (shown(i, chart.points.length, valueStep)) {
+    if (style.labels && shown(i, chart.points.length, valueStep)) {
       root.append(svg(doc, 'text', { x: centre(i), y: p.value >= 0 ? end - 4 : end + 13, 'text-anchor': 'middle', class: estimate ? 'cv-val cv-val-est' : 'cv-val' }, texts[i]));
     }
   });
@@ -504,6 +526,7 @@ function barChart(doc: Document, chart: BarChartModel, width: number, id: string
 
 export const SEGMENT_CLASSES = ['cv-s0', 'cv-s1', 'cv-s2', 'cv-s3', 'cv-s4', 'cv-s5'];
 function stackChart(doc: Document, chart: StackChartModel, width: number, id: string): HTMLElement {
+  const style = chartStyle(doc);
   const { figure, caption } = chartFrame(doc, chart.title, id);
   const columns = stackColumns(chart);
   const mixed = columns.some(c => c.top > 0 && c.bottom < 0);
@@ -517,7 +540,7 @@ function stackChart(doc: Document, chart: StackChartModel, width: number, id: st
   const root = svg(doc, 'svg', { viewBox: `0 0 ${width} ${CHART_HEIGHT}`, role: 'img', class: 'cv-svg',
     'aria-label': t('marketsCoChart', chart.title, chart.periods.map((p, i) => `${p} ${chart.totalText[i] || '-'}`).join(', ')) });
   const slot = (plotRight - plotLeft) / chart.periods.length;
-  const barW = Math.min(24, Math.max(6, slot * 0.55));
+  const barW = Math.min(24, Math.max(6, slot * (style.barWidth - 0.05)));
   const centre = (i: number) => plotLeft + slot * (i + 0.5);
   const plotBottom = CHART_HEIGHT - TICK_ROOM;
   const y = yScale([axis.min, axis.max], LABEL_ROOM, plotBottom - (axis.min < 0 ? LABEL_ROOM : 0));
@@ -541,7 +564,7 @@ function stackChart(doc: Document, chart: StackChartModel, width: number, id: st
       if (up ? end >= base : end <= base) continue;
       const rounded = piece === outermost.up || piece === outermost.down;
       const name = chart.series[piece.series].name;
-      const bar = svg(doc, 'path', { d: barPath(x, barW, base, end, rounded ? 4 : 0), class: `cv-seg ${SEGMENT_CLASSES[piece.series % SEGMENT_CLASSES.length]}` });
+      const bar = svg(doc, 'path', { d: barPath(x, barW, base, end, rounded ? style.barRadius : 0), class: `cv-seg ${SEGMENT_CLASSES[piece.series % SEGMENT_CLASSES.length]}` });
       bar.append(svg(doc, 'title', {}, `${chart.periods[i]} ${name}: ${valueText(chart, piece.series, i)}`));
       root.append(bar);
     }
@@ -551,7 +574,7 @@ function stackChart(doc: Document, chart: StackChartModel, width: number, id: st
       root.append(svg(doc, 'line', { x1: x - 4, x2: x + barW + 4, y1: y(total), y2: y(total), class: 'cv-net-ring' }));
       root.append(svg(doc, 'line', { x1: x - 4, x2: x + barW + 4, y1: y(total), y2: y(total), class: 'cv-net' }));
     }
-    if (total !== null && shown(i, chart.periods.length, valueStep)) {
+    if (style.labels && total !== null && shown(i, chart.periods.length, valueStep)) {
       root.append(svg(doc, 'text', { x: centre(i), y: total >= 0 ? y(column.top) - 4 : y(column.bottom) + 13, 'text-anchor': 'middle', class: 'cv-val' }, chart.totalText[i]));
     }
   });

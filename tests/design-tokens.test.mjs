@@ -6,7 +6,7 @@
 //   4. no phone UI or chart file gains a colour literal of its own (the allow-list says why for each exception).
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import * as tokens from '../app/src/design/tokens.mjs';
 import { outdated } from '../scripts/build-tokens.mjs';
 import { failures, measure } from '../scripts/design-check.mjs';
@@ -52,9 +52,9 @@ test('one mapping: a candidate palette\'s chart roles are references to base tok
       assert.doesNotMatch(value, /#[0-9a-f]{3,8}|rgba?\(/i, `${name} holds a colour`);
       assert.match(value, /var\(--(series-[1-6]|accent|text|ok|bad|neutral|ok-text|bad-text|surface)\)/, name);
     }
-    // Series order is shared: the main series is the actuals, the session line, the first segment and Buy.
+    // Series order is shared: series 1 is the actuals, the session line and the first segment; Buy is series 2.
     for (const role of ['--cv-s0', '--cv-actual', '--cv-est', '--cv-intraday']) assert.equal(roles[role], 'var(--series-1)', role);
-    assert.match(roles['--cv-anr-buy'], /var\(--series-1\)/);
+    assert.match(roles['--cv-anr-buy'], /var\(--series-2\)/);
     assert.match(roles['--cv-anr-hold'], /var\(--neutral\)/);
     assert.match(roles['--cv-anr-sell'], /var\(--bad\)/);
     assert.ok(roles['--cv-anr-buy'].includes(`${tokens.BAND_STRENGTH[theme]}%`), 'bands use the theme strength');
@@ -86,10 +86,11 @@ const ALLOW = {
   // Comments that name a colour as history are written without the literal; nothing allowed here.
   'app/src/markets-entry.css': [],
 };
+// Every phone page and Markets source file (the charts live in phone-company.ts and the Markets modules), found by name
+// so a new one is guarded from its first commit.
 const GUARDED = [
-  'app/index.html', 'app/markets.html', 'app/src/markets-entry.css', 'app/src/theme.ts',
-  ...['phone.ts', 'phone-company.ts', 'phone-markets.ts', 'phone-header.ts', 'markets-company.ts', 'markets-chart-axes.ts',
-    'markets-entry.ts', 'markets.ts'].map(name => `app/src/${name}`),
+  'app/index.html', 'app/markets.html', 'app/src/markets-entry.css', 'app/src/theme.ts', 'app/src/phone.ts',
+  ...readdirSync(new URL('../app/src/', import.meta.url)).filter(name => /^(phone|markets)-.*\.ts$/.test(name)).map(name => `app/src/${name}`),
 ];
 
 test('no phone UI or chart file holds a colour literal outside the token regions', () => {
@@ -122,4 +123,32 @@ test('the glasses picture paints only the fixed G2 and scene colours', () => {
   const fixedRgb = new Set(Object.values(tokens.FIXED).map(hex => tokens.hexToRgb(hex).join(', ')));
   for (const [hex] of text.matchAll(/#[0-9a-f]{6}\b/gi)) assert.ok(fixed.has(hex.toLowerCase()), `glasses-shot.ts ${hex}`);
   for (const [, rgb] of text.matchAll(/rgba\((\d+, \d+, \d+), /g)) assert.ok(fixedRgb.has(rgb), `glasses-shot.ts rgba(${rgb})`);
+});
+
+test('every chart rule takes its colours from tokens: fills, strokes and backgrounds are var() references', () => {
+  const html = read('app/index.html');
+  const css = stripRegions(html.slice(html.indexOf('<style>'), html.indexOf('</style>')));
+  const rules = [...css.matchAll(/([^{}]*\.cv[-\w]*[^{}]*)\{([^}]*)\}/g)];
+  assert.ok(rules.length > 40, 'the company-view rules were found');
+  const bad = [];
+  for (const [, selector, body] of rules) {
+    for (const [, prop, value] of body.matchAll(/(fill|stroke|background|color|border(?:-(?:top|right|bottom|left|color))?):\s*([^;]+);/g)) {
+      if (/^(none|transparent|inherit|currentColor|0)$/.test(value.trim()) || /^\d+(\.\d+)?px solid var\(/.test(value.trim())) continue;
+      if (!/var\(--/.test(value)) bad.push(`${selector.trim()} { ${prop}: ${value} }`);
+    }
+  }
+  assert.deepEqual(bad, [], 'chart colours must be tokens');
+  // The renderer draws classes only: no colour attribute or inline style in phone-company.ts.
+  const source = read('app/src/phone-company.ts');
+  assert.doesNotMatch(source, /['"](fill|stroke|stop-color|color)['"]\s*:/, 'no fill/stroke attributes in the renderer');
+});
+
+test('the phone\'s glasses previews paint only the fixed G2 green', () => {
+  // app/src/glasses-mirror.ts draws the lens strip on a canvas: green light at the glasses' levels, nothing else.
+  const text = read('app/src/glasses-mirror.ts');
+  const green = tokens.hexToRgb(tokens.FIXED.g2Green).join(', ');
+  const found = [...text.matchAll(/rgba\((\d+, \d+, \d+), /g)].map(m => m[1]);
+  assert.ok(found.length > 0);
+  for (const rgb of found) assert.equal(rgb, green, `glasses-mirror.ts rgba(${rgb})`);
+  assert.doesNotMatch(text, /#[0-9a-f]{6}\b/i);
 });

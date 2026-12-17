@@ -16,6 +16,27 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-18 UTC worker design-system, phase 3 (Claude Opus 5.5, task `task_b9036104b05c`; branch eugene8080/design-system, main
+merged at a3f82c8f; not released, no push). Eugene: bars and stacks not in the theme colours; fonts, sizes, buttons, button gaps, card
+styles, card gaps to be selectable; "gen a html that I can play with ... full keyboard navigation". Done: (1) Charts: series 1 = each
+candidate's accent (amber / cyan / mint bars, line and first segment), ANR Buy = series 2 (the accent target would vanish on an accent
+band; amber vs red bands measured 3.2 dE on light); Terminal Amber, Neon Rain and Phosphor Mint pass every limit again in dark and
+light (light series orders searched; Neon Rain light Buy #6b8cff, neutral #d0d4de). Guard extended: every app/src/phone-*.ts and
+markets-*.ts, every .cv-* CSS rule colour must be var(), the renderer has no fill/stroke attributes, glasses-mirror.ts only G2 green.
+(2) System tokens: `SYSTEM` + `SYSTEM_SCHEMA` + `validateSystem` / `validateTokenSet` in app/src/design/tokens.mjs (type: UI and
+numbers font from 7 candidates with licences, s1-s4, weights; button style/radius/height/padding/gap/weight; card style/radius/
+padding/gap; spacing side/row/control/gap/field radius; chart bar radius/width/grid weight/labels), generated into :root; app/index.html
+button, .btns, .card, row selects and chart grid use them; app/src/phone-company.ts reads the chart geometry (`chartStyle`). Shipped
+values = 1.0.406 (style, compact and geometry tests unchanged in substance). (3) `docs/design-system/playground.html` (npm run
+playground, scripts/build-playground.mjs + scripts/playground/ui.mjs + entry.mjs): one offline file (2.4 MB: fonts, Demo snapshots,
+the nine i18n dictionaries the renderer bundles), menus Theme/Colour/Type/Buttons/Cards/Spacing/Charts, real company view redrawn by
+the app renderer, Watchlist/Mail/Settings/AI from DOM snapshots of the Demo preview, components sheet, type specimen; full keyboard
+(Tab, Enter/Space, Up/Down, Shift, Left/Right, Esc, E, L, R, ?), localStorage, export JSON valid against the schema, presets. Checked
+in Chrome by real keys (Tab to Preset, Up changed it, Right changed the screen, saved). Also fixed: none further. Tests: new
+`tests/design-playground.test.mjs` (6), design-tokens 8, compact density test reads the tokens. Screenshot sent to Telegram.
+Not done: no theme or token set applied to the app (waits on Eugene's export); snapshots live in .local (retake when those screens
+change); fonts other than HD Mono are not bundled in the app; layout strays 8-12 unchanged.
+
 2026-12-17 UTC worker hud-live (Codex GPT-6, `task_0a5957c478c6`): the foreground HUD holds one paired, private
 wait for Messaging, unread Email and Coding changes. Beeper Desktop events refresh the shared chat list, and
 Coding uses the existing Orca snapshot. Email still follows the configured provider cache cadence. The phone

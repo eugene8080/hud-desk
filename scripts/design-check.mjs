@@ -20,7 +20,7 @@ export const LIMITS = {
 export function measure(id, theme) {
   const t = PALETTES[id][theme];
   const band = token => blend(t[token], t.surface, BAND_STRENGTH[theme] / 100);
-  const bands = { buy: band('series1'), hold: band('neutral'), sell: band('negative') };
+  const bands = { buy: band('series2'), hold: band('neutral'), sell: band('negative') };
   const text = ['text', 'muted', 'accent', 'positiveText', 'negativeText', 'warnText'].flatMap(token =>
     ['ground', 'surface', 'surface2'].map(on => ({ name: `${token} on ${on}`, ratio: contrast(t[token], t[on]), need: LIMITS.text })));
   // Warn is exempt: its fill is only a dot beside its own words (Eugene's bright dots, 2026-12-01).

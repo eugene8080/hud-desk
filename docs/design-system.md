@@ -1,6 +1,7 @@
 # HUD Desk Design System
 
-Updated: 2026-12-18 UTC. Status: the system is in code (tokens, one chart mapping, guard tests); the app still wears its
+Updated: 2026-12-18 UTC (phase 3: system tokens beyond colour, theme-coloured charts, the playground). Status: the
+system is in code (tokens, one chart mapping, guard tests); the app still wears its
 1.0.406 colours (`ACTIVE_PALETTE = 'current'`) until Eugene picks a colour theme. Three candidate themes are previewed
 on the real screens (see 'Colour themes').
 
@@ -112,10 +113,10 @@ first series is the main one everywhere.
 role (css)              token                      where
 ----------------------  -------------------------  ----------------------------
 --cv-s0..s5             series1..6                 stacked segments, in order
---cv-actual             series1                    EPS / EBIT actual bars
+--cv-actual             series1 (= the accent)     EPS / EBIT actual bars
 --cv-est                series1, hollow + 18 %     estimate bars (same hue)
 --cv-intraday           series1                    session and daily line
---cv-anr-buy            series1 band               ANR Buy
+--cv-anr-buy            series2 band               ANR Buy
 --cv-anr-hold           neutral band               ANR Hold
 --cv-anr-sell           negative band              ANR Sell
 --cv-anr-tgt            accent (2 px line)         12-month target
@@ -127,9 +128,15 @@ role (css)              token                      where
 A band is the colour at `BAND_STRENGTH` over the surface: 40 % on dark, 50 % on light (pastel bands on white lose their
 colour-blind separation below 50 %).
 
-**Why Buy is series 1 and not the gain green.** Green Buy against red Sell, both as bands, collapse for red-green colour
-blindness: measured under 4 dE in every candidate. Series 1 (the main blue / cyan) against the negative band stays
-over 9.6 dE. Gains and losses as numbers stay green and red, with their sign.
+**Series 1 is the theme's accent** (Eugene, 2026-12-18: "the bar charts and stacked bar charts are not colored to the
+theme colors yet"): amber bars in Terminal Amber, cyan in Neon Rain, mint in Phosphor Mint, and the first segment of
+every stack in the same colour.
+
+**Why Buy is series 2, not series 1 or the gain green.** The accent target line would vanish on an accent band, and
+amber against red bands collapses on the light theme (measured 3.2 dE). Green Buy against red Sell, both as bands,
+collapse for red-green colour blindness (under 4 dE in every candidate). Series 2 (Bloomberg blue in Terminal Amber and
+Phosphor Mint, indigo in Neon Rain) against the negative band stays over 8 dE in every vision type. Gains and losses as
+numbers stay green and red, with their sign.
 
 Do: give a new chart its colours from this table; add a role here if a chart needs a new one.
 Don't: write a colour in chart CSS or code; pick a "nicer" hue for one chart; use the accent for data that is not the
@@ -167,18 +174,18 @@ Results (smallest value per column; `node scripts/design-check.mjs` for every pa
 ```
 palette/theme         text  marks  tgt/band  px/band  bands  fills  texts  series
 --------------------  ----  -----  --------  -------  -----  -----  -----  ------
-current/dark           5.1    4.2       5.0      8.4    3.4    6.0    6.0     4.0
-current/light          3.1    2.2       3.4      9.5    3.8    5.3    9.2     5.8
-terminal-amber/dark    5.2    3.9       3.0      5.4   12.9   30.3   21.1    11.2
-terminal-amber/light   4.8    3.6       3.0      8.7   12.6   10.1   10.4     7.4
-neon-rain/dark         5.1    3.6       4.3      5.8    9.6   17.5   16.4    12.1
-neon-rain/light        4.8    3.2       3.0      9.5    8.4   10.7   10.1     8.0
-phosphor-mint/dark     6.0    3.3       3.1      5.2   13.0   23.7    7.4     7.9
-phosphor-mint/light    4.9    3.5       3.1      8.7    9.8    8.9   10.4     7.4
+current/dark           5.1    4.2       5.0      8.4    1.5    6.0    6.0     4.0
+current/light          3.1    2.2       3.8     10.7    0.7    5.3    9.2     5.8
+terminal-amber/dark    5.2    3.9       3.0      5.4   12.9   30.3   21.1     9.2
+terminal-amber/light   4.8    3.6       3.0      8.7   12.6   10.1   10.4    14.4
+neon-rain/dark         5.1    3.6       6.3      8.6    8.9   17.5   16.4    15.5
+neon-rain/light        4.8    3.1       3.1      9.6   11.6   10.7   10.1    12.9
+phosphor-mint/dark     6.0    3.3       3.1      5.2   13.0   23.7    7.4     7.3
+phosphor-mint/light    4.9    3.5       3.1      8.7    9.9    8.9   10.4    10.7
 ```
 
-The current palette fails where the inconsistency list says (bands 3.4 dE; light gain text 3.1:1; light segment yellow
-2.2:1).
+The 'current' rows measure today's colours under the one mapping (what applying it without new colours would give):
+bands 1.5 dE, light gain text 3.1:1, light segment yellow 2.2:1. Today's own legacy bands are greys 5.7 dE apart.
 
 ### 2.6 Changing colours
 
@@ -405,7 +412,7 @@ Settings    setting rows, segmented controls, HUD   30 px selects in 44 rows
 
 Inconsistencies found (each is fixed by choosing a candidate theme or listed as open):
 
-1. ANR bands are three greys 3.4 dE apart, while the segment stacks use five hues: the reason for this system.
+1. ANR bands are three greys 5.7 dE apart (1.2-1.3:1 in contrast), while the segment stacks use five hues: the reason for this system.
 2. The ANR target is white and the price grey, while every other chart's main line is the accent.
 3. Actual bars and the session line use the accent (the brand colour) as data; segments start with blue.
 4. Beat uses the accent, gain text uses `--ok`: two greens for one meaning.
@@ -430,11 +437,11 @@ Three themes of the ONE system; all meet the limits in 2.5 in dark and light. Pr
 each (Demo data, 360 CSS px) went to Eugene's Telegram on 2026-12-18.
 
 ```
-theme           accent          series 1  Buy/Hold/Sell bands (dark)
---------------  --------------  --------  ----------------------------
-Terminal Amber  amber #ffa028   blue      #27436d / #676159 / #601311
-Neon Rain       cyan #2ee6ff    cyan      #196679 / #171c2c / #6b2149
-Phosphor Mint   mint #5fd38d    blue      #26456e / #606862 / #570d21
+theme           accent = series 1   Buy (series 2)   Hold     Sell
+--------------  ------------------  ---------------  -------  --------
+Terminal Amber  amber #ffa028       blue #4d94ff     neutral  negative
+Neon Rain       cyan #2ee6ff        indigo #8b86ff   neutral  negative
+Phosphor Mint   mint #5fd38d        blue #4d94ff     neutral  negative
 ```
 
 - **Terminal Amber**: closest to the Bloomberg Terminal; black, amber accent, warm white text, cyan-green gains.
@@ -453,3 +460,95 @@ themes; only Terminal Amber's accent (and so its target line) is amber.
 inline in `app/index.html` so the theme applies before the first paint (the inline theme script sets `data-theme`
 from the cached choice). `node scripts/build-tokens.mjs --check` and `tests/design-tokens.test.mjs` fail when a region
 is out of date.
+
+## 15. System tokens beyond colour
+
+Eugene, 2026-12-18: "fonts also need selection for font type and sizes. buttons need selection. spacing between
+buttons. card styles, space between cards. this is a full design system build." Every one of these is now a token in
+`SYSTEM` (`app/src/design/tokens.mjs`), with its allowed range in `SYSTEM_SCHEMA`, generated into `:root` by
+`npm run tokens`. The shipped values reproduce 1.0.406 exactly (the style, compact-layout and geometry tests pass
+unchanged):
+
+```
+group    token        shipped   range or choices                css
+-------  -----------  --------  ------------------------------  --------------------
+type     uiFont       hd-mono   7 fonts (below)                 --font-body, -head
+         valueFont    system-   7 fonts                         --font-value
+                      mono
+         s1..s4       12 / 14.5 10-16 / 12-20 / 14-26 / 16-32   --s1..--s4
+                      / 17.5 /
+                      21.5
+         weights      400 /     body 300-500, strong 500-700,   --w-body, -strong,
+                      600 / 650 head 500-800                    --head-weight
+button   style        filled    filled, tonal, outline, ghost   --btn-bg, -ink, -line
+         radius       999 pill  0, 4, 6, 8, 12, 16, pill        --btn-radius
+         height       44        44-60 (never under 44)          --btn-h
+         padX / gap   16 / 8    8-28 / 4-24                     --btn-pad, --btn-gap
+         weight       600       400-700                         --btn-weight
+card     style        flat      flat, hairline, raised          --card-border, -shadow
+         radius       14        0-24                            --r
+         padY / padX  10 / 12   4-24                            --pad-y, --pad
+         gap          8         0-24                            --card-gap
+spacing  side         12        4-24                            --side
+         row          44        44-64 (compact = 44)            --row
+         control      30        24-44 (control in a row)        --ctl-h
+         gap          8         2-16                            --gap
+         ctlRadius    8         0-16                            --r-ctl
+chart    barRadius    4         0-8                             --chart-bar-radius
+         barWidth     60 %      30-90 % (stacks 5 points less)  --chart-bar-width
+         gridWeight   1         0-2                             --chart-grid-w
+         labels       above     above, none                     --chart-labels
+```
+
+The chart geometry is read by the renderer (`chartStyle` in `app/src/phone-company.ts`) when a chart is drawn, so the
+company view follows it; colour stays CSS. `validateSystem` and `validateTokenSet` check a set against the schema
+(the playground's export, and anything applied later).
+
+Fonts (`FONTS`): only HD Mono ships in the app; the others are already in this repo with their licence files
+(`design/style-lab/fonts`), or are the phone's own. Choosing a bundled one for the app means adding its file and
+@font-face with the licence.
+
+```
+id              family                     licence
+--------------  -------------------------  ---------------------------------
+hd-mono         HD Mono (in the app)       SIL OFL 1.1 (IBM Plex derivative)
+plex-mono       IBM Plex Mono              SIL OFL 1.1
+roboto-mono     Roboto Mono (variable)     SIL OFL 1.1
+chivo-mono      Chivo Mono (variable)      SIL OFL 1.1
+departure-mono  Departure Mono             SIL OFL 1.1
+system-mono     the phone's monospace      none to bundle
+system-sans     the phone's sans (Roboto)  none to bundle
+```
+
+## 16. Playground
+
+`docs/design-system/playground.html`: one file, no server, no network. Open it in a browser (double-click). Left: the
+menus Theme, Colour, Type, Buttons, Cards, Spacing, Charts. Right: the chosen screen (company view with every chart,
+watchlist, Mail list, Settings rows, AI settings, components, type specimen) and the components sheet beside it. Every
+change restyles the real screens at once; the company view is redrawn by the app's own renderer with Demo data.
+
+```
+key               does
+----------------  ------------------------------------------------
+Tab / Shift+Tab   next / previous menu title or control
+Enter or Space    open or close a menu
+Up / Down         change the focused value; on a menu title: next
+Shift+Up / Down   bigger steps (numbers; colours by 8 % lightness)
+Left / Right      previous / next preview screen
+Enter on colour   type a #rrggbb value (Enter keeps, Esc cancels)
+Esc               close the keys list, or the menu around the focus
+E / L / R         export JSON / dark-light / reset to the preset
+?                 the list of keys
+```
+
+The mouse works too (menu titles, the − / + beside each value, a click on a choice or colour). Choices are saved in the
+browser (localStorage) for the next visit. Export (E or the button) downloads `hud-desk-tokens-<preset>.json` and
+shows it to copy: `{ palette, basedOn, exported, colours: { dark, light }, system }`, valid against
+`validateTokenSet`. Applying an exported set to the app is the next step (palette into `PALETTES`, system into
+`SYSTEM`, `npm run tokens`).
+
+Rebuild after any token, CSS or renderer change: `npm run playground`. Snapshots: the Watchlist, Mail, Settings and AI
+screens are DOM snapshots of the running phone preview with Demo data (`scripts/phone-preview.mjs`, Demo mode on), kept
+in `.local/design-system/snap/` (gitignored); retake them when those screens change. The previews' own controls are out
+of the Tab order, so Tab walks only the menus. Tests: `tests/design-playground.test.mjs` (offline file, every control in
+the Tab order, arrows and Shift, presets, reset, export schema, charts following the tokens).

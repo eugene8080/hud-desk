@@ -10,7 +10,7 @@
 //        node scripts/build-tokens.mjs --check   exit 1 if a region differs (tests/design-tokens.test.mjs does the same)
 import { readFileSync, writeFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
-import { REGION_END, REGION_START, themeDeclarations } from '../app/src/design/tokens.mjs';
+import { REGION_END, REGION_START, rootDeclarations, themeDeclarations } from '../app/src/design/tokens.mjs';
 
 // file, the theme of each region in order of appearance, and the indent the file uses inside a block.
 export const TARGETS = [
@@ -20,7 +20,7 @@ export const TARGETS = [
 
 /** The text of one region, markers included, for a theme at an indent. */
 export function region(theme, indent) {
-  return [REGION_START, ...themeDeclarations(theme), REGION_END].map((line, i) => (i === 0 ? '' : indent) + line).join('\n');
+  return [REGION_START, ...(theme === 'dark' ? rootDeclarations() : themeDeclarations(theme)), REGION_END].map((line, i) => (i === 0 ? '' : indent) + line).join('\n');
 }
 
 /** Replace each marked region of `text` with the generated one; throws when the markers do not match `themes`. */
