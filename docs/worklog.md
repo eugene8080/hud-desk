@@ -27,6 +27,21 @@ sends from that mailbox to its own address. The Demo report has four pages, a 30
 TypeScript, the app build and the full suite passed with 2,521 passes, no failures and two skips.
 Bridge version is 1.0.411. Live delivery and the physical device check await release.
 
+2026-12-18 UTC worker overlay-flow, follow-up 4 (Claude Sonnet 5.5; same branch, main merged, not released, no push). Eugene on beta 1.0.409
+(two annotated screenshots): the bottom bar was tall with the X at the far left; the result sheet was taller, with an empty top row, a small X at
+its top right and a second X over the left edge of Save to PC. "I think we should unify the bottom controls on the standby and share pages ... the
+same height. close x is moved to the same spot in line with the text on the right side. share with chat is shortened to 'share'". Now the phone
+extra's view has ONE bottom bar in every stage: the same height (64 px, was about 100 and 190 px), the stage's controls on the left (Take photo and
+Gallery; the globe button centred in the whole bar; nothing but the X while scanning; Save to PC, Share, Retake after the scan) and exactly one X at
+the right end of the same row, a 44 px target. The result sheet's X, its empty row and its buttons are gone; the tray is now only a sheet above the
+bar for a status line or the chat picker, and it is not shown when it has nothing to say. Cause of the overlap: the old tray covered the bar and
+carried its own X while the bar's X stayed under it. "Share to chat" is "Share" in all nine languages; the longer labels in French, German, Spanish
+and Italian were shortened so the three buttons and the X fit in one row at 320 px (measured with the app's own font). No public code changed. The
+Chromium layout test now checks, in 320 px (all nine languages) and 390 px: equal bar height across the four stages, one X at the right end in the
+row's middle, a tap at the X's centre and at each button's centre reaches only that element, no overlaps, no clipped label. Checked: public `HUD_PRIVATE_STYLES=0` tsc and
+build exit 0, full suite 2522 tests, 2520 pass / 0 fail / 2 skipped; private tsc and build exit 0, private suite 122 / 125 (the same 3 Sodium
+Haze goldens). Not checked on a phone.
+
 2026-12-17 UTC worker changelog-inapp (Codex GPT-6, `task_1853defb4eb9`): Settings > Help > What's new
 keeps the ten-entry preview and opens an offline full-screen changelog. The generated text covers all
 177 versions in 161 entries through 1.0.409. Close and browser Back return to the open Help card.
