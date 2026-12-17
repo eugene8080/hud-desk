@@ -458,6 +458,7 @@ export const zhHant: Record<Key, string> = {
   themeLight: '淺色',
   themeDark: '深色',
   themeSystem: '跟隨系統',
+  colourThemeLabel: '配色主題',
   filtersTitle: '篩選',
   filtersNote: '眼鏡上的工作階段清單使用相同的篩選。',
   resetTimeAria: '重設時間',

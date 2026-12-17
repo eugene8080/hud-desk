@@ -1,5 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { parseHTML } from 'linkedom';
+import { APP_THEMES, DEFAULT_THEME, FONTS, PALETTES, SYSTEM, shareDeclarations } from '../app/src/design/tokens.mjs';
+import { chartRulesFrom, fontFacesCss, shareCss } from '../app/src/design/share-css.mjs';
 
 // Only inert elements and geometry emitted by phone-company.ts may reach the print browser.
 const tags = new Set('p div section figure figcaption h5 table thead tbody tr th td ul li span svg g rect line circle path polyline polygon text title'.split(' '));
@@ -57,63 +59,28 @@ export function analysisLayout(report) {
   return { ...report, content, markdown, emailHtml };
 }
 
-// The phone and print use the same SVG classes and light chart palette. Only repository-owned CSS can style the pages.
+// The share page is part of the HUD Desk Design System (docs/design-system.md 'Shares'): the same tokens as the phone
+// (app/src/design/tokens.mjs: the active palette in the share theme, the system's fonts, sizes and chart roles), the
+// phone's own chart rules, and one stylesheet with the playground (app/src/design/share-css.mjs). Only repository-owned
+// CSS and fonts style the page; the fonts are embedded because the print page loads nothing from outside.
 const appStyle = readFileSync(new URL('../app/index.html', import.meta.url), 'utf8').match(/<style>([\s\S]+?)<\/style>/)?.[1] ?? '';
-const phoneCharts = [...appStyle.replace(/\/\*[\s\S]*?\*\//g, '').matchAll(/([^{}]+)\{([^{}]*)\}/g)]
-  .filter(([, selector]) => /\.cv(?:\b|[-])/.test(selector)).map(([rule]) => rule).join('\n');
-const css = `
-  @page { size: A4 portrait; margin: 0; }
-  * { box-sizing: border-box; }
-  :root { color-scheme: light; --surface: white; --text: #151515; --muted: #505050;
-    --line: #b0b0b0; --ctl-line: #a0a0a0; --accent: #0d6b3b; --bad-text: #b3261e;
-    --font-head: Arial, sans-serif; --font-value: Consolas, "Liberation Mono", monospace;
-    --head-weight: 700; --s1: 11.5px; --s2: 14px; }
-  html, body { margin: 0; background: var(--surface); color: var(--text); font: 13px/1.36 Arial, sans-serif;
-    -webkit-print-color-adjust: exact; print-color-adjust: exact; }
-  ${phoneCharts}
-  .sheet { width: 210mm; height: calc(297mm - 1px); padding: 9mm 10mm; display: flex;
-    flex-direction: column; break-after: page; overflow: hidden; }
-  .sheet:last-child { break-after: auto; }
-  header { flex: none; border-bottom: 1px solid var(--line); padding-bottom: 7px; margin-bottom: 10px; }
-  header h1 { font-size: 22px; line-height: 1.2; margin: 0 0 4px; overflow-wrap: anywhere; }
-  header p, footer, .note, .muted { color: var(--muted); font-size: 11.5px; }
-  p { margin: 0 0 3px; }
-  main.cv { flex: 1; min-height: 0; padding: 0; }
-  footer { flex: none; display: flex; align-items: flex-end; justify-content: space-between; gap: 14px;
-    border-top: 1px solid var(--line); padding-top: 6px; margin-top: 8px; overflow-wrap: anywhere; }
-  footer span:last-child { white-space: nowrap; }
-  .print-block { display: flow-root; margin-bottom: 9px; }
-  .print-row { display: grid; grid-template-columns: repeat(var(--columns, 2), minmax(0, 1fr)); gap: 16px; align-items: start; }
-  .print-row-three { --columns: 3; }
-  .print-row > *, .print-anr > * { min-width: 0; }
-  .print-row .cv-table + p { margin-top: 8px; }
-  .print-anr { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 6fr); gap: 4px 16px; align-items: start; }
-  .print-anr > :is(h5, p) { grid-column: 1 / -1; }
-  .print-anr .cv-anr-chart { margin-top: 0; }
-  .cv h5, .cv-intraday figcaption { margin-top: 4px; font-size: 21.5px; }
-  .cv-table { font-family: var(--font-head); font-size: 21.5px; line-height: 1.14; }
-  .cv-table :is(th, td) { padding-block: 1px; white-space: normal; overflow-wrap: anywhere; vertical-align: top; }
-  .print-row .cv-table td.num, .print-anr .cv-table td.num { white-space: nowrap; }
-  .cv-brokers-table :is(th, td) { overflow-wrap: break-word; }
-  .cv-brokers-table td:nth-child(4) { white-space: normal; }
-  .cv-brokers-table tbody tr:nth-child(even) { background: #f3f4f5; }
-  .cv-scroll, .cv-brokers-scroll { max-height: none; overflow: visible; }
-  figcaption { font-weight: 600; }
-  .cv-svg { max-height: 290px; }
-  .cv-svg text { font-size: 12px; }
-  .cv-svg .cv-val { font-family: var(--font-head); font-size: 15px; }
-  .cv-anr-svg { max-height: 360px; }
-  .cv .cv-legend { font-size: 21.5px; font-weight: 400; }
-  .cv .cv-legend.cv-legend-rows { display: flex; gap: 3px 12px; align-items: baseline; }
-  .cv .cv-legend-rows li { display: flex; gap: 4px; }
-  .cv-key { display: inline-block; margin-right: 3px; }
-  .cv-intraday .cv-source { margin-top: 2px; }
-`;
+const shareFonts = [...new Set([SYSTEM.type.uiFont, SYSTEM.type.valueFont])].map(id => FONTS[id]).filter(font => font.file)
+  .map(font => ({ family: font.family, weight: font.weight, format: font.file.endsWith('.woff2') ? 'woff2' : 'truetype',
+    base64: readFileSync(new URL(`../${font.file}`, import.meta.url)).toString('base64') }));
+const chartRules = chartRulesFrom(appStyle), fontFaces = fontFacesCss(shareFonts);
+// One stylesheet per colour theme, made when first asked for. A report names the phone's theme (report.palette, checked
+// against APP_THEMES by bridge/analysis-share.mjs); a report without one prints in the default theme.
+const sheets = new Map();
+export function shareSheet(palette) {
+  const id = APP_THEMES.includes(palette) ? palette : DEFAULT_THEME;
+  if (!sheets.has(id)) sheets.set(id, shareCss({ declarations: shareDeclarations(PALETTES[id], SYSTEM), theme: SYSTEM.share.theme, chartRules, fontFaces }));
+  return sheets.get(id);
+}
 
 export function analysisHtml(layout) {
-  return `<!doctype html><html data-theme="light"><head><meta charset="utf-8">
-    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'">
-    <title>${esc(layout.title)}</title><style>${css}</style></head><body>
+  return `<!doctype html><html data-theme="${SYSTEM.share.theme}"><head><meta charset="utf-8">
+    <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src data:">
+    <title>${esc(layout.title)}</title><style>${shareSheet(layout.palette)}</style></head><body>
     <template id="sheet"><article class="sheet"><header><h1>${esc(layout.title)}</h1><p>${esc(layout.subtitle)}</p></header>
       <main class="cv"></main><footer><span>${esc(layout.source)}</span><span>24 / 24</span></footer></article></template>
     <template id="content">${layout.content}</template></body></html>`;

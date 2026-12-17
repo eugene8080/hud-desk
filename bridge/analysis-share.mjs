@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { MarketsError } from './markets.mjs';
 import { exportFileName } from './reader-export.mjs';
 import { analysisLayout } from './analysis-layout.mjs';
+import { APP_THEMES } from '../app/src/design/tokens.mjs';
 import { analysisBrowser, printAnalysis, PRINT_ATTACHMENT_LIMIT } from './analysis-print.mjs';
 
 export const ANALYSIS_INPUT_LIMIT = 2 * 1024 * 1024;
@@ -88,7 +89,9 @@ export function analysisShareRoutes({ chat, mail, printer = printAnalysis, hasPr
   return {
     'GET /api/markets/share': async () => {
       const [whatsapp, accounts] = await Promise.all([ownChat(), mailboxes()]);
-      return { whatsapp: Boolean(whatsapp), accounts, print: Boolean(hasPrinter()) };
+      // palettes: the colour themes a share can print in (the phone sends its own only when listed here: an older
+      // bridge without this list refuses the extra report field).
+      return { whatsapp: Boolean(whatsapp), accounts, print: Boolean(hasPrinter()), palettes: [...APP_THEMES] };
     },
     'POST /api/markets/share': (query, input) => {
       const keys = Object.keys(input ?? {}).sort().join(',');
@@ -97,7 +100,9 @@ export function analysisShareRoutes({ chat, mail, printer = printAnalysis, hasPr
           !['email', 'whatsapp'].includes(target) || !['pdf', 'images', 'text'].includes(format) ||
           (target === 'email' && (typeof account !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(account))) ||
           typeof sendId !== 'string' || !/^[A-Za-z0-9-]{8,54}$/.test(sendId) ||
-          !report || Object.keys(report).length !== Object.keys(fields).length + Number(Object.hasOwn(report, 'caption')) ||
+          !report || Object.keys(report).length !== Object.keys(fields).length + Number(Object.hasOwn(report, 'caption')) +
+            Number(Object.hasOwn(report, 'palette')) ||
+          (Object.hasOwn(report, 'palette') && !APP_THEMES.includes(report.palette)) ||
           (Object.hasOwn(report, 'caption') && (typeof report.caption !== 'string' || report.caption.length > 300 ||
             !report.caption.isWellFormed() || !report.caption.includes('{pages}'))) ||
           Object.entries(fields).some(([key, max]) => typeof report[key] !== 'string' || !report[key].trim() || report[key].length > max)) {

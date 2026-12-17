@@ -9,6 +9,7 @@ import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { loadI18n } from './load-i18n.mjs';
+import { FIXED } from '../app/src/design/tokens.mjs';
 
 const load = (name, context = {}) => {
   const exports = {};
@@ -492,7 +493,9 @@ test('cover: the key focus stays with the page when it opens and closes; the cov
   assert.doesNotMatch(source, /\.focus\(|tabIndex|'key(down|up)'/);
   // Its CSS: black over everything, no scroll, zoom, selection or long-press menu.
   const rule = css.slice(css.indexOf('.black-cover {'), css.indexOf('}', css.indexOf('.black-cover {')));
-  for (const part of ['position: fixed', 'inset: 0', 'background: #000000', 'touch-action: none', 'user-select: none', '-webkit-touch-callout: none']) {
+  // The black is the design system's fixed blackout colour (app/src/design/tokens.mjs), pure black in both themes.
+  assert.equal(FIXED.blackout, '#000000');
+  for (const part of ['position: fixed', 'inset: 0', 'background: var(--fixed-blackout)', 'touch-action: none', 'user-select: none', '-webkit-touch-callout: none']) {
     assert.ok(rule.includes(part), part);
   }
 });

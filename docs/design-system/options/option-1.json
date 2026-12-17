@@ -1,0 +1,97 @@
+{
+  "name": "Option 1",
+  "note": "Eugene's export of 2026-12-17 09:20 UTC (based on Current), with the analyst chart in Bloomberg colours (his request of 2026-12-18).",
+  "basedOn": "current",
+  "colours": {
+    "dark": {
+      "ground": "#000000",
+      "surface": "#161616",
+      "surface2": "#262626",
+      "rule": "#2a2a2a",
+      "ruleStrong": "#7a7a7a",
+      "text": "#f2f2f2",
+      "muted": "#a8a8a8",
+      "accent": "#5fd38d",
+      "accentInk": "#000000",
+      "positive": "#38d26f",
+      "positiveText": "#38d26f",
+      "negative": "#ff5f56",
+      "negativeText": "#ff5f56",
+      "neutral": "#8a8a8a",
+      "warn": "#ffb000",
+      "warnText": "#ffb000",
+      "series1": "#3987e5",
+      "series2": "#199e70",
+      "series3": "#9085e9",
+      "series4": "#d55181",
+      "series5": "#c98500",
+      "series6": "#7a7a7a"
+    },
+    "light": {
+      "ground": "#f2f2f0",
+      "surface": "#ffffff",
+      "surface2": "#ebebea",
+      "rule": "#e2e2e0",
+      "ruleStrong": "#8a8a88",
+      "text": "#121212",
+      "muted": "#5b5b59",
+      "accent": "#0d6b3b",
+      "accentInk": "#ffffff",
+      "positive": "#129a4a",
+      "positiveText": "#129a4a",
+      "negative": "#ff5f56",
+      "negativeText": "#b3261e",
+      "neutral": "#8a8a88",
+      "warn": "#ffb000",
+      "warnText": "#8a5300",
+      "series1": "#2a78d6",
+      "series2": "#1baf7a",
+      "series3": "#6250d6",
+      "series4": "#e87ba4",
+      "series5": "#eda100",
+      "series6": "#8a8a88"
+    }
+  },
+  "system": {
+    "type": {
+      "uiFont": "system-sans",
+      "valueFont": "system-sans",
+      "s1": 12,
+      "s2": 14.5,
+      "s3": 16.5,
+      "s4": 20,
+      "weightBody": 400,
+      "weightStrong": 600,
+      "weightHead": 650
+    },
+    "button": {
+      "style": "ghost",
+      "radius": 16,
+      "height": 44,
+      "padX": 8,
+      "gap": 8,
+      "weight": 700
+    },
+    "card": {
+      "style": "raised",
+      "radius": 4,
+      "padY": 10,
+      "padX": 10,
+      "gap": 8
+    },
+    "spacing": {
+      "side": 12,
+      "row": 44,
+      "control": 30,
+      "gap": 2,
+      "ctlRadius": 6
+    },
+    "chart": {
+      "barRadius": 0,
+      "barWidth": 90,
+      "gridWeight": 0.5,
+      "labels": "above",
+      "anr": "bloomberg"
+    }
+  }
+}

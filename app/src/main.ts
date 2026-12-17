@@ -67,6 +67,7 @@ import { fitHeader, keyButtonClass, KEY_WARN_KEY, type KeyState } from './phone-
 import { AWAKE_TEXT, createAwakeVideo, createKeyAwake, KEY_AWAKE_KEY, type AwakeStatus, type WakeLockLike } from './key-awake';
 import { createBlackCover } from './black-cover';
 import { createTheme, THEME_KEY } from './theme';
+import { COLOUR_THEME_KEY, createColourTheme } from './colour-theme';
 import { DEMO_CODE, HUD_LICENCE_KEY, HUD_LICENCE_PICKS_KEY, enterDemo, isDemoCode, leaveDemo, preferenceStore, readSlot, type PairingStore } from './demo-mode';
 import {
   PREMIUM_BUY_URL, PREMIUM_PACK_PRICES, parseLicencePicks, premiumStylePrice,
@@ -15258,6 +15259,14 @@ async function main() {
     save: pref => prefs.set(THEME_KEY, pref),
   });
   void theme.start().catch(e => diag((e as Error).message));
+  // The colour theme (Settings > Appearance; app/src/colour-theme.ts): only html[data-palette], the CSS is in the page.
+  void createColourTheme({
+    doc: document,
+    win: typeof window === 'undefined' ? undefined : window,
+    load: () => prefs.get(COLOUR_THEME_KEY),
+    save: id => prefs.set(COLOUR_THEME_KEY, id),
+    changed: () => syncPickRows(),
+  }).start().catch(e => diag((e as Error).message));
   strip = createGlassesStrip({
     doc: document,
     sceneUrl,

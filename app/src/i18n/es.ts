@@ -456,6 +456,7 @@ export const es: Record<Key, string> = {
   themeLight: 'Claro',
   themeDark: 'Oscuro',
   themeSystem: 'Sistema',
+  colourThemeLabel: 'Tema de color',
   filtersTitle: 'Filtros',
   filtersNote: 'La lista de sesiones de las gafas usa los mismos filtros.',
   resetTimeAria: 'Hora de reinicio',
