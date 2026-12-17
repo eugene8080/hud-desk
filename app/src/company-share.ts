@@ -29,7 +29,7 @@ export const companyShareLabel = (choice: CompanyShareDestination) =>
 export const companyShareSent = (choice: CompanyShareDestination) =>
   t(choice.target === 'whatsapp' ? 'marketsShareSentWhatsApp' : 'marketsShareSentEmail');
 export const companyShareFallback = (choice: CompanyShareDestination, format: CompanyShareFormat) =>
-  choice.target === 'whatsapp' && format === 'images' ? t('marketsShareWhatsAppPdf') : '';
+  choice.target === 'whatsapp' && format === 'images' ? t('marketsShareWhatsAppImage') : '';
 export const companyShareDestinations = (options: CompanyShareOptions): CompanyShareDestination[] => [
   ...(options.whatsapp ? [{ target: 'whatsapp' as const }] : []),
   ...options.accounts.map(({ id, address }) => ({ target: 'email' as const, account: id, address })),

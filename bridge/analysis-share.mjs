@@ -33,13 +33,14 @@ export function analysisShareRoutes({ chat, mail, printer = printAnalysis, hasPr
         else text = Buffer.byteLength(report.attached) <= selectedChat.limits.caption ? report.attached : '';
       }
     } else {
-      const actual = format === 'images' && !selectedChat ? 'images' : 'pdf';
+      const actual = format === 'images' && selectedChat ? 'image-sheet' : format;
       const printed = await printer(layout, actual);
       if (!printed.length || printed.reduce((sum, bytes) => sum + bytes.length, 0) > PRINT_ATTACHMENT_LIMIT) {
         throw new MarketsError('analysis-size', 413);
       }
-      files = printed.map((bytes, i) => file(actual === 'pdf' ? report.name : `${report.name} ${i + 1}-of-${printed.length}`,
+      files = printed.map((bytes, i) => file(actual === 'images' ? `${report.name} ${i + 1}-of-${printed.length}` : report.name,
         actual === 'pdf' ? 'pdf' : 'png', bytes));
+      if (actual === 'image-sheet') files[0].asDocument = true;
     }
     const id = `analysis-${sendId}`;
     try {
@@ -48,7 +49,7 @@ export function analysisShareRoutes({ chat, mail, printer = printAnalysis, hasPr
         file: files.length ? async () => files[0] : null,
       });
       return await mail.selfAttachment(account, {
-        subject: exportFileName(report.name, 'txt').slice(0, -4), text, files,
+        subject: exportFileName(report.name, 'txt').slice(0, -4), text, files, ...(format === 'text' && { html: layout.emailHtml }),
       }, id);
     } catch (error) {
       throw new MarketsError(error.code ?? 'internal', error.status ?? 500);

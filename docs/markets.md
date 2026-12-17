@@ -898,11 +898,12 @@ remembers the last format across phone and glasses. Each share sends one email o
 WhatsApp message.
 
 - **PDF** sends one searchable A4 portrait document with vector charts.
-- **A4 images** attaches all pages as PNGs to one email. Beeper accepts one attachment per
-  message, so WhatsApp receives the same pages together as a PDF. The review shows this.
-- **Text (Markdown)** puts the tables and source in the email body and attaches a Markdown
-  copy. It explains that the charts are omitted. WhatsApp receives the text in the message
-  when it fits. Longer reports go as one Markdown attachment.
+- **A4 images** attaches separate PNG pages to one email. WhatsApp receives the same A4
+  pages together as one PNG document, with the page boundaries kept.
+- **Text (Markdown)** puts the tables and source in the email body with a Markdown
+  attachment. The HTML email uses monospace tables that scroll sideways when needed.
+  WhatsApp receives the tables in monospace code blocks. Longer reports go as one
+  Markdown attachment. The text explains that the charts are omitted.
 
 PDF and PNG use the same layout with the ticker, company name, date, page numbers and source
 data time on each page. Broker tables continue at row boundaries with the column headings

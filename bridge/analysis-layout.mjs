@@ -31,6 +31,7 @@ export function analysisLayout(report) {
   const description = markdownLine(report.subtitle);
   const widths = row => row.map(cell => [...cell].length);
   const tables = [];
+  const emailTables = [];
   for (const table of all.querySelectorAll('table')) {
     const rows = Array.from(table.querySelectorAll('tr'), tr => Array.from(tr.children, cell =>
       line(cell.textContent).replaceAll('`', "'")));
@@ -39,12 +40,21 @@ export function analysisLayout(report) {
     const heading = table.closest('section')?.querySelector('h5') || table.closest('figure')?.querySelector('figcaption');
     const tableRows = rows.map(row => row.map((cell, index) => cell + ' '.repeat(sizes[index] - [...cell].length)).join('  ').trimEnd());
     if (table.querySelector('thead')) tableRows.splice(1, 0, sizes.map(size => '-'.repeat(Math.max(1, size))).join('  '));
-    tables.push([heading && `## ${markdownLine(heading.firstChild?.textContent ?? heading.textContent)}`, '```', ...tableRows, '```'].filter(Boolean).join('\n'));
+    const title = heading ? line(heading.firstChild?.textContent ?? heading.textContent) : '';
+    tables.push([title && `## ${markdownLine(title)}`, '```', ...tableRows, '```'].filter(Boolean).join('\n'));
+    // Gmail rewrites white-space: pre to pre-wrap. Explicit row breaks and nonbreaking padding
+    // keep the columns aligned after sanitization, including in a narrow mobile message pane.
+    const pre = "font-family:Consolas,Menlo,'Courier New',monospace;font-size:12px;line-height:1.4;white-space:pre;overflow:auto;max-width:100%";
+    const emailRows = tableRows.map(row => `<span style="white-space:nowrap">${esc(row).replaceAll(' ', '&nbsp;')}</span>`).join('<br>');
+    emailTables.push(`${title ? `<h2 style="font-size:16px">${esc(title)}</h2>` : ''}<pre style="${pre}">${emailRows}</pre>`);
   }
-  const facts = Array.from(all.querySelectorAll('.cv > .cv-facts'), p => markdownLine(p.textContent));
-  const markdown = [`# ${markdownLine(report.title)}`, description, ...facts, ...tables,
+  const facts = Array.from(all.querySelectorAll('.cv > .cv-facts'), p => line(p.textContent));
+  const markdown = [`# ${markdownLine(report.title)}`, description, ...facts.map(markdownLine), ...tables,
     markdownLine(report.omitted), markdownLine(report.source)].filter(Boolean).join('\n\n') + '\n';
-  return { ...report, content, markdown };
+  const intro = [report.subtitle, ...facts].filter(Boolean).map(value => `<p>${esc(value)}</p>`).join('');
+  const emailHtml = `<h1 style="font-size:20px">${esc(report.title)}</h1>${intro}${emailTables.join('')}`
+    + `<p>${esc(report.omitted)}</p><p>${esc(report.source)}</p>`;
+  return { ...report, content, markdown, emailHtml };
 }
 
 // The phone and print use the same SVG classes and light chart palette. Only repository-owned CSS can style the pages.

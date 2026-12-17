@@ -96,6 +96,29 @@ export async function printAnalysis(layout, format) {
       if (bytes.length > PRINT_ATTACHMENT_LIMIT) throw new MarketsError('analysis-size', 413);
       return [bytes];
     }
+    if (format === 'image-sheet') {
+      // Beeper accepts one attachment. Preserve the A4 page boundaries in a single PNG, using
+      // additional columns for long reports so the capture stays within Chromium's texture bounds.
+      const { result } = await send('Runtime.evaluate', { returnByValue: true, expression: `(() => {
+        const sheets = Array.from(document.querySelectorAll('.sheet'));
+        const columns = Math.ceil(sheets.length / 6);
+        document.body.style.display = 'grid';
+        document.body.style.gridTemplateColumns = 'repeat(' + columns + ', 210mm)';
+        const { width, height } = sheets[0].getBoundingClientRect();
+        return { x: 0, y: 0, width: width * columns, height: height * Math.ceil(sheets.length / columns) };
+      })()` });
+      const clip = result.value;
+      const capture = async scale => {
+        const { data } = await send('Page.captureScreenshot', {
+          format: 'png', clip: { ...clip, scale }, captureBeyondViewport: true,
+        });
+        return Buffer.from(data, 'base64');
+      };
+      let bytes = await capture(pages.length <= 6 ? 1 : 0.5);
+      if (bytes.length > PRINT_ATTACHMENT_LIMIT && pages.length <= 6) bytes = await capture(0.5);
+      if (bytes.length > PRINT_ATTACHMENT_LIMIT) throw new MarketsError('analysis-size', 413);
+      return [bytes];
+    }
     const images = [];
     let size = 0;
     for (const clip of pages) {

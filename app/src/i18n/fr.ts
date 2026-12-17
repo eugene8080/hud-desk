@@ -1031,7 +1031,7 @@ export const fr: Record<Key, string> = {
   marketsShareImageFailed: "Impossible de préparer l’analyse.",
   marketsShareImages: "Images A4",
   marketsShareMarkdown: "Texte (Markdown)",
-  marketsShareWhatsAppPdf: "WhatsApp accepte une pièce jointe. Les pages A4 seront envoyées en PDF.",
+  marketsShareWhatsAppImage: "Les pages A4 seront envoyées dans un seul fichier PNG.",
   marketsShareNoPrinter: "Connectez un pont équipé de Chrome ou Edge pour envoyer des PDF ou des images.",
   marketsShareTooLarge: "L’analyse est trop volumineuse pour être envoyée.",
   marketsShareChartsOmitted: "Les graphiques sont omis de cette version texte.",

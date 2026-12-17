@@ -1403,7 +1403,7 @@ test('Markets share on glasses picks and remembers a format, confirms a self des
   assert.match(choices, /Email to me/);
   await h.pickRow(1);
   assert.match(voiceBody(h), /For your own use/);
-  assert.match(voiceBody(h), /sent as a PDF/);
+  assert.match(voiceBody(h), /one PNG file/);
   assert.equal(sends.length, 0);
   await h.tap();
   assert.match(voiceBody(h), /Sent to your WhatsApp/);
@@ -1422,6 +1422,16 @@ test('Markets share on glasses picks and remembers a format, confirms a self des
   await h.tap();
   assert.match(voiceBody(h), /fixture refusal/);
   assert.equal(sends[1].account, 'work');
+  assert.equal(sends[1].format, 'pdf');
+  await h.back();
+  await h.back();
+  await h.back();
+  fail = false;
+  await h.menu(1153);
+  await h.pickRow(3);
+  await h.pickRow(1);
+  await h.tap();
+  assert.equal(sends[2].format, 'text');
   await h.back();
   await h.back();
   await h.back();

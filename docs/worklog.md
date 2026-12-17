@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-17 UTC worker share-analysis format fix (Codex GPT-6, task `task_2d49d62ec934`): Beta 1.0.411 forwarded
+the selected format from phone and G2. The bridge had turned WhatsApp Images into PDF because the send API has one
+attachment. It now sends the complete A4 layout in one PNG document. Email still attaches the A4 pages individually
+to one message. Markdown email carries plain text and a monospace HTML alternative alongside the original attachment.
+The Demo PNG measured 1,587 by 8,972 pixels and 660,450 bytes. Orca preview checked desktop and 360 px mobile widths
+with Gmail's documented whitespace rewrite. The wide broker table scrolled horizontally with rows intact.
+Focused tests covered format selection, final attachment MIME types, Markdown fences and MIME alternatives.
+TypeScript and app build passed. Full suite recorded 2,524 passes, zero failures and two skips.
+Bridge version 1.0.412. Live Gmail and WhatsApp clients await the device check.
+
 2026-12-18 UTC beta 1.0.411 (bridge 1.0.411): merged share-analysis follow-up (Codex, 43ae4be1): one self-only delivery per Markets share as PDF (default; A4 pages printed on the PC), A4 PNG pages or Markdown; Email to me lists every connected mailbox, chosen by account id (worker Demo sizes: PDF 4 pages 304,887 bytes, 4 PNGs 661,540, Markdown 3,542). Merged hud-live follow-up (Codex, 01eb2830): Settings > HUD home Chat/Code names (Full or Initials) and Code label (Workspace or Session); identical Coding previews from two sessions of one worktree collapsed, different ones numbered (bridge target lowered from 1.0.412 to this release). Merged overlay-flow follow-up 3 (private ebb87e3; public worklog squashed as 061b58c8): one 64 px bottom bar in every stage, one X at the right, Share. Private tests updated for the two new HUD settings rows (private 3276b8a). Eugene 2026-12-18: betas continue; public Even Hub publishing waits for the FMP affiliate link. Checked: tsc, full suite 2526 tests 2524 pass / 0 fail, private 122/125 (same 3 Sodium Haze image failures). Bridge restarted.
 
 2026-12-17 UTC worker HUD labels (Codex GPT-6, `task_69e11ef9f302`): Settings > HUD home adds compact,

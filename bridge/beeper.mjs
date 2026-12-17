@@ -168,9 +168,12 @@ function permitted(method, path, body, query) {
       if (method === 'POST' && (sameKeys(body, ['attachment']) ||
           (sameKeys(body, ['text', 'attachment']) && text(body.text) && utf8Length(body.text) <= MAX_SHARE_TEXT_BYTES))) {
         const { attachment } = body;
-        if (sameKeys(attachment, ['uploadID', 'fileName', 'mimeType']) && uploadId(attachment.uploadID) &&
+        const document = sameKeys(attachment, ['uploadID', 'fileName', 'mimeType', 'type']) &&
+          attachment.type === 'file' && attachment.mimeType === 'image/png';
+        if ((sameKeys(attachment, ['uploadID', 'fileName', 'mimeType']) || document) && uploadId(attachment.uploadID) &&
             shareFileName(attachment.fileName) && SHARE_TYPES.has(attachment.mimeType)) {
-          const file = { uploadID: attachment.uploadID, fileName: attachment.fileName, mimeType: attachment.mimeType };
+          const file = { uploadID: attachment.uploadID, fileName: attachment.fileName, mimeType: attachment.mimeType,
+            ...(document && { type: 'file' }) };
           return JSON.stringify(Object.hasOwn(body, 'text') ? { text: body.text, attachment: file } : { attachment: file });
         }
       }
@@ -630,7 +633,8 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
         if (bytes.length > MAX_SHARE_FILE_BYTES) throw new BeeperError('file over 50 MB', 413);
         const uploaded = await request('POST', uploadPath, { body: { content: bytes.toString('base64'), fileName: name, mimeType } });
         if (!uploadId(uploaded?.uploadID) || uploaded.error) throw new BeeperError('upload-failed', 502);
-        attachment = { uploadID: uploaded.uploadID, fileName: name, mimeType };
+        attachment = { uploadID: uploaded.uploadID, fileName: name, mimeType,
+          ...(upload.asDocument === true && mimeType === 'image/png' && { type: 'file' }) };
       }
       let sent;
       try {
