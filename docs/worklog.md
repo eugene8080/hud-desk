@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-18 UTC beta 1.0.411 (bridge 1.0.411): merged share-analysis follow-up (Codex, 43ae4be1): one self-only delivery per Markets share as PDF (default; A4 pages printed on the PC), A4 PNG pages or Markdown; Email to me lists every connected mailbox, chosen by account id (worker Demo sizes: PDF 4 pages 304,887 bytes, 4 PNGs 661,540, Markdown 3,542). Merged hud-live follow-up (Codex, 01eb2830): Settings > HUD home Chat/Code names (Full or Initials) and Code label (Workspace or Session); identical Coding previews from two sessions of one worktree collapsed, different ones numbered (bridge target lowered from 1.0.412 to this release). Merged overlay-flow follow-up 3 (private ebb87e3; public worklog squashed as 061b58c8): one 64 px bottom bar in every stage, one X at the right, Share. Private tests updated for the two new HUD settings rows (private 3276b8a). Eugene 2026-12-18: betas continue; public Even Hub publishing waits for the FMP affiliate link. Checked: tsc, full suite 2526 tests 2524 pass / 0 fail, private 122/125 (same 3 Sodium Haze image failures). Bridge restarted.
+
 2026-12-17 UTC worker HUD labels (Codex GPT-6, `task_69e11ef9f302`): Settings > HUD home adds compact,
 localized Chat/Code names and Code label rows. Defaults are Full and Workspace. The previous preview reader
 emitted one row per session handle, so distinct handles in a worktree with the same newest assistant text

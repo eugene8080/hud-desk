@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-17. Current beta: **1.0.410**. Finance publication uses the approved 1.0.300 build and its `store/screenshots/portal-1298/` set. The copy below describes the seven released styles.
+Updated: 2026-12-17. Current beta: **1.0.411**. Finance publication uses the approved 1.0.300 build and its `store/screenshots/portal-1298/` set. The copy below describes the seven released styles.
 
 Open this file when you update a release in Even Hub:
 
@@ -829,5 +829,5 @@ Novedades desde 1.0.233: la pantalla HUD ofrece siete estilos y muestra la hora,
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.410: The full changelog opens inside the app, and links that would leave the app show the address to copy instead.
+1.0.411: Markets share: one PDF (or page images, or text) in one message, to any of your connected mailboxes or your WhatsApp. HUD home: show chat and coding names as initials to fit more of each message.
 <!-- whatsnew:end -->

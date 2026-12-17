@@ -7,6 +7,11 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.411 — 2026-12-17
+
+- Markets share: one PDF (or page images, or text) in one message, to any of your connected mailboxes or your WhatsApp.
+- HUD home: show chat and coding names as initials to fit more of each message.
+
 ## 1.0.410 — 2026-12-17
 
 - The full changelog opens inside the app, and links that would leave the app show the address to copy instead.

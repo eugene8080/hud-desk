@@ -12,6 +12,16 @@ export const RECENT_CHANGELOG_COUNT = 10;
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "1.0.411",
+    "date": "2026-12-17",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "Markets share: one PDF (or page images, or text) in one message, to any of your connected mailboxes or your WhatsApp.",
+      "HUD home: show chat and coding names as initials to fit more of each message."
+    ]
+  },
+  {
     "version": "1.0.410",
     "date": "2026-12-17",
     "publicRelease": false,
