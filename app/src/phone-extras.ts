@@ -51,8 +51,9 @@ export type PhoneExtraHost = {
   explosion?: { durationMs: number; prepare(): void; frame(ms: number): { w: number; h: number; px: Uint8Array }; boom(): void; stop(): void };
   // Send a picture to a chat (chat-share.ts, bridge Messaging): offered() when the bridge has Messaging; picker() returns
   // the host's chat picker with its review and Send (phone-chat.ts sendToChatView) for one PNG. done: sent or failed;
-  // close: Cancel or Close.
-  chat?: { offered(): boolean; picker(png: Uint8Array, name: string, done: (result: 'chat' | 'chat-failed') => void, close: () => void): HTMLElement };
+  // close: Cancel or Close. A sent message calls done('chat', target) and the picker then shows nothing more (the extra leaves its
+  // screen in that one tap); a failed send stays in the picker with its reason (2026-12-18).
+  chat?: { offered(): boolean; picker(png: Uint8Array, name: string, done: (result: 'chat' | 'chat-failed', target?: string) => void, close: () => void): HTMLElement };
 };
 
 export type PhoneExtraInstance = {

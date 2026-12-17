@@ -78,7 +78,7 @@ import { createPhoneExtras, type PhoneExtras, type PhoneImage } from './phone-ex
 import { sceneUrl } from './scene-assets';
 import { canvasPng, drawGlassesShot, shotName, type ShotCanvas } from './glasses-shot';
 import { sharePictureNote, SHARE_FOOTER_KEY } from './share';
-import { chatShareError, chatShareGlassesReview, chatShareMessage } from './chat-share';
+import { chatShareError, chatShareGlassesReview, chatShareMessage, chatTarget } from './chat-share';
 import { syncPickRows } from './pick-rows';
 import { syncWidgetKey } from './widget-key';
 import { FINE_FONTS, FINE_TILES, fineMenuLabel, fineLabel, compareSampleStart, NATIVE_SIZE, fitMarkdownTables, pixelTableFit, nativeTableFit, type TableFit, scannerCells, fineLayout, fineMeasure, fineCells, renderFineScreen, renderFontComparison, renderBackgroundComparison, type FindMark, fontSample, FONTS_BY_SIZE, captionTiles, labelTiles, renderKeysPage, renderTextPage, renderUsagePage, fineListLayout, fineListBase, fineListTiles, type FineList, type UsagePage, inkByte, INK_MAX, nativeTextColor, parseInk, scaleGlassPixels, DEFAULT_TURN_BACKGROUND, TURN_BACKGROUNDS, parseTurnBackground, turnBackgroundLabel, type FineFont, type FineStatus, type TurnBackground } from './fine-text';
@@ -15245,7 +15245,8 @@ async function main() {
               const result = await api.chat.shareImage(target.id, png, sendId, name);
               if (!result.ok) throw new Error(tr('readerNotDone'));
             },
-            done,
+            done: (result, target) => done(result, target ? chatTarget(target) : undefined),
+            leaveOnSent: true,
             close,
           }),
         },

@@ -33,6 +33,22 @@ TypeScript and the app build passed. Full suite passed with 2,500 tests, 0 failu
 Bridge version 1.0.407 is set for the next app release. No beta, push or bridge restart. Delivery to real
 accounts and rendering in the Even Android WebView await the phone and G2 check.
 
+2026-12-18 UTC worker overlay-flow, follow-up 3 (Claude Sonnet 5.5, task `task_ad79d28ba05f`, continued; same branch, main merged, not
+released, no push). Eugene on beta 1.0.406 (screenshots): after a scan, Share to chat showed "Sent to ..." with a Close button and then the
+result bar again, so leaving took Send + Close + X; and on the photo screen in Standby an empty ring sat in the centre while the small
+globe was drawn on top of the X, so tapping X started the scan. (1) Send now sends and closes the whole view in one tap, back on Settings
+where Open was, with a short toast ("Sent to <chat>"); Save to PC the same ("Saved on the PC"). A failed send or save stays in the view with
+the reason and a retry (Send keeps its send id); while sending the button shows "Sending..." and repeat taps do nothing. Public hook:
+`app/src/phone-chat.ts` `sendToChatView` gains `leaveOnSent` and `done(result, chat)`; `app/src/phone-extras.ts` `chat.picker` `done` carries the
+chat's name; `app/src/main.ts` passes it. The Reader share panel and the glasses picture sheet keep their own "Sent to ..." sheet. New test
+`tests/chat-send-leave.test.mjs`. (2) Cause of the globe on the X: the view's blanket rule for full-screen canvases also matched the globe canvas
+inside the bar's centre button; being absolute it left the button and landed at the bar's left edge (a positioned ancestor), leaving the ring
+empty. Fix: the rule now targets only the view's own canvases, the globe canvas is static inside its button, and the X sits above everything with
+its 44 px target. A real-browser test (headless Chromium, 320 and 390 px, four stages) checks the globe is a child of the centre button, inside
+the ring, and that elementFromPoint at and around the X's centre is the X; it fails on the old CSS (checked). Checked: public
+`HUD_PRIVATE_STYLES=0` tsc and build exit 0, full suite 2496 tests, 2494 pass / 0 fail / 2 skipped; private tsc and build exit 0, private
+suite 122 / 125 (the same 3 Sodium Haze goldens). Also removed a private test file name from the previous entry. Not checked on a phone.
+
 2026-12-18 UTC beta 1.0.406 (bridge unchanged, 1.0.397): merged overlay-flow follow-up (Claude Sonnet 5.5, ef220500, squashed as b3f46d9c so no private name enters public history; private 9f40964): the phone extra scan runs on the glasses' power-level plan (same frames, pace, sound, explosion; about 10 s, 20 s with the maximum). Built with the private library. Checked: tsc, full suite 2493 tests 2491 pass / 0 fail / 2 skipped, private 116/119 (same 3 Sodium Haze image failures as before the merge). Changelog: Fixes and polish.
 
 2026-12-18 UTC worker overlay-flow, follow-up 2 (Claude Sonnet 5.5, task `task_ad79d28ba05f`; same branch, main merged, not released,
@@ -45,6 +61,7 @@ extra's own run takes the same plan through the host (`phone-extras.ts` `powerRu
 style's own: 145 ms single tile and Sodium bands, 125 ms Smoked Twin). Durations (nominal, from the plan): 10.0 s at 145 ms, 8.6 s at
 125 ms, and for 200,000,000 plus 10 s of explosion = 20.0 s; on the glasses BLE lag makes a run a little longer (Eugene: 10-15 s;
 the animator drops frames but lands the last, so the phone's clock matches the nominal length, not the lag). The sound takes the plan's
+pace. Tests: `tests/power-explosion.test.mjs` (plan), the private library's flow tests (fake clock: same frames, phase order
 pace. Tests: `tests/power-explosion.test.mjs` (plan), the private flow test (fake clock: same frames, phase order
 and end as the plan; sound scheduled through the whole count-up; close mid-scan stops sound and explosion and shows no result bar).
 Checked: public `HUD_PRIVATE_STYLES=0` tsc and build exit 0, full suite 2491 pass / 0 fail / 2 skipped; private tsc and build exit
