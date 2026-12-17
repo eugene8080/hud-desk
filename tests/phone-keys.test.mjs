@@ -75,6 +75,8 @@ function phoneModule(document, usage) {
   modules['./markets'] = load('markets.ts', { Intl, require: name => name === './i18n' ? i18n : modules[name] });
   modules['./phone-key-field'] = load('phone-key-field.ts', {});
   modules['./phone-card'] = load('phone-card.ts', { document });
+  modules['./chesly'] = load('chesly.ts', { require: name => modules[name] });
+  modules['./phone-chesly'] = load('phone-chesly.ts', { document, require: name => name === './i18n' ? i18n : modules[name] });
   modules['./phone-markets'] = load('phone-markets.ts', { document, require: name => name === './i18n' ? i18n : modules[name] });
   modules['./coding-board'] = load('coding-board.ts', { require: () => i18n });
   modules['./phone-coding-board'] = load('phone-coding-board.ts', { document, require: name => modules[name] });

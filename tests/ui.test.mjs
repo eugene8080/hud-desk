@@ -206,6 +206,12 @@ const aiPhoneExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/ai-phone.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
   { exports: aiPhoneExports, TextEncoder, TextDecoder, Response, ReadableStream, AbortSignal, crypto, btoa,
     require: name => name === './phone-key-field' ? marketModules['./phone-key-field'] : name === './voice-intent' ? voiceIntentExports : offlineStoreExports });
+// Chesly (2026-12-17): the phone-side Messaging and Email source, the real module. The glasses tests never hold a key, so
+// it stays idle (hasKey false) and the bridge sources run as before; tests/chesly.test.mjs covers it with fakes.
+const cheslyExports = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/chesly.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
+  { exports: cheslyExports, TextEncoder, TextDecoder, URL, URLSearchParams, AbortController, Response, fetch: () => { throw new Error('Unexpected fetch'); },
+    require: name => name === './phone-key-field' ? marketModules['./phone-key-field'] : name === './sort' ? sortExports : {} });
 const offlineSyncExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/offline-sync.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
   { exports: offlineSyncExports, setTimeout, require: () => offlineStoreExports });
@@ -428,6 +434,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './voice-funnel': voiceFunnelExports,
     './voice-mishearings': voiceMishearingsExports,
     './ai-chat': aiExports,
+    './chesly': cheslyExports,
     './ai-calendar': aiCalendarExports,
     './ai-phone': options.phoneAiBackend ? {
       ...aiPhoneExports,
@@ -10796,7 +10803,8 @@ test('phone filters and glasses share one saved selection and redraw each other'
   // Read marks are saved on every list load; these tests check the filter writes only.
   h.bridge.setLocalStorage = async (storedKey, value) => { const key = storedKey.replace(/^demo:/, ''); if (key !== 'coding-seen') saved.push([key, value]); };
   // Demo start reports the connection to the phone page.
-  assert.deepEqual(h.phoneCalls[0], ['connection', 'demo']);
+  // Chesly's status callback may render the phone page once before the connection is reported (no key: nothing to show).
+  assert.deepEqual(h.phoneCalls.find(call => call[0] === 'connection'), ['connection', 'demo']);
   assert.deepEqual(h.bridgeUpdates, [false], 'Demo never shows the bridge notice');
   const phone = h.phone();
   const f0 = phone.filters();

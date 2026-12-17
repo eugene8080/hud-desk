@@ -36,6 +36,7 @@ import type { AiCatalog, AiCatalogModel, AiEngine, AiEngineChoice, AiEngineId, A
 import { syncPickRows, watchPickRows } from './pick-rows';
 import { bindSwipeDelete, swipeDeletes, type DeleteList } from './swipe-delete';
 import { createKeyField } from './phone-key-field';
+import { createPhoneChesly, type PhoneCheslyDeps } from './phone-chesly';
 import { createCardController } from './phone-card';
 
 export type Connection =
@@ -256,6 +257,8 @@ export type PhoneDeps = {
   // attach (2026-12-02): the web article's text goes as its .txt (the review named it).
   sendDocToChat(chat: ChatItem, readerId: string, text: string, sendId: string, attach: boolean): Promise<void>;
   sendPictureToChat(chat: ChatItem, png: Uint8Array, name: string, sendId: string): Promise<void>;
+  // Optional Chesly phone-side Messaging & Email source (2026-12-15; docs/chesly.md).
+  chesly?: PhoneCheslyDeps;
   // The optional mail signature (2026-12-01; off by default), added to mail drafts at review (main.ts).
   mailSignature(): boolean;
   setMailSignature(on: boolean): Promise<void>;
@@ -302,7 +305,9 @@ const engineShort = (engine: ReaderConvertEngine) => engine === 'text' ? tr('doc
   : engine === 'marker' ? tr('docLocalEngine', 'Marker') : engine === 'claude' ? 'Claude' : 'Codex';
 const SHARE_SVG = iconSvg('<circle cx="18" cy="5" r="3"/><circle cx="6" cy="12" r="3"/><circle cx="18" cy="19" r="3"/><path d="M8.6 13.5l6.8 4M15.4 6.5l-6.8 4"/>');
 const TRASH_SVG = iconSvg('<path d="M4 7h16"/><path d="M10 11v6M14 11v6"/><path d="M6 7l1 13h10l1-13"/><path d="M9 7V4h6v3"/>');
-const providerTag = (account: MailAccount) => account.provider === 'imap' ? 'IMAP' : account.provider === 'gmail' ? 'Gmail' : '';
+const providerTag = (account: MailAccount) => account.provider === 'imap' ? 'IMAP'
+  : account.provider === 'gmail' ? 'Gmail'
+    : account.provider === 'chesly' ? 'Chesly' : '';
 // Keep the tapped fold / drop-down row at the same place on the screen while its body (or another body above it)
 // opens or closes (Eugene, 2026-12-08: expanding AI Chat providers and Settings folds shifted the page). Measure
 // the row's top, run the change, then scroll by the difference. `again` finds the row after a re-render that
@@ -469,6 +474,10 @@ export function createPhone(deps: PhoneDeps) {
     reveal: id => { revealSetting(id); },
     chromeListChanged: () => sendPages.refreshBrowserSites(),
   });
+  const cheslyDeps = deps.chesly && typeof deps.chesly === 'object' ? deps.chesly : null;
+  const cheslyUi = cheslyDeps ? createPhoneChesly({ ...cheslyDeps, keepInPlace }) : null;
+  const mailUsable = () => lastConnection.state === 'connected' || lastConnection.state === 'demo' || !!cheslyDeps?.mailUsingChesly();
+  const chatUsable = () => lastConnection.state === 'connected' || lastConnection.state === 'demo' || !!cheslyDeps?.chatUsingChesly();
   // Markets (2026-12-10): the module page's watchlist, and Settings > Markets for the source, keys and threshold.
   const markets = createPhoneMarkets({
     offered: () => !!deps.marketsOffered?.() && !!deps.marketsSource,
@@ -1173,12 +1182,12 @@ export function createPhone(deps: PhoneDeps) {
     }
     lastModule = selected;
     renderBar(usable, offered, selected);
-    const email = usable && selected === 'email';
-    const chat = usable && selected === 'chat';
+    const email = mailUsable() && selected === 'email';
+    const chat = chatUsable() && selected === 'chat';
     const away = !usable && readerAway();
     const reading = (usable || away) && selected === 'reader';
     const ai = (usable || deps.phoneAiCanOpen()) && selected === 'ai';
-    byId('mail-filters-card').hidden = !email;
+    byId('mail-filters-card').hidden = !email || !!cheslyDeps?.mailUsingChesly();
     byId('mailbox-card').hidden = !email || !(mailGroups?.length);
     byId('chat-filters-card').hidden = !chat;
     byId('docs-card').hidden = !reading;
@@ -1232,7 +1241,8 @@ export function createPhone(deps: PhoneDeps) {
     const settings = byId('tab-settings');
     const onSettings = page === 'settings';
     const shown = usable ? offered : offered.filter(module => module === 'markets' ||
-      (module === 'reader' && readerAway()) || (module === 'ai' && deps.phoneAiCanOpen()));
+      (module === 'reader' && readerAway()) || (module === 'ai' && deps.phoneAiCanOpen()) ||
+      (module === 'chat' && !!cheslyDeps?.chatUsingChesly()) || (module === 'email' && !!cheslyDeps?.mailUsingChesly()));
     const signature = JSON.stringify([shown, onSettings ? '' : selected, shown.map(module => moduleLabel(module))]);
     if (bar.dataset.bar !== signature) {
       bar.dataset.bar = signature;
@@ -2136,13 +2146,20 @@ export function createPhone(deps: PhoneDeps) {
   });
 
   function renderSettingsCards(usable: boolean, offered: readonly GlassModule[]) {
-    // The setup instructions also need to be discoverable before the first mailbox is connected.
-    byId('mail-accounts-card').hidden = !usable;
+    const demoOn = lastConnection.state === 'demo';
+    const hasCheslyUi = !!cheslyUi && !demoOn;
+    const mailOnChesly = !!cheslyDeps?.mailUsingChesly() && !demoOn;
+    const chatOnChesly = !!cheslyDeps?.chatUsingChesly() && !demoOn;
+    // The setup instructions also need to be discoverable before the first mailbox is connected (and without a PC for Chesly).
+    byId('mail-accounts-card').hidden = !usable && !hasCheslyUi;
     const emailOffered = offered.includes('email');
-    byId('mail-signature-row').hidden = byId('mail-signature-note').hidden = !emailOffered;
+    byId('mail-signature-row').hidden = byId('mail-signature-note').hidden = !emailOffered || mailOnChesly;
     byId<HTMLInputElement>('mail-signature').checked = deps.mailSignature();
     byId('mail-signature-note').textContent = tr('mailSignatureNote', tr('mailSignature'));
-    byId('chat-settings-card').hidden = !usable || !offered.includes('chat');
+    const mailAddAdv = byId('mail-accounts-card').querySelector<HTMLElement>('.settings-advanced');
+    if (mailAddAdv) mailAddAdv.hidden = !usable || mailOnChesly;
+    byId('chat-settings-card').hidden = (!usable || !offered.includes('chat')) && !hasCheslyUi;
+    cheslyUi?.render();
     if (byId('page-settings').hidden) return;
     if (!byId('mail-accounts-card').hidden) {
       renderMailSetup();
@@ -2150,14 +2167,17 @@ export function createPhone(deps: PhoneDeps) {
       if (emailOffered && mailAccounts === null && !mailAccountsLoading) void loadMailAccounts();
     }
     if (!byId('chat-settings-card').hidden) {
-      renderNetworks();
-      if (!networkCatalog && !networkRequest && !networkError) loadNetworks();
+      byId('chat-settings-list').hidden = !offered.includes('chat');
+      byId('chat-settings-translation').hidden = !offered.includes('chat') || chatOnChesly;
+      if (offered.includes('chat')) {
+        renderNetworks();
+        if (!networkCatalog && !networkRequest && !networkError) loadNetworks();
+      }
     }
   }
 
   async function loadMailAccounts() {
-    const usable = lastConnection.state === 'connected' || lastConnection.state === 'demo';
-    if (!usable || !deps.modules().offered.includes('email')) return;
+    if (!mailUsable() || !deps.modules().offered.includes('email')) return;
     const request = ++mailAccountsRequest;
     mailAccountsLoading = true;
     try {
@@ -2173,9 +2193,16 @@ export function createPhone(deps: PhoneDeps) {
   // Each mailbox: the address, Gmail or IMAP, its state; the choice is the mailbox the glasses show.
   function renderMailAccounts() {
     const list = byId('mail-accounts-list');
-    if (!deps.modules().offered.includes('email')) { list.replaceChildren(el('p', 'muted', tr('mailNoAccounts'))); return; }
+    const mailOnChesly = !!cheslyDeps?.mailUsingChesly() && lastConnection.state !== 'demo';
+    if (!deps.modules().offered.includes('email')) {
+      list.replaceChildren(...(mailOnChesly ? [] : [el('p', 'muted', tr('mailNoAccounts'))]));
+      return;
+    }
     if (mailAccounts === null) { list.replaceChildren(el('p', 'muted', tr('refreshing'))); return; }
-    if (!mailAccounts.length) { list.replaceChildren(el('p', 'muted', mailAccountsError || tr('mailNoAccounts'))); return; }
+    if (!mailAccounts.length) {
+      list.replaceChildren(el('p', 'muted', mailAccountsError || tr(mailOnChesly ? 'cheslyNoEmailAccounts' : 'mailNoAccounts')));
+      return;
+    }
     const current = deps.mailAccount() ?? mailAccounts[0]?.id;
     list.replaceChildren(...mailAccounts.flatMap(account => {
       const row = choice('mail-settings-account', accountName(account), account.id === current,
@@ -2203,7 +2230,8 @@ export function createPhone(deps: PhoneDeps) {
     const { selected } = deps.modules();
     for (const module of Object.keys(LIST_CARDS) as ListModule[]) {
       const ids = LIST_CARDS[module];
-      const shown = usable && selected === module && (module !== 'coding' || !codingBoard.active());
+      const modUsable = module === 'chat' ? chatUsable() : module === 'email' ? mailUsable() : usable;
+      const shown = modUsable && selected === module && (module !== 'coding' || !codingBoard.active());
       byId(ids.card).hidden = !shown;
       if (shown) renderGlassesList(module);
     }
@@ -2616,11 +2644,13 @@ export function createPhone(deps: PhoneDeps) {
     });
     const translateTargets = deps.chatTranslateTargets?.() ?? (['en'] as const);
     const translateCurrent = parseChatTranslate(deps.chatTranslate());
+    const chatOnChesly = !!cheslyDeps?.chatUsingChesly() && lastConnection.state !== 'demo';
     for (const [listId, translateId] of [['chat-network-list', 'chat-translation'], ['chat-settings-list', 'chat-settings-translation']] as const) {
-      // Hidden when the bridge PC has no local translation model.
+      // Hidden when the bridge PC has no local translation model or Messaging uses Chesly.
       const host = byId(translateId);
+      host.hidden = chatOnChesly;
       const focused = host.contains(document.activeElement);
-      if (!focused) {
+      if (!focused && !chatOnChesly) {
         if (deps.chatTranslateAvailable()) {
           const choices: { id: ChatTranslateChoice; label: string }[] = [
             { id: 'off', label: tr('extraDimmingOff') },
@@ -3214,7 +3244,7 @@ export function createPhone(deps: PhoneDeps) {
     // One mailbox at a time: a choice per address (two or more mailboxes), and the labels of the
     // chosen one below. The glasses toggle the same choice from the row under row 0.
     const groups = mailGroups ?? [];
-    const email = (lastConnection.state === 'connected' || lastConnection.state === 'demo') && deps.modules().selected === 'email';
+    const email = mailUsable() && deps.modules().selected === 'email';
     byId('mailbox-card').hidden = !email || !groups.length;
     byId('mail-account-list').replaceChildren(...groups.map(({ account }) =>
       choice('mail-account', accountName(account), account.id === currentAccount || groups.length === 1,
@@ -3333,6 +3363,12 @@ export function createPhone(deps: PhoneDeps) {
     refreshAiSettings: () => { aiSettings = undefined; if (deps.aiSupported() || deps.phoneAiSettings()) void loadAiSettings(); else renderAiDefault(); },
     // The phone copy changed (a sync, a keep, a clear): the Settings part and the document list draw again.
     refreshOffline: () => { offlineCopy.render(!byId('page-settings').hidden); renderDocs(); },
+    // Chesly source or key changed: clear cached accounts/networks and redraw.
+    refreshChesly: () => {
+      mailAccounts = null; mailAccountsError = ''; mailGroups = null; mailError = false;
+      resetNetworks();
+      render();
+    },
     // The glasses' Markets list read new quotes: the phone's card shows the same ones.
     marketsQuotes: (result: MarketWatchlist) => markets.showQuotes(result), reloadMarkets: () => markets.reload(),
     // The glasses opened a security: the card opens the same one under its row.

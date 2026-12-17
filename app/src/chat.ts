@@ -61,7 +61,20 @@ export function parseChatTranslateTargets(offered: unknown): { targets: Lang[]; 
   return targets.length ? { targets, multi: true } : { targets: ['en'], multi: false };
 }
 
+export type ChatApi = Pick<typeof api.chat, 'networks' | 'list' | 'messages' | 'transcribe' | 'translate' | 'image' | 'pdf'> & {
+  search?: typeof api.search.chat;
+  imageWithoutReadout?: boolean;
+};
+
 export function chatErrorReason(error: unknown): string {
+  const errCode = error && typeof error === 'object' && typeof (error as { code?: unknown }).code === 'string'
+    ? String((error as { code: string }).code).trim() : '';
+  if (errCode === 'insufficient_scope') return t('cheslyReadOnlyKey');
+  if (errCode === 'invalid_api_key') return t('cheslyInvalidKey');
+  if (errCode === 'api_plan_required') return t('cheslyPlanRequired');
+  if (errCode === 'transcription_limit_reached') return t('cheslyTranscribePlan');
+  if (errCode === 'message_request') return t('cheslyMessageRequest');
+  if (errCode === 'replies_disabled') return t('cheslyRepliesOff');
   const raw = typeof error === 'string' ? error
     : error && typeof (error as { message?: unknown }).message === 'string' ? String((error as { message: string }).message) : '';
   const code = raw.trim();
@@ -378,10 +391,16 @@ export class ChatReader implements ReaderSource<ChatContent> {
   private notice = '';
   private failure: { text: string; retry?: () => void } | null = null;
 
+  readonly imageWithoutReadout?: boolean;
+  private readonly source: ChatApi;
+
   constructor(readonly chat: ChatItem, private translateTarget: () => Lang | null,
     private onDemandTarget: () => Lang | null,
-    private sendTarget: () => boolean, private baseStatus: () => string, readonly hold?: () => void) {
+    private sendTarget: () => boolean, private baseStatus: () => string, readonly hold?: () => void,
+    source?: ChatApi) {
     this.title = chatTitle(chat);
+    this.source = source ?? api.chat;
+    this.imageWithoutReadout = source?.imageWithoutReadout;
   }
 
   readonly statusText = () => this.activeStatus() || ' ';
@@ -429,17 +448,17 @@ export class ChatReader implements ReaderSource<ChatContent> {
 
   // The chat's PDF attachments (2026-11-30): each adds itself to the Reader through the bridge.
   readonly pdfs = (): ReaderPdf[] => this.content().pdfs.map(file => ({ name: file.name, line: file.line,
-    open: () => api.chat.pdf(this.chat.id, file.messageId, file.file) }));
+    open: () => this.source.pdf(this.chat.id, file.messageId, file.file) }));
 
   // The chat's https links (2026-12-06), each address once at its newest place; main.ts openLinkFrom adds one to the
   // Reader (POST /api/reader/add).
   readonly links = (): ReaderLink[] => this.content().links;
 
-  // Photo or sticker N of the chat, from Beeper through the bridge.
+  // Photo or sticker N of the chat, from Beeper through the bridge or Chesly on the phone.
   readonly image = async (n: number, request?: ImageRequest) => {
     const id = this.content().images[n - 1];
     if (!id) throw new Error('not found');
-    return api.chat.image(this.chat.id, id, request);
+    return this.source.image(this.chat.id, id, request);
   };
 
   private preserveCache(source: Map<Lang, Map<string, ChatTranslation>>, previous: Map<string | undefined, ChatConversation['messages'][number]>, incoming: ChatConversation['messages']) {
@@ -469,7 +488,7 @@ export class ChatReader implements ReaderSource<ChatContent> {
   }
 
   async load() {
-    const incoming = await api.chat.messages(this.chat.id);
+    const incoming = await this.source.messages(this.chat.id);
     const previous = new Map(this.conversation.messages.map(message => [message.id, message]));
     const nextAuto = this.preserveCache(this.autoTranslations, previous, incoming.messages);
     const nextOnDemand = this.preserveCache(this.onDemandTranslations, previous, incoming.messages);
@@ -495,7 +514,7 @@ export class ChatReader implements ReaderSource<ChatContent> {
     this.translatingCount++;
     await onStatus?.();
     try {
-      const { items } = await api.chat.translate(this.chat.id, ids, this.sendTarget() ? target : undefined);
+      const { items } = await this.source.translate(this.chat.id, ids, this.sendTarget() ? target : undefined);
       if (this.conversation !== conversation) return false;
       const store = mode === 'auto' ? this.autoTranslations : this.onDemandTranslations;
       let cache = store.get(target);
@@ -547,7 +566,7 @@ export class ChatReader implements ReaderSource<ChatContent> {
         this.transcribingProgress = { index: i + 1, total: pending.length };
         await repaint();
         try {
-          const { text, language } = await api.chat.transcribe(this.chat.id, id);
+          const { text, language } = await this.source.transcribe(this.chat.id, id);
           if (!text) throw new Error('Missing transcript');
           const voice = this.conversation.messages.find(message => message.voice?.id === id)?.voice;
           if (voice) Object.assign(voice, { transcript: text, language });
@@ -592,12 +611,14 @@ export class Chat {
   // until a bridge that sorts is connected again.
   private sortChoice: ChatSort;
   private sorting = false;
-  constructor(stored: string, private save: (value: string) => void = () => {}, storedSort?: string) {
+  private readonly getSource: () => ChatApi;
+  constructor(stored: string, private save: (value: string) => void = () => {}, storedSort?: string, getSource?: () => ChatApi) {
     try {
       const parsed: unknown = JSON.parse(stored);
       if (Array.isArray(parsed) && parsed.every(name => typeof name === 'string')) this.selected = new Set(parsed);
     } catch { /* Default to all networks. */ }
     this.sortChoice = parseChatSort(storedSort);
+    this.getSource = getSource ?? (() => api.chat);
   }
 
   // The order the lists use: the saved choice where the bridge offers it, else newest first.
@@ -616,7 +637,7 @@ export class Chat {
   }
 
   async networks() {
-    const networks = await api.chat.networks();
+    const networks = await this.getSource().networks();
     // The bridge can return an empty catalog during its cold wait.
     if (networks.length) {
       const valid = pruneFilter(this.selected, networks);
@@ -646,7 +667,7 @@ export class Chat {
   async list(page: number, size?: number, freshHud = false) {
     const networks = this.selected?.size ? await this.networks().catch(() => null) : null;
     const picks = this.selected && networks?.length !== 0 ? [...this.selected].sort() : [];
-    const result: ChatPage = this.selected?.size === 0 ? { items: [], hasMore: false, unread: 0, total: 0, totalExact: true, size } : await api.chat.list(picks, page, size, this.sort(), freshHud);
+    const result: ChatPage = this.selected?.size === 0 ? { items: [], hasMore: false, unread: 0, total: 0, totalExact: true, size } : await this.getSource().list(picks, page, size, this.sort(), freshHud);
     const filterColumn = picks.length
       ? mailFilterColumn(picks.map(line))
       : `[${t(this.selected?.size === 0 ? 'mailNoLabels' : 'chatAllNetworks')}]`;
@@ -658,6 +679,7 @@ export class Chat {
   async search(query: string, page: number, size: number) {
     const picks = this.selected ? [...this.selected].sort() : [];
     if (this.selected?.size === 0) return { items: [], hasMore: false, total: 0 } as SearchPage<ChatItem>;
-    return withSelfTitles(await api.search.chat(picks, query, page, size));
+    const searchFn = this.getSource().search ?? api.search.chat;
+    return withSelfTitles(await searchFn(picks, query, page, size));
   }
 }

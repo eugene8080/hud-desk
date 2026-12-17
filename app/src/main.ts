@@ -23,6 +23,7 @@ import {
   type EvenHubEvent,
 } from '@evenrealities/even_hub_sdk';
 import { api, currentBase, isAiHandle, setApiLang, setConnection, setDemo, type ReaderDocument, type AiDetail, type AiEngine, type AiEngineId, type AiEvent, type AiItem, type AiSummary, type ChatFeatures, type ChatItem, type GlassImage, type ImageAnswer, type ImageRequest, type ChoiceMenu, type ChoiceOption, type MailAction, type MailThread, type Provider, type ReaderConvertEngine, type ReaderItem, type ReaderPdfSetting, type ReaderShareSource, type LibraryPage, type LibraryRecent, type LibraryRoot, type LibrarySort, type NewsFeed, type NewsHeadline, type NewsList, type SearchPage, type Thread, type Usage, type Workspace } from './api';
+import { CheslyClient, cheslyErrorCode, type CheslyEvent, type CheslyModuleSource } from './chesly';
 import { parseCode, parseOrigin, resolveBase, type Pairing } from './pairing';
 import { AI_DEFAULT_ENGINE_KEY, aiColumns, aiContextLabel, aiContextSources, aiContinue, aiDefaultFallbackLine, aiEffortName, aiEfforts, aiEngineIdsInOrder, aiEngineName, aiEngineRows, aiError, aiModelId, aiModelName, aiModels, aiNewColumns, aiPhoneFailure, aiSelectModelsColumns, aiStatusModel, aiTitle, aiTranscript, aiTurnFailure, parseAiDefaultEngine, resolveAiDefault, type AiContextSource } from './ai-chat';
 import type { AiEngineChoice, NewsOverview, PictureEngine, ProcessingModel } from './api';
@@ -92,8 +93,8 @@ import { boardLaneLabel } from './coding-board';
 import type { BoardCard, CodingBoard } from './api';
 import { fitFindLabel, findStep, isHit, rowText, type FindPage, type FindResult, type FindRow } from './list-find';
 import { MAX_QUERY_CHARS, markMatches, matchesWords, matchRanges, queryWords } from './text-match.mjs';
-import { Mail, mailColumns, imageNumbers, MAIL_ACCOUNTS_KEY, MAIL_LABELS_KEY, type ReaderContent, type ReaderLink, type ReaderPdf, type ReaderSource } from './mail';
-import { Chat, ChatReader, CHAT_NETWORKS_KEY, CHAT_TRANSCRIBE_CAP, CHAT_TRANSLATE_KEY, chatActionBarText, chatActionWord, chatColumns, chatErrorReason, chatInlineChoiceFits, chatTapHint, parseChatTranslate, parseChatTranslateTargets, withSelfTitles, type ChatMessageSpan, type ChatPageAction, type ChatTranslateChoice } from './chat';
+import { Mail, mailColumns, imageNumbers, MAIL_ACCOUNTS_KEY, MAIL_LABELS_KEY, type MailApi, type ReaderContent, type ReaderLink, type ReaderPdf, type ReaderSource } from './mail';
+import { Chat, ChatReader, CHAT_NETWORKS_KEY, CHAT_TRANSCRIBE_CAP, CHAT_TRANSLATE_KEY, chatActionBarText, chatActionWord, chatColumns, chatErrorReason, chatInlineChoiceFits, chatTapHint, parseChatTranslate, parseChatTranslateTargets, withSelfTitles, type ChatApi, type ChatMessageSpan, type ChatPageAction, type ChatTranslateChoice } from './chat';
 import { CHAT_SORTS, CHAT_SORT_KEY, CODING_SORTS, CODING_SORT_KEY, chatSortOffered, codingOrder, codingSortOffered, nextSort, parseCodingSort, sortMenuLabel, sortToggleRow, type ChatSort, type CodingSort } from './sort';
 import { composeText, CURSOR, CURSOR_MARK, emptyFields, hasRecipient, MAIL_FIELDS, MAIL_SIGNATURE_KEY, newSendId, sendError, withSignature, type ComposeField, type ComposeFields, type MailMode } from './compose';
 import { applyDraftEdit, draftEdit } from './draft-keys';
@@ -810,6 +811,8 @@ function applyCapabilities(capabilities: { bridgeVersion?: unknown; ai?: AiEngin
   if (capabilities) slashAgentsOffered = slashAgents(capabilities.slashCommands);
   if (capabilities) searchModules = new Set((Array.isArray(capabilities.search) ? capabilities.search : [])
     .filter((id): id is GlassModule => ['coding', 'email', 'chat', 'reader', 'ai'].includes(id)));
+  if (cheslyChatActive()) searchModules.add('chat');
+  if (cheslyMailActive()) searchModules.add('email');
   // Google Calendar in AI Chat (2026-12-02): the phone's Calendars card and the chat's Calendar switch.
   if (capabilities && (capabilities.aiCalendar === true) !== aiCalendarOffered) { aiCalendarOffered = capabilities.aiCalendar === true; phone?.render(); }
   if (capabilities) aiMailOffered = capabilities.aiMail === true;
@@ -827,7 +830,7 @@ function applyCapabilities(capabilities: { bridgeVersion?: unknown; ai?: AiEngin
     const sorting = chatSortOffered(capabilities.chatSort);
     if (sorting !== chatSortBridge) {
       chatSortBridge = sorting;
-      if (chat?.setSortOffered(sorting)) { moduleCache.delete('chat'); positions.chat.page = 0; }
+      if (chat?.setSortOffered(cheslyChatActive() ? true : sorting)) { moduleCache.delete('chat'); positions.chat.page = 0; }
       phone?.render();
     }
     // Agent activity (2026-12-02): offered while the bridge sends Orca's times (capabilities.codingSort).
@@ -1084,8 +1087,8 @@ function chatPageActions(s: TextScreen, pageIndex = s.offset ?? 0): ChatPageActi
   if (!(s.reader instanceof ChatReader)) return [];
   const actions: ChatPageAction[] = [];
   if (pageImage(s, pageIndex) !== undefined) actions.push('image');
-  if (chatFeatures.transcribe && pageVoiceIds(s, pageIndex).length) actions.push('transcribe');
-  if (pageTranslatableIds(s, pageIndex).length) actions.push('translate');
+  if ((chatFeatures.transcribe || cheslyChatActive()) && pageVoiceIds(s, pageIndex).length) actions.push('transcribe');
+  if (!cheslyChatActive() && pageTranslatableIds(s, pageIndex).length) actions.push('translate');
   if (pageLinks(s, pageIndex).length) actions.push('link');
   return actions;
 }
@@ -3723,8 +3726,13 @@ function markReaderBridgeAway(error: unknown) {
   resetMarketsReads();
   aiConnection = 'away';
   bridgeAiAvailable = false;
+  bridgeHasChat = false;
+  bridgeHasMail = false;
   voiceAvailable = false;
   modules = awayModules();
+  chat?.setSortOffered(cheslyChatActive() ? true : false);
+  mail?.resetCatalog();
+  syncCheslyStream();
   moduleCache.clear();
   visited.length = recentPlaces.length = 0;
   visitedAt = -1;
@@ -4393,7 +4401,7 @@ async function hudMessages(fresh = false): Promise<{ items: HudMessage[]; unread
   await Promise.all(unread.map(async (item, index) => {
     const kept = hudMessageCache.get(item.id);
     if (kept && kept.date === item.date) { items[index] = kept.message; return; }
-    const conversation = await api.chat.messages(item.id).catch(() => null);
+    const conversation = await activeChatApi().messages(item.id).catch(() => null);
     const last = conversation?.messages.filter(message => !message.own).at(-1);
     const text = last ? last.text || last.voice?.transcript || (last.media ? `[${last.media.toLowerCase()}]` : '') : '';
     const message = { from: oneLine(last?.from || item.title || ''), text: oneLine(text) };
@@ -4465,6 +4473,10 @@ const hudHome = createHudHome({
   modules: () => modules,
   active: () => activeModule,
   bridge: () => hudBridgeUp,
+  messagesAvailable: () => hudBridgeUp || cheslyChatActive(),
+  mailAvailable: () => hudBridgeUp || cheslyMailActive(),
+  phoneMessages: () => cheslyChatActive(),
+  phoneMail: () => cheslyMailActive(),
   foreground: () => !!(current?.kind === 'text' && current.hud && wakeForeground() && !glassesAway() && !wakeGlassesDisconnected()),
   canWait: () => hudChangesOffered && api.hud.direct(),
   waitForChanges: (revisions, signal) => api.hud.changes(revisions, signal).then(result => result.revisions),
@@ -6468,7 +6480,8 @@ const AI_CALENDAR_MENU_ID = 1130, AI_EVENT_MENU_ID = 1131;
 function aiMailMenu(screen: TextScreen) {
   const chatId = screen.reader!.coding!.handle.slice(3);
   const view = aiMailView?.chatId === chatId ? aiMailView : null;
-  if (!aiMailOffered || !view || (!view.available && !view.on)) return [];
+  const offered = isPhoneAi(chatId) ? (!demoConnection && chesly.hasKey) : aiMailOffered;
+  if (!offered || !view || (!view.available && !view.on)) return [];
   return [{ id: AI_MAIL_MENU_ID, label: tr(view.on ? 'aiMailOn' : 'aiMailOff'), run: () => toggleAiMail(screen, chatId, !view.on) }];
 }
 const AI_MAIL_MENU_ID = 1134;
@@ -8922,20 +8935,41 @@ async function openChat(item: ChatItem, returnTo?: () => void) {
   const owner = current;
   const revision = moduleRevision;
   const back = returnTo ?? (() => chatHome());
-  let outcome: 'chatSent' | 'chatNotSent' | undefined;
+  let outcome: string | undefined;
   let readFailed = false;
-  const source = new ChatReader(item, activeChatTranslateTarget, onDemandTranslateTarget, () => chatTranslateMulti,
-    () => outcome ? tr(outcome) : readFailed ? tr('chatNotMarkedRead') : '',
+  const usingChesly = cheslyChatActive();
+  const chatApi = activeChatApi();
+  const sendReply = async (text: string) => {
+    try {
+      const res = await activeChatSend(item.id, text);
+      if (!res.ok) throw new Error(tr('chatNotSent'));
+    } catch (e) {
+      if (cheslyErrorCode(e) === 'insufficient_scope') throw new Error(tr('cheslyReadOnlyKey'));
+      throw e;
+    }
+  };
+  const source = new ChatReader(item, () => (usingChesly ? null : activeChatTranslateTarget()),
+    () => (usingChesly ? null : onDemandTranslateTarget()), () => chatTranslateMulti,
+    () => outcome ? outcome : readFailed ? tr('chatNotMarkedRead') : '',
     !item.readOnly ? () => {
       outcome = undefined;
       source.clearNotice();
-      void record({ reply: async text => (await api.chat.send(item.id, text)).ok,
-        onResult: sent => { outcome = sent ? 'chatSent' : 'chatNotSent'; } }, true);
-    } : undefined);
+      void record({
+        reply: async text => {
+          try { await sendReply(text); return true; }
+          catch (e) {
+            outcome = cheslyErrorCode(e) === 'insufficient_scope' || (e as Error)?.message === tr('cheslyReadOnlyKey')
+              ? tr('cheslyReadOnlyKey') : tr('chatNotSent');
+            return false;
+          }
+        },
+        onResult: sent => { if (sent) outcome = tr('chatSent'); else if (!outcome) outcome = tr('chatNotSent'); },
+      }, true);
+    } : undefined, chatApi);
   setReplyTarget(item.readOnly ? null : { key: `chat:${item.id}`, label: tr('replyTo', item.title, moduleLabel('chat')),
-    send: async text => { if (!(await api.chat.send(item.id, text)).ok) throw new Error(tr('chatNotSent')); } });
+    send: sendReply });
   // Re-read the features in the background: Ollama may have started since the app connected.
-  void api.capabilities().then(applyCapabilities, () => {});
+  if (!bridgeAway) void api.capabilities().then(applyCapabilities, () => {});
   try {
     const screen = await openReader(source, back, () => {
       if (current?.kind !== 'text' || current.reader !== source || current.pageWriting) return;
@@ -8990,7 +9024,7 @@ async function openChat(item: ChatItem, returnTo?: () => void) {
     // Opening an unread chat on the glasses marks it read in Beeper (Eugene, 2026-11-27), once,
     // after it is on screen; a failure shows in the status row and the chat stays unread.
     if (screen && item.unread && !returnTo) {
-      void Promise.resolve().then(() => api.chat.read(item.id)).then(result => {
+      void Promise.resolve().then(() => activeChatRead(item.id)).then(result => {
         if (!result.ok) throw new Error('Mark read failed');
         item.unread = false;
         item.unreadCount = 0;
@@ -9000,7 +9034,7 @@ async function openChat(item: ChatItem, returnTo?: () => void) {
         void syncChatStatus(screen);
       });
     }
-    if (screen && current === screen) void translateChat(screen, source);
+    if (screen && current === screen && !usingChesly) void translateChat(screen, source);
   } catch {
     if (current === owner && revision === moduleRevision) await show({ kind: 'text', title: moduleLabel('chat'), text: tr('chatUnavailable'), onBack: back, onClick: back });
   }
@@ -10218,7 +10252,7 @@ async function loadSearchPage(state: SearchState, page: number): Promise<void> {
     state.exact = result.totalExact !== false;
     state.read = result.partial && typeof result.searched === 'number' && typeof result.of === 'number' ? { searched: result.searched, of: result.of } : undefined;
   };
-  if (state.module === 'email') take(await api.search.mail(mail.currentMailbox(), q, page, size), item => ({ columns: mailColumns(item), snippet: item.snippet ?? '',
+  if (state.module === 'email') take(await (cheslyMailActive() ? chesly.mail.search : api.search.mail)(mail.currentMailbox(), q, page, size), item => ({ columns: mailColumns(item), snippet: item.snippet ?? '',
     open: back => openMail(item, () => { void back(); }), miss: 'findNotLoaded' }));
   else if (state.module === 'chat') take(await chat.search(q, page, size), item => ({ columns: chatColumns(item), snippet: item.snippet ?? '',
     open: back => openChat(item, () => { void back(); }), miss: 'findOlderMessages' }));
@@ -10615,6 +10649,7 @@ function gmailKey(ev: KeyboardEvent, s: Screen, glassEvent: (type: OsEventTypeLi
     }
     return false;
   }
+  if (cheslyMailActive()) return false;
   if (key === 'c') { void startMailDraft('new'); return true; }
   if (key === 'z') { void mailUndo(); return true; }
   const thread = reader ? reader.reader!.mail : moduleList ? selectedMailThread(moduleList) : undefined;
@@ -10661,7 +10696,7 @@ function runChatAction(screen: TextScreen, source: ChatReader, action: ChatPageA
   source.clearNotice();
   if (action === 'transcribe') {
     const ids = pageVoiceIds(screen);
-    if (ids.length && chatFeatures.transcribe) void transcribeChat(screen, source, ids);
+    if (ids.length && (chatFeatures.transcribe || cheslyChatActive())) void transcribeChat(screen, source, ids);
     return;
   }
   if (action === 'translate') {
@@ -14430,11 +14465,99 @@ async function nextPowerLevelReading(force = false) {
   }
 }
 const phoneAi = new PhoneAi({ get: key => bridge.getLocalStorage(key), set: (key, value) => bridge.setLocalStorage(key, value) });
+let bridgeHasChat = false;
+let bridgeHasMail = false;
+let cheslyEventTimer: ReturnType<typeof setTimeout> | undefined;
+const chesly = new CheslyClient({
+  prefs: pairingStore,
+  onStatus: () => { phone?.render(); },
+  onEvent: event => onCheslyEvent(event),
+});
+const cheslyChatActive = () => !demoConnection && chesly.hasKey &&
+  (chesly.chatSource === 'chesly' || (chesly.chatSource === 'auto' && (!hudBridgeUp || !bridgeHasChat)));
+const cheslyMailActive = () => !demoConnection && chesly.hasKey &&
+  (chesly.mailSource === 'chesly' || (chesly.mailSource === 'auto' && (!hudBridgeUp || !bridgeHasMail)));
+const activeChatApi = (): ChatApi => cheslyChatActive() ? { ...chesly.chat, imageWithoutReadout: true } : api.chat;
+const activeMailApi = (): MailApi => cheslyMailActive() ? { ...chesly.mail, imageWithoutReadout: true } : api.mail;
+const activeChatSend = (chatId: string, text: string) => cheslyChatActive() ? chesly.chat.send(chatId, text) : api.chat.send(chatId, text);
+const activeChatRead = (chatId: string) => cheslyChatActive() ? chesly.chat.read(chatId) : api.chat.read(chatId);
+const withCheslyModules = (offered: GlassModule[]): GlassModule[] => {
+  if (demoConnection || !chesly.hasKey) return offered;
+  const set = new Set<GlassModule>(offered);
+  if (cheslyChatActive()) set.add('chat');
+  if (cheslyMailActive()) set.add('email');
+  return offeredModules([...set], set.has('coding'));
+};
+function syncCheslyStream() {
+  if (!demoConnection && (cheslyChatActive() || cheslyMailActive())) {
+    if (typeof document === 'undefined' || document.visibilityState !== 'hidden') chesly.startStream();
+  } else {
+    chesly.stopStream();
+  }
+}
+function onCheslyEvent(event: CheslyEvent) {
+  if (demoConnection) return;
+  const chatObj = event.data?.chat as { id?: string; network?: string } | undefined;
+  const isEmailEvt = chatObj?.network === 'email';
+  moduleCache.delete(isEmailEvt ? 'email' : 'chat');
+  if (isEmailEvt) hudHome.feed.forget('mail');
+  else hudHome.feed.forget('messages');
+  clearTimeout(cheslyEventTimer);
+  cheslyEventTimer = setTimeout(() => {
+    if (current?.kind === 'text' && current.hud) {
+      void hudHome.feed.tick();
+      return;
+    }
+    if (current?.kind === 'list' && current.module === 'chat' && cheslyChatActive() && !current.paging) {
+      void chatHome(positions.chat.page, undefined, current);
+    } else if (current?.kind === 'list' && current.module === 'email' && cheslyMailActive() && !current.paging) {
+      void mailHome(positions.email.page, undefined, current);
+    } else if (current?.kind === 'text' && current.reader instanceof ChatReader && cheslyChatActive()) {
+      const targetChatId = chatObj?.id || (typeof event.data?.chat_id === 'string' ? event.data.chat_id : '');
+      if (targetChatId && current.reader.chat.id === targetChatId) {
+        void current.reader.load().then(() => { if (current?.kind === 'text') void repaintChat(current); }).catch(() => {});
+      }
+    }
+  }, 350);
+}
+async function applyCheslyChange() {
+  const base = hudBridgeUp
+    ? withPhoneAiModule(phoneMarketsModules(offeredModules([
+      ...(bridgeHasChat ? ['chat'] : []),
+      ...(bridgeHasMail ? ['email'] : []),
+      ...modules.filter(m => m !== 'chat' && m !== 'email'),
+    ]), !demoConnection), bridgeAiAvailable)
+    : awayModules();
+  modules = withCheslyModules(base);
+  if (cheslyChatActive()) searchModules.add('chat');
+  if (cheslyMailActive()) searchModules.add('email');
+  chat?.setSortOffered(cheslyChatActive() ? true : chatSortBridge);
+  mail?.resetCatalog();
+  moduleCache.delete('chat');
+  moduleCache.delete('email');
+  positions.chat.page = 0;
+  positions.email.page = 0;
+  hudHome.feed.forget('messages');
+  hudHome.feed.forget('mail');
+  syncCheslyStream();
+  if (!modules.includes(activeModule)) {
+    activeModule = modules[0] ?? 'reader';
+  }
+  phone?.refreshChesly?.();
+  if (current?.kind === 'list' && current.module === 'chat' && modules.includes('chat')) {
+    void chatHome(0);
+  } else if (current?.kind === 'list' && current.module === 'email' && modules.includes('email')) {
+    void mailHome(0);
+  } else if (current?.kind === 'text' && current.hud) {
+    void hudHome.feed.tick();
+  }
+}
 const phoneAiSendOptions = () => ({
   bridgeReachable: aiConnection === 'connected' && aiCalendarOffered,
   calendarContext: (zone: string) => api.ai.calendarContext(zone),
+  mailContext: !demoConnection && chesly.hasKey ? (question: string) => chesly.aiContext(question) : undefined,
 });
-const aiDesk = deskAi(api.ai, phoneAi, () => aiConnection, () => aiCalendarOffered);
+const aiDesk = deskAi(api.ai, phoneAi, () => aiConnection, () => aiCalendarOffered, () => !demoConnection && chesly.hasKey);
 const realPrefs = preferenceStore(pairingStore, false);
 const demoPrefs = preferenceStore(pairingStore, true);
 let prefs = realPrefs;
@@ -14550,10 +14673,10 @@ async function pointBridge(pairing: Pairing, typedOrigin: string, revision = con
 async function awayStartModule(): Promise<GlassModule> {
   const saved = await prefs.get('module') as GlassModule;
   if (modules.includes(saved)) return saved;
-  return phoneAiCanOpen() ? 'ai' : deskMarkets.phoneSelected() ? 'markets' : 'reader';
+  return cheslyChatActive() ? 'chat' : phoneAiCanOpen() ? 'ai' : deskMarkets.phoneSelected() ? 'markets' : 'reader';
 }
 
-const awayModules = () => withPhoneAiModule(offeredModules(['reader', 'markets'], false), false);
+const awayModules = () => withCheslyModules(withPhoneAiModule(offeredModules(['reader', 'markets'], false), false));
 
 type ConnectionScreen = 'hud' | 'list' | 'resume';
 
@@ -14598,7 +14721,7 @@ async function connect(reason: 'open' | 'reconnect' = 'reconnect') {
   bridgeAiEngines = [];
   aiDefaultChoice = null;
   lastAiSettingsEngines = [];
-  await phoneAi.load().catch(() => {});
+  await Promise.all([phoneAi.load().catch(() => {}), chesly.load().catch(() => {})]);
   if (!active()) return;
   // In demo mode the form shows the kept pairing, never the word 'demo': Save and reconnect then leaves
   // the demo with it (or with what the user typed instead).
@@ -14652,6 +14775,7 @@ async function connect(reason: 'open' | 'reconnect' = 'reconnect') {
   setDemo(demoOn);
   demoConnection = demoOn;
   if (demoOn) {
+    chesly.stopStream();
     // Retained: later ephemeral diags (compact-menu fallback, etc.) must not erase the startup line.
     diag(tr('diagOk', 0, tr('viaDemo'), '-', 3, 0, 0, 0, 0), true, 'connection');
     return openSavedOrHome({ state: 'demo' }, screen, undefined, undefined, reason === 'open');
@@ -14695,9 +14819,15 @@ async function connect(reason: 'open' | 'reconnect' = 'reconnect') {
     hudHome.feed.reset();
     readerDocs.cloudProxy = undefined;
     applyCapabilities({ chatFeatures: { transcribe: true, translate: true } });
+    bridgeHasChat = false;
+    bridgeHasMail = false;
     marketsBridgeOffered = false;
+    mail = new Mail(await prefs.get(MAIL_LABELS_KEY), await prefs.get(MAIL_ACCOUNTS_KEY), (key, value) => { void saveMailPref(key, value, prefs); }, activeMailApi);
+    chat = new Chat(await prefs.get(CHAT_NETWORKS_KEY), value => enqueueChatPref(prefs, value), await prefs.get(CHAT_SORT_KEY), activeChatApi);
+    chat.setSortOffered(cheslyChatActive());
     modules = awayModules();
     activeModule = await awayStartModule();
+    syncCheslyStream();
     if (!active()) return;
     phone?.connection({ state: 'unpaired', test: noPcTest });
     if (reason === 'open' && screen === 'hud') phone?.showSettingsWithPreview?.();
@@ -14769,8 +14899,14 @@ async function connect(reason: 'open' | 'reconnect' = 'reconnect') {
     wakeReady = false;
     reconcileWakeWord();
     bridgeAiAvailable = false;
+    bridgeHasChat = false;
+    bridgeHasMail = false;
     bridgeAway = true;
+    mail = new Mail(await prefs.get(MAIL_LABELS_KEY), await prefs.get(MAIL_ACCOUNTS_KEY), (key, value) => { void saveMailPref(key, value, prefs); }, activeMailApi);
+    chat = new Chat(await prefs.get(CHAT_NETWORKS_KEY), value => enqueueChatPref(prefs, value), await prefs.get(CHAT_SORT_KEY), activeChatApi);
+    chat.setSortOffered(cheslyChatActive());
     modules = awayModules();
+    syncCheslyStream();
     visited.length = recentPlaces.length = 0;
     visitedAt = -1;
     activeModule = await awayStartModule();
@@ -14795,9 +14931,12 @@ async function openSavedOrHome(connection: Connection, screen: ConnectionScreen,
   wakeFollowUpReady = wakeReady && capabilities?.wakeFollowUp === true;
   wakeWaitReady = wakeReady && capabilities?.wakeWait === true;
   marketsBridgeOffered = connection.state === 'connected' && capabilities?.modules?.includes('markets') === true;
+  bridgeHasChat = connection.state === 'connected' && capabilities?.modules?.includes('chat') === true;
+  bridgeHasMail = connection.state === 'connected' && capabilities?.modules?.includes('email') === true;
   marketsProviders = capabilities?.markets?.providers ?? [];
-  modules = withPhoneAiModule(phoneMarketsModules(offeredModules(capabilities?.modules), !demoConnection),
-    capabilities?.modules?.includes('ai') === true);
+  hudBridgeUp = connection.state === 'connected';
+  modules = withCheslyModules(withPhoneAiModule(phoneMarketsModules(offeredModules(capabilities?.modules), !demoConnection),
+    capabilities?.modules?.includes('ai') === true));
   applyCapabilities(capabilities);
   // Reading without the PC (2026-12-07): the bridge answered, so the phone copy syncs in the background soon.
   bridgeAway = false;
@@ -14822,9 +14961,10 @@ async function openSavedOrHome(connection: Connection, screen: ConnectionScreen,
   const store = prefs;
   const stored = await store.get('module') as GlassModule;
   activeModule = modules.includes(stored) ? stored : 'coding';
-  mail = new Mail(await store.get(MAIL_LABELS_KEY), await store.get(MAIL_ACCOUNTS_KEY), (key, value) => { void saveMailPref(key, value, store); });
-  chat = new Chat(await store.get(CHAT_NETWORKS_KEY), value => enqueueChatPref(store, value), await store.get(CHAT_SORT_KEY));
-  chat.setSortOffered(chatSortBridge);
+  mail = new Mail(await store.get(MAIL_LABELS_KEY), await store.get(MAIL_ACCOUNTS_KEY), (key, value) => { void saveMailPref(key, value, store); }, activeMailApi);
+  chat = new Chat(await store.get(CHAT_NETWORKS_KEY), value => enqueueChatPref(store, value), await store.get(CHAT_SORT_KEY), activeChatApi);
+  chat.setSortOffered(cheslyChatActive() ? true : chatSortBridge);
+  syncCheslyStream();
   if (modules.includes('email') && !demoConnection) scheduleMailPreload(MAIL_PRELOAD_FIRST_MS);
   chatTranslate = parseChatTranslate(await prefs.get(CHAT_TRANSLATE_KEY));
   if (!active()) return;
@@ -15639,6 +15779,21 @@ async function main() {
       await store.set(MAIL_SIGNATURE_KEY, on ? 'on' : 'off');
       if (store === prefs) mailSignatureOn = on;
     },
+    chesly: {
+      status: () => chesly.status(),
+      chatSource: () => chesly.chatSource,
+      mailSource: () => chesly.mailSource,
+      chatUsingChesly: cheslyChatActive,
+      mailUsingChesly: cheslyMailActive,
+      bridgeConnected: () => hudBridgeUp,
+      bridgeHasChat: () => bridgeHasChat,
+      bridgeHasMail: () => bridgeHasMail,
+      demo: () => demoConnection,
+      setKey: async key => { await chesly.setKey(key); await applyCheslyChange(); },
+      setChatSource: async (source: CheslyModuleSource) => { await chesly.setChatSource(source); await applyCheslyChange(); },
+      setMailSource: async (source: CheslyModuleSource) => { await chesly.setMailSource(source); await applyCheslyChange(); },
+      setAllowReplies: async on => { await chesly.setAllowReplies(on); await applyCheslyChange(); },
+    },
   });
   // What's new (Eugene, 2026-12-16): the last-seen version lives in the phone's storage, outside the demo namespace;
   // a stored pairing code marks a phone that used HUD Desk before this note existed.
@@ -16050,16 +16205,19 @@ async function main() {
     // asks for a tap anywhere (a touch gives the focus back). A key that arrives first hides it.
     if (visible) {
       ensureKeyFocus();
+      chesly.resumeStream();
       if (keysLost) { showReconnect(true); diag('Keyboard: tap to reconnect (shown again after keys were in use)'); }
     } else {
       // The phone can hide while the glasses are still foregrounded.
       bootPhoneEvents?.add(`visibility-${document.visibilityState}`);
+      chesly.pauseStream();
       resetGlassHold();
       loseKeys(); // the phone locked or the Even app in the background: no keys reach the page
       cover?.close(); // whoever comes back to the phone sees the page, not a black screen
     }
     awake.visibilityChanged(visible);
   });
+  window.addEventListener('online', () => { chesly.resumeStream(); });
   window.addEventListener('pagehide', () => {
     powerLevelSound.stop('phone page hidden');
     bootPhoneEvents?.add('pagehide');

@@ -209,8 +209,8 @@ export type ProviderUsage = UsageWindows & {
 };
 export type Usage = Record<string, ProviderUsage>;
 // address: the mailbox address (bridges before 1.0.62 send only the short letter).
-// provider (2026-12-01): 'gmail' or 'imap'; bridges before then do not send it.
-export type MailAccount = { id: string; short: string; address?: string; ok: boolean; error?: string; provider?: 'gmail' | 'imap' };
+// provider (2026-12-01): 'gmail' or 'imap'; 'chesly' (2026-12-15) for phone-side Chesly email.
+export type MailAccount = { id: string; short: string; address?: string; ok: boolean; error?: string; provider?: 'gmail' | 'imap' | 'chesly' };
 export type MailLabel = { id: string; name: string; unread: number; unreadExact?: boolean; unreadPending?: boolean };
 // hasPdf (2026-11-30): the thread has a PDF attachment (Gmail's filename:pdf list; IMAP body structures).
 export type MailThread = { account: string; id: string; from: string; subject: string; date: number; unread: boolean; count: number; starred?: boolean; hasPdf?: boolean };

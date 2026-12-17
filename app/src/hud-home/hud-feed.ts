@@ -58,6 +58,12 @@ export type HudRevisions = Partial<Record<HudLiveSource, string>>;
 export type HudFeedDeps = {
   now(): number;
   bridge(): boolean;
+  // Optional phone-side Messaging / Email (Chesly). messagesAvailable/mailAvailable: readable at all (bridge or phone);
+  // phoneMessages/phoneMail: the phone-side source is the selected one, so it is polled, never waited for on the bridge.
+  messagesAvailable?(): boolean;
+  mailAvailable?(): boolean;
+  phoneMessages?(): boolean;
+  phoneMail?(): boolean;
   foreground?(): boolean;
   waitForChanges?(revisions: HudRevisions, signal: AbortSignal): Promise<HudRevisions>;
   canWait?(): boolean;
@@ -154,15 +160,25 @@ export function createHudFeed(deps: HudFeedDeps) {
       const retain = <K extends keyof HudFeedState>(key: K) => (got: HudFeedState[K]) => connection === revision && keep(key, got);
       if (needs.weather && every('weather', WEATHER_EVERY_MS)) reads.push(deps.readWeather().then(got => (got ? retain('weather')(got) : false), () => false));
       if (needs.battery && every('battery', BATTERY_EVERY_MS)) reads.push(deps.readBatteries().then(retain('batteries'), () => false));
-      if (deps.bridge()) {
+      const bridgeUp = deps.bridge();
+      // Phone-side sources (Chesly) are polled whether or not a PC bridge is up; they have no change wait.
+      const phoneMessages = !!deps.phoneMessages?.() || (!bridgeUp && !!deps.messagesAvailable?.());
+      const phoneMail = !!deps.phoneMail?.() || (!bridgeUp && !!deps.mailAvailable?.());
+      if (phoneMessages && needs.messages && every('messages', MESSAGES_EVERY_MS)) {
+        reads.push(deps.readMessages().then(got => connection === revision && keepMessages(got), () => false));
+      }
+      if (phoneMail && needs.mail && every('mail', COUNTS_EVERY_MS)) {
+        reads.push(deps.readMailUnread().then(retain('mailUnread'), () => false));
+      }
+      if (bridgeUp) {
         if (!live) {
-          if (needs.messages && every('messages', Math.min(MESSAGES_EVERY_MS, fast))) {
+          if (!phoneMessages && needs.messages && every('messages', Math.min(MESSAGES_EVERY_MS, fast))) {
             reads.push(deps.readMessages(fast === HUD_FALLBACK_MS).then(got => connection === revision && keepMessages(got), () => false));
           }
           if (needs.codingMessages && every('codingMessages', Math.min(MESSAGES_EVERY_MS, fast))) {
             reads.push(deps.readCodingMessages(fast === HUD_FALLBACK_MS).then(retain('codingMessages'), () => false));
           }
-          if (needs.mail && every('mail', Math.min(COUNTS_EVERY_MS, fast))) reads.push(deps.readMailUnread().then(retain('mailUnread'), () => false));
+          if (!phoneMail && needs.mail && every('mail', Math.min(COUNTS_EVERY_MS, fast))) reads.push(deps.readMailUnread().then(retain('mailUnread'), () => false));
           if (needs.coding && every('coding', Math.min(COUNTS_EVERY_MS, fast))) reads.push(deps.readCoding().then(retain('coding'), () => false));
         }
         if (needs.agenda && every('agenda', AGENDA_EVERY_MS)) {
@@ -199,8 +215,8 @@ export function createHudFeed(deps: HudFeedDeps) {
           if (!signal.aborted && save(got)) queuePaint();
         };
         const reads: Promise<void>[] = [];
-        if (revisions.messages && needs.messages) reads.push(update('messages', deps.readMessages(), keepMessages));
-        if (revisions.mail && needs.mail) reads.push(update('mail', deps.readMailUnread(), got => keep('mailUnread', got)));
+        if (revisions.messages && needs.messages && !deps.phoneMessages?.()) reads.push(update('messages', deps.readMessages(), keepMessages));
+        if (revisions.mail && needs.mail && !deps.phoneMail?.()) reads.push(update('mail', deps.readMailUnread(), got => keep('mailUnread', got)));
         if (revisions.coding && needs.codingMessages) reads.push(update('codingMessages', deps.readCodingMessages(true), got => keep('codingMessages', got)));
         if (revisions.coding && needs.coding) reads.push(update('coding', deps.readCoding(), got => keep('coding', got)));
         const results = await Promise.allSettled(reads);
@@ -219,7 +235,7 @@ export function createHudFeed(deps: HudFeedDeps) {
     const active = running && deps.foreground?.() && deps.bridge() && !deps.demo?.();
     const needs = deps.needs();
     const cursors: HudRevisions = {
-      ...(needs.messages && { messages: '' }), ...(needs.mail && { mail: '' }),
+      ...(needs.messages && !deps.phoneMessages?.() && { messages: '' }), ...(needs.mail && !deps.phoneMail?.() && { mail: '' }),
       ...((needs.coding || needs.codingMessages) && { coding: '' }),
     };
     const key = active && deps.waitForChanges && deps.canWait?.() ? JSON.stringify(needs) : '';
