@@ -12,7 +12,7 @@ const transpile = path => ts.transpileModule(readFileSync(new URL(`../app/src/${
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
 
-export function hudHomeModules({ fine, glyphs, prop }) {
+export function hudHomeModules({ fine, glyphs, prop, privateStyles }) {
   const load = (path, imports) => {
     const exports = {};
     vm.runInNewContext(transpile(path), { exports, Intl, Date, setTimeout, clearTimeout, URLSearchParams,
@@ -22,7 +22,14 @@ export function hudHomeModules({ fine, glyphs, prop }) {
   const metrics = load('hud-home/vector-metrics.ts', {});
   const fonts = load('hud-home/hud-fonts.ts', { '../fonts/glyphs': glyphs, '../fonts/proportional': prop, './vector-metrics': metrics });
   const exchanges = load('hud-home/exchanges.ts', {});
-  const sharedLoader = appLoader();
+  const sharedLoader = appLoader({ stubs: privateStyles && {
+    'hud-home/styles/private-registry': {
+      privateHudStyles: privateStyles,
+      privateHudStyle: id => privateStyles.find(style => style.id === id),
+      privateHudText: () => '',
+      privatePhoneExtras: [],
+    },
+  } });
   const privateRegistry = sharedLoader('hud-home/styles/private-registry.ts');
   const catalog = load('hud-home/hud-catalog.ts', { './exchanges': exchanges, './styles/private-registry': privateRegistry });
   const data = load('hud-home/hud-data.ts', { './exchanges': exchanges, './hud-catalog': catalog });

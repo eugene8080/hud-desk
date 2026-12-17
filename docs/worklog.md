@@ -26,6 +26,10 @@ ink in 1,131 × 1,600 PNGs. All four previews reached Telegram. The app build an
 including both financial-table arrangements and PDF text bounds. The print uses the current palette while the
 design-system token work is on its own branch. No release or restart.
 
+2026-12-18 UTC beta 1.0.413 (bridge 1.0.413): merged share-analysis (Codex, 6afda8b3): WhatsApp Images sends one inline photo per A4 page in order (caption on page 1 only, resumable without duplicates), email keeps one message with all page PNGs, last page rebalanced (>= 30 % fill). Worker: 22 px table ink after downscaling to 1600 px; PNG 1.47 MB vs JPEG 3.38 MB, so PNG. Checked: tsc, full suite 2533 tests 2531 pass / 0 fail. Bridge restarted. Open: album grouping and WhatsApp recompression on the phone.
+
+2026-12-17 UTC worker plus-app (Codex GPT-6, task `task_a33d77884d86`): added the HUD Desk+ build and release commands, a separate generated Even Hub manifest, and supporter tester sync with a dry run, masked addresses, and local invitation ownership. Packed 1.0.412 with the private library and verified the package ID and phone heading. TypeScript, the normal app build, both local packs and focused Plus tests passed. The full suite ran 2,540 tests with 2,538 passes, zero failures and two skips. The workspace doctor reported missing local Whisper files. The BMC API documents membership messages. A pilot must confirm a private membership message or an API-backed question field before automated invitations. Even's approval of the unpublished supporter use remains open. The coordinator owns creation, upload, beta promotion, live tester sync and push. See `docs/supporters.md`.
+
 2026-12-17 UTC worker WhatsApp company analysis photos (Codex GPT-6, task `task_87a1f87ba21c`): bridge 1.0.413
 sends one inline PNG per A4 page in order, with a caption on page one. After a refusal, the same share resumes at
 the failed page within the bridge's ten-minute send window. An uncertain delivery stops the share and asks the

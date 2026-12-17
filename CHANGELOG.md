@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.413 — 2026-12-17
+
+- Markets share: page images arrive in WhatsApp as one album of A4 pages.
+
 ## 1.0.412 — 2026-12-17
 
 - Markets share: the Images choice now sends page images, and text tables line up in email.
