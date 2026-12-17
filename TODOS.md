@@ -9,8 +9,11 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
 ## Open work
 
 - [ ] **Coordinator handover, open items (2026-12-18 UTC).** Session ended for context size; facts in docs/worklog.md.
-  1. HUD Desk+ (com.eugene8080.huddeskplus, beta 1.0.418, 0 testers): Eugene to decide the build end date (proposal:
-     premium locks 45 days after the build date, adjustable; needs a HUD Desk+ upload at least monthly). Removed-tester
+  1. HUD Desk+ (com.eugene8080.huddeskplus, beta 1.0.418, 0 testers): Eugene DECIDED 2026-12-18: 45-day build end
+     date (premium locks 45 days after the build date, one adjustable constant; plus-builds only; a HUD Desk+ upload at
+     least monthly) -> dispatch a worker. Even's beta-testing doc says a tester loses access when the build is
+     unassigned or their membership is not Active (removal effect on installed builds still unverified). OcuClaw's
+     method is unknown (nothing public); Eugene may ask its developer. Removed-tester
      test still to run: Eugene makes a second Even account on the quietsignal Gmail, coordinator `evenhub testers add`,
      he installs, coordinator `testers rm`, he checks the app now / after an Even app restart / next day.
   2. Buy Me a Coffee on the quietsignal Gmail (Eugene creates it): membership tier, required question "Your Even
