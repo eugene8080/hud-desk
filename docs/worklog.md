@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-17 UTC beta 1.0.404 (bridge unchanged, 1.0.397): merged overlay-gallery (Claude Opus, 09e0fc5f): phone extras photos hook to the Even SDK camera and album (bridge.captureImageFromCamera / pickImageFromAlbum), camera and album permissions in app/app.json; private library merged (b76b29c) and copied in; built with the private library. Checked: tsc, full suite 2486 pass / 0 fail / 2 skipped, private tests 57/57.
+
 2026-12-17 UTC worker overlay-gallery (Claude Opus 5.5, task `task_5b441d23151f`), branch `eugene8080/overlay-gallery`, not
 released, no push, no bridge restart (brief); bridge/ unchanged. Eugene tested beta 1.0.403 in the Even app (Android
 recording): the premium phone feature's gallery path and Save on the PC worked; its in-WebView camera route returned no

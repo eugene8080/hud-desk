@@ -13,6 +13,16 @@ export const CHANGELOG_URL = "https://eugene8080.github.io/hud-desk/changelog.ht
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "1.0.404",
+    "anchor": "v1-0-404",
+    "date": "2026-12-17",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "Fixes and polish. HUD Desk now asks for camera and photo access, used only when you tap to take or pick a photo."
+    ]
+  },
+  {
     "version": "1.0.403",
     "anchor": "v1-0-403",
     "date": "2026-12-16",
@@ -103,16 +113,6 @@ export const CHANGELOG: readonly ChangelogEntry[] = [
     "items": [
       "Hey Jarvis has a new look: a centred box on every screen shows what it heard and the result, without covering or erasing the page.",
       "On the HUD home, the Jarvis panel shows its state and your newest words on separate rows."
-    ]
-  },
-  {
-    "version": "1.0.393",
-    "anchor": "v1-0-393",
-    "date": "2026-12-16",
-    "publicRelease": false,
-    "paragraphs": [],
-    "items": [
-      "Fixed: Hey Jarvis could stay on 'Even app is hidden' after an app update."
     ]
   }
 ];
