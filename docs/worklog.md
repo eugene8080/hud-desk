@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-18 UTC beta 1.0.413 (bridge 1.0.413): merged share-analysis (Codex, 6afda8b3): WhatsApp Images sends one inline photo per A4 page in order (caption on page 1 only, resumable without duplicates), email keeps one message with all page PNGs, last page rebalanced (>= 30 % fill). Worker: 22 px table ink after downscaling to 1600 px; PNG 1.47 MB vs JPEG 3.38 MB, so PNG. Checked: tsc, full suite 2533 tests 2531 pass / 0 fail. Bridge restarted. Open: album grouping and WhatsApp recompression on the phone.
+
 2026-12-17 UTC worker WhatsApp company analysis photos (Codex GPT-6, task `task_87a1f87ba21c`): bridge 1.0.413
 sends one inline PNG per A4 page in order, with a caption on page one. After a refusal, the same share resumes at
 the failed page within the bridge's ten-minute send window. An uncertain delivery stops the share and asks the
