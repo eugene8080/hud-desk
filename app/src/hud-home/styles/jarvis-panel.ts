@@ -31,7 +31,14 @@ export type HudJarvisPower = {
 };
 export type HudJarvisState = {
   mode: HudJarvisMode;
+  // Row 2: the newest heard words, a prompt ("Say a command") or the result.
   text?: string;
+  // Row 1 after JARVIS: the state ("Understanding…"). Empty draws the header rule (phase 3, 2026-12-16).
+  status?: string;
+  // Row 2 keeps its end (left ellipsis): a growing sentence always shows its newest words.
+  keepEnd?: boolean;
+  // A result takes the panel: row 2, and row 1 as well when it does not fit one row.
+  result?: boolean;
   right?: string;
   dim?: boolean;
   power?: HudJarvisPower;
@@ -51,9 +58,18 @@ export type HudJarvisOptions = {
   phase?: number;
   // Spinning 3D Frosted Iris frame index (~10 deg/frame idle, ~18 deg/frame active).
   irisFrame?: number;
-  // Whether idle listening animates the trailing dots ('.'..'.....'). Defaults to true when irisFrame is provided.
+  // Whether idle standby animates the trailing dots ('.'..'.....'). Defaults to true when irisFrame is provided.
   idleAnimated?: boolean;
+  // Localized standby label ('Standby · say Hey Jarvis' in 9 languages) shown while waiting for the wake word.
+  standbyLabel?: string;
+  // The short form where the full one does not fit ('Jarvis standby'); never '[Hey Jarvis]' or 'Jarvis' alone, which
+  // read as listening (Eugene, 2026-12-16).
+  standbyShort?: string;
+  // Called for every caption text run (tests: every Jarvis string must fit its panel unclipped).
+  onText?: (run: HudJarvisTextRun) => void;
 };
+// A text run the panel drew, for tests that fail on clipped text: `shown` differs from `text` when it was fitted.
+export type HudJarvisTextRun = { row: 1 | 2; text: string; shown: string; width: number; maxW: number };
 
 // Bottom-left single-quadrant (fine-2) Jarvis activation pacing:
 // Physical G2 beta 1.0.337 measured ~145–150 ms (~6.7–6.9 fps) per 288×144 quadrant.
@@ -63,6 +79,9 @@ export const VECTOR_LEDGER_JARVIS_CLOSE_STEPS = [0.45, 0.0] as const;
 
 const W = SCREEN.width;
 const H = SCREEN.height;
+// English defaults of wakeStandby and wakeStandbyShort, for a caller that passes no label.
+const STANDBY_FULL = 'Standby · say Hey Jarvis';
+const STANDBY_SHORT = 'Jarvis standby';
 
 // Default (Full perspective, Normal text size) per-style caption bounds (all strictly outside keepClear).
 // The list styles use fine-2. The two-band style uses its fast band.
@@ -197,8 +216,13 @@ export const hudJarvisHideWhenIdle = (styleId: HudStyleId): boolean =>
   !!privateHudStyle(styleId)?.jarvis?.hideWhenIdle;
 export const hudJarvisFrameMs = (styleId: HudStyleId): number =>
   privateHudStyle(styleId)?.jarvis?.frameMs ?? VECTOR_LEDGER_JARVIS_FRAME_MS;
+export const hudJarvisIdleFrameMs = (styleId: HudStyleId): number =>
+  privateHudStyle(styleId)?.jarvis?.idleFrameMs ?? hudJarvisFrameMs(styleId);
+export const hudJarvisCloseSteps = (styleId: HudStyleId): readonly number[] =>
+  privateHudStyle(styleId)?.jarvis?.closeSteps ?? VECTOR_LEDGER_JARVIS_CLOSE_STEPS;
 export const hudJarvisSupportsPower = (styleId: HudStyleId): boolean =>
-  !!privateHudStyle(styleId)?.jarvis?.draw && !!privateHudStyle(styleId)?.jarvis?.rect;
+  msgJarvisLayouts.has(styleId) || styleId === 'prism-chassis'
+  || !!privateHudStyle(styleId)?.jarvis?.draw || !!privateHudStyle(styleId)?.bands;
 
 // Perspective and text size determine the caption's clear rectangle.
 export function hudJarvisRect(
@@ -265,9 +289,9 @@ const CAP_RATIO = {
 function fontCss(familyId: keyof typeof CAP_RATIO, capPx: number, weight = 400): string {
   const em = capPx / CAP_RATIO[familyId];
   const fam = familyId === 'chakra' ? '"HUDF-chakra", "HUDF-robotomono", sans-serif'
-    : familyId === 'chivo' ? '"HUDF-chivo", "HUDF-blexmono", monospace'
-    : familyId === 'robotomono' ? '"HUDF-robotomono", monospace'
-    : '"HUDF-blexmono", "HUDF-robotomono", monospace';
+    : familyId === 'chivo' ? '"HUDF-chivo", "HUDF-blexmono", monospace, sans-serif'
+    : familyId === 'robotomono' ? '"HUDF-robotomono", monospace, sans-serif'
+    : '"HUDF-blexmono", "HUDF-robotomono", monospace, sans-serif';
   return `${weight} ${em.toFixed(2)}px ${fam}`;
 }
 
@@ -281,6 +305,36 @@ function fitText(ctx: CanvasRenderingContext2D, text: string, maxW: number): str
   const chars = Array.from(text);
   while (chars.length > 1 && ctx.measureText(chars.join('') + '…').width > maxW) chars.pop();
   return chars.join('').trimEnd() + '…';
+}
+
+// The end of the text within maxW, a leading ellipsis when words were dropped (newest words of a sentence).
+function fitTextEnd(measure: (s: string) => number, text: string, maxW: number): string {
+  if (maxW <= 0) return '';
+  if (measure(text) <= maxW) return text;
+  const words = text.split(' ');
+  while (words.length > 1) {
+    words.shift();
+    if (measure('…' + words.join(' ')) <= maxW) return '…' + words.join(' ');
+  }
+  const chars = Array.from(words[0] ?? '');
+  while (chars.length > 1 && measure('…' + chars.join('')) > maxW) chars.shift();
+  return '…' + chars.join('');
+}
+
+// A result split over two rows at a word boundary when it does not fit one: [row 1, row 2], or undefined if one row
+// holds it. Both parts are measured; the caller still fits each to its row.
+function splitResult(measure: (s: string) => number, text: string, maxW: number): [string, string] | undefined {
+  if (measure(text) <= maxW) return undefined;
+  const words = text.split(' ');
+  if (words.length < 2) {
+    const chars = Array.from(text);
+    let cut = chars.length;
+    while (cut > 1 && measure(chars.slice(0, cut).join('')) > maxW) cut--;
+    return [chars.slice(0, cut).join(''), chars.slice(cut).join('')];
+  }
+  let cut = words.length - 1;
+  while (cut > 1 && measure(words.slice(0, cut).join(' ')) > maxW) cut--;
+  return [words.slice(0, cut).join(' '), words.slice(cut).join(' ')];
 }
 
 // Parsed Scientifica 5x11 bitmap font (matching Vector Ledger's Normal MSG list font pixel-for-pixel).
@@ -315,6 +369,15 @@ function fitSci(text: string, maxW: number): string {
   const ell = getSciMap().has(0x2026) ? '…' : '...';
   while (chars.length > 0 && sciWidth(chars.join('').trimEnd() + ell) > maxW) chars.pop();
   return chars.length ? chars.join('').trimEnd() + ell : '';
+}
+
+function canDrawSci(text: string): boolean {
+  const map = getSciMap();
+  for (const ch of Array.from(text)) {
+    const cp = ch.codePointAt(0)!;
+    if (cp !== 0x20 && !map.has(cp)) return false;
+  }
+  return true;
 }
 
 function drawSciText(
@@ -373,6 +436,9 @@ function drawMsgJarvis(
     progress?: number;
     irisFrame?: number;
     idleAnimated?: boolean;
+    standbyLabel?: string;
+    standbyShort?: string;
+    onText?: HudJarvisOptions['onText'];
   },
 ): void {
   const { ink, palette, isListen, dim, crisp, text, right } = opts;
@@ -380,27 +446,46 @@ function drawMsgJarvis(
   const { x0, w, r1Cy, r1RuleY, r2Cy, rect, cap } = layout;
   const x1 = x0 + w;
   const useSci = cap === 0;
-  const scaledFont = fontCss('blexmono', cap, 400);
+  const fallbackCap = useSci ? 6 : cap;
+  const scaledFont = fontCss('blexmono', fallbackCap, 400);
 
   // Left: 3D Frosted Iris mark (~18-19 px diameter, centered vertically in the 2-row Jarvis home).
   const markX = layout.markX ?? x0;
   const irisCx = markX + 9.5;
   const irisCy = layout.irisCy ?? Math.round(rect.y + rect.h / 2);
   const irisClip = { x0: markX, y0: rect.y, x1: markX + FROSTED_IRIS_BOX_W, y1: rect.y + rect.h };
-  const irisMode: HudJarvisMode = p <= 0.01 && isListen ? 'listening' : state.mode;
-  const pose = frostedIrisPose(irisMode, opts.irisFrame ?? 0, p);
+  const irisMode: HudJarvisMode = state.power
+    ? (state.power.phase === 'lock' ? 'final' : 'live')
+    : (p <= 0.01 && isListen ? 'listening' : state.mode);
+  const pose = frostedIrisPose(irisMode, opts.irisFrame ?? 0, state.power ? 1 : p);
   drawFrostedIris(ctx, irisCx, irisCy, FROSTED_IRIS_RADIUS, pose, palette, ink, crisp, irisClip);
 
   // Right: text area beside the Frosted Iris (x=34..188, w=154 px).
   const tx0 = markX + FROSTED_IRIS_BOX_W + FROSTED_IRIS_TEXT_GAP;
   const tw = Math.max(40, x1 - tx0);
 
-  const drawRowText = (str: string, x: number, yCenter: number, align: 'left' | 'right', maxW: number, level: number): number => {
+  // How a row measures a string: Scientifica cells when the list font can draw it, else the scaled BLEX font.
+  const measureRow = (str: string, capOverride?: number): number => {
+    if (useSci && capOverride === undefined && canDrawSci(str)) return sciWidth(str);
+    ctx.font = capOverride !== undefined ? fontCss('blexmono', capOverride, 400) : scaledFont;
+    return ctx.measureText(str).width;
+  };
+  const drawRowText = (str: string, x: number, yCenter: number, align: 'left' | 'right', maxW: number, level: number,
+    capOverride?: number, extra: { end?: boolean; row?: 1 | 2 } = {}): number => {
     ctx.fillStyle = ink(level);
-    if (useSci) return drawSciText(ctx, str, x, yCenter, align, maxW);
-    ctx.font = scaledFont;
-    const fitted = fitText(ctx, str, maxW);
+    // A row that keeps its end is pre-fitted with a leading ellipsis; the plain fitters below then keep it whole.
+    const source = extra.end ? fitTextEnd(s => measureRow(s, capOverride), str, maxW) : str;
+    if (useSci && capOverride === undefined && canDrawSci(source)) {
+      const drawn = drawSciText(ctx, source, x, yCenter, align, maxW);
+      if (extra.row) opts.onText?.({ row: extra.row, text: str, shown: fitSci(source, maxW), width: drawn, maxW });
+      return drawn;
+    }
+    const useCap = capOverride ?? fallbackCap;
+    const rowFont = capOverride !== undefined ? fontCss('blexmono', useCap, 400) : scaledFont;
+    ctx.font = rowFont;
+    const fitted = fitText(ctx, source, maxW);
     const measured = ctx.measureText(fitted).width;
+    if (extra.row) opts.onText?.({ row: extra.row, text: str, shown: fitted, width: measured, maxW });
     ctx.textAlign = 'left';
     ctx.textBaseline = 'alphabetic';
     const tx = align === 'right' ? x - measured : x;
@@ -409,25 +494,24 @@ function drawMsgJarvis(
       const u0 = warp.inverse(tx, yCenter)[0];
       drawWarpedRun({
         ctx: ctx as unknown as HudContext, canvasW: W, canvasH: H,
-        u0, u1: u0 + measured, v0: -cap / 2, v1: cap / 2 + 2,
+        u0, u1: u0 + measured, v0: -useCap / 2, v1: useCap / 2 + 2,
         warp, rgb: [0, inkByte(level), 0],
         renderAt4x(target) {
           target.fillStyle = '#ffffff';
-          target.font = scaledFont;
-          target.fillText(fitted, u0, cap / 2);
+          target.font = rowFont;
+          target.fillText(fitted, u0, useCap / 2);
         },
         fallbackDraw() {
-          const [px, py] = warp.forward(u0, cap / 2);
+          const [px, py] = warp.forward(u0, useCap / 2);
           ctx.fillText(fitted, px, py);
         },
       });
       return measured;
     }
-    const base = Math.round(yCenter + cap / 2);
+    const base = Math.round(yCenter + useCap / 2);
     ctx.fillText(fitted, tx, base);
     return measured;
   };
-
   const rowRect = (x: number, y: number, w: number, h: number, center: number) => {
     const warp = layout.textWarp?.(center);
     if (!warp) {
@@ -440,17 +524,115 @@ function drawMsgJarvis(
     }
   };
 
-  // Idle listening (progress 0): spinning Frosted Iris + "Jarvis: listening" + animated dots ('.' to '.....').
+  // Power-level readout inside the 2-row Jarvis area (scan build-up, lock, or flashing overload).
+  if (state.power) {
+    const { phase, value, flash } = state.power;
+    const prog = Math.max(0, Math.min(1, state.power.progress ?? (phase === 'scan' ? 0.5 : 1)));
+    const formatted = Math.max(0, Math.round(value)).toLocaleString('en-US');
+    if (phase === 'scan') {
+      const chev = '>'.repeat(((opts.irisFrame ?? 0) % 3) + 1);
+      const lw = drawRowText(`SCANNING ${chev}`, tx0, r1Cy, 'left', tw * 0.72, palette.label);
+      const rStart = Math.round(tx0 + lw + 4);
+      if (x1 > rStart + 4) {
+        ctx.fillStyle = ink(palette.rule);
+        rowRect(rStart, r1RuleY, x1 - rStart, 1, r1Cy);
+      }
+      const nw = drawRowText(formatted, tx0, r2Cy, 'left', tw * 0.62, palette.body);
+      const barX = Math.round(tx0 + nw + 6);
+      const barW = x1 - barX;
+      if (barW >= 22) {
+        const segs = 6;
+        const segW = Math.max(2, Math.floor((barW - (segs - 1) * 2) / segs));
+        const lit = Math.max(1, Math.round(segs * Math.max(0.1, prog)));
+        for (let i = 0; i < segs; i++) {
+          if (i >= lit && crisp) continue;
+          ctx.fillStyle = ink(i < lit ? (i === lit - 1 ? palette.label : palette.mark) : palette.rule);
+          rowRect(barX + i * (segW + 2), Math.round(r2Cy) - 1, segW, 3, r2Cy);
+        }
+      }
+      return;
+    }
+    if (phase === 'overload') {
+      const hdr = flash ? '!! OVERLOAD !!' : 'OVERLOAD';
+      drawRowText(hdr, tx0, r1Cy, 'left', tw, flash ? palette.label : palette.mark);
+      const nw = drawRowText(formatted, tx0, r2Cy, 'left', tw - 26, palette.label);
+      if (!useSci) drawRowText(formatted, tx0, r2Cy, 'left', tw - 26, palette.label);
+      if (flash && x1 - (tx0 + nw) >= 24) {
+        ctx.fillStyle = ink(palette.label);
+        for (let i = 0; i < 3; i++) {
+          const cx = x1 - 4 - (2 - i) * 7;
+          const cy = Math.round(r2Cy);
+          ctx.beginPath();
+          ctx.moveTo(cx, cy - 3);
+          ctx.lineTo(cx + 3, cy + 3);
+          ctx.lineTo(cx - 3, cy + 3);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+      return;
+    }
+    const lw = drawRowText('POWER LEVEL', tx0, r1Cy, 'left', tw * 0.66, palette.label);
+    const rw = drawRowText('LOCK', x1, r1Cy, 'right', tw * 0.28, palette.mark);
+    const rStart = Math.round(tx0 + lw + 4);
+    const rEnd = Math.round(x1 - rw - 4);
+    if (rEnd > rStart) {
+      ctx.fillStyle = ink(palette.rule);
+      rowRect(rStart, r1RuleY, rEnd - rStart, 1, r1Cy);
+    }
+    drawRowText(formatted, tx0, r2Cy, 'left', tw, palette.label);
+    if (!useSci) drawRowText(formatted, tx0, r2Cy, 'left', tw, palette.label);
+    return;
+  }
+
+  // Idle standby (progress 0): spinning Frosted Iris + localized "Standby · say Hey Jarvis" + animated/static dots.
   if (p <= 0.01) {
     const lineCy = layout.textWarp ? r2Cy : irisCy;
-    const hw = drawRowText('Jarvis:', tx0, lineCy, 'left', tw, palette.label);
-    const lw = drawRowText(' listening', tx0 + hw, lineCy, 'left', tw - hw, palette.body);
-    const dotX0 = Math.round(tx0 + hw + lw + 4);
+    const short = opts.standbyShort?.trim() || STANDBY_SHORT;
+    const raw = (opts.standbyLabel ?? STANDBY_FULL).trim() || STANDBY_FULL;
+    const baseText = raw.replace(/(?:\.{2,}|…)$/, '').trimEnd() || short;
+    const dotReserve = 14;
+    const maxTextW = Math.max(40, tw - dotReserve);
+    let shown = baseText;
+    let capOverride: number | undefined;
+    if (useSci && canDrawSci(baseText) && sciWidth(baseText) <= maxTextW) {
+      capOverride = undefined; // fits cleanly in pixel-perfect Scientifica 5x11
+    } else {
+      ctx.font = fontCss('blexmono', fallbackCap, 400);
+      const fullW = ctx.measureText(baseText).width;
+      if (fullW <= maxTextW) {
+        capOverride = useSci ? fallbackCap : undefined;
+      } else {
+        const shrunk = Math.max(4.4, fallbackCap * (maxTextW / fullW));
+        ctx.font = fontCss('blexmono', shrunk, 400);
+        if (ctx.measureText(baseText).width <= maxTextW) {
+          capOverride = shrunk;
+        } else {
+          shown = short;
+          ctx.font = fontCss('blexmono', fallbackCap, 400);
+          capOverride = ctx.measureText(shown).width <= maxTextW
+            ? (useSci ? fallbackCap : undefined)
+            : Math.max(4.4, fallbackCap * (maxTextW / ctx.measureText(shown).width));
+        }
+      }
+    }
+    let textW = 0;
+    const closeBracket = shown.startsWith('[') ? shown.indexOf(']') : -1;
+    if (closeBracket > 0 && closeBracket < shown.length - 1) {
+      const head = shown.slice(0, closeBracket + 1);
+      const tail = shown.slice(closeBracket + 1);
+      const hw = drawRowText(head, tx0, lineCy, 'left', maxTextW, palette.label, capOverride);
+      const lw = drawRowText(tail, tx0 + hw, lineCy, 'left', Math.max(12, maxTextW - hw), palette.body, capOverride);
+      textW = hw + lw;
+    } else {
+      textW = drawRowText(shown, tx0, lineCy, 'left', maxTextW, palette.label, capOverride);
+    }
+    const dotX0 = Math.round(tx0 + textW + 3);
     const animated = opts.idleAnimated ?? (opts.irisFrame !== undefined);
     const dotCount = frostedIrisListeningDots(opts.irisFrame ?? 0, animated);
     ctx.fillStyle = ink(palette.mark);
     for (let i = 0; i < dotCount; i++) {
-      if (dotX0 + i * 5 + 2 <= x1) rowRect(dotX0 + i * 5, Math.round(lineCy) + 1, 2, 2, lineCy);
+      if (dotX0 + i * 4 + 2 <= x1) rowRect(dotX0 + i * 4, Math.round(lineCy) + 1, 2, 2, lineCy);
     }
     return;
   }
@@ -483,21 +665,36 @@ function drawMsgJarvis(
     return;
   }
 
-  // Opening Step 3 (progress ~0.82) & Locked Open (1.0): full MSG-grammar header + list-font words!
+  // Opening Step 3 (progress ~0.82) & Locked Open (1.0): row 1 JARVIS and the state, row 2 the newest words.
+  // Phase 3 (2026-12-16): row 1 carries the state ("Understanding…") instead of a suffix that a long sentence clipped
+  // away; row 2 keeps its end so the newest words stay visible; a result takes the panel.
   const isReveal = p < 0.96;
-  const tag = right ? right.toUpperCase() : (state.mode === 'live' ? 'LIVE' : '');
+  const status = (state.status ?? '').trim();
+  const body = text || 'Speak…';
+  const bodyLevel = isReveal || dim ? Math.max(palette.rule, palette.body - 1) : palette.body;
+  if (state.result && !isReveal) {
+    const split = splitResult(s => measureRow(s), body, tw);
+    if (split) {
+      drawRowText(split[0], tx0, r1Cy, 'left', tw, palette.label, undefined, { row: 1 });
+      drawRowText(split[1], tx0, r2Cy, 'left', tw, palette.label, undefined, { row: 2 });
+      return;
+    }
+  }
+  const tag = right ? right.toUpperCase() : (state.mode === 'live' && !status ? 'LIVE' : '');
   const lw = drawRowText('JARVIS', tx0, r1Cy, 'left', tw * 0.58, palette.label);
-  const rw = tag ? drawRowText(tag, x1, r1Cy, 'right', tw * 0.36, palette.body) : 0;
-  const rStart = Math.round(tx0 + lw + 4);
+  const rw = tag ? drawRowText(tag, x1, r1Cy, 'right', tw * 0.36, palette.body, undefined, { row: 1 }) : 0;
+  let rStart = Math.round(tx0 + lw + 4);
   const rEnd = Math.round(rw ? x1 - rw - 4 : x1);
+  if (status) {
+    const sw = drawRowText(status, rStart + 1, r1Cy, 'left', Math.max(8, rEnd - rStart - 1), palette.body, undefined, { row: 1 });
+    rStart = Math.round(rStart + 1 + sw + 4);
+  }
   if (rEnd > rStart) {
     ctx.fillStyle = ink(palette.rule);
     rowRect(rStart, r1RuleY, rEnd - rStart, 1, r1Cy);
   }
-  const bodyLevel = isReveal || dim ? Math.max(palette.rule, palette.body - 1) : palette.body;
-  drawRowText(text || 'Speak…', tx0, r2Cy, 'left', tw, bodyLevel);
+  drawRowText(body, tx0, r2Cy, 'left', tw, state.result ? palette.label : bodyLevel, undefined, { row: 2, end: !!state.keepEnd });
 }
-
 // Draw a style's approved Jarvis element onto a 576 x 288 2D Canvas context.
 function drawHudJarvisPanel(ctx: CanvasRenderingContext2D, styleId: HudStyleId, state: HudJarvisState,
   opts: HudJarvisOptions, msgLayout?: MsgJarvisLayout): void {
@@ -514,7 +711,8 @@ function drawHudJarvisPanel(ctx: CanvasRenderingContext2D, styleId: HudStyleId, 
     // Bottom-left MSG list last two rows with spinning 3D Frosted Iris at left (fine-2 only).
     drawMsgJarvis(ctx, state, msgLayout, {
       ink, palette, isListen, dim, crisp, text, right, progress,
-      irisFrame: opts.irisFrame, idleAnimated: opts.idleAnimated,
+      irisFrame: opts.irisFrame, idleAnimated: opts.idleAnimated, standbyLabel: opts.standbyLabel, standbyShort: opts.standbyShort,
+      onText: opts.onText,
     });
   } else {
     privateHudStyle(styleId)?.jarvis?.draw?.(ctx as unknown as HudContext, state, opts, ink);
@@ -578,8 +776,30 @@ function paintPrismJarvisTiles(
   const { x, y, w, h } = PRISM_JARVIS_BOUNDS;
   const textX = x + 32;
   const textW = x + w - textX;
-  const label = state.mode === 'listening' ? 'Jarvis: listening' : `Jarvis: ${state.text?.trim() || 'Speak…'}`;
-  const tag = state.mode === 'listening' ? '' : state.right?.trim().toUpperCase() ?? '';
+  const standby = (opts.standbyLabel ?? STANDBY_FULL).trim() || STANDBY_FULL;
+  const power = state.power;
+  const formattedPower = power ? Math.max(0, Math.round(power.value)).toLocaleString('en-US') : '';
+  const chev = '>'.repeat(((opts.irisFrame ?? 0) % 3) + 1);
+  const label = power
+    ? power.phase === 'overload'
+      ? `${power.flash ? '!! OVERLOAD !!' : 'OVERLOAD'} ${formattedPower}`
+      : power.phase === 'scan'
+        ? `SCAN ${chev} ${formattedPower}`
+        : `POWER ${formattedPower}`
+    : state.mode === 'listening' ? standby : state.text?.trim() || 'Speak…';
+  // The dock is one line: the state (or "Jarvis:") then the newest words; a result takes the line (phase 3).
+  const prefix = power || state.mode === 'listening' ? '' : state.status?.trim() ? `${state.status.trim()} ` : 'Jarvis: ';
+  const dockLine = (measure: (s: string) => number, maxW: number): string => {
+    if (!prefix) return label;
+    // A result or a prompt that fits only without the prefix drops it rather than losing its end.
+    if (!state.keepEnd) return measure(prefix + label) <= maxW ? prefix + label : label;
+    const room = maxW - measure(prefix);
+    return prefix + (state.keepEnd ? fitTextEnd(measure, label, room) : label);
+  };
+  const idleStandby = !power && state.mode === 'listening';
+  const tag = power
+    ? (power.phase === 'overload' ? 'OVERLOAD' : power.phase === 'lock' ? 'LOCK' : 'POWER')
+    : state.mode === 'listening' ? '' : state.right?.trim().toUpperCase() ?? '';
   const userLevel = opts.userLevel ?? INK_MAX;
   const crisp = opts.crisp || opts.night || userLevel <= HUD_CRISP_START;
   const maskInk = hudMaskInk(userLevel, !!opts.night);
@@ -593,13 +813,38 @@ function paintPrismJarvisTiles(
     draw.font = fontCss('blexmono', cap, 400);
     draw.textBaseline = 'alphabetic';
     draw.textAlign = 'left';
-    const tagText = fitText(draw, tag, 38);
+    const tagText = fitText(draw, tag, 76);
     const tagW = tagText ? Math.ceil(draw.measureText(tagText).width) : 0;
-    const body = fitText(draw, label, textW - (tagW ? tagW + 6 : 0));
+    const maxBodyW = power ? Math.min(286 - textX, textW - (tagW ? tagW + 6 : 0)) : textW - (tagW ? tagW + 6 : 0);
+    const line = dockLine(s => draw.measureText(s).width, maxBodyW);
+    // A result or prompt wider than the one-line dock ("Impossible d’exécuter la commande", 2026-12-16) is drawn in a
+    // smaller cap rather than losing its end; words keep their end instead (keepEnd).
+    if (!idleStandby && !power && !state.keepEnd) {
+      const lineW = draw.measureText(line).width;
+      if (lineW > maxBodyW) draw.font = fontCss('blexmono', Math.max(4.4, cap * maxBodyW / lineW * 0.98), 400);
+    }
+    const idleShort = idleStandby && draw.measureText(line).width > maxBodyW ? (opts.standbyShort?.trim() || STANDBY_SHORT) : line;
+    const body = fitText(draw, idleShort, maxBodyW);
+    if (!idleStandby && !power) opts.onText?.({ row: 2, text: idleShort, shown: body, width: draw.measureText(body).width, maxW: maxBodyW });
     const baseline = Math.round(y + h / 2 + cap / 2);
-    draw.fillStyle = state.dim ? 'rgb(0,153,0)' : 'rgb(0,255,0)';
+    draw.fillStyle = state.dim || (power?.phase === 'overload' && !power.flash) ? 'rgb(0,153,0)' : 'rgb(0,255,0)';
     draw.fillText(body, textX, baseline);
+    if (power && power.phase !== 'scan') draw.fillText(body, textX, baseline);
     if (tagText) draw.fillText(tagText, x + w - tagW, baseline);
+    if (power?.phase === 'overload' && power.flash) {
+      draw.fillStyle = 'rgb(0,255,0)';
+      const triRight = x + w - tagW - 8;
+      for (let i = 0; i < 3; i++) {
+        const cx = triRight - (2 - i) * 10;
+        const cy = Math.round(y + h / 2);
+        draw.beginPath();
+        draw.moveTo(cx, cy - 4);
+        draw.lineTo(cx + 4, cy + 4);
+        draw.lineTo(cx - 4, cy + 4);
+        draw.closePath();
+        draw.fill();
+      }
+    }
     c2d.restore();
     const { data } = c2d.getImageData(textX, y, textW, h);
     if (crisp) writeHudMask(data, maskInk, full, textW, h, W, y * W + textX);
@@ -612,7 +857,9 @@ function paintPrismJarvisTiles(
     surface.pixels.set(full);
     surface.rect(textX, y, textW, h, 0);
     const cols = Math.floor(textW / 5);
-    surface.text(fitSci(tag ? `${label} ${tag}` : label, textW), textX, y + 4, cols);
+    const sciLine = dockLine(sciWidth, textW - (tag ? sciWidth(tag) + 5 : 0));
+    const sciLabel = idleStandby && sciWidth(sciLine) > textW ? (opts.standbyShort?.trim() || STANDBY_SHORT) : sciLine;
+    surface.text(fitSci(tag ? `${sciLabel} ${tag}` : sciLabel, textW), textX, y + 4, cols);
     full.set(surface.pixels);
   }
   const tiles = fullToTiles(full);
@@ -638,6 +885,7 @@ export function paintHudJarvisTiles(
   const textSize = opts.textSize ?? 'normal';
   const msgLayout = msgJarvisLayouts.get(styleId)?.(textSize, idle, opts.perspective ?? 'full');
   const rect = msgLayout?.rect ?? hudJarvisRect(styleId, opts.perspective, textSize, opts.bandOrder);
+  const replaceAt = msgLayout?.replaceAt ?? privateHudStyle(styleId)?.jarvis?.replaceAt;
   const fill = msgLayout?.dayFill ?? 0;
   const dayFill = typeof fill === 'number' ? inkByte(fill) : 0;
   const c2d = ctx as CanvasRenderingContext2D | null | undefined;
@@ -649,7 +897,7 @@ export function paintHudJarvisTiles(
     drawHudJarvisPanel(crisp ? crispHudContext(c2d) : c2d, styleId, state, { ...opts, crisp, night: crisp }, msgLayout);
     c2d.restore();
     const rgba = c2d.getImageData(rect.x, rect.y, rect.w, rect.h).data;
-    if (crisp && !msgLayout?.replaceAt) {
+    if (crisp && !replaceAt) {
       writeHudMask(rgba, hudMaskInk(userLevel, !!opts.night), full, rect.w, rect.h, W, rect.y * W + rect.x);
       return fullToTiles(full);
     }
@@ -657,7 +905,7 @@ export function paintHudJarvisTiles(
     for (let y = 0; y < rect.h; y++) {
       for (let x = 0; x < rect.w; x++) {
         const px = rect.x + x, py = rect.y + y;
-        if (msgLayout?.replaceAt && !msgLayout.replaceAt(px, py)) continue;
+        if (replaceAt && !replaceAt(px, py)) continue;
         const g = rgba[(y * rect.w + x) * 4 + 1];
         const wash = !crisp && typeof fill === 'function' ? inkByte(fill(px, py)) : dayFill;
         const level = crisp ? (g >= 128 ? hudMaskInk(userLevel, !!opts.night) : 0)
@@ -699,27 +947,40 @@ export function paintHudJarvisTiles(
       },
     );
   }
-  const dots = '.'.repeat(frostedIrisListeningDots(opts.irisFrame ?? 0, opts.idleAnimated ?? (opts.irisFrame !== undefined)));
+  const idleAnimated = opts.idleAnimated ?? (opts.irisFrame !== undefined);
+  const dotCount = msgLayout
+    ? frostedIrisListeningDots(opts.irisFrame ?? 0, idleAnimated)
+    : (idleAnimated ? ((opts.irisFrame ?? 0) % 3) + 1 : 3);
+  const dots = '.'.repeat(dotCount);
+  const standbyShort = opts.standbyShort?.trim() || STANDBY_SHORT;
+  const rawStandby = (opts.standbyLabel ?? STANDBY_FULL).trim() || STANDBY_FULL;
+  const standbyBase = rawStandby.replace(/(?:\.{2,}|…)$/, '').trimEnd() || standbyShort;
   const label = state.power
     ? state.power.phase === 'overload'
       ? `OVERLOAD ${state.power.value.toLocaleString('en-US')}`
       : state.power.phase === 'scan'
         ? `SCANNING ${state.power.value.toLocaleString('en-US')}`
         : `POWER LEVEL ${state.power.value.toLocaleString('en-US')}`
-    : msgLayout && idle
-      ? `Jarvis: listening ${dots}`
-      : state.right ? `JARVIS ${state.text ?? ''} ${state.right}`.trim() : `JARVIS ${state.text ?? ''}`.trim();
+    : idle
+      ? (standbyBase.length + dots.length <= Math.max(1, Math.floor((textW - 4) / 5)) ? `${standbyBase}${dots}` : `${standbyShort}${dots}`)
+      : ['JARVIS', state.status, state.text, state.right].filter(Boolean).join(' ').trim();
   const cols = Math.max(1, Math.floor((textW - 4) / 5));
-  const textTop = msgLayout?.irisCy !== undefined && idle ? msgLayout.irisCy - 5 : rect.y + Math.max(0, Math.floor((rect.h - 11) / 2));
-  surface.text(label.slice(0, cols), textX, textTop, cols, ink);
+  const fallbackLine = !idle && !state.power && state.keepEnd ? fitTextEnd(s => Array.from(s).length * 5, label, cols * 5) : label;
+  const textTop = msgLayout?.irisCy !== undefined && idle
+    ? msgLayout.irisCy - 5
+    : idle && !msgLayout
+      ? rect.y + Math.max(0, rect.h - 18)
+      : rect.y + Math.max(0, Math.floor((rect.h - 11) / 2));
+  const fallbackX = idle && !msgLayout ? rect.x + Math.min(34, Math.floor(rect.w / 4)) : textX;
+  surface.text(Array.from(fallbackLine).slice(0, cols).join(''), fallbackX, textTop, cols, ink);
   if (typeof p === 'number' && msgLayout && !idle) {
     const span = Math.max(12, Math.round((textW - 8) * Math.max(0.1, Math.min(1, p))));
     surface.rect(textX, rect.y + 4, span, 1, ink);
   }
-  if (msgLayout?.replaceAt) {
+  if (replaceAt) {
     for (let y = rect.y; y < rect.y + rect.h; y++) {
       for (let x = rect.x; x < rect.x + rect.w; x++) {
-        if (!msgLayout.replaceAt(x, y)) surface.pixels[y * W + x] = full[y * W + x];
+        if (!replaceAt(x, y)) surface.pixels[y * W + x] = full[y * W + x];
       }
     }
   }

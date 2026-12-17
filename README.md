@@ -8,7 +8,7 @@ This is Eugene's Windows/Android fork of [2ero20ne's Orca Glass](https://github.
 
 ## Availability
 
-As of 2026-12-15 the Even Hub **public build is 1.0.300** ( install it from [Even Hub](https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass)) and the **beta is 1.0.380**. Each public version is also on [GitHub Releases](https://github.com/eugene8080/hud-desk/releases) with its notes and the exact package Even Hub serves.
+As of 2026-12-15 the Even Hub **public build is 1.0.300** ( install it from [Even Hub](https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass)) and the **beta is 1.0.419**. Each public version is also on [GitHub Releases](https://github.com/eugene8080/hud-desk/releases) with its notes and the exact package Even Hub serves.
 
 **Newer builds:** betas come out often and go to Even Hub's Testing group. To join, email quietsignal.apps@gmail.com with the email address of your Even Realities account; the beta then appears in the Even app under Me > Beta tester. Even Hub's "Upload a build" adds versions to an app in your own developer account, so to run your own copy, build it from source under your own package ID.
 
@@ -16,11 +16,37 @@ Watch it: [4-minute tour](https://www.youtube.com/watch?v=HtZRN_1xOh0) · [57-se
 
 See [current work](TODOS.md), [beta setup and release history](docs/beta-install.md) and the [feature list](store/features.md).
 
+## What's new
+
+<!-- changelog:start -->
+### 1.0.419 (2026-12-17)
+
+- Settings > Help: Support HUD Desk, with HUD Desk+ for supporters.
+
+### 1.0.418 (2026-12-17)
+
+- Markets opens instantly for your watchlist: its history is cached on your PC or phone and only new data is fetched.
+
+### 1.0.417 (2026-12-17)
+
+- New look: a cleaner, more compact design, and 8 colour themes to choose from in Settings > Appearance.
+
+Every version: [CHANGELOG.md](CHANGELOG.md) and the [changelog on the website](https://eugene8080.github.io/hud-desk/changelog.html).
+<!-- changelog:end -->
+
 ## Set up on your PC
 
 Run the one-command setup, then paste the pairing code into HUD Desk on your phone. The bridge runs on your computer and connects through your private Tailscale network; the phone needs Tailscale too. Use a phone build that supports address-carrying pairing codes (1.0.94 or later). [Windows setup](docs/self-host.md) · [macOS setup](docs/self-host-macos.md) (not yet run on a real Mac)
 
 Run `npm run bridge:update` in the HUD Desk folder when phone Settings shows a bridge update. [Windows update](docs/self-host.md#update-the-bridge) · [macOS update](docs/self-host-macos.md#update-the-bridge)
+
+## Garmin watch (HUD Watch)
+
+HUD Watch brings coding approvals and Beeper messages to supported Garmin watches. The app is coming to the Connect IQ store.
+
+In HUD Watch settings, enter the private HTTPS address of your HUD Desk bridge, for example `https://<pc>.<tailnet>.ts.net:8443`, and make sure the phone running Garmin Connect can reach it. For a Tailscale setup, connect that phone to the same tailnet with access to the bridge.
+
+On the bridge PC, run `npm run watch:key -- new` from the folder that runs HUD Desk and copy the printed key into HUD Watch. This rotates the single active watch key. Update any watch paired with the previous key. Run `npm run watch:key -- status` to check whether a key is configured and `npm run watch:key -- revoke` to remove it. See the [HUD Watch setup and API](docs/watch-api.md#garmin-watch-hud-watch).
 
 ## Features
 
@@ -60,6 +86,7 @@ Run `npm run bridge:update` in the HUD Desk folder when phone Settings shows a b
 
 **Display**
 - Native text or pixel fonts (Departure, Misc Fixed, Terminus, GohuFont, Scientifica 5x11 at 114 columns) with Hong Kong Chinese and Japanese glyphs; aligned Markdown tables; dim replies by default, or backgrounds for your turns (lines, dots, Tube scanlines, 1px frame, left bar, underline). Choose fonts and backgrounds on their comparison pages. Set the glasses' brightness in the Even app. Extra dimming (Off or 1–14) darkens HUD Desk's text further.
+- **Settings > Glasses display > Glasses screen timeout** blanks the G2 after 30 s, 1 min, 10 min, 30 min or 1 hr without input. The default is Never. A ring gesture, temple touch or keyboard key restores the same page without acting on that input. Hey Jarvis stays available and runs the spoken command after the display wakes. Background data continues to refresh while glasses writes pause.
 - Interface in the nine languages of Even's own app: English, 简体中文, 繁體中文, Français, Deutsch, Italiano, 日本語, 한국어, Español. It follows the phone's language until you pick one in the phone app's Settings. The translations other than English are agent-made and wait for native review.
 
 Other agents may appear in the session list and filters, but discovery does not guarantee full reader support. Tool output, internal reasoning and terminal chrome are filtered. New-session creation remains Codex-only.

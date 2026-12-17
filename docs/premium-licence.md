@@ -1,6 +1,6 @@
 # Premium HUD Style Licences
 
-Updated: 2026-12-15 UTC
+Updated: 2026-12-16 UTC
 
 Premium HUD styles ship inside official Even Hub builds of HUD Desk (Option 2 in [docs/premium-styles-research.md](premium-styles-research.md)). The seven core HUD styles and all core HUD Desk features remain free and MIT-licensed. Premium styles appear in Phone Settings → HUD home with a lock mark and live preview, and unlock locally when the buyer pastes an Ed25519-signed licence key.
 
@@ -47,7 +47,8 @@ UTF-8("HUD1\0") || payloadBytes
 3. On older iOS/Android WebViews or insecure contexts where Web Crypto `Ed25519` is unavailable, verification falls back automatically to a self-contained pure-JS RFC 8032 Ed25519 + RFC 6234 SHA-512 verifier in `app/src/licence.ts` (strict canonical `y < p` and `S < L` checks; verified in `tests/licence.test.mjs` against RFC 8032 §7.1 test vectors and Node OpenSSL `node:crypto`). An audited npm dependency such as a pinned `@noble/ed25519` release can be substituted if desired.
 4. Any malformed, tampered, expired, or unverifiable key returns a structured error code, displays one concise status line in Phone Settings, and leaves all seven free HUD styles working normally.
 5. The raw licence string is stored only in the Even app's local storage (`hud-licence`, shared between Demo and paired modes), is never logged to Diagnostics or the console, and is never sent to the PC bridge or any server.
-6. On the glasses, the long-press **HUD style** menu lists only unlocked styles. If a saved `hud-style` preference points to a locked style, `restoreHudStylePrefs` falls back to Vector Ledger while preserving that style's saved slot overrides (`hud-overrides-<id>`).
+6. Phone extras (`app/src/phone-extras.ts`, private `*.extra.ts` modules; `docs/hud-home/README.md` "Phone extras") receive the same unlocked style IDs and decide their own entitlement from them; with no valid licence the list is empty and no extra adds anything to the page.
+7. On the glasses, the long-press **HUD style** menu lists only unlocked styles. If a saved `hud-style` preference points to a locked style, `restoreHudStylePrefs` falls back to Vector Ledger while preserving that style's saved slot overrides (`hud-overrides-<id>`).
 
 ## Pricing, Gumroad products & Buy link (`PREMIUM_BUY_URL`)
 

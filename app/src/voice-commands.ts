@@ -9,17 +9,18 @@
 //
 // Both recognisers are English only (the wake word matcher reads English words; the Even agent's patterns are
 // English), so the spoken phrases stay English in every language.
-import { WAKE_COMMANDS, WAKE_NUMBER_PHRASES, WAKE_STOCK_PHRASES, type WakeCommandName } from './wake-word';
+import { WAKE_COMMANDS, WAKE_NUMBER_PHRASES, type WakeCommandName } from './wake-word';
 import { t } from './i18n';
 
 export type VoiceJarvisId = WakeCommandName | keyof typeof WAKE_NUMBER_PHRASES;
 
 // Row order on the page: the numbered forms first (they work on every screen), then movement, the modules, the
-// page actions, the open-mail actions and the window's end. Every WAKE_COMMANDS key appears exactly once.
+// page actions and the window's end. Every WAKE_COMMANDS key appears exactly once. Navigation only since 2026-12-16
+// (docs/jarvis-navigation.md): no stock lookups, mail actions or new chat.
 export const VOICE_JARVIS_ORDER: readonly VoiceJarvisId[] = [
   'select', 'page', 'percent', 'next', 'previous', 'back', 'hud',
   'coding', 'email', 'chat', 'reader', 'ai', 'markets', 'nextModule', 'previousModule',
-  'newChat', 'refresh', 'menu', 'recent', 'archive', 'star', 'commands', 'stop',
+  'refresh', 'menu', 'recent', 'commands', 'stop',
 ];
 
 // Hey Even (the private Even AI custom-agent pilot, bridge/even-agent.mjs, docs/even-agent.md). Each phrase is one
@@ -34,10 +35,16 @@ export const EVEN_PHRASES: readonly string[] = [
   'and from <name>',
 ];
 
-// The spoken phrase for one Jarvis row: the parser's own first alias, or the numbered form.
+// More aliases shown after the first, joined by ' · ' as the number row is. 'exit' on the back row (Eugene,
+// 2026-12-16: "when i enter the voice commands menu with jarvis, there doesn't seem to be a way to exit from there
+// with a voice command?"): back, go back, exit, close and cancel all leave a page.
+const SHOWN_ALIASES: Partial<Record<WakeCommandName, readonly string[]>> = { back: ['exit'] };
+
+// The spoken phrase for one Jarvis row: the parser's own first alias (and SHOWN_ALIASES), or the numbered form.
 export function jarvisPhrase(id: VoiceJarvisId): string {
   if (id in WAKE_NUMBER_PHRASES) return WAKE_NUMBER_PHRASES[id as keyof typeof WAKE_NUMBER_PHRASES];
-  return WAKE_COMMANDS[id as WakeCommandName][0];
+  const name = id as WakeCommandName;
+  return [WAKE_COMMANDS[name][0], ...SHOWN_ALIASES[name] ?? []].join(' · ');
 }
 
 // The rows of page 2. `even` is true only when the bridge advertises the pilot (capabilities.evenAgent: a key is
@@ -49,7 +56,6 @@ export function voiceCommandRows(even: boolean): string[] {
     throw new Error(`voiceJarvisRows has ${labels.length} lines; the page needs ${VOICE_JARVIS_ORDER.length}.`);
   }
   const rows = ['# Hey Jarvis', ...VOICE_JARVIS_ORDER.map((id, i) => `${labels[i]}\t${jarvisPhrase(id)}`)];
-  rows.push(`# ${t('wakeStock')}`, ...WAKE_STOCK_PHRASES);
   if (even) rows.push('# Hey Even', ...EVEN_PHRASES);
   return rows;
 }

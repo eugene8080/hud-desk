@@ -70,7 +70,6 @@ function beeperStub() {
 
 async function serve(t, { beeper = true } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'hud-chat-share-'));
-  t.after(() => rm(dir, { recursive: true, force: true, maxRetries: 5 }));
   const stub = beeperStub();
   const server = createBridge({ token: TOKEN, mailConfig: null, localAgentsConfig: false, privateHosts: ['device.example.test'],
     beeperConfig: beeper ? {} : null,
@@ -78,7 +77,11 @@ async function serve(t, { beeper = true } = {}) {
     readerConfig: { folder: false }, readerOptions: { dir, engines: noEngines, log: () => {} } });
   server.listen(0, '127.0.0.1');
   await once(server, 'listening');
-  t.after(async () => { await new Promise(resolve => server.close(resolve)); await server.reader?.close(); });
+  t.after(async () => {
+    await new Promise(resolve => server.close(resolve));
+    try { await server.reader?.close(); }
+    finally { await rm(dir, { recursive: true, force: true, maxRetries: 5 }); }
+  });
   const { port } = server.address();
   const call = (path, { method = 'GET', body, raw, token = TOKEN, host = 'device.example.test', type, length } = {}) => new Promise((resolve, reject) => {
     const data = raw ?? (body === undefined ? null : Buffer.from(JSON.stringify(body)));
@@ -103,7 +106,8 @@ async function documents(h) {
   const text = (await h.call('/api/reader/add', { method: 'POST', body: { text: 'Packing list\n\n- Notebook\n- Pencil', title: 'Packing list' } })).data;
   const pdfBytes = articlePdf();
   const pdf = await h.reader.addFile({ source: 'upload', name: 'Harbour survey.pdf', bytes: pdfBytes });
-  await until(async () => (await h.call(`/api/reader/item?id=${pdf.id}`)).data?.item?.status !== 'converting');
+  // addFile queues conversion. Wait for the Reader to settle the job and flush its writes.
+  await h.reader.idle();
   return { article: article.id, text: text.id, pdf: pdf.id, pdfBytes };
 }
 

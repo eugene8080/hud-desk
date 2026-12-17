@@ -33,7 +33,9 @@ export const HEADER_STEPS: readonly HeaderStep[] = [
 // checks that these numbers are the ones it sets).
 export const HEADER_COLUMN_GAP = 8; // the least space between the title and the buttons
 export const NAV_GAP_PX = 8;        // between the Black screen and keyboard buttons
-export const TITLE_PX = 21.5;       // the title (--s4)
+// The title (--s4): Option 1's 20 px since 2026-12-18 (app/src/design/tokens.mjs SYSTEM.type.s4). Its font is now the
+// phone's sans (Roboto), narrower than the HD Mono widths this model counts, so the model stays an upper bound.
+export const TITLE_PX = 20;
 export const TAB_FONT_PX = 14.5;    // the buttons' words (--s2)
 export const TAB_PAD_PX = 12;       // each side of a button that shows its word
 export const KEY_BORDER_PX = 2;     // each side of the keyboard button, every look (same box)

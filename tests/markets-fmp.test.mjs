@@ -2,6 +2,7 @@
 // app/src/markets.ts, app/src/markets-company.ts, app/src/phone-markets.ts, docs/markets.md).
 // Synthetic FMP /stable/ answers with invented companies, tickers and numbers only (no real market values).
 import assert from 'node:assert/strict';
+import * as cachePolicy from '../app/src/markets-cache-policy.mjs';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -31,9 +32,9 @@ const list = load('session-list.ts', { __APP_VERSION__: '1.0.252', TextEncoder, 
 
 const axes = load('markets-chart-axes.ts', { require: name => (name === './i18n' ? i18n : undefined) });
 const intraday = load('markets-intraday.ts', { require: () => axes });
-const twelve = load('markets-twelve-data.ts', { require: () => intraday });
-const fmp = load('markets-fmp.ts', { require: () => intraday });
-const imports = { './i18n': i18n, './markets-chart-axes': axes, './markets-twelve-data': twelve, './markets-fmp': fmp, './markets-intraday': intraday };
+const twelve = load('markets-twelve-data.ts', { require: name => (name === './markets-cache-policy.mjs' ? cachePolicy : intraday) });
+const fmp = load('markets-fmp.ts', { require: name => (name === './markets-cache-policy.mjs' ? cachePolicy : intraday) });
+const imports = { './markets-asset-class': load('markets-asset-class.ts', {}), './i18n': i18n, './markets-chart-axes': axes, './markets-twelve-data': twelve, './markets-fmp': fmp, './markets-intraday': intraday };
 imports['./markets-combined'] = load('markets-combined.ts', { require: name => imports[name] });
 imports['./coding-read'] = load('coding-read.ts');
 imports['./markets-read'] = load('markets-read.ts', { require: name => imports[name] });
@@ -542,15 +543,15 @@ test('source switching shares ONE phone watchlist across phone radios while keep
     assert.equal(radios.find(i => i.value === 'fmp').checked, true);
     assert.equal(document.querySelector('#markets-providers input[type="checkbox"]'), null);
     assert.equal(document.getElementById('markets-key'), null, 'Twelve Data key stays hidden while FMP is selected');
-    const links = [...document.querySelectorAll('#markets-settings-card a')];
+    const links = [...document.querySelectorAll('#markets-settings-card button[data-external-url]')];
     const signup = links.find(a => a.textContent === 'Get a free key');
-    assert.equal(signup.href, fmp.FMP_SIGNUP_URL, 'uses single exported FMP_SIGNUP_URL constant');
+    assert.equal(signup.dataset.externalUrl, fmp.FMP_SIGNUP_URL, 'uses single exported FMP_SIGNUP_URL constant');
     assert.match(document.getElementById('markets-card').textContent, /AAPL, 0700\.HK or \^GSPC/);
     assert.equal(document.getElementById('markets-fmp-credits'), null);
     assert.doesNotMatch(document.getElementById('markets-settings-card').textContent, /calls today|250 calls/);
     assert.ok(!document.body.textContent.includes(fmpKey), 'key never shown in DOM');
-    const sourceLink = document.querySelector('#markets-source a');
-    assert.equal(sourceLink.href, fmp.FMP_HOME_URL);
+    const sourceLink = document.querySelector('#markets-source button[data-external-url]');
+    assert.equal(sourceLink.dataset.externalUrl, fmp.FMP_HOME_URL);
     assert.match(sourceLink.parentElement.textContent, /^Source: FMP.*delay depends on your FMP plan/);
 
     // Remove key clears FMP key but keeps Twelve Data key.

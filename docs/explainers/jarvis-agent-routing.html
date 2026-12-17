@@ -1,0 +1,1237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>HUD Desk — Planned Jarvis Router &amp; Agent Mode Explainer</title>
+<style>
+  :root {
+    --bg: #f6f8f7;
+    --surface: #ffffff;
+    --surface-alt: #eef3f1;
+    --ink: #162024;
+    --muted: #4b5c63;
+    --border: #d5e0dc;
+    --green: #147a52;
+    --green-soft: #e6f5ee;
+    --green-border: #8ad1b2;
+    --amber: #9a5400;
+    --amber-soft: #fef5e7;
+    --amber-border: #f0c078;
+    --blue: #1d4ed8;
+    --blue-soft: #eaf1ff;
+    --blue-border: #93b4f8;
+    --red: #b42318;
+    --red-soft: #fef0ef;
+    --red-border: #f2a6a0;
+    --g2-bg: #07120c;
+    --g2-ink: #57f29d;
+    --g2-dim: #2b8a58;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", monospace;
+    --sans: system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    --radius: 14px;
+    --shadow: 0 2px 10px rgba(15, 29, 34, 0.05);
+  }
+
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #0d1316;
+      --surface: #141d21;
+      --surface-alt: #1b262b;
+      --ink: #e8f0f2;
+      --muted: #9fb2ba;
+      --border: #2a3a41;
+      --green: #4ade9f;
+      --green-soft: #102a20;
+      --green-border: #246b4d;
+      --amber: #f6b756;
+      --amber-soft: #2b2111;
+      --amber-border: #6e4d1c;
+      --blue: #7ab0ff;
+      --blue-soft: #13213a;
+      --blue-border: #2b4c80;
+      --red: #f9857d;
+      --red-soft: #2d1515;
+      --red-border: #7a2d28;
+      --shadow: 0 4px 16px rgba(0, 0, 0, 0.35);
+    }
+  }
+
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    font-family: var(--sans);
+    background: var(--bg);
+    color: var(--ink);
+    line-height: 1.55;
+    font-size: 16px;
+    -webkit-font-smoothing: antialiased;
+  }
+
+  .wrap {
+    max-width: 980px;
+    margin: 0 auto;
+    padding: 20px 16px 64px;
+  }
+
+  .planned-banner {
+    background: var(--amber-soft);
+    border: 1.5px solid var(--amber-border);
+    color: var(--ink);
+    border-radius: var(--radius);
+    padding: 14px 16px;
+    margin-bottom: 20px;
+    display: flex;
+    gap: 12px;
+    align-items: flex-start;
+  }
+  .planned-tag {
+    flex: 0 0 auto;
+    background: var(--amber);
+    color: #fff;
+    font-size: 11px;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    padding: 3px 8px;
+    border-radius: 6px;
+    margin-top: 2px;
+  }
+  @media (prefers-color-scheme: dark) {
+    .planned-tag { color: #161108; }
+  }
+
+  header.hero {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 24px 22px;
+    box-shadow: var(--shadow);
+    margin-bottom: 20px;
+  }
+  .eyebrow {
+    font-size: 12px;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 0.08em;
+    color: var(--green);
+    margin: 0 0 6px;
+  }
+  h1 {
+    margin: 0 0 10px;
+    font-size: clamp(1.5rem, 4vw, 2.15rem);
+    line-height: 1.2;
+    letter-spacing: -0.02em;
+  }
+  .lead {
+    margin: 0 0 16px;
+    color: var(--muted);
+    font-size: 1.03rem;
+    max-width: 72ch;
+  }
+
+  .toc {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    padding-top: 12px;
+    border-top: 1px solid var(--border);
+  }
+  .toc a {
+    text-decoration: none;
+    color: var(--ink);
+    background: var(--surface-alt);
+    border: 1px solid var(--border);
+    padding: 5px 10px;
+    border-radius: 999px;
+    font-size: 13px;
+    font-weight: 600;
+  }
+  .toc a:hover { border-color: var(--green); color: var(--green); }
+
+  section.card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 22px 20px;
+    margin-bottom: 20px;
+    box-shadow: var(--shadow);
+  }
+  .sec-num {
+    display: inline-block;
+    font-size: 12px;
+    font-weight: 700;
+    color: var(--green);
+    background: var(--green-soft);
+    border: 1px solid var(--green-border);
+    padding: 2px 9px;
+    border-radius: 999px;
+    margin-bottom: 8px;
+  }
+  h2 {
+    margin: 0 0 10px;
+    font-size: clamp(1.22rem, 3vw, 1.55rem);
+    line-height: 1.25;
+  }
+  h3 {
+    margin: 20px 0 8px;
+    font-size: 1.05rem;
+    line-height: 1.3;
+  }
+  p { margin: 0 0 12px; }
+  p:last-child { margin-bottom: 0; }
+
+  .glossary {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+    gap: 10px;
+    margin: 14px 0 6px;
+  }
+  .term {
+    background: var(--surface-alt);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 10px 12px;
+    font-size: 14px;
+  }
+  .term strong {
+    display: block;
+    font-size: 13.5px;
+    color: var(--ink);
+    margin-bottom: 2px;
+  }
+  .term span { color: var(--muted); }
+
+  .diagram-box {
+    margin: 16px 0;
+    padding: 14px 10px;
+    background: var(--surface-alt);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    overflow-x: auto;
+  }
+  .diagram-cap {
+    font-size: 13px;
+    color: var(--muted);
+    margin: 8px 4px 0;
+  }
+  svg.diagram {
+    display: block;
+    width: 100%;
+    height: auto;
+    min-width: 300px;
+    margin: 0 auto;
+  }
+
+  /* Dark-mode overrides for self-contained SVG classes */
+  @media (prefers-color-scheme: dark) {
+    svg.diagram .svg-bg { fill: #141d21; }
+    svg.diagram .svg-card { fill: #1b262b; stroke: #33464f; }
+    svg.diagram .svg-green { fill: #102a20; stroke: #2f855f; }
+    svg.diagram .svg-amber { fill: #2b2111; stroke: #946825; }
+    svg.diagram .svg-blue { fill: #13213a; stroke: #3b67b0; }
+    svg.diagram .svg-red { fill: #2d1515; stroke: #8f352f; }
+    svg.diagram .svg-ink { fill: #e8f0f2; }
+    svg.diagram .svg-muted { fill: #a4b7bf; }
+    svg.diagram .svg-green-t { fill: #5ce8ab; }
+    svg.diagram .svg-amber-t { fill: #f7c06a; }
+    svg.diagram .svg-blue-t { fill: #84b7ff; }
+    svg.diagram .svg-red-t { fill: #fa938b; }
+    svg.diagram .svg-line { stroke: #7d939c; }
+    svg.diagram .svg-line-g { stroke: #4ade9f; }
+    svg.diagram .svg-line-b { stroke: #7ab0ff; }
+    svg.diagram .svg-line-a { stroke: #f6b756; }
+    svg.diagram .svg-bar-track { fill: #243238; }
+  }
+
+  .two-col {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 14px;
+    margin: 14px 0;
+  }
+  .panel {
+    background: var(--surface-alt);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 14px 15px;
+  }
+  .panel.good { background: var(--green-soft); border-color: var(--green-border); }
+  .panel.warn { background: var(--amber-soft); border-color: var(--amber-border); }
+  .panel.info { background: var(--blue-soft); border-color: var(--blue-border); }
+  .panel.risk { background: var(--red-soft); border-color: var(--red-border); }
+  .panel h3 { margin-top: 0; font-size: 1rem; }
+  .panel ul { margin: 8px 0 0; padding-left: 18px; }
+  .panel li { margin-bottom: 6px; font-size: 14.5px; }
+  .panel li:last-child { margin-bottom: 0; }
+
+  .table-wrap {
+    overflow-x: auto;
+    margin: 14px 0;
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 14px;
+    min-width: 560px;
+  }
+  th, td {
+    text-align: left;
+    padding: 10px 11px;
+    border-bottom: 1px solid var(--border);
+    vertical-align: top;
+  }
+  th {
+    background: var(--surface-alt);
+    font-weight: 700;
+    font-size: 12.5px;
+    text-transform: uppercase;
+    letter-spacing: 0.04em;
+    color: var(--muted);
+  }
+  tr:last-child td { border-bottom: none; }
+  .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+  .badge {
+    display: inline-block;
+    font-size: 11.5px;
+    font-weight: 700;
+    padding: 2px 7px;
+    border-radius: 999px;
+    white-space: nowrap;
+  }
+  .b-fast { background: var(--green-soft); color: var(--green); border: 1px solid var(--green-border); }
+  .b-agent { background: var(--blue-soft); color: var(--blue); border: 1px solid var(--blue-border); }
+  .b-ask { background: var(--amber-soft); color: var(--amber); border: 1px solid var(--amber-border); }
+  .b-est { background: var(--surface-alt); color: var(--muted); border: 1px solid var(--border); font-weight: 600; }
+
+  code {
+    font-family: var(--mono);
+    font-size: 0.88em;
+    background: var(--surface-alt);
+    padding: 1px 5px;
+    border-radius: 5px;
+    border: 1px solid var(--border);
+  }
+
+  .math-box {
+    background: var(--surface-alt);
+    border-left: 3.5px solid var(--green);
+    border-radius: 8px;
+    padding: 12px 14px;
+    margin: 12px 0;
+    font-size: 14px;
+  }
+  .math-box code { background: var(--surface); }
+
+  .g2-strip {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+    gap: 12px;
+    margin: 14px 0;
+  }
+  .g2-frame {
+    background: var(--g2-bg);
+    color: var(--g2-ink);
+    border: 1.5px solid #1d4a31;
+    border-radius: 10px;
+    padding: 11px 12px;
+    font-family: var(--mono);
+    font-size: 12.5px;
+    line-height: 1.45;
+  }
+  .g2-head {
+    color: var(--g2-dim);
+    font-size: 11px;
+    text-transform: uppercase;
+    letter-spacing: 0.05em;
+    border-bottom: 1px solid #173a27;
+    padding-bottom: 4px;
+    margin-bottom: 6px;
+  }
+
+  .steps {
+    list-style: none;
+    padding: 0;
+    margin: 14px 0 0;
+    display: grid;
+    gap: 10px;
+  }
+  .steps li {
+    display: grid;
+    grid-template-columns: 32px 1fr;
+    gap: 12px;
+    align-items: start;
+    background: var(--surface-alt);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 12px 14px;
+  }
+  .step-dot {
+    width: 30px;
+    height: 30px;
+    border-radius: 50%;
+    background: var(--green);
+    color: #fff;
+    font-weight: 700;
+    font-size: 14px;
+    display: grid;
+    place-items: center;
+  }
+  @media (prefers-color-scheme: dark) {
+    .step-dot { color: #091811; }
+  }
+
+  footer.sources {
+    margin-top: 24px;
+    padding: 18px 20px;
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    font-size: 13.5px;
+    color: var(--muted);
+  }
+  footer.sources h2 { font-size: 1rem; color: var(--ink); margin-bottom: 8px; }
+  footer.sources ul { margin: 0; padding-left: 18px; }
+  footer.sources li { margin-bottom: 4px; }
+  footer.sources a { color: var(--green); word-break: break-all; }
+
+  @media (max-width: 600px) {
+    .wrap { padding: 12px 10px 44px; }
+    header.hero, section.card { padding: 16px 14px; }
+    .planned-banner { flex-direction: column; gap: 6px; }
+  }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <div class="planned-banner" role="note" aria-label="Planned design notice">
+    <span class="planned-tag">Planned Design</span>
+    <div>
+      <strong>Nothing in this proposal is built yet.</strong> Today's HUD Desk runs Jev / Understanding for fixed choices and runs a Mail MCP server for AI Chat. The router to a Jarvis agent and the new Markets, Reader, and News MCP tools are a proposal for review (checked 2026-12-16 UTC).
+    </div>
+  </div>
+
+  <header class="hero">
+    <p class="eyebrow">HUD Desk Architecture Explainer · 2026-12-16 UTC</p>
+    <h1>Jev Fast Router + Jarvis Agent with HUD Desk MCP</h1>
+    <p class="lead">
+      Why use a tiny, cheap picker (Jev) in front of a smarter AI agent? Because 4 out of 5 voice commands are simple and should finish in ~1 second for a tiny fraction of a cent. Only messy, misspelled, or open-ended requests go to the slower, smarter agent.
+    </p>
+    <nav class="toc" aria-label="Sections">
+      <a href="#sec-1">1. What MCP is</a>
+      <a href="#sec-2">2. Today vs Proposed</a>
+      <a href="#sec-3">3. The Router</a>
+      <a href="#sec-4">4. Cost &amp; Time</a>
+      <a href="#sec-5">5. Benefits &amp; Risks</a>
+      <a href="#sec-6">6. Build Order &amp; Glasses UI</a>
+    </nav>
+  </header>
+
+  <!-- Quick plain-English glossary -->
+  <section class="card" aria-label="Plain-English terms">
+    <span class="sec-num">Before we start · Key words</span>
+    <h2>Five terms in one line each</h2>
+    <div class="glossary">
+      <div class="term">
+        <strong>MCP (Model Context Protocol)</strong>
+        <span>A standard menu of tools (name, description, inputs) that an AI agent can ask your PC bridge to run.</span>
+      </div>
+      <div class="term">
+        <strong>Jev (System One picker)</strong>
+        <span>A fast classifier that picks from a list of options we give it and returns a 0–100 confidence score. It does not chat.</span>
+      </div>
+      <div class="term">
+        <strong>AI Agent (LLM + tools)</strong>
+        <span>A language model that can read your words, call MCP tools, look at results, and ask you a short follow-up question.</span>
+      </div>
+      <div class="term">
+        <strong>Transcript</strong>
+        <span>The plain text that speech-to-text (Whisper, Gemini, or OpenRouter audio) writes from your spoken voice.</span>
+      </div>
+      <div class="term">
+        <strong>Token</strong>
+        <span>A piece of text an AI bills by — roughly 4 English characters (about 3/4 of a word).</span>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 1 -->
+  <section class="card" id="sec-1">
+    <span class="sec-num">Section 1</span>
+    <h2>What MCP is, in one picture</h2>
+    <p>
+      An AI model on its own can only write text. It cannot see your Bloomberg Terminal, your watchlist, or your glasses. An <strong>MCP server</strong> sits on your bridge PC and hands the AI a strict list of safe actions ("tools"). The AI asks to call a tool by name; the bridge checks the rules, runs the tool, and hands back plain text.
+    </p>
+    <p>
+      HUD Desk <strong>already runs an MCP server today</strong>: <code>bridge/ai-mail-mcp.mjs</code> listens only on your PC (<code>127.0.0.1</code>, loopback — unreachable from the internet) with a one-turn secret token. It gives Claude and Codex CLIs <code>search_mail</code>, <code>read_mail</code>, <code>search_chats</code>, and <code>read_chat</code>. OpenRouter gets the exact same tool list as function calling (<code>bridge/ai-chat.mjs</code>). The proposal adds Markets, Reader, and News tools to that same pattern.
+    </p>
+
+    <div class="diagram-box">
+      <svg class="diagram" id="svg-mcp" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 330" role="img" aria-label="Diagram showing AI Agent talking through the local MCP server tool list to HUD Desk bridge, phone, and G2 glasses">
+        <defs>
+          <marker id="arr-g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M1,1 L9,5 L1,9 z" fill="#147a52"/>
+          </marker>
+          <marker id="arr-b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M1,1 L9,5 L1,9 z" fill="#1d4ed8"/>
+          </marker>
+          <marker id="arr-s" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse">
+            <path d="M1,1 L9,5 L1,9 z" fill="#5b6d75"/>
+          </marker>
+        </defs>
+        <rect class="svg-bg" x="0" y="0" width="880" height="330" rx="12" fill="#f6f8f7"/>
+
+        <!-- Column 1: AI Agent -->
+        <rect class="svg-blue" x="20" y="34" width="215" height="262" rx="12" fill="#eaf1ff" stroke="#93b4f8" stroke-width="1.6"/>
+        <text class="svg-blue-t" x="127" y="62" text-anchor="middle" font-family="system-ui,sans-serif" font-size="14" font-weight="700" fill="#1d4ed8">AI AGENT (LLM)</text>
+        <text class="svg-muted" x="127" y="81" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11.5" fill="#4b5c63">Reasons &amp; picks tools</text>
+
+        <rect class="svg-card" x="36" y="98" width="183" height="52" rx="8" fill="#ffffff" stroke="#c3d4f7"/>
+        <text class="svg-ink" x="127" y="119" text-anchor="middle" font-family="system-ui,sans-serif" font-size="12.5" font-weight="600" fill="#162024">Local Ollama (PC)</text>
+        <text class="svg-muted" x="127" y="137" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" fill="#4b5c63">Free · private · on PC</text>
+
+        <rect class="svg-card" x="36" y="162" width="183" height="52" rx="8" fill="#ffffff" stroke="#c3d4f7"/>
+        <text class="svg-ink" x="127" y="183" text-anchor="middle" font-family="system-ui,sans-serif" font-size="12.5" font-weight="600" fill="#162024">OpenRouter (Cloud)</text>
+        <text class="svg-muted" x="127" y="201" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" fill="#4b5c63">Function calling · pay/token</text>
+
+        <rect class="svg-card" x="36" y="226" width="183" height="52" rx="8" fill="#ffffff" stroke="#c3d4f7"/>
+        <text class="svg-ink" x="127" y="247" text-anchor="middle" font-family="system-ui,sans-serif" font-size="12.5" font-weight="600" fill="#162024">Claude / Codex CLI</text>
+        <text class="svg-muted" x="127" y="265" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" fill="#4b5c63">Native MCP · plan quota</text>
+
+        <!-- Arrows 1 <-> 2 -->
+        <line class="svg-line-b" x1="238" y1="138" x2="306" y2="138" stroke="#1d4ed8" stroke-width="2" marker-end="url(#arr-b)"/>
+        <text class="svg-blue-t" x="272" y="128" text-anchor="middle" font-family="system-ui,sans-serif" font-size="10.5" font-weight="600" fill="#1d4ed8">tools/call</text>
+        <line class="svg-line-g" x1="306" y1="190" x2="238" y2="190" stroke="#147a52" stroke-width="2" marker-end="url(#arr-g)"/>
+        <text class="svg-green-t" x="272" y="208" text-anchor="middle" font-family="system-ui,sans-serif" font-size="10.5" font-weight="600" fill="#147a52">JSON result</text>
+
+        <!-- Column 2: MCP Server -->
+        <rect class="svg-green" x="312" y="20" width="266" height="290" rx="12" fill="#e6f5ee" stroke="#8ad1b2" stroke-width="1.8"/>
+        <text class="svg-green-t" x="445" y="47" text-anchor="middle" font-family="system-ui,sans-serif" font-size="14" font-weight="700" fill="#147a52">HUD DESK MCP SERVER</text>
+        <text class="svg-muted" x="445" y="65" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" fill="#4b5c63">Localhost 127.0.0.1 · 1-turn secret</text>
+
+        <rect class="svg-card" x="328" y="80" width="234" height="66" rx="8" fill="#ffffff" stroke="#8ad1b2"/>
+        <text class="svg-green-t" x="340" y="99" font-family="system-ui,sans-serif" font-size="11" font-weight="700" fill="#147a52">BUILT TODAY (ai-mail-mcp.mjs)</text>
+        <text class="svg-ink" x="340" y="117" font-family="ui-monospace,monospace" font-size="11.5" fill="#162024">search_mail · read_mail</text>
+        <text class="svg-ink" x="340" y="134" font-family="ui-monospace,monospace" font-size="11.5" fill="#162024">search_chats · read_chat</text>
+
+        <rect class="svg-amber" x="328" y="156" width="234" height="140" rx="8" fill="#fef5e7" stroke="#f0c078"/>
+        <text class="svg-amber-t" x="340" y="175" font-family="system-ui,sans-serif" font-size="11" font-weight="700" fill="#9a5400">PROPOSED NEW TOOLS</text>
+        <text class="svg-ink" x="340" y="195" font-family="ui-monospace,monospace" font-size="11.5" fill="#162024">markets_lookup(query)</text>
+        <text class="svg-muted" x="340" y="210" font-family="system-ui,sans-serif" font-size="10.5" fill="#4b5c63">→ candidates + asset class + source</text>
+        <text class="svg-ink" x="340" y="230" font-family="ui-monospace,monospace" font-size="11.5" fill="#162024">markets_open(symbol, src)</text>
+        <text class="svg-muted" x="340" y="245" font-family="system-ui,sans-serif" font-size="10.5" fill="#4b5c63">→ opens chart/overview on glasses</text>
+        <text class="svg-ink" x="340" y="266" font-family="ui-monospace,monospace" font-size="11.5" fill="#162024">markets_watchlist()</text>
+        <text class="svg-ink" x="340" y="284" font-family="ui-monospace,monospace" font-size="11.5" fill="#162024">reader_search · news_headlines</text>
+
+        <!-- Arrows 2 <-> 3 -->
+        <line class="svg-line" x1="581" y1="165" x2="640" y2="165" stroke="#5b6d75" stroke-width="2" marker-start="url(#arr-s)" marker-end="url(#arr-s)"/>
+
+        <!-- Column 3: HUD Desk -->
+        <rect class="svg-card" x="646" y="34" width="214" height="262" rx="12" fill="#ffffff" stroke="#c2d0cc" stroke-width="1.6"/>
+        <text class="svg-ink" x="753" y="62" text-anchor="middle" font-family="system-ui,sans-serif" font-size="14" font-weight="700" fill="#162024">HUD DESK</text>
+        <text class="svg-muted" x="753" y="81" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11.5" fill="#4b5c63">Your devices &amp; data</text>
+
+        <rect class="svg-card" x="662" y="98" width="182" height="54" rx="8" fill="#f6f8f7" stroke="#d5e0dc"/>
+        <text class="svg-ink" x="753" y="119" text-anchor="middle" font-family="system-ui,sans-serif" font-size="12.5" font-weight="600" fill="#162024">PC Bridge</text>
+        <text class="svg-muted" x="753" y="137" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" fill="#4b5c63">Bloomberg · Gmail · Reader</text>
+
+        <rect class="svg-card" x="662" y="164" width="182" height="50" rx="8" fill="#f6f8f7" stroke="#d5e0dc"/>
+        <text class="svg-ink" x="753" y="185" text-anchor="middle" font-family="system-ui,sans-serif" font-size="12.5" font-weight="600" fill="#162024">Phone App</text>
+        <text class="svg-muted" x="753" y="203" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" fill="#4b5c63">Relay · FMP/Twelve Data</text>
+
+        <rect x="662" y="226" width="182" height="54" rx="8" fill="#07120c" stroke="#2b8a58" stroke-width="1.4"/>
+        <text x="753" y="248" text-anchor="middle" font-family="ui-monospace,monospace" font-size="12" font-weight="700" fill="#57f29d">G2 Glasses</text>
+        <text x="753" y="266" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10.5" fill="#37b875">Shows chart or asks "yes?"</text>
+      </svg>
+      <p class="diagram-cap">Figure 1: The agent never holds your API keys or touches Bloomberg directly. It only calls approved tools exposed by the local bridge.</p>
+    </div>
+  </section>
+
+  <!-- SECTION 2 -->
+  <section class="card" id="sec-2">
+    <span class="sec-num">Section 2</span>
+    <h2>Today's path vs. the proposed path</h2>
+    <p>
+      Walk through one real-world snag: you say <strong>"I want to see the stock chart for Facebook"</strong>, and speech-to-text hears a typo — <code>"I want to see the stock chart for Facebok"</code> (a misspelled old brand name for Meta Platforms).
+    </p>
+
+    <h3>A. Today's path (fixed picker only)</h3>
+    <p>
+      Today, Jarvis extracts <code>"Facebok"</code>, searches your Markets source, and asks Jev (or local Ollama / OpenRouter JSON) to pick from the search results. Because Jev can only pick from the list we already fetched, a misspelled search that returns bad or empty rows leaves you stuck with a retry or a numbered list.
+    </p>
+    <div class="diagram-box">
+      <svg class="diagram" id="svg-today" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 185" role="img" aria-label="Today's voice command flow for the Facebok example">
+        <defs>
+          <marker id="arr-t" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M1,1 L9,5 L1,9 z" fill="#5b6d75"/>
+          </marker>
+        </defs>
+        <rect class="svg-bg" x="0" y="0" width="880" height="185" rx="12" fill="#f6f8f7"/>
+
+        <!-- Step 1 -->
+        <rect class="svg-card" x="14" y="18" width="146" height="86" rx="9" fill="#ffffff" stroke="#c2d0cc"/>
+        <text class="svg-muted" x="87" y="37" text-anchor="middle" font-family="system-ui,sans-serif" font-size="10.5" font-weight="700" fill="#4b5c63">1. WAKE + STT</text>
+        <text class="svg-ink" x="87" y="56" text-anchor="middle" font-family="system-ui,sans-serif" font-size="12" font-weight="600" fill="#162024">Whisper / Cloud</text>
+        <text class="svg-muted" x="87" y="74" text-anchor="middle" font-family="system-ui,sans-serif" font-size="10.5" fill="#4b5c63">Hears "stock chart</text>
+        <text class="svg-muted" x="87" y="89" text-anchor="middle" font-family="system-ui,sans-serif" font-size="10.5" fill="#4b5c63">for Facebok"</text>
+
+        <line class="svg-line" x1="162" y1="61" x2="184" y2="61" stroke="#5b6d75" stroke-width="1.8" marker-end="url(#arr-t)"/>
+
+        <!-- Step 2 -->
+        <rect class="svg-card" x="188" y="18" width="154" height="86" rx="9" fill="#ffffff" stroke="#c2d0cc"/>
+        <text class="svg-muted" x="265" y="37" text-anchor="middle" font-family="system-ui,sans-serif" font-size="10.5" font-weight="700" fill="#4b5c63">2. RIGID SEARCH</text>
+        <text class="svg-ink" x="265" y="56" text-anchor="middle" font-family="system-ui,sans-serif" font-size="12" font-weight="600" fill="#162024">Lookup "Facebok"</text>
+        <text class="svg-muted" x="265" y="74" text-anchor="middle" font-family="system-ui,sans-serif" font-size="10.5" fill="#4b5c63">Typo sent raw to</text>
+        <text class="svg-muted" x="265" y="89" text-anchor="middle" font-family="system-ui,sans-serif" font-size="10.5" fill="#4b5c63">Bloomberg → 0 / poor rows</text>
+
+        <line class="svg-line" x1="344" y1="61" x2="366" y2="61" stroke="#5b6d75" stroke-width="1.8" marker-end="url(#arr-t)"/>
+
+        <!-- Step 3 -->
+        <rect class="svg-amber" x="370" y="18" width="214" height="86" rx="9" fill="#fef5e7" stroke="#f0c078"/>
+        <text class="svg-amber-t" x="477" y="37" text-anchor="middle" font-family="system-ui,sans-serif" font-size="10.5" font-weight="700" fill="#9a5400">3. UNDERSTANDING (JEV · ~1 s)</text>
+        <text class="svg-ink" x="477" y="56" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11.5" font-weight="600" fill="#162024">3 questions in 1 call</text>
+        <text class="svg-muted" x="477" y="74" text-anchor="middle" font-family="system-ui,sans-serif" font-size="10.5" fill="#4b5c63">security? · market? · names_company?</text>
+        <text class="svg-amber-t" x="477" y="90" text-anchor="middle" font-family="system-ui,sans-serif" font-size="10.5" font-weight="600" fill="#9a5400">Can only pick from list given</text>
+
+        <line class="svg-line" x1="586" y1="61" x2="608" y2="61" stroke="#5b6d75" stroke-width="1.8" marker-end="url(#arr-t)"/>
+
+        <!-- Step 4 -->
+        <rect class="svg-red" x="612" y="18" width="254" height="86" rx="9" fill="#fef0ef" stroke="#f2a6a0"/>
+        <text class="svg-red-t" x="739" y="37" text-anchor="middle" font-family="system-ui,sans-serif" font-size="10.5" font-weight="700" fill="#b42318">4. DEAD END / MANUAL RETRY</text>
+        <text class="svg-ink" x="739" y="56" text-anchor="middle" font-family="system-ui,sans-serif" font-size="12" font-weight="600" fill="#162024">Cannot rewrite query</text>
+        <text class="svg-muted" x="739" y="74" text-anchor="middle" font-family="system-ui,sans-serif" font-size="10.5" fill="#4b5c63">Score low or NONE_OF_THE_ABOVE.</text>
+        <text class="svg-muted" x="739" y="89" text-anchor="middle" font-family="system-ui,sans-serif" font-size="10.5" fill="#4b5c63">You must repeat the name again.</text>
+
+        <!-- Glasses row -->
+        <rect x="14" y="122" width="146" height="46" rx="7" fill="#07120c" stroke="#2b8a58"/>
+        <text x="87" y="140" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10" fill="#37b875">GLASSES SHOW</text>
+        <text x="87" y="157" text-anchor="middle" font-family="ui-monospace,monospace" font-size="11" fill="#57f29d">Listening...</text>
+
+        <rect x="188" y="122" width="154" height="46" rx="7" fill="#07120c" stroke="#2b8a58"/>
+        <text x="265" y="140" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10" fill="#37b875">GLASSES SHOW</text>
+        <text x="265" y="157" text-anchor="middle" font-family="ui-monospace,monospace" font-size="11" fill="#57f29d">Looking up...</text>
+
+        <rect x="370" y="122" width="214" height="46" rx="7" fill="#07120c" stroke="#2b8a58"/>
+        <text x="477" y="140" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10" fill="#37b875">GLASSES SHOW</text>
+        <text x="477" y="157" text-anchor="middle" font-family="ui-monospace,monospace" font-size="11" fill="#57f29d">Checking choice...</text>
+
+        <rect x="612" y="122" width="254" height="46" rx="7" fill="#07120c" stroke="#a6443d"/>
+        <text x="739" y="140" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10" fill="#e88a82">GLASSES SHOW</text>
+        <text x="739" y="157" text-anchor="middle" font-family="ui-monospace,monospace" font-size="11" fill="#ffb4ad">No match — try market or name</text>
+      </svg>
+      <p class="diagram-cap">Figure 2A: Today's pipeline is fast when the search hits, but Jev cannot fix a typo or search a second time under "Meta".</p>
+    </div>
+
+    <h3>B. Proposed path (Jev fast router + Jarvis Agent fallback)</h3>
+    <p>
+      In the proposed design, Jev still runs first. When Jev is unsure, the bridge hands the transcript to the <strong>Jarvis Agent</strong>. The agent fixes <code>"Facebok"</code> to <code>"Facebook / Meta"</code>, calls <code>markets_lookup</code>, asks you to confirm on the glasses, and calls <code>markets_open</code> when you say <strong>"yes"</strong>.
+    </p>
+    <div class="diagram-box">
+      <svg class="diagram" id="svg-proposed" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 288" role="img" aria-label="Proposed flow with Jev fast path and Agent fallback for the Facebok example">
+        <defs>
+          <marker id="arr-p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M1,1 L9,5 L1,9 z" fill="#1d4ed8"/>
+          </marker>
+          <marker id="arr-pg" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto">
+            <path d="M1,1 L9,5 L1,9 z" fill="#147a52"/>
+          </marker>
+        </defs>
+        <rect class="svg-bg" x="0" y="0" width="880" height="288" rx="12" fill="#f6f8f7"/>
+
+        <!-- Fast path shortcut indicator (clean top lane) -->
+        <path d="M 249 48 L 249 16 L 797 16 L 797 42" fill="none" stroke="#147a52" stroke-width="1.8" stroke-dasharray="5 3" marker-end="url(#arr-pg)"/>
+        <rect class="svg-green" x="332" y="6" width="382" height="20" rx="10" fill="#e6f5ee" stroke="#8ad1b2" stroke-width="1"/>
+        <text class="svg-green-t" x="523" y="20" text-anchor="middle" font-family="system-ui,sans-serif" font-size="10.5" font-weight="700" fill="#147a52">FAST PATH (~80%): score ≥ 85 → skip Agent, open at once (~1 s)</text>
+
+        <!-- Step 1 -->
+        <rect class="svg-card" x="14" y="48" width="132" height="82" rx="9" fill="#ffffff" stroke="#c2d0cc"/>
+        <text class="svg-muted" x="80" y="67" text-anchor="middle" font-family="system-ui,sans-serif" font-size="10.5" font-weight="700" fill="#4b5c63">1. WAKE + STT</text>
+        <text class="svg-ink" x="80" y="88" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11.5" font-weight="600" fill="#162024">"stock chart</text>
+        <text class="svg-ink" x="80" y="105" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11.5" font-weight="600" fill="#162024">for Facebok"</text>
+
+        <line class="svg-line" x1="148" y1="89" x2="170" y2="89" stroke="#5b6d75" stroke-width="1.8" marker-end="url(#arr-p)"/>
+
+        <!-- Step 2: Jev Router -->
+        <rect class="svg-amber" x="174" y="48" width="150" height="82" rx="9" fill="#fef5e7" stroke="#f0c078" stroke-width="1.6"/>
+        <text class="svg-amber-t" x="249" y="67" text-anchor="middle" font-family="system-ui,sans-serif" font-size="10.5" font-weight="700" fill="#9a5400">2. JEV ROUTER</text>
+        <text class="svg-ink" x="249" y="86" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11.5" font-weight="600" fill="#162024">Score &lt; 85?</text>
+        <text class="svg-muted" x="249" y="104" text-anchor="middle" font-family="system-ui,sans-serif" font-size="10.5" fill="#4b5c63">Low match → hand</text>
+        <text class="svg-muted" x="249" y="119" text-anchor="middle" font-family="system-ui,sans-serif" font-size="10.5" fill="#4b5c63">off to Agent</text>
+
+        <line class="svg-line-b" x1="326" y1="89" x2="348" y2="89" stroke="#1d4ed8" stroke-width="2" marker-end="url(#arr-p)"/>
+
+        <!-- Step 3: Agent + MCP -->
+        <rect class="svg-blue" x="352" y="48" width="174" height="82" rx="9" fill="#eaf1ff" stroke="#93b4f8" stroke-width="1.6"/>
+        <text class="svg-blue-t" x="439" y="67" text-anchor="middle" font-family="system-ui,sans-serif" font-size="10.5" font-weight="700" fill="#1d4ed8">3. AGENT + MCP TOOL</text>
+        <text class="svg-ink" x="439" y="85" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11.5" font-weight="600" fill="#162024">Fixes typo → "Meta"</text>
+        <text class="svg-blue-t" x="439" y="102" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10.5" fill="#1d4ed8">markets_lookup("Meta")</text>
+        <text class="svg-muted" x="439" y="119" text-anchor="middle" font-family="system-ui,sans-serif" font-size="10.5" fill="#4b5c63">Finds META US Equity</text>
+
+        <line class="svg-line-b" x1="528" y1="89" x2="550" y2="89" stroke="#1d4ed8" stroke-width="2" marker-end="url(#arr-p)"/>
+
+        <!-- Step 4: Confirm -->
+        <rect class="svg-blue" x="554" y="48" width="146" height="82" rx="9" fill="#eaf1ff" stroke="#93b4f8" stroke-width="1.6"/>
+        <text class="svg-blue-t" x="627" y="67" text-anchor="middle" font-family="system-ui,sans-serif" font-size="10.5" font-weight="700" fill="#1d4ed8">4. ASK &amp; CONFIRM</text>
+        <text class="svg-ink" x="627" y="85" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11.5" font-weight="600" fill="#162024">Agent asks first</text>
+        <text class="svg-muted" x="627" y="102" text-anchor="middle" font-family="system-ui,sans-serif" font-size="10.5" fill="#4b5c63">You say: "yes"</text>
+        <text class="svg-muted" x="627" y="119" text-anchor="middle" font-family="system-ui,sans-serif" font-size="10.5" fill="#4b5c63">(or tap ring)</text>
+
+        <line class="svg-line-g" x1="702" y1="89" x2="724" y2="89" stroke="#147a52" stroke-width="2" marker-end="url(#arr-pg)"/>
+
+        <!-- Step 5: Open -->
+        <rect class="svg-green" x="728" y="48" width="138" height="82" rx="9" fill="#e6f5ee" stroke="#8ad1b2" stroke-width="1.6"/>
+        <text class="svg-green-t" x="797" y="67" text-anchor="middle" font-family="system-ui,sans-serif" font-size="10.5" font-weight="700" fill="#147a52">5. ACT ON GLASSES</text>
+        <text class="svg-green-t" x="797" y="86" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10.5" font-weight="600" fill="#147a52">markets_open(</text>
+        <text class="svg-green-t" x="797" y="101" text-anchor="middle" font-family="ui-monospace,monospace" font-size="10.5" font-weight="600" fill="#147a52">"META US")</text>
+        <text class="svg-muted" x="797" y="119" text-anchor="middle" font-family="system-ui,sans-serif" font-size="10.5" fill="#4b5c63">Bloomberg chart opens</text>
+
+        <!-- Glasses row -->
+        <rect x="14" y="152" width="132" height="116" rx="8" fill="#07120c" stroke="#2b8a58"/>
+        <text x="80" y="171" text-anchor="middle" font-family="ui-monospace,monospace" font-size="9.5" fill="#37b875">GLASSES · STEP 1</text>
+        <text x="24" y="194" font-family="ui-monospace,monospace" font-size="10.5" fill="#57f29d">[Hey Jarvis]</text>
+        <text x="24" y="212" font-family="ui-monospace,monospace" font-size="10.5" fill="#57f29d">Listening...</text>
+
+        <rect x="174" y="152" width="150" height="116" rx="8" fill="#07120c" stroke="#2b8a58"/>
+        <text x="249" y="171" text-anchor="middle" font-family="ui-monospace,monospace" font-size="9.5" fill="#37b875">GLASSES · STEP 2</text>
+        <text x="184" y="194" font-family="ui-monospace,monospace" font-size="10.5" fill="#57f29d">Checking...</text>
+        <text x="184" y="214" font-family="ui-monospace,monospace" font-size="10" fill="#37b875">Jev unsure →</text>
+        <text x="184" y="230" font-family="ui-monospace,monospace" font-size="10" fill="#37b875">handing to Jarvis</text>
+
+        <rect x="352" y="152" width="174" height="116" rx="8" fill="#07120c" stroke="#2b8a58"/>
+        <text x="439" y="171" text-anchor="middle" font-family="ui-monospace,monospace" font-size="9.5" fill="#37b875">GLASSES · STEP 3</text>
+        <text x="364" y="194" font-family="ui-monospace,monospace" font-size="10.5" fill="#57f29d">Jarvis working...</text>
+        <text x="364" y="216" font-family="ui-monospace,monospace" font-size="10" fill="#37b875">Tool: markets_lookup</text>
+        <text x="364" y="232" font-family="ui-monospace,monospace" font-size="10" fill="#37b875">(Bloomberg)</text>
+
+        <rect x="554" y="152" width="146" height="116" rx="8" fill="#07120c" stroke="#4ade9f" stroke-width="1.5"/>
+        <text x="627" y="171" text-anchor="middle" font-family="ui-monospace,monospace" font-size="9.5" fill="#37b875">GLASSES · STEP 4</text>
+        <text x="564" y="192" font-family="ui-monospace,monospace" font-size="10" fill="#57f29d">Do you mean</text>
+        <text x="564" y="207" font-family="ui-monospace,monospace" font-size="10" fill="#57f29d">META US Equity?</text>
+        <text x="564" y="225" font-family="ui-monospace,monospace" font-size="10" fill="#57f29d">Open in Markets</text>
+        <text x="564" y="240" font-family="ui-monospace,monospace" font-size="10" fill="#57f29d">(Bloomberg)?</text>
+        <text x="564" y="257" font-family="ui-monospace,monospace" font-size="9.5" fill="#37b875">Say "yes" or tap</text>
+
+        <rect x="728" y="152" width="138" height="116" rx="8" fill="#07120c" stroke="#4ade9f" stroke-width="1.5"/>
+        <text x="797" y="171" text-anchor="middle" font-family="ui-monospace,monospace" font-size="9.5" fill="#37b875">GLASSES · STEP 5</text>
+        <text x="738" y="192" font-family="ui-monospace,monospace" font-size="10.5" font-weight="700" fill="#57f29d">META US Pg1/10</text>
+        <polyline points="740,244 762,238 782,242 806,226 828,230 852,212" fill="none" stroke="#57f29d" stroke-width="1.8"/>
+        <line x1="740" y1="234" x2="854" y2="234" stroke="#2b8a58" stroke-dasharray="3 3" stroke-width="1"/>
+        <text x="738" y="258" font-family="ui-monospace,monospace" font-size="9.5" fill="#37b875">Bloomberg · live</text>
+      </svg>
+      <p class="diagram-cap">Figure 2B: Only uncertain requests wake the agent. The agent checks Bloomberg and confirms with you before opening.</p>
+    </div>
+  </section>
+
+  <!-- SECTION 3 -->
+  <section class="card" id="sec-3">
+    <span class="sec-num">Section 3</span>
+    <h2>How the router decides: fast path vs. agent</h2>
+    <p>
+      The router is a small set of rules in the app and bridge. It checks three gates in order so simple commands never pay for an AI agent, while hard requests get full help.
+    </p>
+    <p>
+      <em>Threshold note:</em> Today's fixed picker requires a score of <strong>94+</strong> with a <strong>30-point gap</strong> over runner-up (<code>app/src/voice-intent.ts</code>). For the planned router, the proposed fast-path bar is <strong>top score ≥ 85</strong>, a clear lead over #2, and <code>names_company ≥ 50</code> (for stocks) — the exact threshold will be tuned on live speech before shipping.
+    </p>
+
+    <div class="diagram-box">
+      <svg class="diagram" id="svg-router" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 450" role="img" aria-label="Decision tree diagram showing how the Jarvis router splits requests between built-in phrases, Jev fast path, and the Jarvis Agent">
+        <defs>
+          <marker id="ar-d" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M1,1 L9,5 L1,9 z" fill="#5b6d75"/>
+          </marker>
+          <marker id="ar-dg" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M1,1 L9,5 L1,9 z" fill="#147a52"/>
+          </marker>
+          <marker id="ar-db" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto">
+            <path d="M1,1 L9,5 L1,9 z" fill="#1d4ed8"/>
+          </marker>
+        </defs>
+        <rect class="svg-bg" x="0" y="0" width="880" height="450" rx="12" fill="#f6f8f7"/>
+
+        <!-- Start -->
+        <rect class="svg-card" x="285" y="16" width="310" height="46" rx="10" fill="#ffffff" stroke="#8ad1b2" stroke-width="1.8"/>
+        <text class="svg-ink" x="440" y="37" text-anchor="middle" font-family="system-ui,sans-serif" font-size="13" font-weight="700" fill="#162024">Spoken transcript arrives from STT</text>
+        <text class="svg-muted" x="440" y="53" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" fill="#4b5c63">e.g. "Hey Jarvis, ..."</text>
+
+        <line class="svg-line" x1="440" y1="62" x2="440" y2="88" stroke="#5b6d75" stroke-width="1.8" marker-end="url(#ar-d)"/>
+
+        <!-- Gate 1: Explicit Ask Jarvis / AI Chat -->
+        <rect class="svg-amber" x="255" y="92" width="370" height="50" rx="10" fill="#fef5e7" stroke="#f0c078" stroke-width="1.6"/>
+        <text class="svg-amber-t" x="440" y="114" text-anchor="middle" font-family="system-ui,sans-serif" font-size="12.5" font-weight="700" fill="#9a5400">Gate 1: Starts with "Ask Jarvis ..." or inside AI Chat?</text>
+        <text class="svg-muted" x="440" y="131" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" fill="#4b5c63">User explicitly asked for reasoning / open answer</text>
+
+        <!-- Gate 1 YES -> right to Agent -->
+        <line class="svg-line-b" x1="625" y1="117" x2="760" y2="117" stroke="#1d4ed8" stroke-width="2"/>
+        <line class="svg-line-b" x1="760" y1="117" x2="760" y2="352" stroke="#1d4ed8" stroke-width="2" marker-end="url(#ar-db)"/>
+        <text class="svg-blue-t" x="692" y="109" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" font-weight="700" fill="#1d4ed8">YES → Agent</text>
+
+        <!-- Gate 1 NO -> Gate 2 -->
+        <line class="svg-line" x1="440" y1="142" x2="440" y2="170" stroke="#5b6d75" stroke-width="1.8" marker-end="url(#ar-d)"/>
+        <text class="svg-muted" x="455" y="160" font-family="system-ui,sans-serif" font-size="10.5" font-weight="600" fill="#4b5c63">NO</text>
+
+        <!-- Gate 2: Exact built-in phrase -->
+        <rect class="svg-amber" x="255" y="174" width="370" height="50" rx="10" fill="#fef5e7" stroke="#f0c078" stroke-width="1.6"/>
+        <text class="svg-amber-t" x="440" y="196" text-anchor="middle" font-family="system-ui,sans-serif" font-size="12.5" font-weight="700" fill="#9a5400">Gate 2: Exact built-in phrase ("next page", "go home")?</text>
+        <text class="svg-muted" x="440" y="213" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" fill="#4b5c63">Local regex table · 0 ms · $0</text>
+
+        <!-- Gate 2 YES -> left to Instant -->
+        <line class="svg-line-g" x1="255" y1="199" x2="120" y2="199" stroke="#147a52" stroke-width="2"/>
+        <line class="svg-line-g" x1="120" y1="199" x2="120" y2="352" stroke="#147a52" stroke-width="2" marker-end="url(#ar-dg)"/>
+        <text class="svg-green-t" x="188" y="191" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" font-weight="700" fill="#147a52">YES → Instant</text>
+
+        <!-- Gate 2 NO -> Gate 3 Jev -->
+        <line class="svg-line" x1="440" y1="224" x2="440" y2="250" stroke="#5b6d75" stroke-width="1.8" marker-end="url(#ar-d)"/>
+        <text class="svg-muted" x="455" y="241" font-family="system-ui,sans-serif" font-size="10.5" font-weight="600" fill="#4b5c63">NO</text>
+
+        <!-- Gate 3: Jev Router -->
+        <rect class="svg-amber" x="225" y="254" width="430" height="56" rx="10" fill="#fef5e7" stroke="#d99a38" stroke-width="2"/>
+        <text class="svg-amber-t" x="440" y="276" text-anchor="middle" font-family="system-ui,sans-serif" font-size="13" font-weight="700" fill="#9a5400">Gate 3: Jev evaluates in ~1 s (1 call, 3 questions)</text>
+        <text class="svg-muted" x="440" y="295" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" fill="#4b5c63">Top choice ≥ 85 · clear lead over #2 · names_company ≥ 50?</text>
+
+        <!-- Gate 3 YES -> Fast Path -->
+        <line class="svg-line-g" x1="320" y1="310" x2="320" y2="352" stroke="#147a52" stroke-width="2" marker-end="url(#ar-dg)"/>
+        <text class="svg-green-t" x="308" y="336" text-anchor="end" font-family="system-ui,sans-serif" font-size="11" font-weight="700" fill="#147a52">YES (confident)</text>
+
+        <!-- Gate 3 NO -> Agent Path -->
+        <line class="svg-line-b" x1="560" y1="310" x2="560" y2="352" stroke="#1d4ed8" stroke-width="2" marker-end="url(#ar-db)"/>
+        <text class="svg-blue-t" x="572" y="336" text-anchor="start" font-family="system-ui,sans-serif" font-size="11" font-weight="700" fill="#1d4ed8">NO (unsure / unknown)</text>
+
+        <!-- Bottom Left Outcome: Fast Path -->
+        <rect class="svg-green" x="30" y="358" width="380" height="74" rx="11" fill="#e6f5ee" stroke="#8ad1b2" stroke-width="1.8"/>
+        <text class="svg-green-t" x="220" y="382" text-anchor="middle" font-family="system-ui,sans-serif" font-size="13.5" font-weight="700" fill="#147a52">FAST PATH — Act at once</text>
+        <text class="svg-ink" x="220" y="402" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11.5" fill="#162024">Runs command or opens listing directly on glasses.</text>
+        <text class="svg-muted" x="220" y="420" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" fill="#4b5c63">0 s (exact) or ~1 s (Jev) · ~$0.000025 per Jev call</text>
+
+        <!-- Bottom Right Outcome: Agent Path -->
+        <rect class="svg-blue" x="470" y="358" width="380" height="74" rx="11" fill="#eaf1ff" stroke="#93b4f8" stroke-width="1.8"/>
+        <text class="svg-blue-t" x="660" y="382" text-anchor="middle" font-family="system-ui,sans-serif" font-size="13.5" font-weight="700" fill="#1d4ed8">AGENT PATH — Reason + MCP tools</text>
+        <text class="svg-ink" x="660" y="402" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11.5" fill="#162024">Calls HUD Desk tools, explains or asks "yes?", then acts.</text>
+        <text class="svg-muted" x="660" y="420" text-anchor="middle" font-family="system-ui,sans-serif" font-size="11" fill="#4b5c63">~2–10 s · $0 (Ollama/CLI) to ~0.04–0.9¢ (OpenRouter)</text>
+      </svg>
+      <p class="diagram-cap">Figure 3: Three gates keep the common path instant while catching typos, vague phrases, and open questions.</p>
+    </div>
+
+    <h3>Five worked examples</h3>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>What you say</th>
+            <th>What Jev sees</th>
+            <th>Route taken</th>
+            <th>What happens on the glasses</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>"Stock chart for Google"</strong><br><span style="color:var(--muted);font-size:12.5px">Also: "Google Swiss"</span></td>
+            <td>Live 2026-12-15: <code>GOOGL US</code> score <strong>91</strong> (<code>Google Swiss</code> → <code>GOOGL SW</code> score <strong>98</strong>); <code>names_company</code> high.</td>
+            <td><span class="badge b-fast">Fast path</span></td>
+            <td>Opens <code>GOOGL US · Pg1/10</code> intraday chart directly (~1 s Jev + Bloomberg read). Agent never wakes.</td>
+          </tr>
+          <tr>
+            <td><strong>"I want to see the stock chart for Facebok"</strong></td>
+            <td>Misspelled brand name. Search misses or match is inferred with score &lt; 85.</td>
+            <td><span class="badge b-agent">Agent + MCP</span></td>
+            <td>Agent calls <code>markets_lookup("Meta")</code>, asks <em>"Do you mean META US Equity? Open in Markets (Bloomberg)?"</em>. You say <em>"yes"</em> → <code>markets_open</code>.</td>
+          </tr>
+          <tr>
+            <td><strong>"Open the stock chart for me"</strong></td>
+            <td>Live 2026-12-15: <code>names_company = 2</code> (no company named, only command words).</td>
+            <td><span class="badge b-ask">Ask / Agent</span></td>
+            <td>Does NOT guess a stock. Glasses ask <em>"Which company?"</em> (fast follow-up, or Agent asks briefly).</td>
+          </tr>
+          <tr>
+            <td><strong>"What moved my watchlist today?"</strong></td>
+            <td>No fixed command matches; Jev picks <code>UNKNOWN</code>.</td>
+            <td><span class="badge b-agent">Agent + MCP</span></td>
+            <td>Agent calls <code>markets_watchlist()</code>, sorts biggest movers, shows a 3-line summary on the glasses.</td>
+          </tr>
+          <tr>
+            <td><strong>"Ask Jarvis if Alex emailed about Q4"</strong></td>
+            <td>Explicit <code>"Ask Jarvis"</code> hits Gate 1; Jev is skipped.</td>
+            <td><span class="badge b-agent">Agent + MCP</span></td>
+            <td>Agent calls <code>search_mail</code> and <code>read_mail</code> (existing MCP tools) and shows the short answer.</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- SECTION 4 -->
+  <section class="card" id="sec-4">
+    <span class="sec-num">Section 4</span>
+    <h2>Cost and time per request</h2>
+    <p>
+      All dollar prices below were checked live on <strong>2026-12-16 UTC</strong> from OpenRouter's public models API (<code>openrouter.ai/api/v1/models</code>) and TypeSafe's published pricing (<code>typesafe.ai/pricing</code>, <code>docs/voice-commands.md</code>). Every token count and timing is labelled <strong>Estimate</strong> unless measured in the repo.
+    </p>
+
+    <div class="math-box">
+      <strong>Where the token estimates come from (measured on this repo, 2026-12-16):</strong><br>
+      • <strong>Jev fast-path call (Estimate: 600 input tokens, $0 output):</strong> A real 3-question stock call from <code>bridge/jev-intent.mjs</code> with 12 candidates + 15 markets is <code>1,932 chars</code> (~480 tokens at ~4 chars/token; up to ~1,000 tokens at 30 candidates). TypeSafe System One bills input only.<br>
+      • <strong>Agent 2-step turn (Estimate: 3,400 input + 200 output tokens):</strong> The 4 existing Mail MCP tool schemas in <code>bridge/ai-mail.mjs</code> measure <code>2,149 chars</code> (~540 tokens). Adding 6 proposed Markets/Reader/News tools measures <code>3,929 chars</code> (~980 tokens).<br>
+      &nbsp;&nbsp;— <em>Step 1 (pick tool):</em> ~350 system + ~980 tool list + ~70 transcript = <strong>~1,400 in</strong> → <strong>~80 out</strong> (tool call).<br>
+      &nbsp;&nbsp;— <em>Step 2 (read result &amp; reply):</em> ~1,480 history + ~520 tool result = <strong>~2,000 in</strong> → <strong>~120 out</strong> (short glasses reply).<br>
+      &nbsp;&nbsp;— <em>Total for 1 tool call + reply:</em> <strong>~3,400 in + ~200 out</strong>. (If you then say "yes" to run <code>markets_open</code>, that adds one more step: ~2,200 in + ~80 out, about +60%.)<br>
+      • <strong>Speech-to-text is separate:</strong> Local Whisper on your PC CPU or GPU is <strong>$0</strong>. Cloud OpenRouter audio (<code>google/gemini-3.5-flash-lite</code>) is $0.30/1M audio input tokens (<code>docs/local-cloud-ai.md</code>).
+    </div>
+
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Path &amp; Engine</th>
+            <th>Listed price (2026-12-16 UTC)</th>
+            <th>Arithmetic per request <span class="badge b-est">Estimate</span></th>
+            <th class="num">Est. cost / req</th>
+            <th class="num">Est. time</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span class="badge b-fast">Fast</span> <strong>TypeSafe Jev</strong><br><span style="color:var(--muted);font-size:12px"><code>jev-latest</code> via PC bridge</span></td>
+            <td>$0.042 / 1M in · <strong>$0 out</strong></td>
+            <td><code>600 × $0.042 / 1M</code></td>
+            <td class="num"><strong>$0.000025</strong><br><span style="color:var(--muted);font-size:12px">(0.0025¢)</span></td>
+            <td class="num"><strong>~1 s</strong><br><span style="color:var(--muted);font-size:12px">measured</span></td>
+          </tr>
+          <tr>
+            <td><span class="badge b-fast">Fast</span> <strong>Local Ollama (PC)</strong><br><span style="color:var(--muted);font-size:12px">Fixed JSON verdict</span></td>
+            <td>$0 (runs on your PC)</td>
+            <td>No API fee</td>
+            <td class="num"><strong>$0.00</strong></td>
+            <td class="num"><strong>~0.5 s</strong><br><span style="color:var(--muted);font-size:12px">warm median*</span></td>
+          </tr>
+          <tr>
+            <td><span class="badge b-fast">Fast</span> <strong>OpenRouter Nano</strong><br><span style="color:var(--muted);font-size:12px"><code>openai/gpt-4.1-nano</code></span></td>
+            <td>$0.10 / 1M in · $0.40 / 1M out</td>
+            <td><code>(600×$0.10 + 50×$0.40) / 1M</code></td>
+            <td class="num"><strong>$0.00008</strong><br><span style="color:var(--muted);font-size:12px">(0.008¢)</span></td>
+            <td class="num">~1–2 s <span class="badge b-est">Est.</span></td>
+          </tr>
+          <tr>
+            <td><span class="badge b-agent">Agent</span> <strong>Local Ollama (PC)</strong><br><span style="color:var(--muted);font-size:12px">Tool-capable local model</span></td>
+            <td>$0 (runs on your PC)</td>
+            <td>No API fee (uses GPU/RAM)</td>
+            <td class="num"><strong>$0.00</strong></td>
+            <td class="num">~4–12 s <span class="badge b-est">Est.</span></td>
+          </tr>
+          <tr>
+            <td><span class="badge b-agent">Agent</span> <strong>Claude Haiku 5.5</strong><br><span style="color:var(--muted);font-size:12px">OpenRouter <code>anthropic/claude-haiku-5.5</code></span></td>
+            <td>$0.10 / 1M in · $0.50 / 1M out</td>
+            <td><code>(3,400×$0.10 + 200×$0.50) / 1M</code></td>
+            <td class="num"><strong>$0.00044</strong><br><span style="color:var(--muted);font-size:12px">(0.044¢)</span></td>
+            <td class="num">~2–4 s <span class="badge b-est">Est.</span></td>
+          </tr>
+          <tr>
+            <td><span class="badge b-agent">Agent</span> <strong>DeepSeek Chat</strong><br><span style="color:var(--muted);font-size:12px">OpenRouter <code>deepseek/deepseek-chat</code></span></td>
+            <td>$0.2574 / 1M in · $1.0287 / 1M out</td>
+            <td><code>(3,400×$0.2574 + 200×$1.0287) / 1M</code></td>
+            <td class="num"><strong>$0.00108</strong><br><span style="color:var(--muted);font-size:12px">(0.11¢)</span></td>
+            <td class="num">~3–6 s <span class="badge b-est">Est.</span></td>
+          </tr>
+          <tr>
+            <td><span class="badge b-agent">Agent</span> <strong>Gemini 3.5 Flash-Lite</strong><br><span style="color:var(--muted);font-size:12px">OpenRouter <code>google/gemini-3.5-flash-lite</code></span></td>
+            <td>$0.30 / 1M in · $2.50 / 1M out</td>
+            <td><code>(3,400×$0.30 + 200×$2.50) / 1M</code></td>
+            <td class="num"><strong>$0.00152</strong><br><span style="color:var(--muted);font-size:12px">(0.15¢)</span></td>
+            <td class="num">~2–4 s <span class="badge b-est">Est.</span></td>
+          </tr>
+          <tr>
+            <td><span class="badge b-agent">Agent</span> <strong>GPT-4.1 Mini</strong><br><span style="color:var(--muted);font-size:12px">OpenRouter <code>openai/gpt-4.1-mini</code></span></td>
+            <td>$0.40 / 1M in · $1.60 / 1M out</td>
+            <td><code>(3,400×$0.40 + 200×$1.60) / 1M</code></td>
+            <td class="num"><strong>$0.00168</strong><br><span style="color:var(--muted);font-size:12px">(0.17¢)</span></td>
+            <td class="num">~2–5 s <span class="badge b-est">Est.</span></td>
+          </tr>
+          <tr>
+            <td><span class="badge b-agent">Agent</span> <strong>Claude Sonnet 5.5</strong><br><span style="color:var(--muted);font-size:12px">OpenRouter <code>anthropic/claude-sonnet-5.5</code></span></td>
+            <td>$2.00 / 1M in · $10.00 / 1M out</td>
+            <td><code>(3,400×$2.00 + 200×$10.00) / 1M</code></td>
+            <td class="num"><strong>$0.00880</strong><br><span style="color:var(--muted);font-size:12px">(0.88¢)</span></td>
+            <td class="num">~3–7 s <span class="badge b-est">Est.</span></td>
+          </tr>
+          <tr>
+            <td><span class="badge b-agent">Agent</span> <strong>Claude Code / Codex CLI</strong><br><span style="color:var(--muted);font-size:12px">Installed CLI on PC</span></td>
+            <td>Included in existing plan</td>
+            <td>$0 extra bill · uses 5-hr / weekly quota</td>
+            <td class="num"><strong>$0 extra</strong></td>
+            <td class="num">~5–15 s <span class="badge b-est">Est.</span></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+    <p style="font-size:13px;color:var(--muted)">
+      *Local Ollama median 502 ms / p95 704 ms warm on <code>qwen3.8-27b-ctx32k</code>; first cold model load took 8–10 s (<code>docs/voice-commands.md</code>). On OpenRouter, <code>typesafe/jev-router</code> uses variable pricing depending on which model it selects per request (<code>openrouter.ai/typesafe/jev-router</code>). Stock lookups also add ~1.3–2.8 s for a live Bloomberg read.
+    </p>
+
+    <!-- Bar chart: Cost and Time comparison -->
+    <div class="diagram-box">
+      <svg class="diagram" id="svg-chart" xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 320" role="img" aria-label="Bar chart comparing estimated cost per 100 requests and typical response time across Jev fast path and Agent engines">
+        <rect class="svg-bg" x="0" y="0" width="880" height="320" rx="12" fill="#f6f8f7"/>
+
+        <!-- Left chart: Cost per 100 requests (cents) -->
+        <text class="svg-ink" x="24" y="30" font-family="system-ui,sans-serif" font-size="14" font-weight="700" fill="#162024">Estimated cost per 100 requests</text>
+        <text class="svg-muted" x="24" y="47" font-family="system-ui,sans-serif" font-size="11" fill="#4b5c63">Shorter bar = cheaper (2026-12-16 UTC prices · Estimate)</text>
+
+        <!-- Row 1: Jev -->
+        <text class="svg-ink" x="24" y="82" font-family="system-ui,sans-serif" font-size="12" font-weight="600" fill="#162024">Jev fast path</text>
+        <rect class="svg-bar-track" x="170" y="69" width="215" height="18" rx="4" fill="#e2eae6"/>
+        <rect x="170" y="69" width="3" height="18" rx="2" fill="#147a52"/>
+        <text class="svg-green-t" x="392" y="82" font-family="ui-monospace,monospace" font-size="11.5" font-weight="700" fill="#147a52">0.25¢</text>
+
+        <!-- Row 2: Ollama -->
+        <text class="svg-ink" x="24" y="118" font-family="system-ui,sans-serif" font-size="12" font-weight="600" fill="#162024">Local Ollama</text>
+        <rect class="svg-bar-track" x="170" y="105" width="215" height="18" rx="4" fill="#e2eae6"/>
+        <text class="svg-green-t" x="392" y="118" font-family="ui-monospace,monospace" font-size="11.5" font-weight="700" fill="#147a52">$0.00</text>
+
+        <!-- Row 3: Haiku 5.5 -->
+        <text class="svg-ink" x="24" y="154" font-family="system-ui,sans-serif" font-size="12" font-weight="600" fill="#162024">Agent: Haiku 5.5</text>
+        <rect class="svg-bar-track" x="170" y="141" width="215" height="18" rx="4" fill="#e2eae6"/>
+        <rect x="170" y="141" width="11" height="18" rx="4" fill="#2563eb"/>
+        <text class="svg-blue-t" x="392" y="154" font-family="ui-monospace,monospace" font-size="11.5" font-weight="700" fill="#1d4ed8">4.4¢</text>
+
+        <!-- Row 4: Gemini 3.5 Flash-Lite -->
+        <text class="svg-ink" x="24" y="190" font-family="system-ui,sans-serif" font-size="12" font-weight="600" fill="#162024">Agent: Flash-Lite</text>
+        <rect class="svg-bar-track" x="170" y="177" width="215" height="18" rx="4" fill="#e2eae6"/>
+        <rect x="170" y="177" width="37" height="18" rx="4" fill="#2563eb"/>
+        <text class="svg-blue-t" x="392" y="190" font-family="ui-monospace,monospace" font-size="11.5" font-weight="700" fill="#1d4ed8">15.2¢</text>
+
+        <!-- Row 5: GPT-4.1 Mini -->
+        <text class="svg-ink" x="24" y="226" font-family="system-ui,sans-serif" font-size="12" font-weight="600" fill="#162024">Agent: GPT-4.1 Mini</text>
+        <rect class="svg-bar-track" x="170" y="213" width="215" height="18" rx="4" fill="#e2eae6"/>
+        <rect x="170" y="213" width="41" height="18" rx="4" fill="#2563eb"/>
+        <text class="svg-blue-t" x="392" y="226" font-family="ui-monospace,monospace" font-size="11.5" font-weight="700" fill="#1d4ed8">16.8¢</text>
+
+        <!-- Row 6: Sonnet 5.5 -->
+        <text class="svg-ink" x="24" y="262" font-family="system-ui,sans-serif" font-size="12" font-weight="600" fill="#162024">Agent: Sonnet 5.5</text>
+        <rect class="svg-bar-track" x="170" y="249" width="215" height="18" rx="4" fill="#e2eae6"/>
+        <rect x="170" y="249" width="215" height="18" rx="4" fill="#d97706"/>
+        <text class="svg-amber-t" x="392" y="262" font-family="ui-monospace,monospace" font-size="11.5" font-weight="700" fill="#9a5400">88.0¢</text>
+
+        <!-- Row 7: Claude / Codex CLI -->
+        <text class="svg-ink" x="24" y="298" font-family="system-ui,sans-serif" font-size="12" font-weight="600" fill="#162024">Agent: CLI plan</text>
+        <rect class="svg-bar-track" x="170" y="285" width="215" height="18" rx="4" fill="#e2eae6"/>
+        <text class="svg-muted" x="178" y="298" font-family="system-ui,sans-serif" font-size="11" fill="#4b5c63">Included in plan quota</text>
+        <text class="svg-green-t" x="392" y="298" font-family="ui-monospace,monospace" font-size="11.5" font-weight="700" fill="#147a52">$0*</text>
+
+        <!-- Divider -->
+        <line x1="452" y1="22" x2="452" y2="304" stroke="#c8d6d1" stroke-width="1.2"/>
+
+        <!-- Right chart: Typical wait time (seconds) -->
+        <text class="svg-ink" x="474" y="30" font-family="system-ui,sans-serif" font-size="14" font-weight="700" fill="#162024">Typical wait time per request</text>
+        <text class="svg-muted" x="474" y="47" font-family="system-ui,sans-serif" font-size="11" fill="#4b5c63">Shorter bar = faster on glasses (excluding Bloomberg read)</text>
+
+        <!-- Time Row 1: Jev (~1 s) -->
+        <text class="svg-ink" x="474" y="82" font-family="system-ui,sans-serif" font-size="12" font-weight="600" fill="#162024">Jev fast path</text>
+        <rect class="svg-bar-track" x="612" y="69" width="195" height="18" rx="4" fill="#e2eae6"/>
+        <rect x="612" y="69" width="16" height="18" rx="4" fill="#147a52"/>
+        <text class="svg-green-t" x="814" y="82" font-family="ui-monospace,monospace" font-size="11.5" font-weight="700" fill="#147a52">~1 s</text>
+
+        <!-- Time Row 2: Ollama Agent (4-12 s, bar at ~8 s) -->
+        <text class="svg-ink" x="474" y="118" font-family="system-ui,sans-serif" font-size="12" font-weight="600" fill="#162024">Ollama (agent)</text>
+        <rect class="svg-bar-track" x="612" y="105" width="195" height="18" rx="4" fill="#e2eae6"/>
+        <rect x="612" y="105" width="128" height="18" rx="4" fill="#64748b"/>
+        <text class="svg-muted" x="814" y="118" font-family="ui-monospace,monospace" font-size="11.5" font-weight="700" fill="#4b5c63">4–12 s</text>
+
+        <!-- Time Row 3: Haiku 5.5 (2-4 s) -->
+        <text class="svg-ink" x="474" y="154" font-family="system-ui,sans-serif" font-size="12" font-weight="600" fill="#162024">Haiku 5.5</text>
+        <rect class="svg-bar-track" x="612" y="141" width="195" height="18" rx="4" fill="#e2eae6"/>
+        <rect x="612" y="141" width="48" height="18" rx="4" fill="#2563eb"/>
+        <text class="svg-blue-t" x="814" y="154" font-family="ui-monospace,monospace" font-size="11.5" font-weight="700" fill="#1d4ed8">2–4 s</text>
+
+        <!-- Time Row 4: Flash-Lite (2-4 s) -->
+        <text class="svg-ink" x="474" y="190" font-family="system-ui,sans-serif" font-size="12" font-weight="600" fill="#162024">Flash-Lite</text>
+        <rect class="svg-bar-track" x="612" y="177" width="195" height="18" rx="4" fill="#e2eae6"/>
+        <rect x="612" y="177" width="48" height="18" rx="4" fill="#2563eb"/>
+        <text class="svg-blue-t" x="814" y="190" font-family="ui-monospace,monospace" font-size="11.5" font-weight="700" fill="#1d4ed8">2–4 s</text>
+
+        <!-- Time Row 5: GPT-4.1 Mini (2-5 s) -->
+        <text class="svg-ink" x="474" y="226" font-family="system-ui,sans-serif" font-size="12" font-weight="600" fill="#162024">GPT-4.1 Mini</text>
+        <rect class="svg-bar-track" x="612" y="213" width="195" height="18" rx="4" fill="#e2eae6"/>
+        <rect x="612" y="213" width="56" height="18" rx="4" fill="#2563eb"/>
+        <text class="svg-blue-t" x="814" y="226" font-family="ui-monospace,monospace" font-size="11.5" font-weight="700" fill="#1d4ed8">2–5 s</text>
+
+        <!-- Time Row 6: Sonnet 5.5 (3-7 s) -->
+        <text class="svg-ink" x="474" y="262" font-family="system-ui,sans-serif" font-size="12" font-weight="600" fill="#162024">Sonnet 5.5</text>
+        <rect class="svg-bar-track" x="612" y="249" width="195" height="18" rx="4" fill="#e2eae6"/>
+        <rect x="612" y="249" width="80" height="18" rx="4" fill="#d97706"/>
+        <text class="svg-amber-t" x="814" y="262" font-family="ui-monospace,monospace" font-size="11.5" font-weight="700" fill="#9a5400">3–7 s</text>
+
+        <!-- Time Row 7: CLI (5-15 s) -->
+        <text class="svg-ink" x="474" y="298" font-family="system-ui,sans-serif" font-size="12" font-weight="600" fill="#162024">Claude/Codex CLI</text>
+        <rect class="svg-bar-track" x="612" y="285" width="195" height="18" rx="4" fill="#e2eae6"/>
+        <rect x="612" y="285" width="160" height="18" rx="4" fill="#64748b"/>
+        <text class="svg-muted" x="814" y="298" font-family="ui-monospace,monospace" font-size="11.5" font-weight="700" fill="#4b5c63">5–15 s</text>
+      </svg>
+      <p class="diagram-cap">Figure 4: Jev is ~18× cheaper than Haiku 5.5 and ~350× cheaper than Sonnet 5.5 per request, and finishes in ~1 second.</p>
+    </div>
+
+    <h3>Monthly example: 30 voice commands a day (900 / month)</h3>
+    <p>
+      Assume <strong>80% (720 commands)</strong> finish on the Jev fast path and <strong>20% (180 commands)</strong> go to the Agent <span class="badge b-est">Estimate</span>:
+    </p>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Setup</th>
+            <th>Monthly arithmetic (720 fast + 180 agent)</th>
+            <th class="num">Est. / month</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><strong>Jev + Local Ollama</strong></td>
+            <td><code>720 × $0.0000252 ($0.018) + 180 × $0</code></td>
+            <td class="num"><strong>~$0.02</strong></td>
+          </tr>
+          <tr>
+            <td><strong>Jev + OpenRouter Haiku 5.5</strong></td>
+            <td><code>$0.018 + 180 × $0.00044 ($0.079)</code></td>
+            <td class="num"><strong>~$0.10</strong></td>
+          </tr>
+          <tr>
+            <td><strong>Jev + OpenRouter GPT-4.1 Mini</strong></td>
+            <td><code>$0.018 + 180 × $0.00168 ($0.302)</code></td>
+            <td class="num"><strong>~$0.32</strong></td>
+          </tr>
+          <tr>
+            <td><strong>Jev + OpenRouter Sonnet 5.5</strong></td>
+            <td><code>$0.018 + 180 × $0.00880 ($1.584)</code></td>
+            <td class="num"><strong>~$1.60</strong></td>
+          </tr>
+          <tr>
+            <td><strong>Jev + Claude / Codex CLI</strong></td>
+            <td><code>$0.018 + 180 CLI turns on existing plan</code></td>
+            <td class="num"><strong>~$0.02 + quota</strong></td>
+          </tr>
+          <tr style="background:var(--amber-soft)">
+            <td><strong>No router (all 900 to Sonnet 5.5)</strong></td>
+            <td><code>900 × $0.00880</code> — 5× costlier and 3–7× slower on simple commands</td>
+            <td class="num"><strong>~$7.92</strong></td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- SECTION 5 -->
+  <section class="card" id="sec-5">
+    <span class="sec-num">Section 5</span>
+    <h2>Benefits and risks, side by side</h2>
+    <div class="two-col">
+      <div class="panel good">
+        <h3>Benefits</h3>
+        <ul>
+          <li><strong>Speed where it matters:</strong> 4 out of 5 commands stay on the instant regex or ~1 s Jev path. You do not wait 5 seconds just to open Google's chart.</li>
+          <li><strong>Low monthly cost:</strong> Routing cuts agent calls by ~80%. Even with a budget cloud agent, 30 commands/day costs about 10¢/month.</li>
+          <li><strong>Handles messy speech:</strong> Fixes typos (<code>"Facebok"</code> → Meta), old company names, asset classes (ETF vs stock vs bond), and open questions (<em>"what moved my watchlist?"</em>).</li>
+          <li><strong>Safer actions by design:</strong> When unsure, the agent asks on the glasses (<em>"Open META US with Bloomberg?"</em>) and waits for your <em>"yes"</em> before calling <code>markets_open</code>.</li>
+          <li><strong>One tool layer:</strong> Reuses the bridge MCP server already built for AI Chat's Mail tools, so Claude, Codex, and OpenRouter all share one permission boundary.</li>
+        </ul>
+      </div>
+      <div class="panel risk">
+        <h3>Risks &amp; how we guard against them</h3>
+        <ul>
+          <li><strong>Slower fallback turns:</strong> An agent turn takes ~2–15 s (especially on CLI startup or local Ollama). <em>Guard:</em> show live status on glasses (<code>Jarvis working...</code>) and let a double-tap cancel anytime.</li>
+          <li><strong>Wrong tool calls:</strong> An LLM could misread a ticker or trigger a write. <em>Guard:</em> read-only tools run freely; opening an uncertain screen or any write requires your spoken <em>"yes"</em> or ring tap.</li>
+          <li><strong>Privacy on cloud engines:</strong> Cloud agents send your transcript and returned tool snippets (watchlist, mail matches) to the cloud provider. <em>Guard:</em> Local Ollama keeps everything on your PC; you pick the engine explicitly in Settings with no silent cloud fallback.</li>
+          <li><strong>Reliability &amp; offline use:</strong> Cloud APIs or CLIs can time out or hit rate limits. <em>Guard:</em> strict timeouts (7 s on Jev, bounded tool calls per turn); if the agent fails, Jarvis falls back cleanly to the built-in command / numbered picker.</li>
+          <li><strong>Extra build complexity:</strong> Needs a bridge-to-glasses open/confirm path and clear prompts. <em>Guard:</em> ship in small phases after the asset-class lookup merges.</li>
+        </ul>
+      </div>
+    </div>
+  </section>
+
+  <!-- SECTION 6 -->
+  <section class="card" id="sec-6">
+    <span class="sec-num">Section 6</span>
+    <h2>What gets built, in order — and what you see on the glasses</h2>
+    <p>
+      Nothing in the router or new MCP tools is built yet. Here is the planned sequence once the current <code>asset-classes</code> lookup work merges:
+    </p>
+    <ol class="steps">
+      <li>
+        <div class="step-dot">1</div>
+        <div>
+          <strong>Asset-class lookup (in progress now)</strong><br>
+          Markets lookup returns clean candidates with asset class (stock, ETF, bond, index, fund), exchange, and source so both Jev and the future agent see structured choices.
+        </div>
+      </li>
+      <li>
+        <div class="step-dot">2</div>
+        <div>
+          <strong>HUD Desk MCP tools on the bridge</strong><br>
+          Extend <code>bridge/ai-mail-mcp.mjs</code> (or add a sibling HUD MCP server) with <code>markets_lookup</code>, <code>markets_watchlist</code>, <code>markets_open</code>, plus read-only Reader and News tools. Keep one-turn tokens and strict character limits.
+        </div>
+      </li>
+      <li>
+        <div class="step-dot">3</div>
+        <div>
+          <strong>Bridge-to-glasses confirmation &amp; open hook</strong><br>
+          Let the agent show a short confirmation card on the G2 glasses and open a Markets chart or Reader page only after your <em>"yes"</em> (or ring click).
+        </div>
+      </li>
+      <li>
+        <div class="step-dot">4</div>
+        <div>
+          <strong>Jev-to-Agent router + "Ask Jarvis" trigger</strong><br>
+          Wire Gate 1 (<code>"Ask Jarvis ..."</code>) and Gate 3 (Jev low score / close tie / <code>UNKNOWN</code>) so uncertain speech hands off cleanly to the agent.
+        </div>
+      </li>
+      <li>
+        <div class="step-dot">5</div>
+        <div>
+          <strong>Phone Settings switch &amp; diagnostics</strong><br>
+          Add an <strong>Agent fallback</strong> engine picker (Off / Local Ollama / OpenRouter / Claude CLI / Codex CLI) in <strong>Settings → Hey Jarvis</strong>, plus call counts in <strong>Last result</strong>.
+        </div>
+      </li>
+    </ol>
+
+    <h3>What you would actually see on the G2 glasses</h3>
+    <div class="g2-strip">
+      <div class="g2-frame">
+        <div class="g2-head">Fast path · ~1 s</div>
+        [Hey Jarvis]<br>
+        "Stock chart for Google"<br>
+        &nbsp;<br>
+        → GOOGL US · Jev 91<br>
+        Opens Pg 1/10 chart at once.
+      </div>
+      <div class="g2-frame">
+        <div class="g2-head">Agent confirm · ~3 s</div>
+        [Jarvis Agent]<br>
+        Do you mean META US Equity?<br>
+        Open in Markets (Bloomberg)?<br>
+        &nbsp;<br>
+        Say "yes" · Tap · 2x tap cancel
+      </div>
+      <div class="g2-frame">
+        <div class="g2-head">Open question · ~4 s</div>
+        [Jarvis · Watchlist today]<br>
+        1. NVDA  +3.4%  (top mover)<br>
+        2. META  +1.9%<br>
+        3. AAPL  -0.8%<br>
+        Bloomberg · 14:20
+      </div>
+    </div>
+  </section>
+
+  <footer class="sources">
+    <h2>Sources &amp; verification date (checked 2026-12-16 UTC)</h2>
+    <ul>
+      <li><strong>OpenRouter live model prices &amp; tool support:</strong> <a href="https://openrouter.ai/api/v1/models">https://openrouter.ai/api/v1/models</a> (queried 2026-12-16 UTC for <code>openai/gpt-4.1-nano</code>, <code>openai/gpt-4.1-mini</code>, <code>anthropic/claude-haiku-5.5</code>, <code>anthropic/claude-sonnet-5.5</code>, <code>deepseek/deepseek-chat</code>, <code>google/gemini-3.5-flash-lite</code>, and <code>typesafe/jev-router</code>).</li>
+      <li><strong>TypeSafe Jev pricing ($0.042/1M input, $0 output):</strong> <a href="https://typesafe.ai/pricing">https://typesafe.ai/pricing</a> · <a href="https://docs.typesafe.ai/api/system-one">https://docs.typesafe.ai/api/system-one</a> · <a href="https://openrouter.ai/typesafe/jev-router">https://openrouter.ai/typesafe/jev-router</a>.</li>
+      <li><strong>HUD Desk repository docs &amp; code:</strong> <code>docs/voice-commands.md</code> (Understanding, live Jev &amp; Ollama benchmarks), <code>docs/markets.md</code> (Bloomberg lookup timing), <code>docs/local-cloud-ai.md</code> (STT pricing), <code>bridge/ai-mail-mcp.mjs</code>, <code>bridge/ai-mail.mjs</code> (measured tool schemas), <code>bridge/ai-chat.mjs</code>, <code>bridge/jev-intent.mjs</code>, <code>app/src/voice-intent.ts</code>, <code>app/src/main.ts</code>.</li>
+    </ul>
+  </footer>
+
+</div>
+</body>
+</html>

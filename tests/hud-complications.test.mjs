@@ -420,7 +420,13 @@ test('the phone card: one row per slot, partners side by side, a typed symbol is
 
 test('app.json asks for location (weather) and keeps the network whitelist empty', () => {
   const app = JSON.parse(readFileSync(new URL('../app/app.json', import.meta.url), 'utf8'));
-  assert.deepEqual(app.permissions.map(p => p.name), ['network', 'location', 'g2-microphone']);
+  assert.deepEqual(app.permissions.map(p => p.name), ['network', 'location', 'camera', 'album', 'g2-microphone']);
+  // camera / album (2026-12-17): the phone extras' photo calls (phone-extras.ts photos); public text, no feature name.
+  for (const name of ['camera', 'album']) {
+    const desc = app.permissions.find(p => p.name === name).desc;
+    assert.ok(desc.length >= 1 && desc.length <= 300, name);
+    assert.match(desc, /^Only when you tap/, name);
+  }
   assert.match(app.permissions.find(p => p.name === 'location').desc, /rounded to about 1 km.*Open-Meteo/);
   assert.deepEqual(app.permissions.find(p => p.name === 'network').whitelist, []);
 });
@@ -862,7 +868,7 @@ test('Settings > HUD home card order puts HUD style first and compact Start on t
   assert.equal(document.getElementById('hud-start-hint'), null, 'Start on the HUD hint text is removed');
 
   const topSelects = () => [...fold.querySelectorAll('#hud-style select, #hud-start')].map(s => s.getAttribute('aria-label'));
-  assert.deepEqual(topSelects(), ['HUD style', 'HUD text size', 'Night mode', 'Text perspective', 'Start on the HUD']);
+  assert.deepEqual(topSelects(), ['HUD style', 'HUD text size', 'Night mode', 'Chat/Code names', 'Code label', 'Text perspective', 'Start on the HUD']);
 
   const startSelect = document.getElementById('hud-start');
   assert.equal(startSelect.tagName, 'SELECT');
@@ -872,7 +878,7 @@ test('Settings > HUD home card order puts HUD style first and compact Start on t
   // Style without Text perspective (Vector Ledger): Start on the HUD sits at the end of the style rows, before Advanced.
   activeId = 'vector-ledger';
   card.render();
-  assert.deepEqual(topSelects(), ['HUD style', 'HUD text size', 'Night mode', 'Start on the HUD']);
+  assert.deepEqual(topSelects(), ['HUD style', 'HUD text size', 'Night mode', 'Chat/Code names', 'Code label', 'Start on the HUD']);
   assert.equal(fold.children[2].id, 'hud-start-row');
   assert.equal(fold.children[3].tagName, 'DETAILS');
 

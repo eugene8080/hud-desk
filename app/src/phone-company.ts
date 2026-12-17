@@ -34,8 +34,8 @@ const textWidth = (text: string) => [...text].reduce((w, ch) => w + (/[\u1100-\u
 const axisWidth = (text: string) => textWidth(text) * AXIS_SCALE;
 // Every `step`-th label, counted back from the last bar (the latest is always labelled): 1 when all fit their slot, else
 // the smallest step whose labels fit `step` slots. The table above the charts holds every figure.
-function labelStep(texts: string[], slot: number): number {
-  const widest = Math.max(0, ...texts.map(textWidth));
+function labelStep(texts: string[], slot: number, labelScale: number): number {
+  const widest = Math.max(0, ...texts.map(textWidth)) * labelScale;
   return Math.max(1, Math.ceil((widest + 4) / slot));
 }
 const shown = (i: number, count: number, step: number) => (count - 1 - i) % step === 0;
@@ -102,7 +102,7 @@ function anrPeriodWord(period: AnalystPeriod): string {
 }
 
 function buildAnrChartSvg(
-  doc: Document, points: AnalystHistoryPoint[], period: AnalystPeriod, width: number,
+  doc: Document, points: AnalystHistoryPoint[], period: AnalystPeriod, width: number, compact: boolean,
 ): SVGElement {
   const w = Math.max(240, Math.round(width));
   const targets = points.map(p => p.target).filter((v): v is number => v !== undefined);
@@ -112,9 +112,9 @@ function buildAnrChartSvg(
   const validSpreads = spreads.filter((v): v is number => v !== undefined);
   const hasSpread = validSpreads.length >= 2;
 
-  const mainH = 148;
+  const mainH = compact ? 112 : 148;
   const spreadLabelH = hasSpread ? 16 : 0;
-  const spreadH = hasSpread ? 58 : 0;
+  const spreadH = hasSpread ? (compact ? 42 : 58) : 0;
   const totalH = 10 + mainH + (hasSpread ? 6 + spreadLabelH + spreadH : 0) + TICK_ROOM;
 
   const priceAxis = hasLines ? seriesExtent([...targets, ...prices], 0.05, false) : niceValueTicks(0, 100, true);
@@ -253,7 +253,7 @@ function buildAnrChartSvg(
 
 function anrSection(
   doc: Document, summary: AnalystSummaryModel, history: AnalystHistoryPoint[] | undefined,
-  historyMonthly: AnalystHistoryPoint[] | undefined, width: number, id: string,
+  historyMonthly: AnalystHistoryPoint[] | undefined, width: number, id: string, initialPeriod: AnalystPeriod, compact: boolean,
 ): HTMLElement {
   const section = el(doc, 'section', 'cv-block cv-anr');
   const heading = el(doc, 'h5', '', t('marketsCoAnalysts'));
@@ -320,7 +320,7 @@ function anrSection(
     return section;
   }
 
-  let activePeriod: AnalystPeriod = '2Y';
+  let activePeriod = initialPeriod;
   const chips = el(doc, 'div', 'seg cv-anr-periods');
   chips.setAttribute('role', 'group');
   chips.setAttribute('aria-label', t('marketsCoAnrPeriodTitle'));
@@ -346,7 +346,7 @@ function anrSection(
       ...(lastTgt !== undefined ? [{ swatch: 'cv-k-anr-tgt', name: `${t('marketsCoTarget')} ${targetPriceText(lastTgt, summary.currency)}` }] : []),
       ...(lastPx !== undefined ? [{ swatch: 'cv-k-anr-px', name: `${t('marketsCoPrice')} ${targetPriceText(lastPx, summary.currency)}` }] : []),
     ];
-    chartBox.append(legend(doc, keyItems), buildAnrChartSvg(doc, pts, period, width));
+    chartBox.append(legend(doc, keyItems), buildAnrChartSvg(doc, pts, period, width, compact));
   };
 
   for (const period of ANR_PERIODS) {
@@ -358,7 +358,7 @@ function anrSection(
     buttons.push(btn);
     chips.append(btn);
   }
-  drawPeriod(activePeriod);
+  drawPeriod(initialPeriod);
   section.append(chips, stats, chartBox);
   return section;
 }
@@ -459,7 +459,31 @@ function appendAxes(doc: Document, root: SVGElement, plotLeft: number, plotRight
   }
 }
 
-function barChart(doc: Document, chart: BarChartModel, width: number, id: string): HTMLElement {
+// Chart geometry tokens (HUD Desk Design System, docs/design-system.md 'Data visualisation'; app/src/design/tokens.mjs
+// SYSTEM.chart): the page's --chart-bar-radius, --chart-bar-width (% of a slot) and --chart-labels. Read when a chart
+// is drawn, clamped to the schema's range; a host without computed styles (tests, linkedom) gets the shipped values:
+// Option 1 since 2026-12-18 (90 % bars, 85 % stacks, square corners, value labels above; 1.0.406 drew 60 %, 55 %, 4 px).
+export type ChartStyle = { barRadius: number; barWidth: number; labels: boolean; estLine: number };
+export const CHART_DEFAULTS: ChartStyle = { barRadius: 0, barWidth: 0.9, labels: true, estLine: 1.5 };
+export function chartStyle(doc: Document): ChartStyle {
+  let css: CSSStyleDeclaration | undefined;
+  try { css = doc.defaultView?.getComputedStyle?.(doc.documentElement); } catch { css = undefined; }
+  const read = (name: string) => (css?.getPropertyValue?.(name) ?? '').trim();
+  const num = (name: string, fallback: number, lo: number, hi: number) => {
+    const value = Number.parseFloat(read(name));
+    return Number.isFinite(value) ? Math.min(hi, Math.max(lo, value)) : fallback;
+  };
+  return {
+    barRadius: num('--chart-bar-radius', CHART_DEFAULTS.barRadius, 0, 8),
+    barWidth: num('--chart-bar-width', CHART_DEFAULTS.barWidth * 100, 30, 90) / 100,
+    labels: read('--chart-labels') !== 'none',
+    // The estimate outline (Eugene, 2026-12-18: "can these EPS estimates outlines be made thinner").
+    estLine: num('--chart-est-w', CHART_DEFAULTS.estLine, 0.5, 3),
+  };
+}
+
+function barChart(doc: Document, chart: BarChartModel, width: number, id: string, height: number, labelScale: number): HTMLElement {
+  const style = chartStyle(doc);
   const { figure, caption } = chartFrame(doc, chart.title, id);
   const kinds = new Set(chart.points.map(p => p.kind === 'ltm' ? 'actual' : p.kind));
   if (kinds.size > 1) caption.append(legend(doc, [{ swatch: 'cv-k-actual', name: t('marketsCoActual') }, { swatch: 'cv-k-est', name: t('marketsCoEstimate') }]));
@@ -467,13 +491,13 @@ function barChart(doc: Document, chart: BarChartModel, width: number, id: string
   const axis = niceValueTicks(domain[0], domain[1], true);
   const yTexts = axis.values.map(v => axisNumber(v, axis.step));
   const plotLeft = yGutterPx(yTexts), plotRight = width - 2;
-  const root = svg(doc, 'svg', { viewBox: `0 0 ${width} ${CHART_HEIGHT}`, role: 'img', class: 'cv-svg',
+  const root = svg(doc, 'svg', { viewBox: `0 0 ${width} ${height}`, role: 'img', class: 'cv-svg',
     'aria-label': t('marketsCoChart', chart.title, chart.points.map(p => `${p.label} ${p.text}`).join(', ')) });
   const ltm = chart.points.some(p => p.kind === 'ltm');
   const slot = (plotRight - plotLeft) / (chart.points.length + (ltm ? 0.5 : 0));
-  const barW = Math.min(24, Math.max(4, slot * 0.6));
+  const barW = Math.min(24, Math.max(4, slot * style.barWidth));
   const centre = (i: number) => plotLeft + slot * (i + 0.5 + (ltm && chart.points[i].kind === 'ltm' ? 0.5 : 0));
-  const plotBottom = CHART_HEIGHT - TICK_ROOM;
+  const plotBottom = height - TICK_ROOM;
   const y = yScale([axis.min, axis.max], LABEL_ROOM, plotBottom - (axis.min < 0 ? LABEL_ROOM : 0));
   const zero = y(0);
   const yTicks = axis.values.map(v => ({ y: y(v), text: axisNumber(v, axis.step), value: v }));
@@ -481,29 +505,30 @@ function barChart(doc: Document, chart: BarChartModel, width: number, id: string
     root.append(svg(doc, 'line', { x1: plotLeft, x2: plotRight, y1: tick.y, y2: tick.y, class: 'cv-grid' }));
   }
   // The value labels: with the currency's mark when every one fits its bar, else without it, else on every other bar.
-  const marked = labelStep(chart.points.map(p => p.text), slot) === 1;
+  const marked = labelStep(chart.points.map(p => p.text), slot, labelScale) === 1;
   const texts = chart.points.map(p => marked ? p.text : p.bare);
-  const valueStep = labelStep(texts, slot);
+  const valueStep = labelStep(texts, slot, labelScale);
   chart.points.forEach((p, i) => {
     const x = centre(i) - barW / 2, end = y(p.value);
     const estimate = p.kind === 'estimate';
-    const bar = svg(doc, 'path', { d: estimate ? barPath(x + 0.75, barW - 1.5, zero, end + (p.value >= 0 ? 0.75 : -0.75)) : barPath(x, barW, zero, end),
+    const bar = svg(doc, 'path', { d: estimate ? barPath(x + style.estLine / 2, barW - style.estLine, zero, end + (p.value >= 0 ? style.estLine / 2 : -style.estLine / 2), style.barRadius) : barPath(x, barW, zero, end, style.barRadius),
       class: estimate ? 'cv-bar cv-bar-est' : 'cv-bar' });
     bar.append(svg(doc, 'title', {}, `${p.label} ${estimate ? t('marketsCoEstimate') : t('marketsCoActual')}: ${p.text}`));
     root.append(bar);
-    if (shown(i, chart.points.length, valueStep)) {
+    if (style.labels && shown(i, chart.points.length, valueStep)) {
       root.append(svg(doc, 'text', { x: centre(i), y: p.value >= 0 ? end - 4 : end + 13, 'text-anchor': 'middle', class: estimate ? 'cv-val cv-val-est' : 'cv-val' }, texts[i]));
     }
   });
   root.append(svg(doc, 'line', { x1: plotLeft, x2: plotRight, y1: zero, y2: zero, class: 'cv-zero' }));
   const periods = placePeriodLabels(chart.points.map(p => p.short), chart.points.map((_, i) => centre(i)), axisWidth, AXIS_H, 2);
-  appendAxes(doc, root, plotLeft, plotRight, LABEL_ROOM, plotBottom, CHART_HEIGHT - 5, yTicks, periods);
+  appendAxes(doc, root, plotLeft, plotRight, LABEL_ROOM, plotBottom, height - 5, yTicks, periods);
   figure.append(root);
   return figure;
 }
 
 export const SEGMENT_CLASSES = ['cv-s0', 'cv-s1', 'cv-s2', 'cv-s3', 'cv-s4', 'cv-s5'];
-function stackChart(doc: Document, chart: StackChartModel, width: number, id: string): HTMLElement {
+function stackChart(doc: Document, chart: StackChartModel, width: number, id: string, height: number, labelScale: number): HTMLElement {
+  const style = chartStyle(doc);
   const { figure, caption } = chartFrame(doc, chart.title, id);
   const columns = stackColumns(chart);
   const mixed = columns.some(c => c.top > 0 && c.bottom < 0);
@@ -514,19 +539,19 @@ function stackChart(doc: Document, chart: StackChartModel, width: number, id: st
   const domain = chartDomain(chart);
   const axis = niceValueTicks(domain[0], domain[1], true);
   const plotLeft = yGutterPx(axis.values.map(v => axisNumber(v, axis.step))), plotRight = width - 2;
-  const root = svg(doc, 'svg', { viewBox: `0 0 ${width} ${CHART_HEIGHT}`, role: 'img', class: 'cv-svg',
+  const root = svg(doc, 'svg', { viewBox: `0 0 ${width} ${height}`, role: 'img', class: 'cv-svg',
     'aria-label': t('marketsCoChart', chart.title, chart.periods.map((p, i) => `${p} ${chart.totalText[i] || '-'}`).join(', ')) });
   const slot = (plotRight - plotLeft) / chart.periods.length;
-  const barW = Math.min(24, Math.max(6, slot * 0.55));
+  const barW = Math.min(24, Math.max(6, slot * (style.barWidth - 0.05)));
   const centre = (i: number) => plotLeft + slot * (i + 0.5);
-  const plotBottom = CHART_HEIGHT - TICK_ROOM;
+  const plotBottom = height - TICK_ROOM;
   const y = yScale([axis.min, axis.max], LABEL_ROOM, plotBottom - (axis.min < 0 ? LABEL_ROOM : 0));
   const zero = y(0);
   const yTicks = axis.values.map(v => ({ y: y(v), text: axisNumber(v, axis.step), value: v }));
   for (const tick of yTicks) if (Math.abs(tick.value) > 1e-9) {
     root.append(svg(doc, 'line', { x1: plotLeft, x2: plotRight, y1: tick.y, y2: tick.y, class: 'cv-grid' }));
   }
-  const valueStep = labelStep(chart.totalText, slot);
+  const valueStep = labelStep(chart.totalText, slot, labelScale);
   columns.forEach((column, i) => {
     const x = centre(i) - barW / 2;
     const outermost = { up: column.pieces.filter(p => p.value > 0).at(-1), down: column.pieces.filter(p => p.value < 0).at(-1) };
@@ -541,7 +566,7 @@ function stackChart(doc: Document, chart: StackChartModel, width: number, id: st
       if (up ? end >= base : end <= base) continue;
       const rounded = piece === outermost.up || piece === outermost.down;
       const name = chart.series[piece.series].name;
-      const bar = svg(doc, 'path', { d: barPath(x, barW, base, end, rounded ? 4 : 0), class: `cv-seg ${SEGMENT_CLASSES[piece.series % SEGMENT_CLASSES.length]}` });
+      const bar = svg(doc, 'path', { d: barPath(x, barW, base, end, rounded ? style.barRadius : 0), class: `cv-seg ${SEGMENT_CLASSES[piece.series % SEGMENT_CLASSES.length]}` });
       bar.append(svg(doc, 'title', {}, `${chart.periods[i]} ${name}: ${valueText(chart, piece.series, i)}`));
       root.append(bar);
     }
@@ -551,13 +576,13 @@ function stackChart(doc: Document, chart: StackChartModel, width: number, id: st
       root.append(svg(doc, 'line', { x1: x - 4, x2: x + barW + 4, y1: y(total), y2: y(total), class: 'cv-net-ring' }));
       root.append(svg(doc, 'line', { x1: x - 4, x2: x + barW + 4, y1: y(total), y2: y(total), class: 'cv-net' }));
     }
-    if (total !== null && shown(i, chart.periods.length, valueStep)) {
+    if (style.labels && total !== null && shown(i, chart.periods.length, valueStep)) {
       root.append(svg(doc, 'text', { x: centre(i), y: total >= 0 ? y(column.top) - 4 : y(column.bottom) + 13, 'text-anchor': 'middle', class: 'cv-val' }, chart.totalText[i]));
     }
   });
   root.append(svg(doc, 'line', { x1: plotLeft, x2: plotRight, y1: zero, y2: zero, class: 'cv-zero' }));
   const periods = placePeriodLabels(chart.short, chart.short.map((_, i) => centre(i)), axisWidth, AXIS_H, 2);
-  appendAxes(doc, root, plotLeft, plotRight, LABEL_ROOM, plotBottom, CHART_HEIGHT - 5, yTicks, periods);
+  appendAxes(doc, root, plotLeft, plotRight, LABEL_ROOM, plotBottom, height - 5, yTicks, periods);
   figure.append(root);
   // The table twin: every segment's value per period, for reading exact figures and for screen readers.
   const details = el(doc, 'details', 'cv-numbers');
@@ -587,14 +612,14 @@ function valueText(chart: StackChartModel, series: number, period: number): stri
 }
 
 // The whole panel. width: the room the charts have (the card's inner width), so their 12 px text stays 12 px.
-export function renderIntradayPanel(doc: Document, series: IntradayView, provider: string, width: number, error?: string, heading?: string): HTMLElement {
+export function renderIntradayPanel(doc: Document, series: IntradayView, provider: string, width: number, error?: string, heading?: string, height = 168): HTMLElement {
   const figure = el(doc, 'figure', 'cv-chart cv-intraday');
   const title = heading ?? `${t('marketsIntraday')} · ${dateText(series.session)}`;
   figure.append(el(doc, 'figcaption', '', title));
   for (const fact of intradayFacts(series)) figure.append(el(doc, 'p', 'cv-facts', fact));
   const baseline = series.previousClose === undefined ? '' : `${t('marketsPreviousClose')} ${intradayPrice(series, series.previousClose)}`;
   if (baseline) figure.append(el(doc, 'p', 'muted cv-facts', baseline));
-  const w = Math.max(240, width), h = 168;
+  const w = Math.max(240, width), h = height;
   const probe = intradayPlot(series, 0, 0, 10, 10);
   const plotLeft = yGutterPx(probe.axis.values.map(v => axisNumber(v, probe.axis.step)));
   const plotRight = w - 4, scaleTop = 10, axisBottom = h - 16;
@@ -664,19 +689,22 @@ export function renderDailyPanel(doc: Document, series: DailySeriesView, provide
   return figure;
 }
 
-export function renderCompanyPanel(doc: Document, view: CompanyRead, provider: string, width = 320, now = Date.now(), prices?: IntradayRead): HTMLElement {
+export function renderCompanyPanel(doc: Document, view: CompanyRead, provider: string, width = 320, now = Date.now(),
+  prices?: IntradayRead, anrPeriod: AnalystPeriod = '2Y', compact = false): HTMLElement {
   const panel = el(doc, 'div', 'cv');
   const id = `cv-${view.symbol.replace(/[^A-Za-z0-9]/g, '-').toLowerCase()}`;
   panel.id = id;
   const w = Math.max(240, Math.round(width));
+  const chartHeight = compact ? 150 : CHART_HEIGHT;
+  const labelScale = compact ? 15 / 12 : 1;
   const eps = epsChart(view), ebit = ebitChart(view), revenue = segmentChart(view, 'revenue'), segEbit = segmentChart(view, 'ebit');
   const charts = [
-    eps && barChart(doc, eps, w, `${id}-eps`),
-    ebit && barChart(doc, ebit, w, `${id}-ebit`),
-    revenue && stackChart(doc, revenue, w, `${id}-rs`),
-    segEbit && stackChart(doc, segEbit, w, `${id}-es`),
+    eps && barChart(doc, eps, w, `${id}-eps`, chartHeight, labelScale),
+    ebit && barChart(doc, ebit, w, `${id}-ebit`, chartHeight, labelScale),
+    revenue && stackChart(doc, revenue, w, `${id}-rs`, chartHeight, labelScale),
+    segEbit && stackChart(doc, segEbit, w, `${id}-es`, chartHeight, labelScale),
   ].filter(chart => chart !== null);
-  const intraday = prices?.intraday && renderIntradayPanel(doc, prices.intraday, provider, width, prices.intradayError);
+  const intraday = prices?.intraday && renderIntradayPanel(doc, prices.intraday, provider, width, prices.intradayError, undefined, compact ? 115 : undefined);
   const firstChart = intraday || charts[0];
   if (firstChart) {
     const jump = el(doc, 'button', 'sec cv-jump', t('marketsCoCharts'));
@@ -703,11 +731,11 @@ export function renderCompanyPanel(doc: Document, view: CompanyRead, provider: s
     panel.append(pair);
   }
   const quarters = quarterTable(view), years = yearTable(view);
-  if (quarters) panel.append(table(doc, quarters, `${id}-q`));
-  if (years) panel.append(table(doc, years, `${id}-y`));
+  if (quarters) panel.append(table(doc, quarters, `${id}-q`, 'cv-quarters'));
+  if (years) panel.append(table(doc, years, `${id}-y`, 'cv-years'));
   panel.append(...charts);
   const summary = analystSummaryModel(view);
-  if (summary) panel.append(anrSection(doc, summary, view.analysts?.history, view.analysts?.historyMonthly, w, `${id}-anr`));
+  if (summary) panel.append(anrSection(doc, summary, view.analysts?.history, view.analysts?.historyMonthly, w, `${id}-anr`, anrPeriod, compact));
   if (view.analysts?.brokers?.length) {
     const totalBrokers = Math.max(view.analysts.brokers.length, view.analysts.brokerCount ?? 0);
     panel.append(brokerTableSection(doc, view.analysts.brokers, totalBrokers, view.currency, `${id}-br`));

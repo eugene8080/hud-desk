@@ -1,12 +1,23 @@
 # HUD Watch bridge API v1
 
-Updated: 2026-12-15 UTC
+Updated: 2026-12-16 UTC
 
 The HUD Desk bridge serves smaller JSON responses for the Garmin Connect IQ app at `https://<pc>.<tailnet>.ts.net:8443`. On the watch, Garmin Connect sends requests from the phone over Tailscale. The simulator sends them from the PC. Every `/api/watch/*` request on the main bridge, including CORS preflight, must pass the bridge's configured private-host gate. The public relay does not serve these routes. A request that carries `Tailscale-Funnel-Request` (any value) is outside the gate (`403 private-route`), like `cf-ray` today, so a misconfigured Funnel on the private port cannot open mail, chat, coding or the watch routes.
 
+## Garmin watch (HUD Watch)
+
+HUD Watch brings coding approvals and Beeper messages to supported Garmin watches. The app is coming to the Connect IQ store.
+
+1. Set up the HUD Desk bridge on [Windows](self-host.md) or [macOS](self-host-macos.md). Connect the phone running Garmin Connect to the private network that can reach the bridge. With Tailscale, connect the phone to the same tailnet and give it access to the bridge.
+2. On the bridge PC, open the HUD Desk folder used by the running bridge. The documented self-host setup runs the bridge from that folder. `npm run watch:key` also works from an extracted source archive with `package.json`, `scripts/watch-key.mjs` and `bridge/watch-key.mjs`. The command writes to that folder's `.local/`, so use the running bridge's own folder. The Even Hub app package only contains the phone app.
+3. Run `npm run watch:key -- new`. It prints the key once and rotates the single active watch key. Update any watch paired with the previous key.
+4. Enter the private HTTPS origin, for example `https://<pc>.<tailnet>.ts.net:8443`, and the new key in HUD Watch settings.
+
+Run `npm run watch:key -- status` to check whether a key is configured and `npm run watch:key -- revoke` to remove it. Both commands run from the bridge folder. Rotation and revocation take effect without a bridge restart.
+
 ## Authentication
 
-Run `npm run watch:key -- new` from the bridge checkout and copy the printed key into the watch settings. Send it as `Authorization: Bearer <watch key>`. The command replaces the previous key and stores only its SHA-256 digest in the checkout's untracked `.local/` directory. Use `npm run watch:key -- status` to check whether a key exists and `npm run watch:key -- revoke` to remove it. Rotation and revocation take effect without a bridge restart.
+Send the watch key as `Authorization: Bearer <watch key>`. The bridge stores only its SHA-256 digest in its untracked `.local/` directory.
 
 The watch key authorizes only `/api/watch/*`. Other authenticated endpoints handle it like an invalid credential. The bridge pairing token also authorizes watch requests. A private-host request with a missing or invalid credential gets HTTP 401 `unauthorized`. A request outside the private-host gate gets HTTP 403 `private-route`. Private-host CORS preflight returns HTTP 204 without a bearer.
 
@@ -23,12 +34,22 @@ Summary JSON is at most 160 bytes. An inline PNG answer from `POST /api/watch/ch
 ### `GET /api/watch/hello`
 
 ```json
-{ "ok": true, "v": 1, "bridge": "<BRIDGE_VERSION>", "coding": true, "chat": true, "chatReply": true, "chatReact": true, "transcribe": true, "langs": ["en", "yue", "auto"] }
+{
+  "ok": true, "v": 1, "bridge": "<BRIDGE_VERSION>", "coding": true, "chat": true,
+  "chatReply": true, "chatReact": true, "publicPhotos": false, "inlinePhotos": true,
+  "voiceNotes": true, "transcribe": true, "langs": ["en", "yue", "auto"]
+}
 ```
 
 `coding` reports Orca listing availability, `chat` reports Beeper account access, and `transcribe` is true when at least one language is available. `langs` lists the configured speech paths that pass setup checks. FunASR checks its models when it starts, so an inference failure can still return 503.
 
 `chatReply` and `chatReact` indicate that the configured Beeper module supports the corresponding watch routes. Show each action only when its flag and `chat` are true. Older bridges omit both flags.
+
+- `publicPhotos` is true when Beeper and FFmpeg are available and the dedicated public image listener has started with a valid HTTPS origin. The bridge issues absolute, short-lived image URLs in this mode. The watch accepts those URLs on the configured bridge hostname. Funnel must be routed to the image listener for Garmin's servers to reach it.
+- `inlinePhotos` is true when Beeper and FFmpeg are available for delivering PNGs in the authenticated photo response. Inline delivery works through the private bridge.
+- `voiceNotes` is true when Beeper is available and its FunASR voice-note transcription passes setup checks. It is separate from the languages available for watch microphone dictation.
+
+The bridge sends all three photo and voice-note fields as booleans. On older bridges that omit them, HUD Watch defaults `publicPhotos` to false, infers `inlinePhotos` from bridge version 1.0.313 or later, and infers `voiceNotes` from `auto` or `yue` in `langs`. An explicit false overrides the fallback.
 
 ### `GET /api/watch/summary`
 

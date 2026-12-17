@@ -4,6 +4,7 @@
 // refresh button left of its fold chevron, and no Black screen button in Settings > Bluetooth keyboard. Stubbed deps,
 // no bridge.
 import test from 'node:test';
+import * as cachePolicy from '../app/src/markets-cache-policy.mjs';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
@@ -42,7 +43,7 @@ function phoneModule(document, usage) {
   const sort = load('sort.ts', { require: () => i18n });
   const chat = load('chat.ts', { require: name => ({ './i18n': i18n, './mail': mail, './api': api, './session-list': list, './sort': sort, './chat-lang.mjs': chatLang })[name] });
   const modules = {
-    './api': api, './i18n': i18n, './session-list': list, './mail': mail, './chat': chat, './sort': sort,
+    './markets-cache-policy.mjs': cachePolicy, './api': api, './i18n': i18n, './session-list': list, './mail': mail, './chat': chat, './sort': sort,
     './filters': load('filters.ts', { require: () => i18n }),
     './usage-reset': load('usage-reset.ts', { require: () => i18n }),
     './reader-module': load('reader-module.ts', { TextEncoder, require: name => ({ './i18n': i18n, './api': api, './chat': chat, './session-list': list })[name] }),
@@ -66,6 +67,7 @@ function phoneModule(document, usage) {
   // Markets (2026-12-10): app/src/phone-markets.ts and its helpers (app/src/markets.ts).
   modules['./markets-read'] = load('markets-read.ts', { require: () => load('coding-read.ts', {}) });
   modules['./markets-chart-axes'] = load('markets-chart-axes.ts', { require: name => (name === './i18n' ? i18n : undefined) });
+  modules['./markets-asset-class'] = load('markets-asset-class.ts', {});
   modules['./markets-intraday'] = load('markets-intraday.ts', { require: name => modules[name] });
   modules['./markets-twelve-data'] = load('markets-twelve-data.ts', { require: name => modules[name] });
   modules['./markets-fmp'] = load('markets-fmp.ts', { require: name => modules[name] });

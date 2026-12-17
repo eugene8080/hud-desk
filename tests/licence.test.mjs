@@ -379,12 +379,12 @@ test('Phone Settings > HUD home: locked preview, price line, optional Buy link, 
   assert.match(box.textContent, /Sodium Haze · \$7\.99/);
   assert.match(box.textContent, /\$15.*\$35/);
   assert.ok(box.querySelector('#hud-locked-enter-key'), 'Enter licence key button shown');
-  assert.equal(box.querySelector('a.btn-link'), null, 'Buy button hidden while PREMIUM_BUY_URL is empty');
+  assert.equal(box.querySelector('button.btn-link'), null, 'Buy button hidden while PREMIUM_BUY_URL is empty');
 
   // Setting buyUrl shows the Buy link.
   licenceView = { ...licenceView, buyUrl: 'https://example.com/buy' };
   card.render();
-  assert.equal(document.querySelector('#hud-locked-preview a.btn-link')?.getAttribute('href'), 'https://example.com/buy');
+  assert.equal(document.querySelector('#hud-locked-preview button.btn-link')?.dataset.externalUrl, 'https://example.com/buy');
   licenceView = { ...licenceView, buyUrl: '' };
   card.render();
 
@@ -555,6 +555,8 @@ test('HUD_PRIVATE_STYLES=0 build excludes all private style code and lock/licenc
     for (const forbidden of [
       'smokedTwin', 'sodiumHaze', 'drawSmokedTwinJarvis', 'Smoked Twin', 'Sodium Haze', 'Sodium Band', 'Sodium Visor', 'Sodium Port', 'sodiumBand',
       'hud-desk-styles', 'sorEuuHrRqzVAuK3W2K95OZRq4ft0w9uvxjG_AGrPVU',
+      // A private phone extra's markup attribute (phone-extras.ts): no extra reaches a public build.
+      'data-sc-i18n',
     ]) {
       assert.ok(!bundle.includes(forbidden), `HUD_PRIVATE_STYLES=0 bundle must not contain "${forbidden}"`);
     }

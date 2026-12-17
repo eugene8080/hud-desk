@@ -7,6 +7,7 @@
 // private-host gate like the mail and chat routes (server.mjs handlePrivate). A calendar that cannot be read answers
 // ok with no events and a short reason, so the HUD dims the list instead of showing an error.
 // GET /api/hud/coding-messages: short previews from the Coding list and conversation readers.
+// labels=1 includes workspace and session labels so the phone can switch labels without another read.
 import { pcZone, validZone, zoneParts } from './calendar.mjs';
 import { before } from './mail.mjs';
 import { UNAVAILABLE_CONVERSATION } from './reader-text.mjs';
@@ -63,10 +64,16 @@ function codingMessages({ listThreads, readHistory }, now) {
     const deadline = Date.now() + CODING_READ_MS;
     const rows = await before(listThreads(), deadline);
     if (!rows) throw new Error('coding list unavailable');
-    const sessions = rows.toSorted((a, b) => (b.lastOutputAt || 0) - (a.lastOutputAt || 0)).slice(0, CODING_SESSIONS);
+    const seen = new Set();
+    const sessions = rows.toSorted((a, b) => (b.lastOutputAt || 0) - (a.lastOutputAt || 0)).filter(row => {
+      if (seen.has(row.handle)) return false;
+      seen.add(row.handle);
+      return true;
+    }).slice(0, CODING_SESSIONS);
     const items = [], next = new Map();
+    const workspaceRows = new Set(), sessionRows = new Set();
     // Retain just the candidates for this refresh. An unchanged session needs no transcript read.
-    for (let i = 0; i < sessions.length && items.length < CODING_ROWS && Date.now() < deadline; i += 3) {
+    for (let i = 0; i < sessions.length && Date.now() < deadline; i += 3) {
       const batch = await Promise.all(sessions.slice(i, i + 3).map(async row => {
         const at = row.lastOutputAt;
         const kept = previous.get(row.handle);
@@ -79,23 +86,44 @@ function codingMessages({ listThreads, readHistory }, now) {
           } catch { return null; }
         }
         next.set(row.handle, { at, text });
-        const from = [row.worktreeName, row.workspaceName, row.workspaceLabel, row.title, row.agent]
+        const workspace = [row.worktreeName, row.workspaceName, row.workspaceLabel, row.title, row.agent]
           .map(value => plainText(stripAnsi(value))).find(Boolean);
-        return text && from ? { from: preview(from, 24), text } : null;
+        const session = plainText(stripAnsi(row.title));
+        return text && workspace ? { from: preview(workspace, 24), workspace: preview(workspace, 160),
+          ...(session && { session: preview(session, 160) }), text } : null;
       }));
-      items.push(...batch.filter(Boolean));
+      for (const item of batch.filter(Boolean)) {
+        const workspaceKey = JSON.stringify([item.workspace, item.text]);
+        const sessionKey = JSON.stringify([item.session || item.workspace, item.text]);
+        if (workspaceRows.has(workspaceKey) && sessionRows.has(sessionKey)) continue;
+        workspaceRows.add(workspaceKey);
+        sessionRows.add(sessionKey);
+        items.push(item);
+      }
+      if (workspaceRows.size >= CODING_ROWS && sessionRows.size >= CODING_ROWS) break;
     }
     previous = next;
-    return items.slice(0, CODING_ROWS);
+    return items;
   }
-  return async () => {
-    if (now() < expiresAt) return cached;
-    return pending ??= load().then(items => ({ ok: true, items }), () => ({ ok: false, error: 'unavailable' }))
+  return async query => {
+    const result = query?.get('live') !== '1' && now() < expiresAt ? cached : await (pending ??= load()
+      .then(items => ({ ok: true, items }), () => ({ ok: false, error: 'unavailable' }))
       .then(result => {
         cached = result;
         expiresAt = now() + CODING_CACHE_MS;
         return result;
-      }).finally(() => { pending = null; });
+      }).finally(() => { pending = null; }));
+    if (!result.ok || query?.get('labels') === '1') return result;
+    const displayed = new Set();
+    const items = [];
+    for (const { from, text } of result.items) {
+      const key = JSON.stringify([from, text]);
+      if (displayed.has(key)) continue;
+      displayed.add(key);
+      items.push({ from, text });
+      if (items.length >= CODING_ROWS) break;
+    }
+    return { ok: true, items };
   };
 }
 

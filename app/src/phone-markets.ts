@@ -8,15 +8,27 @@
 // when the source has them (Bloomberg, FMP, Twelve Data + FMP, Demo data), else the quote detail the glasses show
 // (Eugene, 2026-12-10: "we don't need the consensus data screens when ppl don't have bbg": no placeholder about what is missing).
 import { getLang, t as tr } from './i18n';
-import { dailyLimitText, detailLines, marketChoiceLabel, marketQuotaLine, marketSourceChoices, displaySymbol, fixed, formatPct, formatPrice, intradayMissingLine, marketQuoteStatus, marketReadError, marketsErrorText, quoteTimeText, sourceLine, standInHeader,
+import { dailyLimitText, detailLines, marketChoiceLabel, marketQuotaLine, marketSourceChoices, displaySymbol, fixed, formatPct, instrumentPrice, intradayMissingLine, marketQuoteStatus, marketReadError, marketsErrorText, quoteTimeText, sourceLine, standInHeader,
   type MarketQuotaInfo, type MarketQuote, type MarketQuotes, type MarketSecurity, type MarketWatchlist, type MarketsChange, type MarketsSettings, type MarketsSource } from './markets';
-import { companyCandidate, mayOfferCompany, readMarketSecurity } from './markets-company';
+import { companyCandidate, isRefreshing, mayOfferCompany, readMarketSecurity, REFRESH_FOLLOW_MS, REFRESH_FOLLOW_TRIES } from './markets-company';
 import { TWELVE_DATA, TWELVE_DATA_SIGNUP_URL, TWELVE_DATA_SOURCE } from './markets-twelve-data';
 import { FMP, FMP_HOME_URL, FMP_SIGNUP_URL, FMP_SOURCE, FMP_TERMS_URL } from './markets-fmp';
 import { COMBINED, COMBINED_NAME, COMBINED_SOURCE } from './markets-combined';
 import { renderCompanyPanel, renderDailyPanel, renderIntradayPanel } from './phone-company';
+import type { ShareCompany } from './company-share';
 import { DEFAULT_MARKET_THRESHOLD, MARKET_THRESHOLDS, marketMarker, type MarketThreshold } from './markets-read';
 import { createKeyField, type KeyFieldHandle } from './phone-key-field';
+import { matchFacts, parseMarketLookup, resolveMarketLookup, type MarketMatch } from './markets-lookup';
+import { rememberAssetClass } from './markets-asset-class';
+
+// The cache size for Settings > Markets: KB below 1 MB, one decimal below 100 MB (as Settings > Reader > Offline).
+function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return '-';
+  const mb = 1024 * 1024;
+  if (bytes >= 1024 * mb) return `${(bytes / (1024 * mb)).toFixed(1)} GB`;
+  if (bytes >= mb) return `${(bytes / mb).toFixed(bytes >= 100 * mb ? 0 : 1)} MB`;
+  return `${Math.max(0, Math.round(bytes / 1024))} KB`;
+}
 
 // Twelve Data's terms (Eugene, 2026-12-10): the key is the user's own account, under the provider's terms.
 export const TWELVE_DATA_TERMS = 'https://twelvedata.com/terms';
@@ -48,8 +60,13 @@ export type MarketsDeps = {
   choiceSource?(): MarketsSource;
   // A tap on a ticker: the glasses show that security (main.ts openMarketFromPhone).
   openOnGlasses?(symbol: string, request: Promise<MarketSecurity>): unknown;
+  mountShare?(panel: HTMLElement, company: ShareCompany, provider: string): void;
   // Opens Settings > Markets (phone.ts revealSetting), the same path as the News status line.
   reveal?(id: string): void;
+  // Settings > Markets 'Cached on your PC: N securities, X MB' with Clear: the PC bridge's Markets cache
+  // (bridge/markets-watchlist-cache.mjs). Shown only for a bridge source and a bridge that answers the route.
+  cacheStats?(where: 'pc' | 'phone'): Promise<{ securities: number; bytes: number }>;
+  clearCache?(where: 'pc' | 'phone'): Promise<{ securities: number; bytes: number }>;
 };
 // The last result stays on screen while a refresh is in flight.
 type CompanyState = { result?: MarketSecurity; request?: Promise<MarketSecurity> };
@@ -67,7 +84,7 @@ type KeyPanel = {
   form: HTMLFormElement;
   keyLabel: HTMLLabelElement;
   keyField: KeyFieldHandle;
-  getKeyLink: HTMLAnchorElement;
+  getKeyLink: HTMLButtonElement;
   replacing: boolean;
 };
 
@@ -75,6 +92,42 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => doc.getElementById(id) as T;
   const card = $('markets-card'), list = $('markets-list'), source = $('markets-source'), status = $('markets-status');
   const settingsCard = $('markets-settings-card'), settingsStatus = $('markets-settings-status');
+  const cacheRow = $('markets-cache-row'), cacheText = $('markets-cache-text'), cacheClear = $<HTMLButtonElement>('markets-cache-clear');
+  let cacheShown: { securities: number; bytes: number } | null = null, cacheBusy = false;
+  let cacheWhere: 'pc' | 'phone' | null = null;
+  // Where the active source caches (docs/markets.md 'Markets cache'): a bridge source on the PC, a phone-key source
+  // (Twelve Data, FMP, both) on the phone. Demo data caches nothing, so the row is hidden.
+  function cachePlace(): 'pc' | 'phone' | null {
+    const id = settings?.provider;
+    if (!id) return null;
+    if (id === COMBINED) return 'phone';
+    const where = settings?.providers.find(item => item.id === id)?.where;
+    return where === 'bridge' ? 'pc' : where === 'phone' ? 'phone' : null;
+  }
+  // Reads the cache size for the Settings row. Hidden for Demo data and for an older bridge without the route.
+  async function readCache() {
+    cacheWhere = cachePlace();
+    if (!deps.cacheStats || !cacheWhere) { cacheShown = null; drawCache(); return; }
+    try { cacheShown = await deps.cacheStats(cacheWhere); }
+    catch { cacheShown = null; }
+    drawCache();
+  }
+  function drawCache() {
+    cacheRow.hidden = !settingsOn || !cacheShown;
+    if (!cacheShown) return;
+    cacheText.textContent = tr(cacheWhere === 'phone' ? 'marketsCachePhoneRow' : 'marketsCacheRow', cacheShown.securities, formatBytes(cacheShown.bytes));
+    cacheClear.textContent = tr('marketsCacheClear');
+    cacheClear.disabled = cacheBusy || (!cacheShown.securities && !cacheShown.bytes);
+  }
+  cacheClear.addEventListener('click', async () => {
+    if (!deps.clearCache || cacheBusy || !cacheWhere) return;
+    cacheBusy = true;
+    drawCache();
+    try { cacheShown = await deps.clearCache(cacheWhere); }
+    catch { /* keep the last numbers; the next Settings open reads them again */ }
+    cacheBusy = false;
+    drawCache();
+  });
   const form = $<HTMLFormElement>('markets-form'), input = $<HTMLInputElement>('markets-input'), add = $<HTMLButtonElement>('markets-add');
   const providerBox = $('markets-provider-box'), providersList = $('markets-providers');
   const refresh = $<HTMLButtonElement>('markets-refresh');
@@ -110,10 +163,7 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
     keyForm.id = isFmp ? 'markets-fmp-form' : 'markets-twelve-form';
     const keyLabel = el(doc, 'label');
     keyLabel.htmlFor = inputId;
-    const getKeyLink = el(doc, 'a', 'key-get-link');
-    getKeyLink.href = isFmp ? FMP_SIGNUP_URL : TWELVE_DATA_SIGNUP_URL;
-    getKeyLink.target = '_blank';
-    getKeyLink.rel = 'noreferrer';
+    const getKeyLink = externalUrl('', isFmp ? FMP_SIGNUP_URL : TWELVE_DATA_SIGNUP_URL, 'key-get-link');
     const keyHead = el(doc, 'div', 'key-head');
     const keyLinks = el(doc, 'div', 'mkt-key-links');
     keyLinks.append(getKeyLink);
@@ -138,7 +188,7 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
       onCancel: () => toggleReplace(false),
     });
 
-    keyForm.append(keyHead, missingNote, panel.keyField.root);
+    keyForm.append(keyHead, missingNote, el(doc, 'p', 'note in-place-note', tr('inPlaceNote')), panel.keyField.root);
     group.append(keyForm);
 
     keyForm.addEventListener('submit', event => {
@@ -173,6 +223,7 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
   let loadError = '', busy = false, moduleOn = false, settingsOn = false, generation = 0, watchlistLoad = 0;
   // The ticker whose sections are open under its row (one at a time), and each ticker's company view as last read.
   let openSymbol: string | null = null;
+  const followUps = new Map<string, number>(); // symbol -> follow-up reads after a refreshing answer
   const companies = new Map<string, CompanyState>();
   // Keep the chart and its open tables when only the watchlist redraws.
   const panels = new Map<string, { key: string; result: MarketSecurity; node: HTMLElement }>();
@@ -204,7 +255,9 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
     try {
       const next = await choiceApi().settings();
       if (current !== watchlistLoad) return;
+      const sourceChanged = settings?.provider !== next.provider;
       settings = next;
+      if (settingsOn && (sourceChanged || !cacheShown)) void readCache();
       if (!readQuotes) { draw(); return; }
       let hasSaved = !!shownQuotes()?.items.some(item => typeof item.last === 'number');
       if (!hasSaved) {
@@ -321,6 +374,15 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
         deps.seenOnPhone?.(provider, symbol, result);
       }
       draw();
+      // The bridge answered its stored view and is reading the changed blocks: ask again shortly, while this view
+      // is still the one shown (docs/markets.md 'Markets cache').
+      const tries = followUps.get(symbol) ?? 0;
+      if (isRefreshing(result) && tries < REFRESH_FOLLOW_TRIES) {
+        followUps.set(symbol, tries + 1);
+        setTimeout(() => {
+          if (moduleOn && openSymbol === symbol && companies.get(symbol)?.result === result) void loadCompany(symbol);
+        }, REFRESH_FOLLOW_MS);
+      } else followUps.delete(symbol);
     });
     return request;
   }
@@ -341,6 +403,7 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
       const kept = panels.get(symbol);
       if (kept?.key === key && kept.result === state) return kept.node;
       const node = renderCompanyPanel(doc, state.view, settings.provider, width, Date.now(), state);
+      deps.mountShare?.(node, state, settings.provider);
       node.id = panelId(symbol);
       node.setAttribute('role', 'region');
       node.setAttribute('aria-label', tr('marketsCoOpen', displaySymbol(symbol)));
@@ -395,7 +458,7 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
     const value = el(doc, 'div', 'mkt-px');
     const hasPrice = !!quote && typeof quote.last === 'number' && (!quote.error || !!quote.cached);
     if (hasPrice) {
-      value.append(el(doc, 'span', '', formatPrice(quote.last!)));
+      value.append(el(doc, 'span', '', instrumentPrice(symbol, quote.last!)));
       if (typeof quote.changePct === 'number') {
         const direction = quote.changePct > 0 ? ' up' : quote.changePct < 0 ? ' down' : '';
         value.append(el(doc, 'span', `mkt-chg${direction}`, formatPct(quote.changePct)));
@@ -430,25 +493,25 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
 
   const shownQuotes = () => quotes?.provider === settings?.provider ? quotes : null;
 
+  function externalUrl(label: string, url: string, className = '') {
+    const button = el(doc, 'button', className, label);
+    button.type = 'button';
+    button.dataset.externalUrl = url;
+    return button;
+  }
+
   function linkifySource(text: string, sourceName: string) {
     const at = text.indexOf(sourceName);
     if (at < 0) return;
     const prefix = text.slice(0, at);
     const suffix = text.slice(at + sourceName.length);
-    const makeLink = (label: string, href: string) => {
-      const link = el(doc, 'a', '', label);
-      link.href = href;
-      link.target = '_blank';
-      link.rel = 'noreferrer';
-      return link;
-    };
     const parts: Array<string | HTMLElement> = [prefix];
     if (sourceName === COMBINED_SOURCE) {
-      parts.push(makeLink(TWELVE_DATA_SOURCE, 'https://twelvedata.com/'), ', ', makeLink(FMP_SOURCE, FMP_HOME_URL));
+      parts.push(externalUrl(TWELVE_DATA_SOURCE, 'https://twelvedata.com/'), ', ', externalUrl(FMP_SOURCE, FMP_HOME_URL));
     } else if (sourceName === FMP_SOURCE) {
-      parts.push(makeLink(FMP_SOURCE, FMP_HOME_URL));
+      parts.push(externalUrl(FMP_SOURCE, FMP_HOME_URL));
     } else {
-      parts.push(makeLink(sourceName, 'https://twelvedata.com/'));
+      parts.push(externalUrl(sourceName, 'https://twelvedata.com/'));
     }
     parts.push(suffix);
     source.replaceChildren(...parts);
@@ -491,8 +554,9 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
         cancel: tr('cancel'),
       },
     });
-    panel.getKeyLink.href = isFmp ? FMP_SIGNUP_URL : TWELVE_DATA_SIGNUP_URL;
     panel.getKeyLink.textContent = tr(isFmp ? 'marketsFmpGetKey' : 'marketsGetKey');
+    const note = panel.form.querySelector('.in-place-note');
+    if (note) note.textContent = tr('inPlaceNote');
   }
 
   function missingKeyLabel(provider: string | undefined): string {
@@ -511,22 +575,15 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
     const fmpPhrase = tr('marketsFmpTermsLink');
     const twelveAt = sentence.indexOf(twelvePhrase);
     const fmpAt = sentence.indexOf(fmpPhrase);
-    const link = (phrase: string, href: string) => {
-      const node = el(doc, 'a', '', phrase);
-      node.href = href;
-      node.target = '_blank';
-      node.rel = 'noreferrer';
-      return node;
-    };
     if (twelveAt < 0 || fmpAt < 0 || twelveAt > fmpAt) {
       ownKeys.replaceChildren(sentence);
       return;
     }
     ownKeys.replaceChildren(
       sentence.slice(0, twelveAt),
-      link(twelvePhrase, TWELVE_DATA_TERMS),
+      externalUrl(twelvePhrase, TWELVE_DATA_TERMS),
       sentence.slice(twelveAt + twelvePhrase.length, fmpAt),
-      link(fmpPhrase, FMP_TERMS_URL),
+      externalUrl(fmpPhrase, FMP_TERMS_URL),
       sentence.slice(fmpAt + fmpPhrase.length),
     );
   }
@@ -605,6 +662,7 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
       keyNeededButton.disabled = busy;
     }
 
+    drawCache();
     if (!settingsOn) return;
     providerBox.hidden = choices.length < 2;
     const radioNodes: HTMLElement[] = [];
@@ -655,12 +713,53 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
     }
   }
 
+  // Add: the typed text goes through the same lookup as a spoken one (markets-lookup.ts resolveMarketLookup), so
+  // "bitcoin" adds XBTUSD Curncy on Bloomberg and BTCUSD on FMP. One clear match is added; several are offered as
+  // buttons (at most 3); no lookup, a failed one or no match adds the text as typed, the behaviour before asset classes.
+  const addChoices = el(doc, 'div', 'mkt-add-choices');
+  addChoices.id = 'markets-add-choices';
+  addChoices.hidden = true;
+  form.after(addChoices);
+  let adding = 0;
+  const clearChoices = () => { addChoices.replaceChildren(); addChoices.hidden = true; };
+  const addSymbol = (symbol: string, match?: MarketMatch) => {
+    if (!settings) return;
+    if (settings.watchlist.length >= settings.max) { status.textContent = tr('marketsFull', settings.max); return; }
+    if (match) rememberAssetClass(match.symbol, matchFacts(match).assetClass);
+    clearChoices();
+    void change({ watchlist: [...settings.watchlist, symbol] }).then(() => { if (!status.textContent || status.textContent === tr('marketsSaved')) input.value = ''; });
+  };
+  async function findForAdd(text: string): Promise<MarketMatch[]> {
+    const api = choiceApi(), provider = settings?.provider;
+    // A symbol written in a provider's own form is added as typed: a Bloomberg yellow key (SPX Index, EURUSD Curncy),
+    // an FMP or Twelve Data qualifier (^GSPC, 0700.HK, 700:HKEX, EUR/USD, EURUSD=X).
+    if (/ (?:Equity|Index|Curncy|Comdty|Govt|Corp|Mtge|Muni|Pfd|M-Mkt)$/i.test(text) || /[\^:=/.]/.test(text)) return [];
+    const lookup = parseMarketLookup(text, true);
+    if (!api.lookup || !provider || provider === 'demo' || !lookup?.query) return [];
+    const result = await resolveMarketLookup(lookup, [{ id: provider, search: request => api.lookup!(request, provider) }],
+      () => {}, () => true, { preferences: () => ({ watchlist: settings?.watchlist ?? [] }) }).catch(() => undefined);
+    return result?.matches ?? [];
+  }
   form.addEventListener('submit', event => {
     event.preventDefault();
     const text = input.value.trim();
     if (!text || !settings || busy) return;
     if (settings.watchlist.length >= settings.max) { status.textContent = tr('marketsFull', settings.max); return; }
-    void change({ watchlist: [...settings.watchlist, text] }).then(() => { if (!status.textContent || status.textContent === tr('marketsSaved')) input.value = ''; });
+    const run = ++adding;
+    clearChoices();
+    void findForAdd(text).then(matches => {
+      if (run !== adding || !settings) return;
+      if (!matches.length) return addSymbol(text);
+      if (matches.length === 1 && !matches[0].inferred) return addSymbol(matches[0].symbol, matches[0]);
+      addChoices.append(el(doc, 'p', 'note', tr('marketsAddPick')));
+      for (const match of matches.slice(0, 3)) {
+        const pick = el(doc, 'button', 'mkt-add-choice', `${match.name.slice(0, 40)} · ${displaySymbol(match.symbol)}`);
+        pick.type = 'button';
+        pick.addEventListener('click', () => addSymbol(match.symbol, match));
+        addChoices.append(pick);
+      }
+      addChoices.hidden = false;
+    });
   });
   thresholdSelect.addEventListener('change', async () => {
     if (!deps.setThreshold || savingThreshold) return;
@@ -697,6 +796,7 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
       // Settings only needs the saved source and keys. A redraw of the page already open does not read again.
       const hasBlankRows = !shownQuotes() || shownQuotes()!.items.some(item =>
         typeof item.last !== 'number' && !item.error && !item.dailyLimitReset && item.retrySeconds === undefined);
+      if (settingsVisible && !wasSettings && settings) void readCache();
       if (!settings) void load(moduleVisible && !deps.readWatchlist);
       else if (moduleVisible && !wasModule && (!deps.readWatchlist || (!reading && hasBlankRows))) void load(true);
       else draw();

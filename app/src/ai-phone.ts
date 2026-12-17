@@ -1,7 +1,7 @@
 import type { AiCatalog, AiDetail, AiEngine, AiEngineChoice, AiItem, AiQuota, AiSettings, AiSummary, api } from './api';
 import { createIndexedDbBackend, type OfflineBackend } from './offline-store';
 import { maskApiKey } from './phone-key-field';
-import { intentMessages, intentSchema, parseIntentJson, VOICE_INTENT_MODEL, type IntentRequest } from './voice-intent';
+import { intentFailureFromError, intentMessages, intentSchema, parseIntentJson, VOICE_INTENT_JEV_MODEL, type IntentRequest } from './voice-intent';
 
 export const PHONE_AI = 'openrouter-phone';
 export const PHONE_AI_KEY_URL = 'https://openrouter.ai/keys';
@@ -618,18 +618,24 @@ export class PhoneAi {
   }
 
   async voiceIntent(request: IntentRequest): Promise<unknown> {
-    const response = await this.fetcher(ROOT + '/chat/completions', {
-      method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10_000),
-      headers: { Authorization: 'Bearer ' + this.requireKey(), 'Content-Type': 'application/json' },
-      body: JSON.stringify({
-        model: VOICE_INTENT_MODEL, messages: intentMessages(request), temperature: 0, max_tokens: 96,
-        provider: { require_parameters: true, data_collection: 'deny' },
-        response_format: { type: 'json_schema', json_schema: { name: 'jarvis_intent', strict: true, schema: intentSchema(request.choices) } },
-      }),
-    });
-    if (!response.ok) throw new Error('Phone intent unavailable');
-    const { choices } = await response.json();
-    return choices?.[0]?.finish_reason === 'stop' ? parseIntentJson(choices[0].message?.content) : null;
+    if (!this.keySaved) return { reason: 'missing-key' };
+    try {
+      const response = await this.fetcher(ROOT + '/chat/completions', {
+        method: 'POST', redirect: 'error', signal: AbortSignal.timeout(10_000),
+        headers: { Authorization: 'Bearer ' + this.requireKey(), 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          model: VOICE_INTENT_JEV_MODEL,
+          messages: intentMessages(request), temperature: 0, max_tokens: 96,
+          provider: { require_parameters: true, data_collection: 'deny' },
+          response_format: { type: 'json_schema', json_schema: { name: 'jarvis_intent', strict: true, schema: intentSchema(request.choices) } },
+        }),
+      });
+      if (!response.ok) return { reason: 'http', status: response.status };
+      const answer = (await response.json())?.choices?.[0];
+      return answer?.finish_reason === 'stop' ? parseIntentJson(answer.message?.content) : null;
+    } catch (error) {
+      return intentFailureFromError(error);
+    }
   }
 
   async transcribe(pcm: Uint8Array, prompt?: string) {

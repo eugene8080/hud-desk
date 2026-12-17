@@ -29,14 +29,23 @@ import { AI_DEFAULT_ENGINE_KEY, aiColumns, aiContextLabel, aiContextSources, aiC
 import type { AiEngineChoice, NewsOverview, PictureEngine, ProcessingModel } from './api';
 import { calendarError, eventReviewLines, pendingEvent } from './ai-calendar';
 import { applyPage, extraDimmingLabel, getLang, LANG_AUTO, LANG_NAMES, parseLangPref, resolveLang, setLang, t as tr, type Key, type Lang, type LangPref } from './i18n';
-import { buildPowerLevelTimeline, createWakeWord, parseWakeFollowUp, POWER_LEVEL_HOLD_MS, POWER_LEVEL_OVERLOAD, randomPowerLevel, wakeCommandLabel, wakeNumberCorrection, wakeVocabulary, WAKE_COMMAND_PHRASES, WAKE_NUMBER_PHRASES, WAKE_STOCK_PHRASES, type WakeCommand, type WakePhase } from './wake-word';
-import { intentMessages, parseUnderstanding, understandVoice, type IntentScreen, type Understanding } from './voice-intent';
+import { funnelTranscript } from './voice-funnel';
+import { createMishearingTracker } from './voice-mishearings';
+import { buildPowerLevelTimeline, createWakeWord, parseWakeFollowUp, parseWakeWait, pickWakeAck, POWER_LEVEL_HOLD_MS, POWER_LEVEL_MAX, POWER_LEVEL_OVERLOAD, randomPowerLevel, wakeCommandLabel, wakeNumberCorrection, wakeVocabulary, WAKE_COMMAND_PHRASES, WAKE_NUMBER_PHRASES, type WakeCommand, type WakePhase, wakeTimingLine } from './wake-word';
+import { createPowerLevelSound } from './power-level-sound';
+import { createPowerExplosionAudio, createPowerExplosionSound } from './power-level-explosion-sound';
+import { createPowerLevelSecret, POWER_LEVEL_TAP_WINDOW_MS } from './power-level-secret';
+import { createPowerExplosion, isPowerExplosionCancel, POWER_BUILDUP_FRAME_MS, POWER_BUILDUP_MS, POWER_EXPLOSION_MS, POWER_EXTERNAL_BUILDUP_GRACE_MS,
+  POWER_FIRST_FRAME_GRACE_MS, TAKEOVER_CAPTURE, TAKEOVER_TILES, explosionScene, powerLevelRunPlan, renderExplosionGray, type TakeoverLayout } from './power-level-explosion';
+import { intentFailureFromError, intentMessages, parseUnderstanding, readIntentFailure, understandVoice, voiceIntentAutoRunScore,
+  type ActiveUnderstanding, type IntentAction, type IntentFailure, type IntentProvider, type IntentRanking, type IntentScreen, type Understanding } from './voice-intent';
 import { createKeyField, type KeyFieldHandle } from './phone-key-field';
 import { VOICE_JARVIS_ORDER, voiceCommandRows, type VoiceJarvisId } from './voice-commands';
-import { resolveMarketLookup, type MarketLookup, type MarketLookupTrace, type MarketMatch } from './markets-lookup';
+import type { MarketLookup } from './markets-lookup';
 import { batteryRate, createWakeBattery } from './wake-word-battery';
 import { BATTERY_GROUPS, BATTERY_SAMPLE_MS, batteryPercent, createBatteryRecorder, createBatteryStore, summarizeBatteryLog } from './battery-log';
-import { markWakeTiles, paintMarketWakeHome, paintPixelListWakeHome, paintPixelTextWakeHome, pixelTextWakeSlot, WAKE_HOME_LIST_NATIVE, WAKE_HOME_TEXT_NATIVE, WAKE_HOME_TEXT_SLOT_NATIVE } from './wake-targets';
+import { markWakeTiles, standbyForRoom, paintMarketWakeHome, paintPixelListWakeHome, paintPixelTextWakeHome, pixelTextWakeSlot, WAKE_HOME_LIST_NATIVE, WAKE_HOME_LIST_PIXEL, WAKE_HOME_TEXT_NATIVE, WAKE_HOME_TEXT_SLOT_NATIVE } from './wake-targets';
+import { followupSlotText, hudJarvisStateOf, jarvisOneLine, jarvisPopupBacking, jarvisPopupLines, paintJarvisPopupTiles, JARVIS_POPUP, JARVIS_POPUP_NATIVE, JARVIS_POPUP_PIXEL_TEXT, type JarvisView } from './jarvis-display';
 import { guardErrorScreen } from './guard-error';
 import { runG2SpeedTest } from './g2-speed-test';
 import { createHeadMotionTest, mountHeadMotionTest } from './head-motion-test';
@@ -50,28 +59,35 @@ import { formatReset, RESET_MODES, resetModeLabel, usageProviders, usageSections
 import { filterAgents, agentFilterName, codingThreads, originLabel, originToggleRow, nextSessionOrigin, parseSessionOrigin, SESSION_ORIGIN_KEY, workspaceScopes, workspaceSections, toggleWorkspace, workspaceSummary, pruneFilter, availableAgent, availableWorkspaces, type PickerRow, type SessionOrigin, type WorkspaceScope, type WorkspaceSelections } from './filters';
 import { createPhone, keepInPlace, type Connection, type GlassesList, type ListModule } from './phone';
 import { bridgeUpdateAvailable } from './bridge-version';
-import { PHONE_CHAT_PAGE } from './phone-chat';
+import { createWhatsNew, type WhatsNew } from './whats-new';
+import { installExternalUrls } from './external-url';
+import { createHelpLinks, phoneOsFromUserAgent } from './help-links';
+import { createLastPage, type LastPageController } from './last-page';
+import { PHONE_CHAT_PAGE, sendToChatView } from './phone-chat';
 import { fitHeader, keyButtonClass, KEY_WARN_KEY, type KeyState } from './phone-header';
 import { AWAKE_TEXT, createAwakeVideo, createKeyAwake, KEY_AWAKE_KEY, type AwakeStatus, type WakeLockLike } from './key-awake';
 import { createBlackCover } from './black-cover';
 import { createTheme, THEME_KEY } from './theme';
+import { COLOUR_THEME_KEY, createColourTheme } from './colour-theme';
 import { DEMO_CODE, HUD_LICENCE_KEY, HUD_LICENCE_PICKS_KEY, enterDemo, isDemoCode, leaveDemo, preferenceStore, readSlot, type PairingStore } from './demo-mode';
 import {
   PREMIUM_BUY_URL, PREMIUM_PACK_PRICES, parseLicencePicks, premiumStylePrice,
   serializeLicencePicks, togglePackPick, verifyLicence, type LicenceResult,
 } from './licence';
-import { applyPage as applyMirrorPage, emptyMirror, isBlank, mirrorBridge, NATIVE_LINE, REDDIT_CONTINUATION_NAME, type MirrorState } from './glasses-mirror';
+import { applyPage as applyMirrorPage, emptyMirror, isBlank, NATIVE_LINE, REDDIT_CONTINUATION_NAME, type MirrorState } from './glasses-mirror';
 import { createGlassesTransport } from './glasses-transport';
+import { createScreenTimeout } from './screen-timeout';
 import type { GlassesPoint, PreviewAnswer, PreviewGesture, SwipeDirection } from './preview-gestures';
 import { createGlassesStrip, type Scene } from './glasses-strip';
+import { createPhoneExtras, type PhoneExtras, type PhoneImage } from './phone-extras';
 import { sceneUrl } from './scene-assets';
 import { canvasPng, drawGlassesShot, shotName, type ShotCanvas } from './glasses-shot';
 import { sharePictureNote, SHARE_FOOTER_KEY } from './share';
-import { chatShareError, chatShareGlassesReview, chatShareMessage } from './chat-share';
+import { chatShareError, chatShareGlassesReview, chatShareMessage, chatTarget } from './chat-share';
 import { syncPickRows } from './pick-rows';
 import { syncWidgetKey } from './widget-key';
 import { FINE_FONTS, FINE_TILES, fineMenuLabel, fineLabel, compareSampleStart, NATIVE_SIZE, fitMarkdownTables, pixelTableFit, nativeTableFit, type TableFit, scannerCells, fineLayout, fineMeasure, fineCells, renderFineScreen, renderFontComparison, renderBackgroundComparison, type FindMark, fontSample, FONTS_BY_SIZE, captionTiles, labelTiles, renderKeysPage, renderTextPage, renderUsagePage, fineListLayout, fineListBase, fineListTiles, type FineList, type UsagePage, inkByte, INK_MAX, nativeTextColor, parseInk, scaleGlassPixels, DEFAULT_TURN_BACKGROUND, TURN_BACKGROUNDS, parseTurnBackground, turnBackgroundLabel, type FineFont, type FineStatus, type TurnBackground } from './fine-text';
-import { agentLabel, sessionRow, sessionHeading, moduleHeading, moduleButton, moduleLabel, rangeLabel, offeredModules, nextModule, stepModule, moduleStrip, stripText, stripLabels, MENU_HEAD, MENU_COUNT, MENU_LEFT, MENU_RIGHT, MENU_CURSOR, MENU_DOTS, sessionAgentLabel, sessionAgentFit, originAgentLabel, menuNativeText, menuCursorText, nativeRight, glassWidth, compactSessionTitle, compactRow, type GlassModule, type ModulePosition, type SessionColumns } from './session-list';
+import { agentLabel, sessionRow, sessionHeading, moduleHeading, moduleButton, moduleLabel, moduleShortLabel, rangeLabel, offeredModules, nextModule, stepModule, moduleStrip, stripText, stripLabels, MENU_HEAD, MENU_COUNT, MENU_LEFT, MENU_RIGHT, MENU_CURSOR, MENU_DOTS, sessionAgentLabel, sessionAgentFit, originAgentLabel, menuNativeText, menuCursorText, nativeRight, glassWidth, compactSessionTitle, compactRow, type GlassModule, type ModulePosition, type SessionColumns } from './session-list';
 import { markSeen, parseSeen, readMarker, withBaseline, type SeenMap } from './coding-read';
 import { boardLaneLabel } from './coding-board';
 import type { BoardCard, CodingBoard } from './api';
@@ -100,9 +116,9 @@ import { createDeskMarkets, isPhoneMarketsProvider, phoneMarketsModules } from '
 import { DEMO_MARKETS_PROVIDER, sampleMarkets } from './markets-demo';
 // The HUD home page (2026-12-11; docs/hud-home/README.md 'Glasses build v1').
 import { createHudHome, HUD_START_KEY, hudStartOn, type HudCanvas, type HudEvent, type HudMessage } from './hud-home/hud-home';
-import { checkOverride, HUD_NIGHT_MODE_KEY, HUD_NIGHT_MODES, HUD_TEXT_SIZE_KEY, HUD_TEXT_SIZES, parseHudNightMode, parseHudTextSize, parseOverrides, serializeOverrides, textPerspectiveOf, type HudBandOrder, type HudNightMode, type HudOverrides, type HudTextSize } from './hud-home/hud-catalog';
+import { checkOverride, HUD_CODE_LABEL_KEY, HUD_NAMES_KEY, HUD_NIGHT_MODE_KEY, HUD_NIGHT_MODES, HUD_TEXT_SIZE_KEY, HUD_TEXT_SIZES, parseHudCodeLabel, parseHudNames, parseHudNightMode, parseHudTextSize, parseOverrides, serializeOverrides, textPerspectiveOf, type HudBandOrder, type HudCodeLabel, type HudNames, type HudNightMode, type HudOverrides, type HudTextSize } from './hud-home/hud-catalog';
 import { HUD_STYLE_KEY, PREMIUM_HUD_STYLES, isPremiumHudStyle, overridesKey, restoreHudStylePrefs } from './hud-home/styles';
-import { usageMeters } from './hud-home/hud-data';
+import { usageMeters, type HudCodingMessage } from './hud-home/hud-data';
 import { createHudWeather } from './hud-home/hud-weather';
 import { createPhoneHud, type PhoneHud } from './hud-home/phone-hud';
 import { changedTiles, composeHudTiles, sliceHudTiles } from './hud-home/hud-render';
@@ -115,10 +131,14 @@ import { loadHudFonts } from './hud-home/hud-fonts-load';
 import { createHudJarvisAnimator, type HudJarvisAnimator } from './hud-home/hud-jarvis-anim';
 import {
   VECTOR_LEDGER_JARVIS_CLOSE_STEPS, VECTOR_LEDGER_JARVIS_FRAME_MS, VECTOR_LEDGER_JARVIS_OPEN_STEPS,
-  hasBottomLeftJarvis, hudJarvisFrameMs, hudJarvisHideWhenIdle, hudJarvisRect, hudJarvisSupportsPower, type HudJarvisState,
+  hasBottomLeftJarvis, hudJarvisCloseSteps, hudJarvisFrameMs, hudJarvisHideWhenIdle, hudJarvisIdleFrameMs,
+  hudJarvisRect, hudJarvisSupportsPower, type HudJarvisState,
 } from './hud-home/styles/jarvis-panel';
-import { mountPrivateHudMotionControls, privateHudStyle, privateHudStyles, type BandJarvisFrame, type HudImageTile } from './hud-home/styles/private-registry';
-import { ANR_PERIODS, chartLead, companyCandidate, companyPageSource, companyPages, companySource, companyTitle, mayOfferCompany, readMarketSecurity, tickerLeadPages, withChartFirst, type CompanyPage } from './markets-company';
+import { mountPrivateHudMotionControls, privatePhoneExtras, privateHudStyle, privateHudStyles, type BandJarvisFrame, type HudImageTile } from './hud-home/styles/private-registry';
+import { ANR_PERIODS, chartLead, companyCandidate, companyPageSource, companyPages, companySource, companyTitle, isRefreshing, mayOfferCompany, readMarketSecurity, REFRESH_FOLLOW_MS, REFRESH_FOLLOW_TRIES, tickerLeadPages, withChartFirst, type CompanyPage } from './markets-company';
+import { addCompanyShare, COMPANY_SHARE_FORMAT_KEY, companyShareAttempts, companyShareDestinations, companyShareFailure,
+  companyShareFormatLabel, companyShareFormats, companyShareLabel, companyShareReport, companyShareUnavailable,
+  type CompanyShareDelivery, type CompanyShareOptions, type ShareCompany } from './company-share';
 import { anrPeriodLabel, quotePicturePages, renderCompanyPage, tickerCompanyFooter } from './markets-company-glasses';
 import type { AnalystPeriod } from './markets-contract';
 import { deskAi, isPhoneAi, PHONE_AI, PhoneAi, PhoneAiError } from './ai-phone';
@@ -145,6 +165,7 @@ const DIVIDER = { containerID: 5, containerName: 'divider', xPosition: 16, yPosi
 const HINT = { containerID: 6, containerName: 'hint', xPosition: 280, yPosition: STATUS_ROW_Y, width: 280, height: 28 };
 const STATUS_ICON = { containerID: 7, containerName: 'status-icon', xPosition: 16, yPosition: STATUS_ROW_Y, width: 20, height: 28 };
 const DIMMING_CHECK = { containerID: 4, containerName: 'dimming-check', width: 20, height: 28 };
+const PICKER_RIGHT = { containerID: 4, containerName: 'body-right', xPosition: 288, yPosition: 32, width: 288, height: 252 };
 const DIMMING_LEFT_ROWS = 8; // Off through 7.
 const PICKER_TOP = 4;
 const PICKER_ROW_HEIGHT = 27;
@@ -169,7 +190,7 @@ const POLL_MS = 1000;
 const GLASSES_AWAY_POLL_MS = 30_000;
 
 type Screen = (
-  | { kind: 'list'; title: string; items: string[]; module?: GlassModule; pickHead?: string; workspacePicker?: boolean; mailPicker?: { page: number; search: string }; chatPicker?: { page: number; networks: string[] }; agentPicker?: boolean; textPicker?: boolean; dimmingSaved?: number; headings?: number[]; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; listRedraw?: () => unknown; compat?: boolean; columns?: SessionColumns[]; count?: string; unread?: number; omitUnread?: boolean; firstItem?: number; mailItems?: MailThread[]; rowKeys?: (string | undefined)[]; selected?: number; paintedSelection?: number; menuFrame?: number; paintedCursor?: string; cursorWriting?: boolean; paging?: boolean; fine?: FineFont; tiles?: number[][]; fineBase?: { key: string; pixels: Uint8ClampedArray }; toast?: string; nativeOnly?: boolean; onPreviousPage?: () => unknown; onNextPage?: () => unknown; onPick: (i: number) => void; onBack?: () => void; onHold?: () => void; keepRow?: number;
+  | { kind: 'list'; title: string; items: string[]; module?: GlassModule; pickHead?: string; workspacePicker?: boolean; mailPicker?: { page: number; search: string }; chatPicker?: { page: number; networks: string[] }; agentPicker?: boolean; textPicker?: boolean; dimmingSaved?: number; twoColLeftRows?: number; paintedRightCol?: string; headings?: number[]; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; listRedraw?: () => unknown; compat?: boolean; columns?: SessionColumns[]; count?: string; unread?: number; omitUnread?: boolean; firstItem?: number; mailItems?: MailThread[]; rowKeys?: (string | undefined)[]; selected?: number; paintedSelection?: number; menuFrame?: number; paintedCursor?: string; cursorWriting?: boolean; paging?: boolean; fine?: FineFont; tiles?: number[][]; fineBase?: { key: string; pixels: Uint8ClampedArray }; toast?: string; nativeOnly?: boolean; onPreviousPage?: () => unknown; onNextPage?: () => unknown; onPick: (i: number) => void; onBack?: () => void; onHold?: () => void; keepRow?: number;
       // Find in the list (2026-12-02): find = row 0's right label while Ctrl+F is on (else the range); itemCount = the
       // module's own rows on this page (from firstItem). statusRow: a results list's last row, the snippet of the row
       // under the cursor (paintedStatus: the native body text last written with it).
@@ -189,6 +210,15 @@ type Screen = (
       twinBandOrder?: HudBandOrder; twinJarvisOpen?: boolean; twinJarvisState?: HudJarvisState; twinJarvisBeat?: number; twinWakeNumbered?: boolean; }) & { onDelete?: () => unknown; previewSwipeDelete?: (screen: SessionMenuScreen) => unknown };
 
 let bridge: EvenAppBridge;
+// One photo through the Even app's own camera or album UI, for a phone extra (phone-extras.ts PhoneImage). A bridge
+// without the call (an older SDK host, a browser preview with a stub bridge) throws, so the caller can use a file input.
+async function phoneImage(call: 'captureImageFromCamera' | 'pickImageFromAlbum'): Promise<PhoneImage | null> {
+  const method = (bridge as Partial<Pick<EvenAppBridge, typeof call>> | undefined)?.[call];
+  if (typeof method !== 'function') throw Object.assign(new Error(`${call} unavailable`), { name: 'NotSupportedError' });
+  const asset = await method.call(bridge);
+  if (!asset || typeof asset.base64 !== 'string' || !asset.base64) return null;
+  return { name: String(asset.name ?? ''), mimeType: String(asset.mimeType ?? ''), size: Number(asset.size) || 0, base64: asset.base64 };
+}
 let glassesTransport: ReturnType<typeof createGlassesTransport>;
 let current: Screen | null = null;
 let started = false;
@@ -251,22 +281,35 @@ function rebuildPage(page: object, kind = pageKind(current), shouldRun?: () => b
     // Pixel pages (lists, readers, Markets detail, HUD) paint Jarvis directly into their own pixel home with no native overlay.
     const isPixelPage = (first.imageObject?.length ?? 0) >= 4 || (current?.kind === 'text' && !!current.hud);
     const isNativeReader = current?.kind === 'text' && !!current.reader && !current.fine && !current.voice;
-    const available = Math.min(8 - (first.textObject?.length ?? 0), 12 - (first.containerTotalNum ?? 0));
+    const texts = first.textObject?.length ?? 0;
+    const images = first.imageObject?.length ?? 0;
+    const total = first.containerTotalNum ?? 0;
+    const available = Math.min(PAGE_LIMITS.texts - texts, PAGE_LIMITS.containersTotal - total);
     if (kind !== 'boot' && wakeHomeOn() && !isPixelPage && available > 0) {
-      const reserved = first.toJson() as PageLike;
-      const layers = [...reserved.imageObject ?? [], ...reserved.textObject ?? [], ...reserved.listObject ?? []];
-      const highest = layers.reduce((max, item) => Math.max(max, Number(item.zOrderIndex ?? 0)), -1);
-      let z = highest + 1;
-      for (const layer of layers) if (layer.zOrderIndex === undefined) layer.zOrderIndex = z++;
-      const home = isNativeReader ? WAKE_TEXT_HOME : WAKE_LIST_HOME;
-      const initial = wakeInitialHomeContent(current);
-      const overlay = new TextContainerProperty({ ...home, content: initial, zOrderIndex: z }).toJson();
-      reserved.textObject = [...reserved.textObject ?? [], overlay];
-      reserved.containerTotalNum = layers.length + 1;
-      const overlayPage = RebuildPageContainer.fromJson(fitOutgoing(`rebuild (${kind})`, reserved));
-      if (await glassesTransport.rebuildPageContainer(overlayPage)) {
-        confirmWakeForeground('page rebuild', foregroundRevision);
-        return true;
+      // Phase 3 (docs/jarvis-navigation.md): besides the small standby slot, a native page pre-mounts the Jarvis popup,
+      // an unwritten black image and an empty borderless text above it. Neither shows until written
+      // (docs/jarvis-popup-spike.md section 2). Pages without room for both keep the slot alone.
+      const withPopup = available >= 2 && images < PAGE_LIMITS.images && total + 3 <= PAGE_LIMITS.containersTotal;
+      for (const popup of withPopup ? [true, false] : [false]) {
+        const reserved = first.toJson() as PageLike;
+        const layers = [...reserved.imageObject ?? [], ...reserved.textObject ?? [], ...reserved.listObject ?? []];
+        const highest = layers.reduce((max, item) => Math.max(max, Number(item.zOrderIndex ?? 0)), -1);
+        let z = highest + 1;
+        for (const layer of layers) if (layer.zOrderIndex === undefined) layer.zOrderIndex = z++;
+        const home = isNativeReader ? WAKE_TEXT_HOME : WAKE_LIST_HOME;
+        const initial = wakeInitialHomeContent(current);
+        const overlay = new TextContainerProperty({ ...home, content: initial, zOrderIndex: z++ }).toJson();
+        reserved.textObject = [...reserved.textObject ?? [], overlay];
+        if (popup) {
+          reserved.imageObject = [...reserved.imageObject ?? [], new ImageContainerProperty({ ...JARVIS_POPUP_BACKING, zOrderIndex: z++ }).toJson()];
+          reserved.textObject.push(new TextContainerProperty({ ...JARVIS_POPUP_TEXT, zOrderIndex: z++ }).toJson());
+        }
+        reserved.containerTotalNum = layers.length + (popup ? 3 : 1);
+        const overlayPage = RebuildPageContainer.fromJson(fitOutgoing(`rebuild (${kind})`, reserved));
+        if (await glassesTransport.rebuildPageContainer(overlayPage)) {
+          confirmWakeForeground('page rebuild', foregroundRevision);
+          return true;
+        }
       }
     }
     const fitted = fitOutgoing(`rebuild (${kind})`, json);
@@ -326,6 +369,8 @@ let readerWrites: Promise<void> = Promise.resolve();
 let panelWrites: Promise<void> = Promise.resolve();
 let sessionCursorWrites: Promise<void> = Promise.resolve();
 let modules: GlassModule[] = ['coding'];
+// heard -> meant pairs for scripts/voice-mishearings.mjs; the bridge keeps them in a capped local file (no audio).
+const mishearings = createMishearingTracker(pair => { void api.voiceMishearing(pair).catch(() => {}); });
 let activeModule: GlassModule = 'coding';
 const initialPositions = (): Record<GlassModule, ModulePosition> => ({
   coding: { page: 0, cursor: 0 }, email: { page: 0, cursor: 0 }, chat: { page: 0, cursor: 0 },
@@ -398,9 +443,9 @@ type ImageView = ProcessingModel & { n: number; count: number; numbers: number[]
   withoutReadout?: boolean;
   mode: ImageMode; region: number; regions: number; image?: GlassImage; text?: string; textPage: number; invert?: boolean; note: string;
   style?: string; labelled?: number; noText?: number; engine?: PictureEngine; loadId?: symbol };
-// Read is offered when the bridge has a vision model (bridges before 1.0.83 do not say: offered).
+// Read is offered when the bridge supports the view (bridges before 1.0.83 do not say: offered).
 let imageReadOffered = true;
-// AI Labels only when the bridge says it has it and the model answers (older bridges: not offered).
+// AI Labels only when the bridge says it supports the view (older bridges: not offered).
 let imageLabelsOffered = false;
 // The views a click cycles through for this picture. AI Labels for every picture with printed text
 // (2026-11-28; it was charts only, by the flat-tone test, and Eugene's text-heavy infographic on a grey
@@ -520,12 +565,21 @@ function reconcileSessionFilters(threads: Thread[], catalog?: Workspace[]) {
   }
 }
 let phone: ReturnType<typeof createPhone> | null = null;
+// Settings > Help > What's new and the one-time 'Updated to ...' note (whats-new.ts).
+let whatsNew: WhatsNew | null = null;
+let helpLinks: ReturnType<typeof createHelpLinks> | null = null;
+let lastPage: LastPageController | null = null;
+let bridgeVersionSeen = ''; // the connected bridge's version for the feedback links ('' = none)
 // The phone page's Appearance: Light, Dark or System (app/src/theme.ts), set up once the bridge is up.
 let theme: ReturnType<typeof createTheme> | null = null;
 declare const __APP_VERSION__: string;
 declare const __PUBLIC_ONLY_BUILD__: boolean | undefined;
+declare const __PLUS_BUILD__: boolean | undefined;
+declare const __PHONE_APP_NAME__: string | undefined;
 const PUBLIC_ONLY_BUILD = typeof __PUBLIC_ONLY_BUILD__ !== 'undefined' && __PUBLIC_ONLY_BUILD__;
-const hasPremiumHudStyles = () => !PUBLIC_ONLY_BUILD && PREMIUM_HUD_STYLES.length > 0;
+const PLUS_BUILD = typeof __PLUS_BUILD__ !== 'undefined' && __PLUS_BUILD__;
+const PHONE_APP_NAME = typeof __PHONE_APP_NAME__ === 'string' ? __PHONE_APP_NAME__ : 'HUD Desk';
+const usesPremiumLicences = () => !PUBLIC_ONLY_BUILD && !PLUS_BUILD && PREMIUM_HUD_STYLES.length > 0;
 let hudLicenceResult: LicenceResult | null = null;
 let hudLicencePicks: string[] = [];
 
@@ -720,6 +774,7 @@ function pickFromPhone(run: () => void) {
   })();
 }
 async function enterReaderFromPhone() {
+  void screenTimeout.activity();
   cancelCapture?.();
   holding = false;
   if (current?.kind === 'text' && current.reader instanceof DocReader) await current.reader.flush();
@@ -748,6 +803,7 @@ let searchModules = new Set<GlassModule>();
 let slashAgentsOffered: SlashAgent[] = [];
 function applyCapabilities(capabilities: { bridgeVersion?: unknown; ai?: AiEngineId[]; aiCalendar?: boolean; aiMail?: boolean; aiChatEngine?: boolean; chatFeatures?: ChatFeatures; chatTranslateTargets?: unknown; readerEngines?: unknown; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: unknown; readerExport?: boolean; readerLibrary?: boolean; readerNews?: unknown; chatShare?: boolean; chatSort?: unknown; codingSort?: unknown; codingBoard?: boolean; slashCommands?: unknown; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; search?: unknown; localCloudAi?: boolean; evenAgent?: boolean } | null) {
 
+  bridgeVersionSeen = capabilities && typeof capabilities.bridgeVersion === 'string' && !demoConnection ? capabilities.bridgeVersion : '';
   phone?.setBridgeUpdate(bridgeUpdateAvailable(capabilities, demoConnection));
   if (capabilities) applyAiEngines(capabilities.ai);
   if (capabilities) evenAgentOffered = capabilities.evenAgent === true;
@@ -1451,7 +1507,8 @@ async function show(s: Screen, reloadText = false, repaint = false) {
   if (s.kind === 'list') {
     s.fine = listText !== 'native' && !s.nativeOnly && pixelListScreen(s) ? listText : undefined;
     // Firmware list items have no text colour field. At reduced ink the app draws those choices itself.
-    if (plainList(s)) s.compat = inkLevel < INK_MAX || wakeHomeOn();
+    // The SDK's native list cursor cannot be positioned on rebuild after waking.
+    if (plainList(s)) s.compat = inkLevel < INK_MAX || wakeHomeOn() || screenTimeout.enabled();
     snapListCursor(s);
   }
   const previous = current;
@@ -1816,11 +1873,11 @@ function readerMenu(screen: TextScreen) {
   } }];
 }
 
-// Ten native rows. At a page edge, a swipe opens the adjacent page.
+// Ten native rows (nine when the top wake header is active). At a page edge, a swipe opens the adjacent page.
 const TEXT_PICKER_ROWS = 10;
 function showTextPicker(reader: Screen, labels: string[], selected: number, onPick: (i: number) => unknown, up?: Up, heading?: string, onHold?: () => void) {
   const headerRows = heading ? 1 : 0;
-  const rows = TEXT_PICKER_ROWS - headerRows;
+  const rows = (wakeHomeOn() ? 9 : TEXT_PICKER_ROWS) - headerRows;
   const pageCount = Math.max(1, Math.ceil(labels.length / rows));
   const open = (page: number, cursor: number): Promise<void> => {
     const start = page * rows;
@@ -2157,6 +2214,9 @@ async function loadImage(s: TextScreen) {
     if (!ownsView()) return;
     const code = (e as Error).message;
     view.note = code === 'images-unavailable' ? tr('imageNeedsFfmpeg') : code === 'read-unavailable' ? tr('imageReadUnavailable')
+      : code === 'ollama-no-vision' ? tr('imageReadNoVision')
+      : code === 'ollama-unavailable' ? tr('imageReadOllamaUnavailable')
+      : code === 'ollama-timeout' ? tr('imageReadOllamaTimeout')
       : tr('imageFailed', view.numbers.indexOf(n) + 1, view.count, code);
   }
   await repaintImage(s);
@@ -2420,7 +2480,8 @@ function fineListScreenTiles(s: SessionMenuScreen): number[][] {
   if (s.fineBase?.key !== key) s.fineBase = { key, pixels: fineListBase(model, s.fine!) };
   let tiles = fineListTiles(model, s.fine!, INK_MAX, s.selected ?? 0, s.menuFrame ?? 0, s.fineBase.pixels);
   if (wakeHomeOn() && wakeWord.phase() === 'listening' && (s.module || s.pickHead) && !hideListWakeHome(s)) {
-    tiles = paintPixelListWakeHome(tiles, s.fine!, 'Jarvis', inkByte(INK_MAX), true);
+    const label = wakeStandbyForRoom(WAKE_HOME_LIST_PIXEL.width - 4, fineMeasure(s.fine!));
+    tiles = paintPixelListWakeHome(tiles, s.fine!, label, inkByte(INK_MAX), true);
   }
   return glassTiles(tiles);
 }
@@ -2481,11 +2542,44 @@ function sameFineListPage(previous: Screen | null, next: SessionMenuScreen): boo
   return menu(previous) === menu(next);
 }
 
+function twoColColumnText(screen: SessionMenuScreen, col: 0 | 1, selected = screen.selected || 0, numbered?: WakeListNumbers) {
+  const leftRows = screen.twoColLeftRows ?? 0;
+  const choices = screen.items.slice(1);
+  const start = col === 0 ? 0 : leftRows;
+  const end = col === 0 ? Math.min(leftRows, choices.length) : choices.length;
+  const maxW = col === 0 ? 276 : 280;
+  const rows: string[] = [];
+  for (let i = start; i < end; i++) {
+    const label = wakeRowTitle(screen, i + 1, choices[i], numbered);
+    rows.push(clipToWidth(`${i + 1 === selected ? '> ' : '   '}${label}`, maxW, glassWidth));
+  }
+  return rows.length ? rows.join('\n') : ' ';
+}
+
 function compatibilityMenu(screen: SessionMenuScreen, menu: object) {
   // Pickers fit ten 27px rows in the body, including any heading.
   const picker = explicitPicker(screen);
   const plain = plainList(screen);
   const saved = screen.dimmingSaved;
+  if (screen.twoColLeftRows !== undefined) {
+    const withWake = wakeHomeOn();
+    const leftText = twoColColumnText(screen, 0);
+    const rightText = twoColColumnText(screen, 1);
+    screen.paintedCursor = leftText;
+    screen.paintedRightCol = rightText;
+    return { containerTotalNum: 4, ...menu, textObject: [
+      new TextContainerProperty({ ...HEAD,
+        ...(withWake ? { xPosition: 28, yPosition: 0, width: WAKE_LIST_HOME.xPosition - 32, height: 28 }
+          : { xPosition: 0, yPosition: PICKER_TOP, width: 576, height: 28 }),
+        content: clipToWidth(screen.title.trim() || screen.items[0] || ' ', withWake ? WAKE_LIST_HOME.xPosition - 34 : 570, glassWidth),
+        isEventCapture: 0, zOrderIndex: 1 }),
+      new TextContainerProperty({ ...BODY, xPosition: 0, yPosition: 32, width: 284, height: 252,
+        content: leftText, isEventCapture: 0, zOrderIndex: 2 }),
+      new TextContainerProperty({ ...PICKER_RIGHT, content: rightText, isEventCapture: 0, zOrderIndex: 3 }),
+      new TextContainerProperty({ containerID: 3, containerName: 'menu-input', xPosition: 0, yPosition: 0,
+        width: 576, height: 288, content: ' ', isEventCapture: 1, zOrderIndex: 0 }),
+    ] };
+  }
   // The native font can omit ✓. Put the bitmap beside the saved label, even as the cursor moves.
   const imageObject = saved === undefined ? undefined : [new ImageContainerProperty({ ...DIMMING_CHECK,
     xPosition: (saved > DIMMING_LEFT_ROWS ? BODY.width / 2 : 0) + glassWidth('   ' + screen.items[saved]) + 6,
@@ -2608,11 +2702,30 @@ async function updateSessionCursor(screen: SessionMenuScreen) {
     if (screen.fine) { while (current === screen && await paintFineList(screen) > 0) { /* newer state: paint again */ } return; }
     // Coalesce rapid swipes to the newest position instead of queuing redraws.
     while (current === screen) {
-      const content = screen.compat ? compatibilityText(screen) : menuCursorText(screen.columns!, screen.selected || 0, screen.menuFrame || 0);
+      const selected = screen.selected || 0;
+      if (screen.compat && screen.twoColLeftRows !== undefined) {
+        if (screen.paintedSelection === selected) break;
+        const leftContent = twoColColumnText(screen, 0, selected);
+        const rightContent = twoColColumnText(screen, 1, selected);
+        if (leftContent !== screen.paintedCursor) {
+          if (!await upgradeText(new TextContainerUpgrade({ containerID: BODY.containerID, containerName: BODY.containerName, content: leftContent }))) {
+            throw new Error('Session menu text update rejected');
+          }
+          screen.paintedCursor = leftContent;
+        }
+        if (current === screen && rightContent !== screen.paintedRightCol) {
+          if (!await upgradeText(new TextContainerUpgrade({ containerID: PICKER_RIGHT.containerID, containerName: PICKER_RIGHT.containerName, content: rightContent }))) {
+            throw new Error('Session menu text update rejected');
+          }
+          screen.paintedRightCol = rightContent;
+        }
+        screen.paintedSelection = selected;
+        continue;
+      }
+      const content = screen.compat ? compatibilityText(screen) : menuCursorText(screen.columns!, selected, screen.menuFrame || 0);
       // A results list (2026-12-02): its status row (in the body's text) follows the cursor, after the cursor.
       const status = screen.statusRow && !screen.compat ? menuNativeText(shownColumns(screen)) : undefined;
       if (screen.compat ? screen.paintedSelection === screen.selected : screen.paintedCursor === content && (status === undefined || screen.paintedStatus === status)) break;
-      const selected = screen.selected || 0;
       if (screen.compat || screen.paintedCursor !== content) {
         const accepted = await upgradeText(new TextContainerUpgrade(screen.compat
           ? { containerID: BODY.containerID, containerName: BODY.containerName, content: compatibilityText(screen, selected) }
@@ -2647,6 +2760,8 @@ function showModule(mounted?: SessionMenuScreen, opening = false) {
 }
 
 function selectModule(next: GlassModule) {
+  // A module opened by hand (not by a voice dispatch) right after a missed command is what that command meant.
+  if (!wakePrompt?.dispatching) mishearings.resolved(next, 'tap');
   cancelModuleSwitch();
   if (next !== 'markets') marketPrefetcher.stop();
   activeModule = next;
@@ -2793,14 +2908,15 @@ async function loadModuleSwitch(owner: Screen | null, revision: number) {
 async function choosePhoneModule(next: GlassModule) {
   const owner = current;
   // On the HUD: open the module, also the one last open (a list switch would see no change and stay on the HUD).
-  if (owner?.kind === 'text' && owner.hud) return openFromHud(next);
+  if (owner?.kind === 'text' && owner.hud) { void screenTimeout.activity(); return openFromHud(next); }
   const strip = owner?.kind === 'list' && owner.strip !== undefined;
   if (owner?.kind === 'list') owner.strip = undefined;
   if (!modules.includes(next) || (next === activeModule && !modulePending)) {
     // The module already on screen: no switch; an open strip closes and row 0 is as before.
-    if (strip && owner?.kind === 'list') paintModuleHeading(owner, moduleRevision, true);
+    if (strip && owner?.kind === 'list') { void screenTimeout.activity(); paintModuleHeading(owner, moduleRevision, true); }
     return;
   }
+  void screenTimeout.activity();
   cancelCapture?.();
   holding = false;
   const revision = selectModule(next);
@@ -3448,6 +3564,7 @@ async function chatHome(page = positions.chat.page, selected = positions.chat.cu
 
 async function toggleChatNetwork(name: string | null, networks: string[], fromPhone = false) {
   const value = chat.toggle(name, networks);
+  refreshHudFilter('messages');
   const revision = ++chatFilterRevision;
   const owner = current;
   moduleCache.delete('chat');
@@ -3473,6 +3590,7 @@ function enqueueChatPref(store: PairingStore, value: string, key = CHAT_NETWORKS
 // network change from the phone does.
 async function setChatSort(sort?: ChatSort, fromPhone = false) {
   const value = chat.setSort(sort);
+  refreshHudFilter('messages');
   const revision = ++chatFilterRevision;
   const owner = current;
   moduleCache.delete('chat');
@@ -4260,6 +4378,7 @@ let hudBridgeUp = false;
 // capabilities.hudAgenda (bridge/hud.mjs): GET /api/hud/agenda. An older bridge: the agenda list dims.
 let hudAgendaOffered = false;
 let hudCodingMessagesOffered = false;
+let hudChangesOffered = false;
 let hudCanvasContext: HudCanvas | null | undefined;
 // The newest message of each unread chat the HUD shows, kept while that chat's newest message is unchanged.
 const hudMessageCache = new Map<string, { date: number; message: HudMessage }>();
@@ -4274,21 +4393,21 @@ function hudCanvas(): HudCanvas | null {
   return hudCanvasContext;
 }
 const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim();
-async function hudMessages(): Promise<{ items: HudMessage[]; unread: number }> {
+async function hudMessages(fresh = false): Promise<{ items: HudMessage[]; unread: number }> {
   if (!chat || !modules.includes('chat')) return { items: [], unread: 0 };
-  const page = await chat.list(0, 15);
+  const page = await chat.list(0, 15, fresh);
   const unread = page.items.filter(item => item.unread).sort((a, b) => b.date - a.date).slice(0, 7);
   const items: HudMessage[] = [];
-  for (const item of unread) {
+  await Promise.all(unread.map(async (item, index) => {
     const kept = hudMessageCache.get(item.id);
-    if (kept && kept.date === item.date) { items.push(kept.message); continue; }
+    if (kept && kept.date === item.date) { items[index] = kept.message; return; }
     const conversation = await activeChatApi().messages(item.id).catch(() => null);
     const last = conversation?.messages.filter(message => !message.own).at(-1);
     const text = last ? last.text || last.voice?.transcript || (last.media ? `[${last.media.toLowerCase()}]` : '') : '';
     const message = { from: oneLine(last?.from || item.title || ''), text: oneLine(text) };
-    hudMessageCache.set(item.id, { date: item.date, message });
-    items.push(message);
-  }
+    if (conversation) hudMessageCache.set(item.id, { date: item.date, message });
+    items[index] = conversation ? message : kept?.message ?? message;
+  }));
   return { items, unread: page.unread };
 }
 async function hudAgenda(): Promise<HudEvent[] | undefined> {
@@ -4297,9 +4416,9 @@ async function hudAgenda(): Promise<HudEvent[] | undefined> {
   const { ok, events, error } = await api.hud.agenda(zone, 4);
   return ok && !error ? events : undefined;
 }
-async function hudCodingMessages(): Promise<HudMessage[]> {
+async function hudCodingMessages(live = false): Promise<HudCodingMessage[]> {
   if (!hudCodingMessagesOffered) return [];
-  const result = await api.hud.codingMessages();
+  const result = await api.hud.codingMessages(live);
   if (!result.ok) throw new Error(result.error);
   return result.items;
 }
@@ -4311,6 +4430,11 @@ async function hudMailUnread(): Promise<number | null> {
   if (!mail || !modules.includes('email')) return null;
   const page = await mail.list(0, 3);
   return typeof page.unread === 'number' ? page.unread : null;
+}
+function refreshHudFilter(name: 'messages' | 'mail') {
+  if (!hudHome.feed.running()) return;
+  hudHome.feed.forget(name);
+  void hudHome.feed.tick();
 }
 // Coding sessions waiting for you (Orca rows with needsYouAt, bridge/activity.mjs agentAttention), newest first, then the
 // ones finished in the last two hours (finishedAt): workspace and title.
@@ -4351,6 +4475,11 @@ const hudHome = createHudHome({
   bridge: () => hudBridgeUp,
   messagesAvailable: () => hudBridgeUp || cheslyChatActive(),
   mailAvailable: () => hudBridgeUp || cheslyMailActive(),
+  phoneMessages: () => cheslyChatActive(),
+  phoneMail: () => cheslyMailActive(),
+  foreground: () => !!(current?.kind === 'text' && current.hud && wakeForeground() && !glassesAway() && !wakeGlassesDisconnected()),
+  canWait: () => hudChangesOffered && api.hud.direct(),
+  waitForChanges: (revisions, signal) => api.hud.changes(revisions, signal).then(result => result.revisions),
   demo: () => demoConnection,
   inkLevel: () => INK_MAX, // The finished frame is dimmed at the glasses output, like every image.
   canvas: hudCanvas,
@@ -4397,6 +4526,7 @@ const HUD_EDIT_ACTION = 1601;
 const HUD_STYLE_ACTION = 1602;
 const HUD_TEXT_SIZE_ACTION = 1603;
 const HUD_NIGHT_MODE_ACTION = 1604;
+const HUD_POWER_LEVEL_ACTION = 1605;
 
 function hudTextSizeName(size: HudTextSize): string {
   return tr(size === 'large' ? 'hudTextSizeLarge' : size === 'larger' ? 'hudTextSizeLarger' : 'hudTextSizeNormal');
@@ -4426,10 +4556,17 @@ async function redrawHudStyle() {
   await show(s, false, true);
 }
 
+// Glasses, phone settings and phone extras share the same entitlement list.
+function hudEntitledIds(): string[] {
+  if (PLUS_BUILD) return [...PREMIUM_HUD_STYLES];
+  return usesPremiumLicences() && hudLicenceResult?.ok ? hudLicenceResult.unlockedStyles : [];
+}
+
 async function applyHudEntitlements(result: LicenceResult | null, picks: string[]) {
   hudLicenceResult = result;
   hudLicencePicks = picks;
-  const unlocked = hasPremiumHudStyles() && result?.ok ? result.unlockedStyles : [];
+  const unlocked = hudEntitledIds();
+  phoneExtras?.setEntitlements(unlocked);
   const fellBack = hudHome.setUnlockedPremiumStyles(unlocked);
   const saveFallback = fellBack ? prefs.set(HUD_STYLE_KEY, hudHome.style().id) : Promise.resolve();
   if (headMotionSession && !privateHudStyle(hudHome.style().id)?.motion) closeHeadMotionTest();
@@ -4443,7 +4580,7 @@ async function applyHudEntitlements(result: LicenceResult | null, picks: string[
 }
 
 async function activateHudLicence(raw: string): Promise<LicenceResult> {
-  if (!hasPremiumHudStyles()) return { ok: false, error: 'unavailable' };
+  if (!usesPremiumLicences()) return { ok: false, error: 'unavailable' };
   const cleaned = raw.replace(/\s+/g, '');
   if (!cleaned) return { ok: false, error: 'empty' };
   const res = await verifyLicence(cleaned, {
@@ -4465,7 +4602,7 @@ async function removeHudLicence(): Promise<void> {
 }
 
 async function toggleHudPackPick(styleId: string): Promise<{ ok: boolean; reason?: 'limit' | 'unknown' }> {
-  if (!hasPremiumHudStyles() || !hudLicenceResult?.ok || hudLicenceResult.mode !== 'pack') {
+  if (!usesPremiumLicences() || !hudLicenceResult?.ok || hudLicenceResult.mode !== 'pack') {
     return { ok: false, reason: 'unknown' };
   }
   const toggled = togglePackPick(hudLicencePicks, styleId, hudLicenceResult.packCount, PREMIUM_HUD_STYLES);
@@ -4481,7 +4618,7 @@ async function toggleHudPackPick(styleId: string): Promise<{ ok: boolean; reason
 }
 
 function phoneHudLicenceView() {
-  if (!hasPremiumHudStyles()) return null;
+  if (!usesPremiumLicences()) return null;
   if (!hudLicenceResult) {
     return {
       status: 'none' as const,
@@ -4526,6 +4663,12 @@ async function setHudTextSize(size: HudTextSize) {
   await show(s, false, true);
 }
 
+async function saveHudLabelPreference(key: typeof HUD_NAMES_KEY | typeof HUD_CODE_LABEL_KEY, value: HudNames | HudCodeLabel) {
+  await prefs.set(key, value).catch(e => diag((e as Error).message));
+  phoneHud?.render();
+  if (current?.kind === 'text' && current.hud) await repaintHud(current);
+}
+
 const isSingleTileJarvis = (s: Screen | null | undefined): s is TextScreen =>
   s?.kind === 'text' && !!s.hud && (hasBottomLeftJarvis(hudHome.style().id) || hudHome.style().id === 'prism-chassis');
 const isTwoBandHud = (s: Screen | null | undefined): boolean =>
@@ -4559,6 +4702,7 @@ let twinIrisFrame = 0;
 let twinLoopMode: 'idle' | 'active' | undefined;
 
 function cancelHudJarvisAnimations() {
+  powerLevelSound.stopCommand(0, 'HUD Jarvis animations cancelled');
   singleTileJarvisOwner = undefined;
   jarvisLoopMode = undefined;
   jarvisIrisFrame = 0;
@@ -4571,7 +4715,7 @@ function cancelHudJarvisAnimations() {
 
 function hudJarvisVisible() {
   return !glassesAway() && !wakeGlassesDisconnected() && wakeGlassesForeground === 'foreground'
-    && wakePhoneVisible && wakePageActive;
+    && document.visibilityState === 'visible' && wakePageActive;
 }
 
 function canAnimateSingleTileJarvis(s: Screen | null | undefined): s is TextScreen {
@@ -4645,6 +4789,7 @@ function queueHudQuadrant(animator: HudJarvisAnimator, s: TextScreen, page: NonN
     if (result !== undefined && result !== ImageRawDataUpdateResult.success) {
       throw new Error(`Glasses rejected HUD tile ${quadrant + 1} (${result}).`);
     }
+    if (result === ImageRawDataUpdateResult.success) diag(`HUD: tile ${quadrant + 1} sent between Jarvis frames`);
   });
 }
 
@@ -4655,7 +4800,7 @@ function showPrismJarvis(s: TextScreen, page: NonNullable<TextScreen['hudPage']>
     for (const i of [2, 3]) base[i] = wakePrompt.tiles[i]?.painted ?? base[i];
   }
   const frame = state?.mode === 'listening' && !wakeIdleAnimOn ? 0 : jarvisIrisFrame;
-  const tiles = state ? hudHome.paintJarvis(base, state, undefined, inkLevel, false, frame) : base;
+  const tiles = state ? hudHome.paintJarvis(base, state, undefined, inkLevel, false, frame, wakeIdleAnimOn, tr('wakeStandby'), tr('wakeStandbyShort')) : base;
   s.prismJarvisCaption2 = tiles[2];
   const animator = ensureSingleTileJarvisAnimator(s);
   animator.sendImmediate(tiles[2]);
@@ -4669,7 +4814,7 @@ function nextHudIrisTile(s: TextScreen, state: HudJarvisState, progress: number)
   if (hudHome.style().id === 'prism-chassis' && s.prismJarvisCaption2) {
     return hudHome.spinPrismIris(s.prismJarvisCaption2, state, inkLevel, jarvisIrisFrame);
   }
-  const painted = hudHome.paintJarvis(singleTileJarvisBases(s), state, progress, inkLevel, false, jarvisIrisFrame, true);
+  const painted = hudHome.paintJarvis(singleTileJarvisBases(s), state, progress, inkLevel, false, jarvisIrisFrame, true, tr('wakeStandby'), tr('wakeStandbyShort'));
   return isCustomTileHud() ? sliceHudTiles(painted, hudTileDefs())[singleTileJarvisIndex()] : painted[2];
 }
 
@@ -4681,12 +4826,12 @@ function syncSingleTileJarvisLoop(initialDelayMs?: number) {
     return;
   }
   const styleId = hudHome.style().id;
-  const frameMs = hudJarvisFrameMs(styleId);
   const hideIdle = hudJarvisHideWhenIdle(styleId);
   const activeState = s.singleTileJarvisState;
   const shouldSpinActive = !!activeState && (activeState.mode === 'live' || activeState.mode === 'followup') && !activeState.power;
   const shouldSpinIdle = !hideIdle && !activeState && !wakePrompt && !wakeCaption && wakeIdleAnimOn
     && wakeHomeOn() && wakeWord.phase() === 'listening';
+  const frameMs = shouldSpinActive ? hudJarvisFrameMs(styleId) : hudJarvisIdleFrameMs(styleId);
   if (!shouldSpinActive && !shouldSpinIdle) {
     jarvisLoopMode = undefined;
     singleTileJarvisAnimator?.stopLoop();
@@ -4749,21 +4894,24 @@ function ensureTwinFastAnimator(s: TextScreen): HudJarvisAnimator {
 
 function twinJarvisFrameOf(s: TextScreen, state?: HudJarvisState, progress = 1, advance = false): BandJarvisFrame {
   const look = hudHome.jarvisLook();
+  const { full: standbyLabel, short: standbyShort } = wakeStandbyLabels();
   const active = state ?? s.twinJarvisState;
   if (active) {
-    const mode = active.mode === 'listening' && progress <= 0.01
-      ? 'listening'
-      : progress < 0.85
-        ? 'wake'
-        : active.mode;
+    const mode = active.power
+      ? (active.power.phase === 'scan' ? 'live' : 'final')
+      : active.mode === 'listening' && progress <= 0.01
+        ? 'listening'
+        : progress < 0.85
+          ? 'wake'
+          : active.mode;
     const spinning = look === 'iris' && mode !== 'final' && (mode !== 'listening' || wakeIdleAnimOn);
     const irisFrame = spinning && advance ? ++twinIrisFrame : spinning ? twinIrisFrame : 0;
     return { look, mode, text: active.text, right: active.right, dim: active.dim, progress, phase: s.twinJarvisBeat ?? 0,
-      irisFrame, idleAnimated: wakeIdleAnimOn };
+      irisFrame, idleAnimated: wakeIdleAnimOn, standbyLabel, standbyShort, ...(active.power && { power: active.power }) };
   }
   if (wakeHomeOn() && wakeWord.phase() === 'listening') {
     const irisFrame = look === 'iris' && wakeIdleAnimOn ? (advance ? ++twinIrisFrame : twinIrisFrame) : 0;
-    return { look, mode: 'listening', progress: 0, irisFrame, idleAnimated: wakeIdleAnimOn };
+    return { look, mode: 'listening', progress: 0, irisFrame, idleAnimated: wakeIdleAnimOn, standbyLabel, standbyShort };
   }
   return { look, mode: 'off', progress: 0 };
 }
@@ -4772,7 +4920,7 @@ function twinIrisMode(s: Screen | null | undefined): 'idle' | 'active' | undefin
   if (s?.kind !== 'text' || !isTwoBandHud(s) || !s.hudPage || s.hudPage !== glassesState.items
     || hudHome.jarvisLook() !== 'iris' || !hudJarvisVisible()) return;
   const state = s.twinJarvisState;
-  if (state?.mode === 'live' || state?.mode === 'followup') return 'active';
+  if ((state?.mode === 'live' || state?.mode === 'followup') && !state.power) return 'active';
   if (!state && !wakePrompt && !wakeCaption && wakeIdleAnimOn && wakeHomeOn() && wakeWord.phase() === 'listening') return 'idle';
 }
 
@@ -4837,17 +4985,31 @@ let hudStylePicker: { screen: Screen | null; refresh: () => Promise<void> | unde
 function showHudStyles(owner: Screen, up?: Up) {
   const styles = hudHome.styles();
   if (styles.length < 2) return;
-  const selected = styles.findIndex(style => style.id === hudHome.style().id);
+  const selected = Math.max(0, styles.findIndex(style => style.id === hudHome.style().id));
   const labels = styles.map((style, i) => `${i === selected ? '[x]' : '[ ]'} ${style.name}`);
+  const title = tr('hudStyleLabel');
   let choosing = false;
-  const shown = showTextPicker(owner, labels, selected, i => {
+  const pick = (i: number) => {
     const picker = current;
     if (!styles[i] || choosing) return;
     choosing = true;
     void setHudStyle(styles[i].id).then(() => {
       if (current === picker) return showHud();
     }).catch(e => diag((e as Error).message)).finally(() => { choosing = false; });
-  }, up ?? showHud, tr('hudStyleLabel'));
+  };
+  let shown: Promise<void>;
+  if (styles.length > 8) {
+    const at = selected + 1;
+    const screen: SessionMenuScreen = {
+      kind: 'list', textPicker: true, twoColLeftRows: Math.ceil(styles.length / 2), title,
+      items: [title, ...labels], headings: [0], selected: at, paintedSelection: at,
+      onPick: i => { if (i >= 1 && i <= styles.length) pick(i - 1); },
+      onBack: () => { void Promise.resolve((up ?? showHud)()).catch(e => diag((e as Error).message)); },
+    };
+    shown = show(screen);
+  } else {
+    shown = showTextPicker(owner, labels, selected, pick, up ?? showHud, title);
+  }
   hudStylePicker = { screen: current, refresh: () => showHudStyles(owner, up) };
   return shown;
 }
@@ -4899,6 +5061,14 @@ function hudMenu(): NonNullable<TextScreen['menuActions']> {
   const nightLabel = tr('hudNightModeMenu', hudNightModeShort(hudHome.nightMode()));
   const enc = new TextEncoder();
   return [
+    {
+      id: HUD_POWER_LEVEL_ACTION,
+      label: tr('hudDetectPowerLevel'),
+      run: async () => {
+        if (current?.kind !== 'text' || !current.hud) await showHud();
+        if (current?.kind === 'text' && current.hud) queueHudMenuPower(current);
+      },
+    },
     { ...extraDimmingAction(LIST_DIMMING_ACTION, showHud), run: (up?: Up) => showExtraDimming(up ?? showHud, showHud) },
     ...(hudHome.styles().length > 1
       ? [{ id: HUD_STYLE_ACTION, label: enc.encode(styleLabel).length <= 32 ? styleLabel : tr('hudStyleLabel'),
@@ -4956,6 +5126,7 @@ async function paintHud(s: TextScreen): Promise<boolean> {
         if (result !== undefined && result !== ImageRawDataUpdateResult.success) {
           throw new Error(`Glasses rejected HUD ${tile.containerName} (${result}).`);
         }
+        if (result === ImageRawDataUpdateResult.success) diag('HUD: slow band sent between Jarvis frames');
       });
       return true;
     }
@@ -5003,10 +5174,10 @@ async function paintHud(s: TextScreen): Promise<boolean> {
   const jarvisIdleFrame = wakeIdleAnimOn ? jarvisIrisFrame : 0;
   const hideIdle = hudJarvisHideWhenIdle(hudHome.style().id);
   const tiles = isSingleTileJarvis(s) && s.singleTileJarvisState
-    ? hudHome.paintJarvis(base, s.singleTileJarvisState, 1, inkLevel, false, jarvisIrisFrame, true)
+    ? hudHome.paintJarvis(base, s.singleTileJarvisState, 1, inkLevel, false, jarvisIrisFrame, true, tr('wakeStandby'), tr('wakeStandbyShort'))
     : !hideIdle && wakeHomeOn() && wakeWord.phase() === 'listening'
       ? hudHome.paintJarvis(base, { mode: 'listening' }, isSingleTileJarvis(s) ? 0 : undefined, inkLevel, false,
-          isSingleTileJarvis(s) ? jarvisIdleFrame : undefined, isSingleTileJarvis(s) ? wakeIdleAnimOn : undefined)
+          isSingleTileJarvis(s) ? jarvisIdleFrame : undefined, isSingleTileJarvis(s) ? wakeIdleAnimOn : undefined, tr('wakeStandby'), tr('wakeStandbyShort'))
       : base;
   if (prism) s.prismJarvisCaption2 = tiles[2];
   const mountedTiles = custom ? sliceHudTiles(tiles, defs) : tiles;
@@ -5018,11 +5189,20 @@ async function paintHud(s: TextScreen): Promise<boolean> {
   // While a list caption's Frosted Iris spins, interleave other-quadrant updates
   // 1-for-1 between iris frames so clock, lists, prices and rail never starve while keeping 1 write in flight.
   if (isSingleTileJarvis(s) && singleTileJarvisAnimator?.isLooping() && singleTileJarvisOwner === s) {
-    if (prism && !dirty.includes(3)) queueHudQuadrant(singleTileJarvisAnimator, s, page, 3, mountedTiles[3]);
+    const slowIdle = !s.singleTileJarvisState && hudJarvisIdleFrameMs(hudHome.style().id) > 500;
     let queued = 0;
-    for (const i of dirty) {
-      if (i === jIdx) continue; // Jarvis tile picks up the updated s.jarvisBaseTile2 on the very next iris tick.
-      queueHudQuadrant(singleTileJarvisAnimator, s, page, i, mountedTiles[i]);
+    for (const [i, pixels] of mountedTiles.entries()) {
+      // A tile can return to its acknowledged pixels while an older update is queued or in flight.
+      // Replace that update too, or it can overwrite the current list after the next iris frame.
+      if (!dirty.includes(i) && !singleTileJarvisAnimator.hasInterleaved(`tile-${i}`)) continue;
+      if (i === jIdx) {
+        if (slowIdle) {
+          singleTileJarvisAnimator.sendImmediate(pixels);
+          queued++;
+        }
+        continue; // Fast-ticking Jarvis loops pick up the updated s.jarvisBaseTile2 on the very next iris tick.
+      }
+      queueHudQuadrant(singleTileJarvisAnimator, s, page, i, pixels);
       queued++;
     }
     if (queued) diag(`HUD: drawn in ${frame.ms} ms, ${queued} tile(s) interleaved`);
@@ -5242,6 +5422,10 @@ const marketsColumns = (quote: MarketQuote) => {
 };
 
 function recordMarketOpen(provider: string, symbol: string, result: MarketSecurity) {
+  if (!('error' in result)) {
+    const name = 'view' in result ? result.view.name : result.detail.quote.name;
+    deskMarkets.recordStockOpen(provider, { symbol, name: name || symbol });
+  }
   const answer = marketsWatchlist.answer;
   const row = answer?.provider === provider ? answer.items.find(item => item.symbol === symbol) : undefined;
   if (!answer || !row) return; // A result from a removed ticker or a previous source.
@@ -5441,6 +5625,7 @@ type TickerScreen = { heading: string; pages: CompanyPage[]; footer: string; pen
   quoteText?: string; leadPages?: CompanyPage[]; };
 const MARKETS_COMPANY_DETAIL_ID = 1151;
 const MARKETS_ANR_PERIOD_ID = 1152;
+const MARKETS_COMPANY_SHARE_ID = 1153;
 let marketsAnrPeriod: AnalystPeriod = '2Y';
 
 function pickAnrPeriod(screen: TextScreen, after: () => unknown) {
@@ -5570,7 +5755,11 @@ async function openMarketSecurity(symbol: string, back: () => unknown, up?: Up, 
   const source = marketsSource();
   const t0 = Date.now();
   // An absent capability record is inconclusive. Probe the route once on ticker open.
-  const company = lookup?.view !== 'chart' && companyCandidate(symbol) && !!source.company && mayOfferCompany(provider, providers);
+  // A spoken lookup opens what the watchlist opens, whichever word was used (Eugene, 2026-12-15: "show the entire
+  // page that I would normally get if I added it to my watchlist"). Only the starting page differs: "chart" keeps
+  // the watchlist's first page (the price chart), "page" starts on the company overview.
+  const startOverview = lookup?.view === 'page';
+  const company = companyCandidate(symbol) && !!source.company && mayOfferCompany(provider, providers);
   const active = () => current === owner && revision === moduleRevision && dataRevision === marketsRevision && (!lookup || lookup.active());
   const savedOf = (isCompany: boolean) => {
     const key = `${provider}:${isCompany ? 'company' : 'detail'}:${symbol}`;
@@ -5599,7 +5788,7 @@ async function openMarketSecurity(symbol: string, back: () => unknown, up?: Up, 
     const name = lookup?.name ?? quotes?.items.find(item => item.symbol === symbol)?.name;
     const label = quotes?.source ?? profile?.source ?? (provider === 'demo' ? tr('viaDemo') : provider === FMP ? FMP_SOURCE : provider === COMBINED ? COMBINED_SOURCE : provider);
     const identity: CompanyRead = { symbol, name, source: label, delayNote: quotes?.delayNote ?? profile?.delayNote, units: 'millions', asOf: '' };
-    return openMarketCompany(identity, provider, request, load, leave, opened, saved, savedOf, t0, lookup?.active);
+    return openMarketCompany(identity, provider, request, load, leave, opened, saved, savedOf, t0, lookup?.active, startOverview);
   }
   if (saved && 'detail' in saved) {
     return openMarketDetail(symbol, saved, force => load(false, undefined, true, force), leave, opened, request, t0, lookup && provider);
@@ -5610,13 +5799,13 @@ async function openMarketSecurity(symbol: string, back: () => unknown, up?: Up, 
   const kind = 'view' in first ? 'company' : first.daily ? 'daily' : first.intraday ? 'intraday' : 'quote';
   diag(formatMarketTiming(`${displaySymbol(symbol)} ${kind}`, null, Date.now() - t0), true, 'markets-ticker');
   if (!('view' in first)) return openMarketDetail(symbol, first, force => load(false, undefined, true, force), leave, opened, undefined, undefined, lookup && provider);
-  return openMarketCompany(first.view, provider, Promise.resolve(first), load, leave, opened, first, savedOf, t0, lookup?.active);
+  return openMarketCompany(first.view, provider, Promise.resolve(first), load, leave, opened, first, savedOf, t0, lookup?.active, startOverview);
 }
 
 async function openMarketCompany(identity: CompanyRead, provider: string, first: Promise<MarketSecurity>,
   load: (company: boolean, request?: Promise<MarketSecurity>, includeIntraday?: boolean, force?: boolean) => Promise<MarketSecurity>, back: () => unknown,
   opened: (result: MarketSecurity) => void, saved?: MarketSecurity, savedOf?: (isCompany: boolean) => MarketSecurity | undefined,
-  startedAt = Date.now(), lookupActive?: () => boolean) {
+  startedAt = Date.now(), lookupActive?: () => boolean, startOverview = false) {
   const symbol = identity.symbol, revision = marketsRevision;
   const notice = (message: string, result?: MarketSecurity): TickerScreen => {
     const company = companyScreenOf(identity, provider, result);
@@ -5631,9 +5820,11 @@ async function openMarketCompany(identity: CompanyRead, provider: string, first:
     ? companyScreenOf(saved.view, provider, saved)
     : notice(tr('marketsCompanyLoading', displaySymbol(symbol)));
   const overview = (ticker: TickerScreen) => Math.max(0, ticker.pages.findIndex(page => page.kind === 'overview'));
-  const screen: TextScreen = { kind: 'text', title: ' ', text: '', fine: companyFont(), offset: lookupActive ? overview(initialTicker) : 0, tickerView: initialTicker };
+  const screen: TextScreen = { kind: 'text', title: ' ', text: '', fine: companyFont(), offset: startOverview ? overview(initialTicker) : 0, tickerView: initialTicker };
   marketCompanyScreen = screen;
+  let shareCompany = hasSaved ? saved : undefined;
   let reading = true;
+  let followUps = 0; // reads after a refreshing answer (docs/markets.md 'Markets cache')
   const apply = async (request: Promise<MarketSecurity>, opening = false, savedMs: number | null = null, t0 = startedAt) => {
     try {
       const next = await request;
@@ -5645,11 +5836,21 @@ async function openMarketCompany(identity: CompanyRead, provider: string, first:
         return;
       }
       const company = 'view' in next ? companyScreenOf(next.view, provider, next) : notice(marketsErrorText(next.error), next);
+      shareCompany = 'view' in next ? next : undefined;
       company.pendingPage = screen.tickerView?.pendingPage;
       screen.tickerView = company;
-      if (opening && lookupActive) screen.offset = overview(company);
+      if (opening && startOverview) screen.offset = overview(company);
       await repaintTicker(screen);
       if (opening && current === screen) opened(next);
+      // The bridge answered its stored view and reads the changed blocks in the background: ask again shortly.
+      if (isRefreshing(next) && followUps < REFRESH_FOLLOW_TRIES) {
+        followUps++;
+        setTimeout(() => {
+          if (current !== screen || reading || revision !== marketsRevision) return;
+          reading = true;
+          void apply(load(true, undefined, true, false), false, null, Date.now());
+        }, REFRESH_FOLLOW_MS);
+      }
     } finally { reading = false; }
   };
   const refresh = () => {
@@ -5660,6 +5861,14 @@ async function openMarketCompany(identity: CompanyRead, provider: string, first:
   };
   const actions: NonNullable<TextScreen['menuActions']> = [
     { id: 1001, label: tr('refresh'), run: async up => { if (up) await show(screen); await refresh(); } },
+    { id: MARKETS_COMPANY_SHARE_ID, label: tr('shareDoc'), run: async up => {
+      const back = up ?? (() => showMarketTicker(screen, actions));
+      if (shareCompany) await openCompanyShare(shareCompany, provider, marketsAnrPeriod, back, async () => {
+        await showMarketTicker(screen, actions);
+        await companyShareTickerToast(screen);
+      });
+      else await show({ kind: 'text', title: tr('shareDoc'), text: tr(reading ? 'loadingShort' : 'marketsShareImageFailed'), onBack: back, onClick: back });
+    } },
     ...marketLookupActions(screen, symbol, lookupActive && provider),
     // The detail page's double-click restores the company page and its data time.
     { id: MARKETS_COMPANY_DETAIL_ID, label: tr('marketsCoDetail'), run: async up => {
@@ -5681,6 +5890,103 @@ async function openMarketCompany(identity: CompanyRead, provider: string, first:
   await showMarketTicker(screen, actions);
   const savedMs = hasSaved ? Date.now() - startedAt : null;
   await apply(first, true, savedMs, startedAt);
+}
+
+function companyShareDelivery(): CompanyShareDelivery {
+  const revision = connectionRevision;
+  const check = () => {
+    if (revision !== connectionRevision) throw new Error(tr('marketsShareConnectionChanged'));
+  };
+  return {
+    options: async () => {
+      check();
+      if (!demoConnection && !modules.includes('email') && !modules.includes('chat')) {
+        return { whatsapp: false, accounts: [], print: true };
+      }
+      const reply = await api.analysisShare.options();
+      check();
+      return { whatsapp: reply.whatsapp === true, accounts: reply.accounts ?? [], print: reply.print === true };
+    },
+    format: () => {
+      const saved = phonePrefs.get(COMPANY_SHARE_FORMAT_KEY);
+      return saved === 'images' || saved === 'text' ? saved : 'pdf';
+    },
+    remember: format => {
+      check();
+      phonePrefs.set(COMPANY_SHARE_FORMAT_KEY, format);
+      void prefs.set(COMPANY_SHARE_FORMAT_KEY, format).catch(error => diag((error as Error).message));
+    },
+    send: async (choice, format, report, sendId) => {
+      check();
+      if (!(await api.analysisShare.send({ target: choice.target, ...(choice.target === 'email' && { account: choice.account }),
+        format, report, sendId })).ok) throw new Error(tr('readerNotDone'));
+    },
+  };
+}
+
+let companyShareTickerToastTimer: ReturnType<typeof setTimeout> | undefined;
+async function companyShareTickerToast(screen: TextScreen) {
+  const mounted = glassesState.items;
+  const write = (content: string) => current === screen && glassesState.items === mounted
+    ? upgradeText(new TextContainerUpgrade({ ...MARKET_DRAW_STATUS, content })).catch(() => false)
+    : Promise.resolve(false);
+  clearTimeout(companyShareTickerToastTimer);
+  if (await write(tr('composeSent'))) {
+    companyShareTickerToastTimer = setTimeout(() => { void write(' '); }, 2300);
+  }
+}
+
+async function openCompanyShare(company: ShareCompany, provider: string, period: AnalystPeriod,
+  back: () => unknown, sent: () => Promise<void>) {
+  const delivery = companyShareDelivery();
+  const owner = current;
+  if (!owner) return;
+  let options: CompanyShareOptions;
+  try { options = await delivery.options(); }
+  catch (error) {
+    if (current === owner) await show({ kind: 'text', title: tr('shareDoc'), text: companyShareFailure(error), onBack: back, onClick: back });
+    return;
+  }
+  if (current !== owner) return;
+  const destinations = companyShareDestinations(options);
+  if (!destinations.length) {
+    await show({ kind: 'text', title: tr('shareDoc'), text: companyShareUnavailable(options).join('\n\n'), onBack: back, onClick: back });
+    return;
+  }
+  const formats = companyShareFormats(options.print);
+  let format = formats.includes(delivery.format()) ? delivery.format() : formats[0];
+  const attempts = companyShareAttempts(delivery, () => companyShareReport(document, company, provider, period));
+  const formatChoices = formats.length > 1 ? formats : [];
+  const firstDestination = formatChoices.length;
+  let sending = false;
+  const pickDestination = (selected = firstDestination, error?: string): Promise<void> => {
+    const heading = error ?? `${tr('shareDoc')} · ${companyShareFormatLabel(format)}`;
+    const labels = [...formatChoices.map(companyShareFormatLabel), ...destinations.map(companyShareLabel)];
+    return showTextPicker(owner, labels, selected, async i => {
+      if (sending) return;
+      if (i < firstDestination) {
+        try {
+          delivery.remember(formatChoices[i]);
+          format = formatChoices[i];
+          return pickDestination();
+        } catch (error) { return pickDestination(i, companyShareFailure(error)); }
+      }
+      const target = destinations[i - firstDestination];
+      if (!target || attempts.uncertain(target)) return;
+      sending = true;
+      const progress: TextScreen = { kind: 'text', title: tr('shareDoc'), text: companyShareLabel(target),
+        voice: true, voiceHint: tr('sending') };
+      try {
+        await show(progress);
+        await attempts.send(target, format);
+      } catch (error) {
+        if (current === progress) await pickDestination(i, companyShareFailure(error));
+        return;
+      } finally { sending = false; }
+      if (current === progress) await sent();
+    }, back, heading);
+  };
+  await pickDestination();
 }
 
 function marketLookupActions(screen: TextScreen, symbol: string, provider?: string): NonNullable<TextScreen['menuActions']> {
@@ -5717,6 +6023,7 @@ function marketLookupActions(screen: TextScreen, symbol: string, provider?: stri
 let marketPhoneOpening = 0;
 async function openMarketFromPhone(symbol: string, request?: Promise<MarketSecurity>) {
   if (!modules.includes('markets')) return;
+  void screenTimeout.activity();
   const opening = ++marketPhoneOpening;
   if (activeModule !== 'markets') await choosePhoneModule('markets');
   if (opening !== marketPhoneOpening || activeModule !== 'markets') return;
@@ -8186,6 +8493,7 @@ async function openWhenOpened(id: string, back: () => void, progress?: (note: st
 async function openLibraryFromPhone(root: string, path: string, progress?: (note: string) => void) {
   if (!modules.includes('reader')) throw new Error(tr('readerUnavailable'));
   const opened = await api.reader.open(root, path);
+  void screenTimeout.activity();
   cancelCapture?.();
   holding = false;
   if (current?.kind === 'text' && current.reader instanceof DocReader) await current.reader.flush();
@@ -8215,6 +8523,7 @@ async function uploadFile(file: { name: string; size: number; arrayBuffer(): Pro
 // A document open on the glasses saves its place first.
 async function openFromPhone(item: ReaderItem) {
   if (!modules.includes('reader')) throw new Error(tr('readerUnavailable'));
+  void screenTimeout.activity();
   cancelCapture?.();
   holding = false;
   if (current?.kind === 'text' && current.reader instanceof DocReader) await current.reader.flush();
@@ -8228,6 +8537,7 @@ async function openFromPhone(item: ReaderItem) {
 // AI Chat module, as a document tapped in the Reader card does.
 async function openAiFromPhone(id: string) {
   if (!modules.includes('ai')) return;
+  void screenTimeout.activity();
   cancelCapture?.();
   holding = false;
   if (current?.kind === 'text' && current.reader instanceof DocReader) await current.reader.flush();
@@ -8266,6 +8576,7 @@ async function openRowFromPhone(module: ListModule, key: string) {
   const list = lastLists[module];
   const index = list?.rowKeys?.indexOf(key) ?? -1;
   if (!list || index < 0 || module !== activeModule || !modules.includes(module)) throw new Error(tr('listRowGone'));
+  void screenTimeout.activity();
   cancelCapture?.();
   holding = false;
   if (current?.kind === 'text' && current.reader instanceof DocReader) await current.reader.flush();
@@ -8330,6 +8641,7 @@ async function toggleMailLabel(key: string, fromPhone = false) {
 
 async function applyMailFilter(storageKey: string, stored: string, fromPhone: boolean) {
   const revision = ++mailFilterRevision;
+  refreshHudFilter('mail');
   moduleCache.delete('email');
   positions.email.page = 0;
   phone?.render();
@@ -9270,6 +9582,7 @@ function previewGesture(g: PreviewGesture): PreviewAnswer | Promise<PreviewAnswe
   }
   const s = current;
   if (!s || isBlank(glassesState)) return;
+  void screenTimeout.activity();
   if (wakePrompt?.owner === s && !wakePrompt.closing) {
     if (g.kind === 'double') glassEvent(OsEventTypeList.DOUBLE_CLICK_EVENT);
     if (g.kind === 'hold') { previewHold = 'ring'; glassEvent(OsEventTypeList.LONG_PRESS_EVENT); }
@@ -9336,8 +9649,8 @@ function previewTap(s: Screen, at: GlassesPoint): PreviewAnswer {
   }
   // A page or a module on its way: the ring's click is ignored then too.
   if (s.paging || (s.module && modulePending)) return;
-  // A heading, or Extra dimming's title row: nothing to choose.
-  if (!listRowSelectable(s, row.index) || (s.dimmingSaved !== undefined && row.index < 1)) return;
+  // A heading, or Extra dimming / two-column picker's title row: nothing to choose.
+  if (!listRowSelectable(s, row.index) || ((s.dimmingSaved !== undefined || s.twoColLeftRows !== undefined) && row.index < 1)) return;
   if (s.selected !== row.index) {
     s.selected = row.index;
     if (s.module) { positions[s.module].cursor = row.index; phone?.renderLists(); }
@@ -9370,18 +9683,28 @@ function previewRow(s: SessionMenuScreen, at: GlassesPoint): { index: number; to
       height = NATIVE_LINE;
     }
   } else if (s.compat) {
-    // The compact menu and the native pickers: one text body, rows 27 px from its top (PICKER_TOP for a picker).
-    const plain = plainList(s);
-    const first = explicitPicker(s) ? PICKER_TOP : plain ? BODY.yPosition : 0;
-    const line = Math.floor((at.y - first) / PICKER_ROW_HEIGHT);
-    if (line < 0 || (plain && line >= plainListRows)) return;
-    top = first + line * PICKER_ROW_HEIGHT;
-    height = PICKER_ROW_HEIGHT;
-    index = plain ? plainListStart(s.selected ?? 0) + line : line;
-    // Extra dimming: the title, then two columns (Off-7 on the left, 8-14 on the right; compatibilityText).
-    if (s.dimmingSaved !== undefined && line >= 1) {
-      if (line > DIMMING_LEFT_ROWS) return;
-      if (at.x >= BODY.width / 2) index += DIMMING_LEFT_ROWS;
+    // Two-column picker: title in head, left column in body (x=0..284, y=32..284), right column in body-right (x=288..576, y=32..284).
+    if (s.twoColLeftRows !== undefined) {
+      const line = Math.floor((at.y - 32) / PICKER_ROW_HEIGHT);
+      if (line < 0 || line >= s.twoColLeftRows) return;
+      top = 32 + line * PICKER_ROW_HEIGHT;
+      height = PICKER_ROW_HEIGHT;
+      index = (at.x >= BODY.width / 2 ? 1 + s.twoColLeftRows : 1) + line;
+    } else {
+      // The compact menu and the native pickers: one text body, rows 27 px from its top (PICKER_TOP for a picker).
+      const plain = plainList(s);
+      const actionHead = wakeHomeOn() && s.dimmingSaved === undefined && (explicitPicker(s) || plain);
+      const first = actionHead ? 32 : explicitPicker(s) ? PICKER_TOP : plain ? BODY.yPosition : 0;
+      const line = Math.floor((at.y - first) / PICKER_ROW_HEIGHT);
+      if (line < 0 || (plain && line >= plainListRows)) return;
+      top = first + line * PICKER_ROW_HEIGHT;
+      height = PICKER_ROW_HEIGHT;
+      index = plain ? plainListStart(s.selected ?? 0) + line : line;
+      // Extra dimming: the title, then two columns (Off-7 on the left, 8-14 on the right; compatibilityText).
+      if (s.dimmingSaved !== undefined && line >= 1) {
+        if (line > DIMMING_LEFT_ROWS) return;
+        if (at.x >= BODY.width / 2) index += DIMMING_LEFT_ROWS;
+      }
     }
   } else {
     // A firmware list in BODY: the preview draws its items 27 px apart from BODY's top (the glasses scroll a long one
@@ -10134,11 +10457,13 @@ function showKeys(up?: Up, voice = false) {
   const back = current;
   if (!back || composing || (back.kind === 'text' && back.voice)) return;
   if (back.kind === 'text') back.reading = true;
-  const leave = () => {
-    if (up) { void Promise.resolve(up()).catch(e => diag((e as Error).message)); return; }
-    if (back.kind === 'list' && back.module) { void showModule(); return; }
+  // Returns the page change, so a spoken 'back' waits for it (2026-12-16: from a module list the list loads first, and
+  // 'back' on this page reported "Could not run command" before it had mounted).
+  const leave = (): Promise<unknown> => {
+    if (up) return Promise.resolve(up()).catch(e => diag((e as Error).message));
+    if (back.kind === 'list' && back.module) return Promise.resolve(showModule()).catch(e => diag((e as Error).message));
     if (back.kind === 'text') Object.assign(back, { reading: false });
-    void show(back).catch(e => diag((e as Error).message));
+    return show(back).catch(e => diag((e as Error).message));
   };
   return show({ kind: 'text', title: ' ', text: '', fine: smallFont, keysPage: true, keysVoice: voice, onBack: leave, onClick: leave });
 }
@@ -10746,9 +11071,99 @@ const MAX_REC_SEC = 60;
 
 const WAKE_WORD_KEY = 'wake-word-enabled';
 const WAKE_FOLLOW_UP_KEY = 'wake-follow-up';
+// "Wait for a command": 3, 5 (default), 10 or 15 s after the cue (wake-word.ts parseWakeWait).
+const WAKE_WAIT_KEY = 'wake-wait';
 const WAKE_IDLE_ANIM_KEY = 'wake-idle-anim';
+const POWER_LEVEL_SOUND_KEY = 'power-level-sound';
+const powerLevelSound = createPowerLevelSound(
+  () => typeof window.AudioContext === 'function' ? new window.AudioContext() : undefined,
+  line => powerSoundDiagnostic(line),
+);
+// Sound lines go to the phone diagnostics; during the 200M sequence also to the explosion log (and so the bridge log),
+// so a G2 run shows when and why the sound stopped next to the phase lines.
+function powerSoundDiagnostic(line: string) {
+  diag(line, true, POWER_LEVEL_SOUND_KEY);
+  if (powerSoundInExplosionLog) powerExplosionLog(line);
+}
+// From the sequence's build-up through its end phase (inclusive, so the final stop's reason is logged too).
+let powerSoundInExplosionLog = false;
+// Power level 200,000,000 (docs/power-explosion.md): overload, then the explosion, cancelled by 'exit', 'stop', 'back' or
+// 'cancel' without the wake word, or a ring double-click. The sequence covers the glasses through the screen timeout's
+// cover (screen-timeout.ts), so the app keeps painting its page underneath and that page comes back exactly.
+const powerExplosionSound = createPowerExplosionSound(() => powerLevelSound.context(), powerSoundDiagnostic);
+// Which sound plays when, from what the glasses have shown (power-level-explosion-sound.ts createPowerExplosionAudio).
+const powerExplosionAudio = createPowerExplosionAudio(
+  { start: () => powerLevelSound.start(POWER_LEVEL_MAX, POWER_BUILDUP_FRAME_MS), stopCommand: (fade, reason) => powerLevelSound.stopCommand(fade, reason) },
+  powerExplosionSound,
+);
+const powerExplosion = createPowerExplosion({
+  now: () => performance.now(),
+  sleep: ms => new Promise(resolve => setTimeout(resolve, ms)),
+  cover: layout => screenTimeout.cover(powerTakeoverPage(layout)),
+  async write(layout, index, pixels) {
+    const tile = TAKEOVER_TILES[layout][index];
+    const result = await screenTimeout.coverImage(new ImageRawDataUpdate({ containerID: tile.containerID,
+      containerName: tile.containerName, imageData: scaleGlassPixels(pixels, inkLevel) }));
+    return result === ImageRawDataUpdateResult.success;
+  },
+  uncover: restore => screenTimeout.uncover(restore),
+  phase: powerExplosionPhase,
+  buildupFrame: index => powerExplosionAudio.buildupShown(index),
+  shown: phase => powerExplosionAudio.shown(phase),
+  cancelExternal() {
+    cancelHudJarvisAnimations();
+    void clearWakeCaption(true, true);
+  },
+  log: powerExplosionLog,
+});
+// Phase lines go to the phone diagnostics, the console and the bridge log, so a G2 run can be lined up with the
+// bridge's [wake-word] capture lines (did the explosion sound reach the glasses microphone?).
+function powerExplosionLog(line: string) {
+  diag(line, true, 'power-explosion');
+  console.info(line);
+  if (!demoConnection) void api.diagPage(`[power-explosion] ${line}`).catch(() => {});
+}
+
+function powerTakeoverPage(layout: TakeoverLayout) {
+  const tiles = TAKEOVER_TILES[layout];
+  return new RebuildPageContainer({
+    containerTotalNum: 1 + tiles.length,
+    textObject: [new TextContainerProperty({ ...TAKEOVER_CAPTURE, content: ' ', textColor: 0, isEventCapture: 1 })],
+    imageObject: tiles.map(tile => new ImageContainerProperty({ ...tile })),
+  });
+}
+
+function powerExplosionPhase(phase: 'buildup' | 'explosion' | 'end', detail: { own: boolean; end?: string }) {
+  powerExplosionLog(`Power level explosion: ${phase}${detail.end ? ` (${detail.end})` : ''}`);
+  if (phase === 'buildup') {
+    // One cancel-only window for the whole run, with no wake word (wake-word.ts openWindow).
+    // The explosion's 10 s start when its first frame is on the glasses (up to POWER_FIRST_FRAME_GRACE_MS late).
+    wakeWord.openWindow(performance.now() + POWER_BUILDUP_MS + (detail.own ? 0 : POWER_EXTERNAL_BUILDUP_GRACE_MS)
+      + POWER_FIRST_FRAME_GRACE_MS + POWER_EXPLOSION_MS + 1000);
+    powerSoundInExplosionLog = true;
+    // Computing the 10 s of explosion samples takes a moment: after the first build-up frames are on their way.
+    setTimeout(() => { if (powerExplosion.active()) powerExplosionAudio.prepare(); }, 400);
+    powerExplosionAudio.phase(phase, detail);
+    return;
+  }
+  if (phase === 'explosion') {
+    // The build-up tone holds until the explosion's first frame is shown; then the boom starts (shown above).
+    powerExplosionAudio.phase(phase, detail);
+    // The HUD drew the build-up in its Jarvis panel: close it under the cover, so the restored page is the plain HUD.
+    if (!detail.own) void clearWakeCaption(true, true);
+    return;
+  }
+  powerExplosionAudio.phase(phase, detail);
+  powerSoundInExplosionLog = false;
+  wakeWord.closeWindow();
+}
+
+// Start the 200,000,000 sequence. ownBuildup false: the HUD's Jarvis panel animates the build-up and calls explode().
+function beginPowerExplosion(ownBuildup: boolean) {
+  if (powerExplosion.active()) return;
+  void powerExplosion.begin(ownBuildup)?.then(end => powerExplosionLog(`Power level explosion ended: ${end}`));
+}
 const WAKE_UNDERSTANDING_KEY = 'wake-understanding';
-const WAKE_CHAT_FALLBACK_KEY = 'wake-chat-fallback';
 let wakeUnderstanding: Understanding = 'local';
 let wakeIntentReady = false;
 let wakeJevReady = false;
@@ -10757,19 +11172,22 @@ let wakeJevField: KeyFieldHandle | undefined;
 let wakeJevBusy = false;
 let wakeJevReplacing = false;
 let wakeJevError = false;
-let wakeChatFallback = false;
 let wakeEnabled = false;
 let wakeIdleAnimOn = true;
 let wakeReady = false;
 let wakeFollowUpReady = false;
 let wakeFollowUpSeconds = parseWakeFollowUp(null);
+// The paired bridge paces a wake capture by the wait (capabilities.wakeWait, bridges after 1.0.394).
+let wakeWaitReady = false;
+let wakeWaitSeconds = parseWakeWait(null);
 let wakeFollowSeconds: number | undefined;
 let wakeFollowCaptionTimer: ReturnType<typeof setTimeout> | undefined;
 let wakeLastResult: { heard: string; result: string; until: number } | undefined;
 let wakeGlassesForeground: 'foreground' | 'background' | 'exited' = 'foreground';
 let wakeForegroundRevision = 0;
 let wakePageActive = true;
-let wakePhoneVisible = document.visibilityState !== 'hidden';
+let wakeLastPhoneVisible = document.visibilityState === 'visible';
+let wakePhoneRecheck: ReturnType<typeof setInterval> | undefined;
 type WakeTile = { id: number; name: string; x: number; y: number; w: number; h: number; base?: number[]; painted?: number[] };
 type WakeText = { id: number; name: string; before: string; painted: string };
 type WakeTarget = () => unknown;
@@ -10778,9 +11196,19 @@ const WAKE_LIST_HOME = { containerID: 9, containerName: 'jarvis-caption', xPosit
   width: WAKE_HOME_LIST_NATIVE.width, height: NATIVE_LINE + 1, content: ' ', paddingLength: 0, isEventCapture: 0 };
 const WAKE_TEXT_HOME = { containerID: 9, containerName: 'jarvis-caption', xPosition: WAKE_HOME_TEXT_NATIVE.x, yPosition: WAKE_HOME_TEXT_NATIVE.y,
   width: WAKE_HOME_TEXT_NATIVE.width, height: NATIVE_LINE + 1, content: ' ', paddingLength: 0, isEventCapture: 0 };
-const WAKE_RESULT_MS = 1500;
+// The native Jarvis popup (phase 3): a black bordered image behind a borderless text, both mounted unwritten.
+const JARVIS_POPUP_BACKING = { containerID: 10, containerName: 'jarvis-pop-bg', xPosition: JARVIS_POPUP.x, yPosition: JARVIS_POPUP.y,
+  width: JARVIS_POPUP.width, height: JARVIS_POPUP.height };
+const JARVIS_POPUP_TEXT = { containerID: 11, containerName: 'jarvis-pop', xPosition: JARVIS_POPUP.x, yPosition: JARVIS_POPUP.y,
+  width: JARVIS_POPUP.width, height: JARVIS_POPUP.height, content: ' ', paddingLength: JARVIS_POPUP_NATIVE.padding,
+  borderWidth: 0, isEventCapture: 0 };const WAKE_RESULT_MS = 1500;
 const WAKE_CHATTER_MS = 800;
-type WakeCaption = { page: typeof glassesState.items; edits: WakeText[]; tiles?: WakeTile[] };
+type WakeCaption = {
+  page: typeof glassesState.items; edits: WakeText[]; tiles?: WakeTile[];
+  menuPowerFallbackRevision?: number;
+  // The popup on screen (phase 3): pixel pages hold its frames in tiles; native pages hold whether the backing is written.
+  popup?: { kind: 'pixel' | 'native'; view: JarvisView; backing?: boolean };
+};
 let wakeCaption: WakeCaption | undefined;
 let wakeCaptionWrites = Promise.resolve();
 let wakeCaptionTimer: ReturnType<typeof setTimeout> | undefined;
@@ -10792,8 +11220,27 @@ let wakePrompt: { owner: Screen; module: GlassModule; page: typeof glassesState.
 type WakeChoice = { picker?: Screen; prompt: NonNullable<typeof wakePrompt>; timer?: ReturnType<typeof setTimeout>;
   run: (index: number, active: () => boolean) => Promise<boolean | void>; labels: string[] };
 let wakeChoice: WakeChoice | undefined;
+type WakePromptState = NonNullable<typeof wakePrompt>;
+const understandingName = { local: 'Ollama', jev: 'Jev', 'jev-openrouter': 'Jev Router' };
+let lastUnderstanding: { mode: ActiveUnderstanding; when: number; heard: string; ranking?: IntentRanking; failure?: IntentFailure } | undefined;
 
-const phoneWakeAvailable = () => wakeUnderstanding === 'openrouter' && !wakeReady && phoneAiAvailable()
+function wakeIntentProvider(mode: Understanding): IntentProvider | undefined {
+  if (mode === 'local' && wakeIntentReady) return request => api.wakeIntent(intentMessages(request), request.choices.map(choice => choice.id));
+  if (mode === 'jev-openrouter' && phoneAiAvailable()) return request => phoneAi.voiceIntent(request);
+  if (mode === 'jev' && wakeJevReady && wakeJevKey?.saved) {
+    const revision = connectionRevision;
+    return async request => {
+      const result = await api.wakeJev(request);
+      if (revision === connectionRevision && wakeJevKey) {
+        wakeJevKey.calls = Math.max(wakeJevKey.calls, result.calls);
+        renderWakeJevKey();
+      }
+      return result.result ?? readIntentFailure(result) ?? null;
+    };
+  }
+}
+
+const phoneWakeAvailable = () => wakeUnderstanding === 'jev-openrouter' && !wakeReady && phoneAiAvailable()
   && !['off', 'bridge'].includes(phoneAi.transcriber ?? '');
 
 function renderVoiceUnderstanding() {
@@ -10813,20 +11260,40 @@ function renderVoiceUnderstanding() {
     select.value = wakeUnderstanding === 'jev' && !wakeJevReady ? 'off' : wakeUnderstanding;
   }
   const unavailable = $('wake-jev-unavailable');
-  if (unavailable) unavailable.hidden = wakeJevReady;
+  if (unavailable) unavailable.hidden = wakeJevReady || wakeUnderstanding === 'jev-openrouter';
   const hint = $('wake-understanding-hint');
   if (hint) hint.textContent = tr(wakeUnderstanding === 'local'
     ? wakeIntentReady ? 'wakeIntentLocalHint' : 'wakeIntentLocalUnavailable'
-    : wakeUnderstanding === 'openrouter'
-      ? phoneAiAvailable() ? 'wakeIntentRouterHint' : 'wakeIntentRouterKey'
+    : wakeUnderstanding === 'jev-openrouter'
+      ? phoneAiAvailable() ? 'wakeIntentJevRouterHint' : 'wakeIntentJevRouterKey'
       : wakeUnderstanding === 'jev' && wakeJevReady ? 'wakeIntentJevHint' : 'wakeIntentOffHint');
+  const routerPrice = $('wake-jev-router-price');
+  if (routerPrice) routerPrice.hidden = wakeUnderstanding !== 'jev-openrouter';
+  renderLastUnderstanding();
   const talk = $('wake-phone-talk') as HTMLButtonElement | null;
   if (talk) {
     talk.hidden = !phoneWakeAvailable();
     talk.disabled = wakeWord.phase() !== 'idle' && wakeWord.phase() !== 'unavailable';
   }
-  const fallback = $('wake-chat-fallback') as HTMLInputElement | null;
-  if (fallback) fallback.disabled = wakeUnderstanding === 'off' || wakeUnderstanding === 'jev' && !wakeJevReady;
+}
+
+function recordUnderstanding(mode: ActiveUnderstanding, heard: string, result: { ranking?: IntentRanking; failure?: IntentFailure }) {
+  lastUnderstanding = { ...result, mode, when: Date.now(), heard: heard.trim().replace(/\s+/g, ' ').slice(0, 600) };
+  renderLastUnderstanding();
+}
+
+function renderLastUnderstanding() {
+  const row = $('wake-intent-last');
+  if (!row) return;
+  row.hidden = !lastUnderstanding;
+  if (!lastUnderstanding) return;
+  const { mode, when, heard, ranking, failure } = lastUnderstanding;
+  const reasons = { 'missing-key': 'wakeIntentNoKey', invalid: 'wakeIntentInvalid', timeout: 'wakeIntentTimeout',
+    unavailable: 'wakeIntentUnavailable', busy: 'wakeIntentBusy' } as const;
+  const detail = failure ? failure.reason === 'http' ? `HTTP ${failure.status}` : tr(reasons[failure.reason])
+    : ranking?.map(({ action, score }) => `${action ? wakeIntentLabel(action) : tr('wakeNotNavigation')} ${score}%`).join(' · ');
+  const time = new Intl.DateTimeFormat(getLang(), { hour: 'numeric', minute: '2-digit', second: '2-digit' }).format(when);
+  row.textContent = `${tr('wakeIntentLast')} · ${time} · ${understandingName[mode]} · “${heard}” · ${detail ?? tr('wakeIntentInvalid')}`;
 }
 
 function renderWakeJevKey() {
@@ -10924,29 +11391,45 @@ function writeWakeHome(item: MirrorState['items'][number] | undefined, content: 
   return upgradeText(new TextContainerUpgrade({ containerID: item.id, containerName: item.name, content }));
 }
 
+// The full standby label where it fits, else the short one (wake-targets.ts standbyForRoom).
+function wakeStandbyForRoom(maxPx: number, measure: (s: string) => number): string {
+  return standbyForRoom(tr('wakeStandby'), tr('wakeStandbyShort'), maxPx, measure);
+}
+const wakeStandbyLabels = () => ({ full: tr('wakeStandby'), short: tr('wakeStandbyShort') });
+
 function wakeInitialHomeContent(screen: Screen | null): string {
   if (!wakeHomeOn() || wakeWord.phase() !== 'listening' || !screen) return ' ';
   if (screen.kind === 'list') {
     if (hideListWakeHome(screen)) return ' ';
-    return wakeCentered('Jarvis', Math.min(222, wakeListHomeRoom(screen)));
+    const room = Math.min(256, wakeListHomeRoom(screen));
+    return wakeCentered(wakeStandbyForRoom(room, glassWidth), room);
   }
   if (screen.kind === 'text' && screen.reader && !screen.fine && !screen.voice) {
-    // Fixed bottom-middle column/pixel slot centered in WAKE_HOME_TEXT_SLOT_NATIVE (x254..322),
+    // Fixed bottom-middle column/pixel slot centered in WAKE_HOME_TEXT_SLOT_NATIVE (x216..360),
     // independent of left status/progress text length and right page counter.
-    const jarvisW = glassWidth('Jarvis');
+    const label = tr('wakeStandbyShort');
+    const jarvisW = glassWidth(label);
     const targetX = WAKE_HOME_TEXT_SLOT_NATIVE.x + Math.floor((WAKE_HOME_TEXT_SLOT_NATIVE.width - jarvisW) / 2);
     const offset = Math.max(0, targetX - WAKE_TEXT_HOME.xPosition);
-    return ' '.repeat(Math.floor(offset / glassWidth(' '))) + 'Jarvis';
+    return ' '.repeat(Math.floor(offset / glassWidth(' '))) + label;
   }
   return ' ';
 }
 
 function applyFineTextWakeHome(tiles: number[][], s: TextScreen, _page: number): number[][] {
   if (!wakeHomeOn() || wakeWord.phase() !== 'listening' || !s.fine || !s.reader) return tiles;
-  return paintPixelTextWakeHome(tiles, s.fine, 'Jarvis', '', inkByte(INK_MAX), true, true);
+  return paintPixelTextWakeHome(tiles, s.fine, tr('wakeStandbyShort'), '', inkByte(INK_MAX), true, true);
 }
 let wakeCue: Promise<void> | undefined;
 let wakeCueRevision = 0;
+// The time each step of the current spoken command took after its transcript (ms), for the timing line.
+let wakeWorkTimings: Record<string, number> = {};
+function timeWakeWork<T>(stage: string, work: Promise<T>): Promise<T> {
+  const start = performance.now();
+  const done = () => { wakeWorkTimings[stage] = (wakeWorkTimings[stage] ?? 0) + performance.now() - start; };
+  void work.then(done, done);
+  return work;
+}
 const wakePageLoads = new Set<Promise<unknown>>();
 let wakeHoldPending = false;
 let wakeDictationRequests = 0;
@@ -10984,6 +11467,10 @@ function closeManualMic() {
   });
 }
 
+// The transcriber prompt when no screen is mounted yet (voice-funnel.ts): the module names and the always-valid commands,
+// so the first utterance after the wake word is biased too. Free dictation (AI Chat text, mail replies) never uses it.
+const WAKE_DEFAULT_COMMANDS: ReadonlySet<string> = new Set(['coding', 'email', 'chat', 'reader', 'ai', 'markets', 'hud', 'menu', 'recent', 'commands']);
+
 const wakeWord = createWakeWord({
   mic: wakeMic,
   packet: (...args) => api.wakeWord(...args),
@@ -10991,16 +11478,17 @@ const wakeWord = createWakeWord({
     await wakeCue;
     if (!wakeReady && !pcm.some(sample => sample !== 0)) return '';
     const prompt = wakeChoice ? wakeVocabulary(new Set(['stop']), wakeChoice.labels.length)
-      : wakePrompt ? wakeVocabulary(wakeIntentScreen(wakePrompt).commands, wakePrompt.targets.length) : undefined;
+      : wakeVocabulary(wakePrompt ? wakeIntentScreen(wakePrompt).commands : WAKE_DEFAULT_COMMANDS, wakePrompt?.targets.length ?? 0);
     return (wakeReady ? (await api.transcribe(pcm, 'en', preview ? 1600 : 25_000, prompt)).text
       : await wakeDeadline(phoneAi.transcribe(pcm, prompt), 25_000, 'Phone transcription timed out')).trim();
   },
-  followUpMs: () => wakeFollowUpReady ? wakeChoice ? 12_000 : wakeFollowUpSeconds * 1000 : 0,
+  followUpMs: () => wakeChoice ? 12_000 : wakeFollowUpReady ? wakeFollowUpSeconds * 1000 : 0,
+  waitMs: () => wakeWaitReady ? wakeWaitSeconds * 1000 : 0,
   followTick: updateWakeFollowCaption,
   caption: text => {
     const ready = wakeCue;
     void ready?.then(() => {
-      if (ready === wakeCue && wakePrompt && (wakeWord.phase() === 'command' || wakeWord.phase() === 'followup')) void showWakeCaption(text);
+      if (ready === wakeCue && wakePrompt && (wakeWord.phase() === 'command' || wakeWord.phase() === 'followup')) void showWakeCaption({ phase: 'heard', words: text });
     }).catch(() => {});
   },
   phaseChanged: wakePhaseChanged,
@@ -11011,11 +11499,15 @@ const wakeWord = createWakeWord({
     diag(line, true, 'wake-word');
     console.info(line);
   },
-  timing: (command, stages) => {
-    const line = `Hey Jarvis ${command ? wakeCommandLabel(command).replaceAll(' ', '-') : 'unmatched'} ${Object.entries(stages)
-      .map(([stage, ms]) => `${stage}=${ms.toFixed(1)}ms`).join(' ')}`;
+  // One line per command, also in the bridge log (2026-12-16): the wake stages from wake-word.ts, then the work the
+  // command did (wakeWorkTimings: understand) and the transcript.
+  timing: (command, stages, heard) => {
+    const line = wakeTimingLine(command, stages, wakeWorkTimings, heard);
+    const logged = wakeTimingLine(command, stages, wakeWorkTimings, heard, false);
+    wakeWorkTimings = {};
     diag(line, true, 'wake-word-timing');
     console.info(line);
+    if (!demoConnection) void api.diagPage(logged).catch(() => {});
   },
 });
 const wakeBattery = createWakeBattery(async () => {
@@ -11050,7 +11542,7 @@ const batteryLog = createBatteryRecorder({
       foreground: wakeGlassesForeground === 'foreground' && current !== null && !disconnected,
       jarvis: wakeEnabled,
       listening: phase === 'listening' || phase === 'followup',
-      visible: wakePhoneVisible && wakePageActive,
+      visible: document.visibilityState === 'visible' && wakePageActive,
       worn: status?.isWearing ?? null,
       charging: status?.isCharging ?? null,
       inCase: status?.isInCase ?? null,
@@ -11143,13 +11635,14 @@ function wakeForeground() {
 }
 function wakeForegroundPause(): Key | undefined {
   if (wakeGlassesForeground === 'exited') return 'wakePausedAppClosed';
-  if (!wakePhoneVisible) return 'wakePausedPhoneHidden';
+  if (document.visibilityState !== 'visible') return 'wakePausedPhoneHidden';
   if (!wakePageActive) return 'wakePausedPageHidden';
   if (wakeGlassesForeground === 'background') return 'wakePausedGlassesBackground';
 }
 function setWakeGlassesForeground(state: typeof wakeGlassesForeground, cause: string) {
   if (wakeGlassesForeground === state) return;
   wakeGlassesForeground = state;
+  hudHome.feed.syncLive();
   diag(`Hey Jarvis foreground: glasses ${state} (${cause})`, true);
 }
 function confirmWakeForeground(cause: string, revision = wakeForegroundRevision) {
@@ -11157,12 +11650,33 @@ function confirmWakeForeground(cause: string, revision = wakeForegroundRevision)
   // A real exit ends the session even if the host drains more input or writes.
   if (revision !== wakeForegroundRevision || wakeGlassesForeground !== 'background') return;
   setWakeGlassesForeground('foreground', cause);
-  reconcileWakeWord();
+  reconcileWakeWord(cause);
 }
 function setWakePageActive(active: boolean, cause: string) {
   if (wakePageActive === active) return;
   wakePageActive = active;
+  hudHome.feed.syncLive();
   diag(`Hey Jarvis foreground: page ${active ? 'shown' : 'hidden'} (${cause})`, true);
+}
+function refreshWakePhoneForeground(cause: string, pageShown = false) {
+  const visible = document.visibilityState === 'visible';
+  const visibilityChanged = wakeLastPhoneVisible !== visible;
+  wakeLastPhoneVisible = visible;
+  // A visible reading alone after pagehide can be stale. Require a new visible
+  // edge or direct evidence from the phone page before clearing that pause.
+  const pageResumed = !wakePageActive && visible && cause !== 'pagehide' && (visibilityChanged || pageShown);
+  if (pageResumed) wakePageActive = true;
+  if (visibilityChanged || pageResumed) {
+    hudHome.feed.syncLive();
+    const state = visibilityChanged ? `phone ${visible ? 'visible' : 'hidden'}` : 'page shown';
+    diag(`Hey Jarvis foreground: ${state} (${cause})`, true);
+  }
+}
+function checkWakePhoneInteraction(event: Event) {
+  if (!event.isTrusted) return;
+  const onStatus = event.target === $('wake-status');
+  if (!onStatus && wakeLastPhoneVisible === (document.visibilityState === 'visible') && wakePageActive) return;
+  reconcileWakeWord(onStatus ? 'status tap' : event.type, true);
 }
 function wakeGlassesDisconnected(status = glassesStatus) {
   return status?.connectType === DeviceConnectType.Connecting || status?.connectType === DeviceConnectType.Disconnected
@@ -11177,7 +11691,8 @@ function wakePauseReason(): Key | undefined {
   if (holding || wakeHoldPending || wakeDictationRequests || manualMicClosing || recording || cancelCapture || composing
     || (current.kind === 'text' && current.voice)) return 'wakePausedBusy';
 }
-function reconcileWakeWord() {
+function reconcileWakeWord(cause = 'foreground check', pageShown = false) {
+  refreshWakePhoneForeground(cause, pageShown);
   if (headMotionSession && motionPause(headMotionSession.mounting)) {
     const previous = stopHeadMotionTest();
     if (previous) current = headMotionRestore = previous;
@@ -11188,10 +11703,19 @@ function reconcileWakeWord() {
     if (current === previous) resumeHeadMotionPage(previous);
   }
   syncHeadMotionHud();
-  const allowed = wakeEnabled && wakeReady && !wakePauseReason();
+  const pause = wakePauseReason();
+  const allowed = wakeEnabled && wakeReady && !pause;
   wakeWord.update(allowed);
-  if (wakePauseReason() && !wakeReady && wakeWord.phase() !== 'idle') wakeWord.interrupt();
-  if (wakeChoice && wakePauseReason()) void finishWakeChoice(wakeChoice, -1);
+  if (pause && !wakeReady && wakeWord.phase() !== 'idle') wakeWord.interrupt();
+  if (wakeChoice && pause) void finishWakeChoice(wakeChoice, -1);
+  if (wakeEnabled && wakeReady && (pause === 'wakePausedPhoneHidden' || pause === 'wakePausedPageHidden')) {
+    wakePhoneRecheck ??= setInterval(() => {
+      if (wakeLastPhoneVisible !== (document.visibilityState === 'visible')) reconcileWakeWord('paused timer');
+    }, 2000);
+  } else if (wakePhoneRecheck !== undefined) {
+    clearInterval(wakePhoneRecheck);
+    wakePhoneRecheck = undefined;
+  }
   const mode = wakeBattery.mode();
   if ((mode === 'on' && !allowed) || (mode === 'off' && (wakeEnabled || !wakeForeground() || wakeGlassesDisconnected() || glassesAway()))) {
     wakeBattery.interrupt();
@@ -11206,19 +11730,21 @@ function renderWakeStatus() {
   const phase = wakeWord.phase();
   const manual = phoneWakeAvailable() && phase !== 'idle';
   const listening = phase === 'listening' || phase === 'followup';
-  const follow = phase === 'followup' && wakeFollowSeconds !== undefined ? wakeFollowLabel(wakeFollowSeconds) : tr('wakeListening');
+  const statusText = phase === 'followup'
+    ? (wakeFollowSeconds !== undefined ? wakeFollowLabel(wakeFollowSeconds) : tr('wakeFollowNext'))
+    : tr('wakeStandby');
   const badge = $('wake-indicator');
   if (badge) {
     badge.hidden = !listening && phase !== 'command' && phase !== 'transcribing';
-    badge.textContent = listening ? follow
-      : tr(phase === 'command' ? 'wakeSpeak' : 'transcribing');
+    badge.textContent = listening ? statusText
+      : tr(phase === 'command' ? 'wakeAwake' : 'transcribing');
   }
   const note = $('wake-status');
   if (note) {
     note.hidden = !wakeEnabled && !manual;
     note.classList.toggle('wake-alert', phase === 'unavailable' || wakeEnabled && !manual && (!wakeReady || phase === 'idle'));
-    note.textContent = listening ? follow : tr(!wakeReady && !manual || phase === 'unavailable' ? 'wakeUnavailable'
-      : phase === 'command' ? 'wakeSpeak'
+    note.textContent = listening ? statusText : tr(!wakeReady && !manual || phase === 'unavailable' ? 'wakeUnavailable'
+      : phase === 'command' ? 'wakeAwake'
       : phase === 'transcribing' ? 'transcribing' : phase === 'starting' ? 'connConnecting' : wakePauseReason() ?? 'wakePaused');
   }
   renderWakeBattery();
@@ -11283,7 +11809,8 @@ function wakeListNumbers(screen: SessionMenuScreen, add: (run: WakeTarget, label
   };
   if (screen.readerTabChoice !== undefined) { addTabs(); return numbered; }
   const first = !screen.fine && screen.compat && plainList(screen) ? plainListStart(screen.selected ?? 0) : 0;
-  const rows = screen.dimmingSaved !== undefined ? screen.items.length : screen.fine ? fineListLayout(screen.fine).rows
+  const rows = (screen.dimmingSaved !== undefined || screen.twoColLeftRows !== undefined) ? screen.items.length
+    : screen.fine ? fineListLayout(screen.fine).rows
     : first || plainList(screen) ? plainListRows : 10;
   for (let row = first; row < Math.min(first + rows, screen.items.length); row++) {
     if (row === 1 && tabs) {
@@ -11300,7 +11827,15 @@ function wakeListNumbers(screen: SessionMenuScreen, add: (run: WakeTarget, label
 }
 
 function wakeNativeText(screen: SessionMenuScreen, numbered: WakeListNumbers): [string, string][] {
-  if (screen.compat) return [[BODY.containerName, compatibilityText(screen, screen.selected, numbered)]];
+  if (screen.compat) {
+    if (screen.twoColLeftRows !== undefined) {
+      return [
+        [BODY.containerName, twoColColumnText(screen, 0, screen.selected, numbered)],
+        [PICKER_RIGHT.containerName, twoColColumnText(screen, 1, screen.selected, numbered)],
+      ];
+    }
+    return [[BODY.containerName, compatibilityText(screen, screen.selected, numbered)]];
+  }
   const result: [string, string][] = [];
   if (numbered.rows.has(0)) result.push([HEAD.containerName, wakeHead(screen.pickHead ?? rowZeroText(screen), numbered.rows.get(0))]);
   if (numbered.rows.size || numbered.tabs.size) result.push([BODY.containerName,
@@ -11405,47 +11940,66 @@ function queueWakeCaption(write: () => Promise<void>) {
   return wakeCaptionWrites;
 }
 
-function wakePageRightCounter(screen: TextScreen): string {
-  if (!screen.reader) return '';
-  if (screen.fine) {
-    const page = screen.offset ?? 0;
-    const where = screen.refreshing ? tr('refreshing') : tr('pageCounter', page + 1, readerLayout(screen).length);
-    return documentLocation(screen, page, text => fineCells(text, screen.fine!) <= fineLayout(screen.fine!).columns) ?? where;
-  }
-  return readerHint(screen, screen.reportedSeconds, true).trim();
+// The HUD panel draws the shared view: row 1 the state, row 2 the newest words, and the right tag ("LIVE" while
+// listening, the seconds in the follow-up window).
+function hudStateFor(view: JarvisView): HudJarvisState {
+  const state = hudJarvisStateOf(view);
+  const right = view.phase === 'followup' ? (view.right ?? '').toUpperCase()
+    : state.mode === 'live' && !state.status ? 'LIVE' : '';
+  return { ...state, right: right || undefined };
 }
 
-function formatWakeHomeText(heard: string, result: string | undefined, maxPx: number, measure: (s: string) => number, actionHint = ''): string {
-  const status = result?.replace(/\s+/g, ' ').trim();
-  const message = heard.trim().replace(/\s+/g, ' ');
-  if (!message && !status) {
-    const idle = actionHint ? `Jarvis · ${actionHint}` : `Jarvis · ${tr('wakeSpeak')}`;
-    return clipToWidth(idle, maxPx, measure);
-  }
-  if (!message && status) {
-    // Follow-up countdown ('Listening · 8s' -> 'Jarvis · 8s') or plain status ('Not a command' -> 'Jarvis: Not a command').
-    const prefix = status.startsWith('·') || /^\d/.test(status) || status.startsWith('…') ? 'Jarvis · ' : 'Jarvis: ';
-    const clean = status.replace(/^·\s*/, '');
-    return clipToWidth(prefix + clean, maxPx, measure);
-  }
-  const label = 'Jarvis: ';
-  const suffix = status ? ` · ${status}` : '';
-  const room = maxPx - measure(label + suffix);
-  if (room >= measure('aaa…')) {
-    return clipToWidth(label + clipToWidth(message, room, measure) + suffix, maxPx, measure);
-  }
-  return clipToWidth(label + (status || message), maxPx, measure);
+// The pixel font of the popup on a pixel-drawn page: the page's own font, else the reader or list font the user chose
+// for pixel pages, else Terminus (Markets detail, help pages).
+function jarvisPopupFont(owner: Screen | null): FineFont {
+  if (owner?.fine) return owner.fine;
+  if (readerText !== 'native') return readerText;
+  if (listText !== 'native') return listText;
+  return 'terminus';
 }
 
-function clearWakeCaption(restoreSteady = true) {
+// Close the native popup: its backing image cannot be removed in place (docs/jarvis-popup-spike.md section 2), so the
+// same screen is rebuilt; the screen object keeps its scroll position and selection, and the rebuilt page mounts the
+// popup containers unwritten again. A live wake prompt (follow-up window) gets its numbered targets painted again.
+async function closeNativeJarvisPopup(owner: Screen) {
+  const prompt = wakePrompt?.owner === owner && !wakePrompt.closing ? wakePrompt : undefined;
+  // show() leaves a screen with a live wake prompt alone; the prompt is reopened on the rebuilt page below.
+  if (prompt) { prompt.closing = true; wakePrompt = undefined; }
+  await show(owner, false, true);
+  if (!prompt || current !== owner || wakePrompt) return;
+  const phase = wakeWord.phase();
+  if (phase !== 'command' && phase !== 'followup') return;
+  const fresh: WakePromptState = { owner, module: prompt.module, page: glassesState.items, tiles: [], texts: [],
+    targets: [], targetLabels: [], writes: Promise.resolve() };
+  wakePrompt = fresh;
+  fresh.writes = paintWakeTargets(fresh);
+  await fresh.writes.catch(error => diag((error as Error).message));
+}
+
+function clearWakeCaption(restoreSteady = true, immediate = false) {
+  // During the power level explosion the sound belongs to the sequence (powerExplosionAudio): closing the HUD's Jarvis
+  // panel under the explosion cover must not stop it. Before 2026-12-16 this cut the 200M build-up tone at the start of
+  // the explosion phase, before the explosion was on the glasses.
+  if (!powerExplosion.active()) powerLevelSound.stopCommand(0, 'wake caption cleared');
   clearTimeout(wakeCaptionTimer);
   clearTimeout(wakeChatterTimer);
+  wakeCaptionPending = undefined;
   return queueWakeCaption(async () => {
     const caption = wakeCaption;
     wakeCaption = undefined;
     if (!caption || glassesState.items !== caption.page) return;
     const owner = current;
-    // Restore any temporarily yielded text containers (VOICE / HINT on native text pages).
+    if (caption.popup?.kind === 'native' && owner) {
+      if (caption.popup.backing) {
+        await closeNativeJarvisPopup(owner);
+        return;
+      }
+      const popText = caption.page.find(item => item.name === JARVIS_POPUP_TEXT.containerName);
+      if (popText?.kind === 'text' && popText.content.trim()) {
+        await upgradeText(new TextContainerUpgrade({ containerID: popText.id, containerName: popText.name, content: ' ' }));
+      }
+    }
+    // Restore the native slot texts this caption changed.
     for (const edit of caption.edits.reverse()) {
       if (glassesState.items !== caption.page) return;
       if (edit.name === WAKE_LIST_HOME.containerName) continue;
@@ -11469,7 +12023,7 @@ function clearWakeCaption(restoreSteady = true) {
         owner.twinWakeNumbered = false;
         const animator = ensureTwinFastAnimator(owner);
         const stayListening = restoreSteady && wakeHomeOn() && wakeWord.phase() === 'listening';
-        if (wasOpen && stayListening) {
+        if (wasOpen && stayListening && !immediate) {
           const closeFrames = hudBands().closeSteps.map(p =>
             hudHome.renderFastBox({ jarvis: twinJarvisFrameOf(owner, { mode: 'listening' }, p, true), numbered: false, userLevel: inkLevel }));
           animator.animate(closeFrames, { frameMs: hudBands().frameMs });
@@ -11514,29 +12068,39 @@ function clearWakeCaption(restoreSteady = true) {
           const styleId = hudHome.style().id;
           const hideIdle = hudJarvisHideWhenIdle(styleId);
           const frameMs = hudJarvisFrameMs(styleId);
+          const closeSteps = hudJarvisCloseSteps(styleId);
+          const standbyLabel = tr('wakeStandby');
+          const stayListening = restoreSteady && wakeHomeOn() && wakeWord.phase() === 'listening';
           if (hideIdle) {
             animator.stopLoop();
             jarvisLoopMode = undefined;
-            if (wasOpen && restoreSteady) {
+            if (wasOpen && restoreSteady && !immediate) {
               const closeFrames = [
-                pickTile(hudHome.paintJarvis(bases, { mode: 'live', text: '' }, VECTOR_LEDGER_JARVIS_CLOSE_STEPS[0], inkLevel, false, ++jarvisIrisFrame, true)),
+                pickTile(hudHome.paintJarvis(bases, { mode: 'live', text: '' }, closeSteps[0], inkLevel, false, ++jarvisIrisFrame, true, standbyLabel, tr('wakeStandbyShort'))),
                 cleanBase2,
               ];
               animator.animate(closeFrames, { frameMs });
             } else {
               animator.sendImmediate(cleanBase2);
             }
-          } else if (wasOpen && restoreSteady && wakeHomeOn() && wakeWord.phase() === 'listening') {
-            const closeFrames = VECTOR_LEDGER_JARVIS_CLOSE_STEPS.map(p => {
+          } else if (wasOpen && !immediate && stayListening) {
+            const closeFrames = closeSteps.map(p => {
               const f = wakeIdleAnimOn ? ++jarvisIrisFrame : 0;
-              return pickTile(hudHome.paintJarvis(bases, { mode: 'listening' }, p, inkLevel, false, f, wakeIdleAnimOn));
+              return pickTile(hudHome.paintJarvis(bases, { mode: 'listening' }, p, inkLevel, false, f, wakeIdleAnimOn, standbyLabel, tr('wakeStandbyShort')));
             });
             animator.animate(closeFrames, { frameMs });
+          } else if (wasOpen && !immediate && restoreSteady && closeSteps.length > 2) {
+            const shrinkFrames = closeSteps.filter(p => p > 0).map(p =>
+              pickTile(hudHome.paintJarvis(bases, { mode: 'listening' }, p, inkLevel, false, ++jarvisIrisFrame, false, standbyLabel, tr('wakeStandbyShort'))));
+            shrinkFrames.push(cleanBase2);
+            animator.stopLoop();
+            jarvisLoopMode = undefined;
+            animator.animate(shrinkFrames, { frameMs });
           } else {
             animator.stopLoop();
             jarvisLoopMode = undefined;
-            const target2 = restoreSteady && wakeHomeOn() && wakeWord.phase() === 'listening'
-              ? pickTile(hudHome.paintJarvis(bases, { mode: 'listening' }, 0, inkLevel, false, wakeIdleAnimOn ? jarvisIrisFrame : 0, wakeIdleAnimOn))
+            const target2 = stayListening
+              ? pickTile(hudHome.paintJarvis(bases, { mode: 'listening' }, 0, inkLevel, false, wakeIdleAnimOn ? jarvisIrisFrame : 0, wakeIdleAnimOn, standbyLabel, tr('wakeStandbyShort')))
               : cleanBase2;
             animator.sendImmediate(target2);
           }
@@ -11588,33 +12152,36 @@ function paintWakeSteadyHome() {
   });
 }
 
-function showWakeCaption(heard: string, result?: string, expires = false, dim = false) {
+// One Jarvis frame on the surface on screen (phase 3 of docs/jarvis-navigation.md). The HUD draws it in its style's
+// panel; every other surface opens the centred popup (pixel pages paint it into their tiles, native pages write the
+// pre-mounted backing image and text). The follow-up countdown without words stays in the small standby slot.
+let wakeCaptionPending: object | undefined;
+function showWakeCaption(view: JarvisView, expires = false) {
+  if (powerExplosion.active()) return Promise.resolve();
   clearTimeout(wakeCaptionTimer);
   const owner = current, page = glassesState.items;
-  const actionHint = wakePrompt?.owner === owner ? wakePrompt.actionHint ?? '' : '';
+  const hint = view.phase === 'awake' && wakePrompt?.owner === owner ? wakePrompt.actionHint ?? '' : '';
+  const shown: JarvisView = hint ? { ...view, hint } : view;
+  const request = {};
+  wakeCaptionPending = request;
   return queueWakeCaption(async () => {
+    // Coalesce transcript updates: a newer frame queued behind this one replaces it (a G2 tile write takes ~150 ms).
+    if (wakeCaptionPending !== request) return;
+    wakeCaptionPending = undefined;
     if (current !== owner || glassesState.items !== page) return;
     if (owner?.kind === 'list' && hideListWakeHome(owner)) return;
     if (owner?.kind === 'text' && owner.hud && owner.hudPage !== page) return;
     const caption: WakeCaption = wakeCaption?.page === page ? wakeCaption : wakeCaption = { page, edits: [] };
+    const armExpiry = () => {
+      if (expires) wakeCaptionTimer = setTimeout(() => { if (wakeCaption === caption) void clearWakeCaption(); }, WAKE_RESULT_MS);
+    };
+    const hud = owner?.kind === 'text' && !!owner.hud;
 
     // 0. Two-band HUD caption animation updates only the fast image container.
     if (owner?.kind === 'text' && owner.hud && isTwoBandHud(owner)) {
       const fastImg = page.find(item => item.kind === 'image' && item.name === 'hud-fast');
       if (fastImg?.kind === 'image' && fastImg.data) {
-        const msg = heard.trim().replace(/\s+/g, ' ');
-        const st = result?.replace(/\s+/g, ' ').trim();
-        const isFollow = wakeWord.phase() === 'followup' && !msg;
-        const rightTag = isFollow && wakeFollowSeconds !== undefined
-          ? wakeFollowSecondsUnit(wakeFollowSeconds).toUpperCase()
-          : !expires && !st ? 'LIVE' : undefined;
-        const body = msg ? (st ? `${msg} · ${st}` : msg) : (isFollow ? (dim ? '…' : tr('wakeListening')) : st ?? tr('wakeSpeak'));
-        const jarvisState: HudJarvisState = {
-          mode: isFollow ? 'followup' : expires ? 'final' : 'live',
-          text: body,
-          right: rightTag,
-          dim,
-        };
+        const jarvisState = hudStateFor(shown);
         owner.twinJarvisState = jarvisState;
         owner.twinJarvisBeat = (owner.twinJarvisBeat ?? 0) + 1;
         const animator = ensureTwinFastAnimator(owner);
@@ -11633,37 +12200,27 @@ function showWakeCaption(heard: string, result?: string, expires = false, dim = 
         }
         caption.tiles = [{ ...fastImg, base: Array.from(fastImg.data), painted: finalFast }];
         syncTwinIrisLoop();
-        if (expires) wakeCaptionTimer = setTimeout(() => { if (wakeCaption === caption) void clearWakeCaption(); }, WAKE_RESULT_MS);
+        armExpiry();
         return;
       }
     }
 
-    // 1. Pixel pages (pixel lists, pixel text pages, Markets detail, HUD)
-    const customHud = owner?.kind === 'text' && !!owner.hud && isCustomTileHud();
+    // 1. Pixel pages (HUD, pixel lists and readers, Markets detail, help and utility pages)
+    const customHud = hud && isCustomTileHud();
     const captionDefs = customHud ? hudTileDefs() : FINE_TILE_IDS;
     const images = captionDefs.map(tile => page.find(item => item.name === tile.containerName));
     if (images.every(img => img?.kind === 'image' && img.data)) {
       const fineImgs = images as (Extract<typeof page[number], { kind: 'image' }> & { data: number[] })[];
       const oldMap = new Map((caption.tiles ?? []).map(t => [t.name, t]));
+      // The latest underlying frame: a tile still showing what this caption painted keeps its base; a tile the page
+      // repainted since is the new base.
       const bases = fineImgs.map(img => {
         const old = oldMap.get(img.name);
         return old?.painted && sameWakePixels(img.data, old.painted) ? old.base! : Array.from(img.data);
       });
       let nextTiles: number[][] | undefined;
       if (owner?.kind === 'text' && owner.hud) {
-        const msg = heard.trim().replace(/\s+/g, ' ');
-        const st = result?.replace(/\s+/g, ' ').trim();
-        const isFollow = wakeWord.phase() === 'followup' && !msg;
-        const rightTag = isFollow && wakeFollowSeconds !== undefined
-          ? wakeFollowSecondsUnit(wakeFollowSeconds).toUpperCase()
-          : !expires && !st ? 'LIVE' : undefined;
-        const body = msg ? (st ? `${msg} · ${st}` : msg) : (isFollow ? (dim ? '…' : tr('wakeListening')) : st ?? tr('wakeSpeak'));
-        const jarvisState: HudJarvisState = {
-          mode: isFollow ? 'followup' : expires ? 'final' : 'live',
-          text: body,
-          right: rightTag,
-          dim,
-        };
+        const jarvisState = hudStateFor(shown);
         // The animator serializes the iris tile and the steady Prism companion tile.
         if (isSingleTileJarvis(owner)) {
           owner.singleTileJarvisState = jarvisState;
@@ -11673,7 +12230,7 @@ function showWakeCaption(heard: string, result?: string, expires = false, dim = 
             const clean = singleTileJarvisBases(owner);
             const painted = showPrismJarvis(owner, page, jarvisState);
             caption.tiles = [2, 3].map(i => ({ ...fineImgs[i], base: clean[i], painted: painted[i] }));
-            if (expires) wakeCaptionTimer = setTimeout(() => { if (wakeCaption === caption) void clearWakeCaption(); }, WAKE_RESULT_MS);
+            armExpiry();
             return;
           }
           const jIdx = singleTileJarvisIndex();
@@ -11693,7 +12250,7 @@ function showWakeCaption(heard: string, result?: string, expires = false, dim = 
             owner.singleTileJarvisOpen = true;
             const openFrames = VECTOR_LEDGER_JARVIS_OPEN_STEPS.map(p => {
               const f = jarvisState.mode === 'final' ? 0 : ++jarvisIrisFrame;
-              return pickTile(hudHome.paintJarvis(cleanFull, jarvisState, p, inkLevel, false, f, true));
+              return pickTile(hudHome.paintJarvis(cleanFull, jarvisState, p, inkLevel, false, f, true, tr('wakeStandby'), tr('wakeStandbyShort')));
             });
             finalTile2 = openFrames[openFrames.length - 1];
             animator.animate(openFrames, { frameMs });
@@ -11703,29 +12260,29 @@ function showWakeCaption(heard: string, result?: string, expires = false, dim = 
               animator.stopLoop();
               jarvisLoopMode = undefined;
             }
-            finalTile2 = pickTile(hudHome.paintJarvis(cleanFull, jarvisState, 1, inkLevel, false, f, true));
+            finalTile2 = pickTile(hudHome.paintJarvis(cleanFull, jarvisState, 1, inkLevel, false, f, true, tr('wakeStandby'), tr('wakeStandbyShort')));
             animator.sendImmediate(finalTile2);
           }
           syncSingleTileJarvisLoop();
           caption.tiles = [{ ...fineImgs[jIdx], base: owner.jarvisBaseTile2 ?? cleanMounted[jIdx], painted: finalTile2 }];
-          if (expires) wakeCaptionTimer = setTimeout(() => { if (wakeCaption === caption) void clearWakeCaption(); }, WAKE_RESULT_MS);
+          armExpiry();
           return;
         }
-        const painted = hudHome.paintJarvis(customHud ? composeHudTiles(bases, captionDefs) : bases, jarvisState, undefined, inkLevel);
+        const painted = hudHome.paintJarvis(customHud ? composeHudTiles(bases, captionDefs) : bases, jarvisState, undefined, inkLevel, false, undefined, undefined, tr('wakeStandby'), tr('wakeStandbyShort'));
         nextTiles = customHud ? sliceHudTiles(painted, captionDefs) : painted;
-      } else if (owner?.kind === 'list' && owner.fine) {
-        const line = formatWakeHomeText(heard, result, 256, fineMeasure(owner.fine));
-        nextTiles = paintPixelListWakeHome(bases, owner.fine, line, inkByte(), dim, inkLevel);
-      } else if (owner?.kind === 'text' && owner.tickerView) {
-        const line = formatWakeHomeText(heard, result, 560, s => s.length * 6, actionHint);
-        nextTiles = paintMarketWakeHome(bases, line, inkByte(), dim, false, inkLevel);
-      } else if (owner?.kind === 'text' && owner.fine && owner.reader) {
-        const right = wakePageRightCounter(owner);
-        const layout = fineLayout(owner.fine);
-        const unit = Math.round(layout.textWidth / layout.columns);
-        const avail = Math.max(40, layout.textWidth - (right ? (fineCells(right, owner.fine) + 1) * unit : 0));
-        const line = formatWakeHomeText(heard, result, avail, fineMeasure(owner.fine), actionHint);
-        nextTiles = paintPixelTextWakeHome(bases, owner.fine, line, right, inkByte(), dim, false, inkLevel);
+      } else if (shown.phase === 'followup' && !shown.words) {
+        // The follow-up countdown stays in the small standby slot; painting it over the bases also closes a popup.
+        caption.popup = undefined;
+        const text = followupSlotText(shown);
+        if (owner?.kind === 'list' && owner.fine) nextTiles = paintPixelListWakeHome(bases, owner.fine, text, inkByte(), !!shown.dim, inkLevel);
+        else if (owner?.kind === 'text' && owner.tickerView) nextTiles = paintMarketWakeHome(bases, text, inkByte(), !!shown.dim, true, inkLevel);
+        else if (owner?.kind === 'text' && owner.fine && owner.reader) nextTiles = paintPixelTextWakeHome(bases, owner.fine, text, '', inkByte(), !!shown.dim, true, inkLevel);
+        else nextTiles = bases;
+      } else {
+        const font = jarvisPopupFont(owner);
+        const lines = jarvisPopupLines(shown, JARVIS_POPUP_PIXEL_TEXT.width, fineMeasure(font));
+        nextTiles = paintJarvisPopupTiles(bases, lines, font, inkByte(), inkLevel, !!shown.dim);
+        caption.popup = { kind: 'pixel', view: shown };
       }
       if (nextTiles) {
         const updated: WakeTile[] = [];
@@ -11738,80 +12295,157 @@ function showWakeCaption(heard: string, result?: string, expires = false, dim = 
             if (outcome === ImageRawDataUpdateResult.success) updated.push({ ...img, base: bases[i], painted: nextTiles[i] });
             else if (prev) updated.push(prev);
           } else if (prev) {
-            updated.push(prev);
+            updated.push({ ...prev, base: bases[i], painted: nextTiles[i] });
+          } else {
+            updated.push({ ...img, base: bases[i], painted: nextTiles[i] });
           }
         }
         caption.tiles = updated;
       }
-      if (expires) wakeCaptionTimer = setTimeout(() => { if (wakeCaption === caption) void clearWakeCaption(); }, WAKE_RESULT_MS);
+      armExpiry();
       return;
     }
 
-    // 2. Native pages (lists/Action Menu: Row 0 middle; text pages: bottom status bar)
+    // 2. Native pages: the pre-mounted popup (black bordered image + borderless text); the slot keeps standby and the
+    // follow-up countdown.
     const homeItem = page.find(item => item.name === WAKE_LIST_HOME.containerName);
-    if (!homeItem || homeItem.kind !== 'text') return;
-    const isNativeReader = owner?.kind === 'text' && !!owner.reader && !owner.fine && !owner.voice;
-    if (isNativeReader) {
-      // Yield VOICE and shorten HINT to Pg X/Y once per active caption (body lines 1..9 & head stay 100% untouched!).
-      const voiceItem = page.find(item => item.kind === 'text' && item.name === VOICE.containerName);
-      if (voiceItem?.kind === 'text' && voiceItem.content.trim() && !caption.edits.some(e => e.name === VOICE.containerName)) {
-        const before = voiceItem.content;
-        if (await upgradeText(new TextContainerUpgrade({ containerID: voiceItem.id, containerName: voiceItem.name, content: ' ' }))) {
-          caption.edits.push({ id: voiceItem.id, name: voiceItem.name, before, painted: ' ' });
-        }
+    const popText = page.find(item => item.name === JARVIS_POPUP_TEXT.containerName);
+    const popImage = page.find(item => item.name === JARVIS_POPUP_BACKING.containerName);
+    if (shown.phase === 'followup' && !shown.words) {
+      if (caption.popup?.kind === 'native' && caption.popup.backing && owner) {
+        wakeCaption = undefined;
+        await closeNativeJarvisPopup(owner);
+        if (current === owner) void showWakeCaption(shown, expires);
+        return;
       }
-      const hintItem = page.find(item => item.kind === 'text' && item.name === HINT.containerName);
-      if (hintItem?.kind === 'text' && !caption.edits.some(e => e.name === HINT.containerName)) {
-        const compact = readerHint(owner, owner.reportedSeconds, true);
-        if (compact !== hintItem.content) {
-          const before = hintItem.content;
-          if (await upgradeText(new TextContainerUpgrade({ containerID: hintItem.id, containerName: hintItem.name, content: compact }))) {
-            caption.edits.push({ id: hintItem.id, name: hintItem.name, before, painted: compact });
-          }
-        }
+      if (homeItem?.kind !== 'text') return;
+      const room = owner?.kind === 'text' && owner.reader && !owner.fine && !owner.voice ? WAKE_HOME_TEXT_SLOT_NATIVE.width : wakeListHomeRoom(owner);
+      const slot = clipToWidth(followupSlotText(shown), room, glassWidth);
+      const content = owner?.kind === 'text' && owner.reader && !owner.fine && !owner.voice ? wakeSlotCentered(slot) : wakeCentered(slot, room);
+      const before = homeItem.content;
+      if (content !== before && await upgradeText(new TextContainerUpgrade({ containerID: homeItem.id, containerName: homeItem.name, content }))) {
+        const existing = caption.edits.find(e => e.name === homeItem.name);
+        if (existing) existing.painted = content;
+        else caption.edits.push({ id: homeItem.id, name: homeItem.name, before, painted: content });
       }
+      armExpiry();
+      return;
     }
-    if (current !== owner || glassesState.items !== page) return;
-    const maxPx = isNativeReader
-      ? Math.max(120, VOICE.width - (glassWidth(readerHint(owner, owner.reportedSeconds, true).trim()) + 14))
-      : wakeListHomeRoom(owner);
-    const content = formatWakeHomeText(heard, result, maxPx, glassWidth, isNativeReader ? actionHint : '');
+    if (popText?.kind === 'text' && popImage?.kind === 'image') {
+      if (!(caption.popup?.kind === 'native' && caption.popup.backing)) {
+        const outcome = await glassesTransport.updateImageRawData(new ImageRawDataUpdate({ containerID: popImage.id,
+          containerName: popImage.name, imageData: jarvisPopupBacking(inkByte(), inkLevel) }), page);
+        if (outcome !== ImageRawDataUpdateResult.success) return;
+        caption.popup = { kind: 'native', view: shown, backing: true };
+      }
+      if (current !== owner || glassesState.items !== page) return;
+      const content = jarvisPopupLines(shown, JARVIS_POPUP_NATIVE.maxPx, glassWidth, JARVIS_POPUP_NATIVE.lines).join('\n');
+      if (popText.content !== content) await upgradeText(new TextContainerUpgrade({ containerID: popText.id, containerName: popText.name, content }));
+      if (caption.popup) caption.popup.view = shown;
+      armExpiry();
+      return;
+    }
+    // A native page without room for the popup keeps one line in its slot.
+    if (homeItem?.kind !== 'text') return;
+    const room = owner?.kind === 'text' && owner.reader && !owner.fine && !owner.voice ? VOICE.width - 14 : wakeListHomeRoom(owner);
+    const content = jarvisOneLine(shown, room, glassWidth);
     const before = homeItem.content;
     if (content !== before && await upgradeText(new TextContainerUpgrade({ containerID: homeItem.id, containerName: homeItem.name, content }))) {
       const existing = caption.edits.find(e => e.name === homeItem.name);
       if (existing) existing.painted = content;
       else caption.edits.push({ id: homeItem.id, name: homeItem.name, before, painted: content });
     }
-    if (expires) wakeCaptionTimer = setTimeout(() => { if (wakeCaption === caption) void clearWakeCaption(); }, WAKE_RESULT_MS);
+    armExpiry();
   });
+}
+
+// The standby slot of a native reader, centred on x 288 (wakeInitialHomeContent uses the same placement).
+function wakeSlotCentered(label: string): string {
+  const targetX = WAKE_HOME_TEXT_SLOT_NATIVE.x + Math.floor((WAKE_HOME_TEXT_SLOT_NATIVE.width - glassWidth(label)) / 2);
+  const offset = Math.max(0, targetX - WAKE_TEXT_HOME.xPosition);
+  return ' '.repeat(Math.floor(offset / glassWidth(' '))) + label;
 }
 
 function wakeFollowSecondsUnit(seconds: number) {
   return new Intl.NumberFormat(getLang(), { style: 'unit', unit: 'second', unitDisplay: 'narrow' }).format(seconds);
 }
 
+// The follow-up window needs no wake word: it asks for the next command (Eugene, 2026-12-16), never "Listening".
 function wakeFollowLabel(seconds: number) {
-  return `${tr('wakeListening')} · ${wakeFollowSecondsUnit(seconds)}`;
+  return `${tr('wakeFollowNext')} ${wakeFollowSecondsUnit(seconds)}`;
 }
 
-function runPowerLevelEasterEgg(owner: TextScreen, value: number) {
+type HudMenuPower = { owner: TextScreen; timer: ReturnType<typeof setTimeout> };
+let pendingHudMenuPower: HudMenuPower | undefined;
+let hudForegroundRepaint: { owner: TextScreen; ready: Promise<void> } | undefined;
+let powerLevelStarting = false;
+
+function queueHudMenuPower(owner: TextScreen) {
+  clearTimeout(pendingHudMenuPower?.timer);
+  const pending: HudMenuPower = { owner, timer: setTimeout(() => {
+    // Some hosts never send FOREGROUND_ENTER after the menu click. If a repaint did
+    // arrive and is still mounting, its completion owns the start.
+    void readerWrites.then(() => {
+      if (hudForegroundRepaint?.owner !== owner) return startHudMenuPower(pending, wakeForegroundRevision);
+    }).catch(e => diag((e as Error).message));
+  }, 400) };
+  pendingHudMenuPower = pending;
+}
+
+function startHudMenuPower(pending: HudMenuPower, fallbackRevision?: number) {
+  if (pendingHudMenuPower !== pending) return;
+  pendingHudMenuPower = undefined;
+  clearTimeout(pending.timer);
+  return startPowerLevelScan(pending.owner, { menu: { fallbackRevision } });
+}
+
+async function startPowerLevelScan(owner: Screen, options: {
+  force?: boolean;
+  active?: () => boolean;
+  menu?: { fallbackRevision?: number };
+  announce?: (result: string) => void;
+  keyboard?: boolean;
+} = {}): Promise<boolean> {
+  if (current !== owner || powerLevelStarting || powerExplosion.active() || options.active?.() === false) return false;
+  powerLevelStarting = true;
+  try {
+    const value = await nextPowerLevelReading(options.force);
+    // A late foreground event can start remounting the HUD while the fallback reads phone storage.
+    if (options.menu && hudForegroundRepaint?.owner === owner) await hudForegroundRepaint.ready;
+    if (current !== owner || options.active?.() === false) return false;
+    if (owner.kind === 'text' && owner.hud && (options.menu || isTwoBandHud(owner)
+      || isSingleTileJarvis(owner) && hudJarvisSupportsPower(hudHome.style().id))) {
+      await runPowerLevelEasterEgg(owner, value, options.menu?.fallbackRevision);
+    } else if (value === POWER_LEVEL_MAX) {
+      // On any other surface, the takeover draws the build-up too.
+      wakeLastResult = undefined;
+      void clearWakeCaption();
+      beginPowerExplosion(true);
+    } else if (options.keyboard && !wakeHomeOn() && !(owner.kind === 'text' && owner.hud)) {
+      // Native pages can omit the Jarvis caption when wake is off. Use the HUD's scan there.
+      await showHud();
+      if (current?.kind === 'text' && current.hud) await runPowerLevelEasterEgg(current, value);
+    } else {
+      const formatted = value.toLocaleString('en-US');
+      const label = value >= POWER_LEVEL_OVERLOAD ? `POWER LEVEL ${formatted} · OVERLOAD` : `POWER LEVEL ${formatted}`;
+      if (options.announce) options.announce(label);
+      else void showWakeResult('', label);
+    }
+    return true;
+  } finally {
+    powerLevelStarting = false;
+  }
+}
+
+function runPowerLevelEasterEgg(owner: TextScreen, value: number, menuPowerFallbackRevision?: number) {
   clearTimeout(wakeCaptionTimer);
   const page = glassesState.items;
   return queueWakeCaption(async () => {
     if (current !== owner || glassesState.items !== page || owner.hudPage !== page) return;
-    if (!isSingleTileJarvis(owner) || !hudJarvisSupportsPower(hudHome.style().id)) return;
-    const customHud = isCustomTileHud();
-    const defs = customHud ? hudTileDefs() : FINE_TILE_IDS;
-    const images = defs.map(tile => page.find(item => item.name === tile.containerName));
-    if (!images.every(img => img?.kind === 'image' && img.data)) return;
-    const fineImgs = images as (Extract<typeof page[number], { kind: 'image' }> & { data: number[] })[];
-    const jIdx = singleTileJarvisIndex();
-    const cleanMounted = fineImgs.map((img, i) => (i === jIdx && owner.jarvisBaseTile2 ? owner.jarvisBaseTile2 : Array.from(img.data)));
-    owner.jarvisBaseTile2 ??= cleanMounted[jIdx];
-    const cleanFull = customHud ? composeHudTiles(cleanMounted, defs) : cleanMounted;
-    const pickTile = (painted: number[][]) => (customHud ? sliceHudTiles(painted, defs)[jIdx] : painted[2]);
-    const frameMs = hudJarvisFrameMs(hudHome.style().id);
-    const timeline = buildPowerLevelTimeline(value);
+    const styleId = hudHome.style().id;
+    // The run's frames, pace and length come from the one plan the phone's run uses too (power-level-explosion.ts).
+    const plan = powerLevelRunPlan(value, isTwoBandHud(owner) ? hudBands().frameMs : hudJarvisFrameMs(styleId));
+    const timeline = plan.timeline;
     const stateAt = (index: number): HudJarvisState => {
       const f = timeline[index];
       return {
@@ -11827,37 +12461,110 @@ function runPowerLevelEasterEgg(owner: TextScreen, value: number) {
       };
     };
     const finalState = stateAt(timeline.length - 1);
+    const explodes = value >= POWER_LEVEL_MAX;
+    const scheduleAutoHide = (caption: WakeCaption) => {
+      if (explodes) { powerExplosion.explode(); return; }
+      powerLevelSound.stopCommand(0, 'power level scan finished');
+      if (wakeCaption === caption && current === owner && glassesState.items === page) {
+        clearTimeout(wakeCaptionTimer);
+        wakeCaptionTimer = setTimeout(() => { if (wakeCaption === caption) void clearWakeCaption(); }, POWER_LEVEL_HOLD_MS);
+      }
+    };
+
+    if (isTwoBandHud(owner)) {
+      const fastImg = page.find(item => item.kind === 'image' && item.name === 'hud-fast');
+      if (!fastImg || fastImg.kind !== 'image' || !fastImg.data) { if (explodes) beginPowerExplosion(true); return; }
+      if (explodes) beginPowerExplosion(false);
+      owner.twinJarvisOpen = true;
+      owner.twinJarvisState = finalState;
+      const caption: WakeCaption = wakeCaption?.page === page ? wakeCaption : wakeCaption = { page, edits: [] };
+      caption.menuPowerFallbackRevision = menuPowerFallbackRevision;
+      caption.tiles = [{ ...fastImg, base: Array.from(fastImg.data) }];
+      const animator = ensureTwinFastAnimator(owner);
+      animator.stopLoop();
+      twinLoopMode = undefined;
+      animator.noteExternalTile(Array.from(fastImg.data));
+      const frameMs = plan.frameMs;
+      const soundFrame = powerLevelSound.start(value, frameMs);
+      animator.animate({
+        length: timeline.length,
+        at: index => {
+          owner.twinJarvisBeat = (owner.twinJarvisBeat ?? 0) + 1;
+          const tile = hudHome.renderFastBox({
+            jarvis: twinJarvisFrameOf(owner, stateAt(index), 1, true),
+            numbered: false,
+            userLevel: inkLevel,
+          });
+          if (caption.tiles?.[0]) caption.tiles[0].painted = tile;
+          return tile;
+        },
+      }, { frameMs, onComplete: () => scheduleAutoHide(caption), onShown: index => soundFrame?.(index) });
+      return;
+    }
+
+    // A HUD with no power readout still explodes at 200M, with the takeover's own build-up.
+    if (!isSingleTileJarvis(owner) || !hudJarvisSupportsPower(styleId)) { if (explodes) beginPowerExplosion(true); return; }
+    const customHud = isCustomTileHud();
+    const defs = customHud ? hudTileDefs() : FINE_TILE_IDS;
+    const images = defs.map(tile => page.find(item => item.name === tile.containerName));
+    if (!images.every(img => img?.kind === 'image' && img.data)) { if (explodes) beginPowerExplosion(true); return; }
+    if (explodes) beginPowerExplosion(false);
+    const fineImgs = images as (Extract<typeof page[number], { kind: 'image' }> & { data: number[] })[];
+    const jIdx = singleTileJarvisIndex();
+    const cleanMounted = fineImgs.map((img, i) => (i === jIdx && owner.jarvisBaseTile2 ? owner.jarvisBaseTile2 : Array.from(img.data)));
+    owner.jarvisBaseTile2 ??= cleanMounted[jIdx];
+    const prism = styleId === 'prism-chassis';
+    if (prism) {
+      owner.prismJarvisBase3 ??= Array.from(fineImgs[3].data);
+      cleanMounted[3] = owner.prismJarvisBase3;
+    }
+    const cleanFull = customHud ? composeHudTiles(cleanMounted, defs) : cleanMounted;
+    const pickTile = (painted: number[][]) => (customHud ? sliceHudTiles(painted, defs)[jIdx] : painted[2]);
+    const frameMs = plan.frameMs;
+    const wasOpen = !!owner.singleTileJarvisOpen;
     owner.singleTileJarvisOpen = true;
     owner.singleTileJarvisState = finalState;
     const caption: WakeCaption = wakeCaption?.page === page ? wakeCaption : wakeCaption = { page, edits: [] };
-    caption.tiles = [{ ...fineImgs[jIdx], base: cleanMounted[jIdx] }];
+    caption.menuPowerFallbackRevision = menuPowerFallbackRevision;
+    caption.tiles = prism
+      ? [2, 3].map(i => ({ ...fineImgs[i], base: cleanMounted[i] }))
+      : [{ ...fineImgs[jIdx], base: cleanMounted[jIdx] }];
     const animator = ensureSingleTileJarvisAnimator(owner);
     animator.stopLoop();
     jarvisLoopMode = undefined;
     animator.noteExternalTile(fineImgs[jIdx].data);
+    let lastPrismRight: number[] | undefined;
+    const expandCurve = [0.28, 0.58, 0.85];
+    const standbyLabel = tr('wakeStandby');
+    const soundFrame = powerLevelSound.start(value, frameMs);
     // Lazy frame rendering: skips dropped intermediate frames without paying render cost or lagging behind ~10 s.
     animator.animate({
       length: timeline.length,
       at: index => {
-        const tile = pickTile(hudHome.paintJarvis(cleanFull, stateAt(index), 1, inkLevel, false, ++jarvisIrisFrame, true));
-        if (caption.tiles?.[0]) caption.tiles[0].painted = tile;
+        const progress = !wasOpen && index < expandCurve.length ? expandCurve[index] : 1;
+        const painted = hudHome.paintJarvis(cleanFull, stateAt(index), progress, inkLevel, false, ++jarvisIrisFrame, true, standbyLabel, tr('wakeStandbyShort'));
+        const tile = pickTile(painted);
+        if (prism) {
+          owner.prismJarvisCaption2 = tile;
+          if (caption.tiles?.[0]) caption.tiles[0].painted = tile;
+          if (caption.tiles?.[1]) caption.tiles[1].painted = painted[3];
+          if (!lastPrismRight || !sameWakePixels(lastPrismRight, painted[3])) {
+            lastPrismRight = painted[3];
+            queueHudQuadrant(animator, owner, page, 3, painted[3]);
+          }
+        } else if (caption.tiles?.[0]) {
+          caption.tiles[0].painted = tile;
+        }
         return tile;
       },
-    }, {
-      frameMs,
-      onComplete: () => {
-        if (wakeCaption === caption && current === owner && glassesState.items === page) {
-          clearTimeout(wakeCaptionTimer);
-          wakeCaptionTimer = setTimeout(() => { if (wakeCaption === caption) void clearWakeCaption(); }, POWER_LEVEL_HOLD_MS);
-        }
-      },
-    });
+    // The sound steps with the frames the glasses have shown (write acknowledged), not the ones being drawn.
+    }, { frameMs, onComplete: () => scheduleAutoHide(caption), onShown: index => soundFrame?.(index) });
   });
 }
 
 function showWakeResult(heard: string, result: string) {
   wakeLastResult = { heard, result, until: performance.now() + WAKE_RESULT_MS };
-  return showWakeCaption(heard, result, true);
+  return showWakeCaption({ phase: 'result', words: heard, result }, true);
 }
 
 function showWakeFollowChatter() {
@@ -11865,8 +12572,7 @@ function showWakeFollowChatter() {
   wakeLastResult = undefined;
   wakeChatterUntil = performance.now() + WAKE_CHATTER_MS;
   const seconds = wakeFollowSeconds;
-  const tag = seconds !== undefined ? `… · ${wakeFollowSecondsUnit(seconds)}` : '…';
-  void showWakeCaption('', tag, false, true);
+  void showWakeCaption({ phase: 'followup', dim: true, right: seconds !== undefined ? wakeFollowSecondsUnit(seconds) : '' });
   wakeChatterTimer = setTimeout(() => {
     wakeChatterUntil = 0;
     if (wakeWord.phase() === 'followup' && wakeFollowSeconds !== undefined) updateWakeFollowCaption(wakeFollowSeconds);
@@ -11877,19 +12583,19 @@ function updateWakeFollowCaption(seconds?: number) {
   clearTimeout(wakeFollowCaptionTimer);
   wakeFollowSeconds = seconds;
   renderWakeStatus();
-  if (seconds === undefined) return;
+  if (seconds === undefined || powerExplosion.active()) return;
   const ready = wakeCue;
   void ready?.then(() => {
     if (ready !== wakeCue || wakeWord.phase() !== 'followup' || wakeFollowSeconds !== seconds) return;
     const result = wakeLastResult;
     const remaining = (result?.until ?? 0) - performance.now();
     if (result && remaining > 0) {
-      void showWakeCaption(result.heard, result.result);
+      void showWakeCaption({ phase: 'result', words: result.heard, result: result.result });
       wakeFollowCaptionTimer = setTimeout(() => updateWakeFollowCaption(seconds), Math.ceil(remaining));
     } else if (wakeChatterUntil > performance.now()) {
-      void showWakeCaption('', `… · ${wakeFollowSecondsUnit(seconds)}`, false, true);
+      void showWakeCaption({ phase: 'followup', dim: true, right: wakeFollowSecondsUnit(seconds) });
     } else {
-      void showWakeCaption('', `· ${wakeFollowSecondsUnit(seconds)}`);
+      void showWakeCaption({ phase: 'followup', state: tr('wakeFollowNext'), right: wakeFollowSecondsUnit(seconds) });
     }
   }).catch(() => {});
 }
@@ -11905,8 +12611,26 @@ async function closeWakePrompt(prompt: NonNullable<typeof wakePrompt>, keepCapti
   if (!keepCaption && prompt.owner === current && current.kind === 'list' && current.fine) void paintWakeSteadyHome();
 }
 
+// A pixel popup drawn over numbered tiles holds the numbered frame as its base. Hand it the clean frame instead, so the
+// popup's next frame and its close restore the page without the numbers (the marks under the box are not visible
+// until then).
+function rebaseJarvisPopup(prompt: WakePromptState) {
+  return queueWakeCaption(async () => {
+    const caption = wakeCaption;
+    if (!caption || caption.page !== prompt.page || caption.popup?.kind !== 'pixel') return;
+    for (const tile of prompt.tiles) {
+      const entry = caption.tiles?.find(t => t.name === tile.name);
+      if (entry?.base && tile.painted && tile.base && sameWakePixels(entry.base, tile.painted)) {
+        entry.base = tile.base;
+        tile.painted = undefined;
+      }
+    }
+  });
+}
+
 async function clearWakeMarks(prompt: NonNullable<typeof wakePrompt>) {
   const isMounted = () => current === prompt.owner && glassesState.items === prompt.page;
+  await rebaseJarvisPopup(prompt);
   if (prompt.owner.kind === 'text' && prompt.owner.hud && hudHome.style().id === 'prism-chassis') {
     if (isMounted()) {
       const state = prompt.owner.singleTileJarvisState
@@ -11944,7 +12668,18 @@ async function clearWakeMarks(prompt: NonNullable<typeof wakePrompt>) {
 }
 
 function wakePhaseChanged(phase: WakePhase) {
+  // The power level explosion's cancel window: no prompt, numbers or popup on the page underneath (it is restored as
+  // it was), only the phone's status line.
+  if (powerExplosion.active()) {
+    if (phase !== 'followup' && phase !== 'command') { wakeCueRevision++; wakeCue = undefined; }
+    clearTimeout(wakeFollowCaptionTimer);
+    clearTimeout(wakeChatterTimer);
+    renderWakeStatus();
+    return;
+  }
   const openingCue = phase === 'command' || phase === 'followup';
+  // Restore before Jarvis targets and the transcribed command use the mounted page.
+  const restored = phase === 'command' ? screenTimeout.activity() : undefined;
   if (phase !== 'followup') {
     clearTimeout(wakeFollowCaptionTimer);
     clearTimeout(wakeChatterTimer);
@@ -11969,7 +12704,13 @@ function wakePhaseChanged(phase: WakePhase) {
     const pending = Promise.allSettled([...wakePageLoads, pageBuilds, sessionCursorWrites, readerWrites, listTileWrites]);
     const revision = ++wakeCueRevision;
     const opening = (async () => {
-      if (wakeCaption && phase === 'command') await clearWakeCaption(false);
+      if (restored) await restored;
+      // A native popup still open on this page (the acknowledgement of a repeated wake word) is reused by the new
+      // command window: closing it would rebuild the page only to open it again. Pixel popups close first, because the
+      // numbered tiles are painted from the page's current pixels.
+      const keepNativePopup = wakeCaption?.popup?.kind === 'native' && wakeCaption.page === glassesState.items;
+      if (keepNativePopup) clearTimeout(wakeCaptionTimer);
+      else if (wakeCaption && phase === 'command') await clearWakeCaption(false);
       await wakeDeadline(pending, 12_000, 'Previous page load timed out');
       if (revision !== wakeCueRevision || !current) return;
       const owner = current;
@@ -11995,7 +12736,11 @@ function wakePhaseChanged(phase: WakePhase) {
       wakePrompt = prompt;
       prompt.writes = paintWakeTargets(prompt);
       await prompt.writes;
-      if (wakePrompt === prompt && wakeWord.phase() === 'command') void showWakeCaption('');
+      if (wakePrompt === prompt && wakeWord.phase() === 'command') {
+        // Right after an acknowledgement of a repeated wake word, the popup keeps it under the prompt (1.0.392).
+        const ack = wakeLastResult && wakeLastResult.until > performance.now() ? wakeLastResult.result : '';
+        void showWakeCaption({ phase: 'awake', state: tr('wakeSpeak'), ...(ack && { hint: ack }) });
+      }
     })();
     return wakeCue = opening;
   } else if (phase === 'idle' || phase === 'unavailable') {
@@ -12024,7 +12769,6 @@ function wakeIntentScreen(prompt: NonNullable<typeof wakePrompt>): IntentScreen 
   if (!hud) { allowed.add('back'); allowed.add('hud'); }
   for (const id of modules) allowed.add(id);
   if (modules.length > 1 && !modulePending) { allowed.add('nextModule'); allowed.add('previousModule'); }
-  if (modules.includes('ai')) allowed.add('newChat');
   if (prompt.targets.length) allowed.add('select');
   if (s.menuActions?.some(action => action.id === 1001)) allowed.add('refresh');
   let lastPage: number | undefined;
@@ -12037,7 +12781,6 @@ function wakeIntentScreen(prompt: NonNullable<typeof wakePrompt>): IntentScreen 
   } else {
     const doc = s.reader instanceof DocReader ? s.reader : undefined;
     if (!s.voice && (s.hud || s.reader?.coding || s.reader?.refreshOnEnd)) allowed.add('refresh');
-    if (!s.voice && s.reader?.mail && activeModule === 'email') { allowed.add('archive'); allowed.add('star'); }
     if (!s.voice && doc?.real && doc.structure) allowed.add('percent');
     const readerCount = s.reader && !s.voice ? readerLayout(s).length : undefined;
     lastPage = s.tickerView?.pages.length ?? (s.sharePage ? sharePages(s).length : undefined)
@@ -12100,72 +12843,35 @@ async function offerWakeChoice(prompt: NonNullable<typeof wakePrompt>, labels: s
   return true;
 }
 
-function wakeIntentLabel(command: WakeCommand | 'FALLBACK_CHAT') {
-  if (command === 'FALLBACK_CHAT') return tr('wakeIntentChat');
+function wakeIntentLabel(command: IntentAction) {
   if (typeof command === 'string') {
     const index = VOICE_JARVIS_ORDER.indexOf(command as VoiceJarvisId);
-    if (index >= 0) return tr('voiceJarvisRows').split('\n')[index];
+    if (index >= 0) {
+      const label = tr('voiceJarvisRows').split('\n')[index];
+      return ['coding', 'email', 'chat', 'reader', 'ai', 'markets'].includes(command) ? tr('wakeIntentOpen', label) : label;
+    }
   }
   return wakeCommandLabel(command);
 }
 
-async function runSpokenStock(lookup: MarketLookup, prompt: NonNullable<typeof wakePrompt>, active: () => boolean) {
-  const source = marketsSource(), provider = currentMarketProvider(), revision = marketsRevision;
-  const valid = () => active() && wakePrompt === prompt && current === prompt.owner && !prompt.closing
-    && provider === currentMarketProvider() && revision === marketsRevision && !wakePauseReason();
-  const trace = ({ provider: searched, query, stage, count, error }: MarketLookupTrace) => {
-    const line = `Stock lookup ${stage} provider=${searched} query=[${query}] count=${count} error=${error}`;
-    diag(line, true, 'stock-lookup');
-    if (!demoConnection) void api.diagPage(line).catch(() => {});
-  };
-  const open = async (match: MarketMatch, resolvedProvider: string, alive: () => boolean) => {
-    const origin = wakePrompt;
-    if (!origin || !alive() || provider !== currentMarketProvider() || revision !== marketsRevision) return false;
-    origin.dispatching = true;
-    try {
-      if (activeModule !== 'markets') { selectModule('markets'); cancelModuleSwitch(); }
-      const stillValid = () => alive() && wakePrompt === origin && !origin.closing && !wakePauseReason();
-      await openMarketSecurity(match.symbol, () => marketsHome(), undefined, undefined,
-        { view: lookup.view, name: match.name, provider: resolvedProvider, active: stillValid });
-      const opened = current !== origin.owner && stillValid();
-      if (!opened && current === origin.owner && activeModule !== origin.module) { selectModule(origin.module); cancelModuleSwitch(); }
-      if (wakePrompt === origin) await closeWakePrompt(origin, true);
-      if (opened) void showWakeResult('', displaySymbol(match.symbol));
-      return opened;
-    } catch (error) {
-      if (wakePrompt === origin) await closeWakePrompt(origin, true);
-      if (alive() && current === origin.owner) {
-        if (activeModule !== origin.module) { selectModule(origin.module); cancelModuleSwitch(); }
-        void showWakeResult('', marketsErrorText((error as Error).message));
-      }
-      return false;
-    } finally { origin.dispatching = false; }
-  };
-  try {
-    const result = !modules.includes('markets') ? undefined : demoConnection
-      ? await resolveMarketLookup(lookup, [{ id: provider, search: request => source.lookup?.(request, provider) ?? Promise.resolve([]) }], trace, valid)
-      : await deskMarkets.lookupSpoken(lookup, provider, valid, trace);
-    if (!valid()) return false;
-    if (result && result.matches.length > 1) return offerWakeChoice(prompt, result.matches.map(match => `${match.symbol} · ${match.name}`),
-      active, (i, alive) => open(result.matches[i], result.provider, alive));
-    if (result?.matches.length === 1) {
-      // Switching modules changes the current module during the open.
-      return await open(result.matches[0], result.provider, active);
-    }
-    await closeWakePrompt(prompt, true);
-    if (active()) await showWakeResult('', tr('wakeStockMissing'));
-  } catch (error) {
-    if (wakePrompt === prompt && current === prompt.owner && active()) {
-      if (activeModule !== prompt.module) { selectModule(prompt.module); cancelModuleSwitch(); }
-      await closeWakePrompt(prompt, true);
-      if (active()) await showWakeResult('', marketsErrorText((error as Error).message));
-    }
-  }
-  return false;
+// The last acknowledgement shown, so the next random one differs (pickWakeAck).
+let wakeLastAck: string | undefined;
+function nextWakeAck() {
+  wakeLastAck = pickWakeAck(tr('wakeAcks').split('|').map(ack => ack.trim()).filter(Boolean), wakeLastAck);
+  return wakeLastAck;
 }
 
 async function runWakeCommand(command: WakeCommand | undefined, active: () => boolean, failed: boolean, heard: string,
-  inFollowUp = false, resolved = false): Promise<boolean | void> {
+  inFollowUp = false, resolved = false, intentBadge = ''): Promise<boolean | void> {
+  // During the power level explosion only the cancel words act; everything else heard (the explosion sound itself if the
+  // glasses microphone picks it up) is ignored and the cancel window stays open.
+  if (powerExplosion.active()) {
+    if (isPowerExplosionCancel(heard)) {
+      powerExplosionLog(`Power level explosion: cancelled by voice ("${heard.trim()}")`);
+      void powerExplosion.cancel();
+    } else powerExplosionLog(`Power level explosion: heard "${heard.trim()}" (ignored, ${powerExplosion.phase() ?? 'ending'})`);
+    return false;
+  }
   await wakeCue;
   if (wakeChoice && current === wakeChoice.picker) {
     const choice = wakeChoice;
@@ -12179,65 +12885,71 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
   }
   const prompt = wakePrompt;
   if (!prompt || !active() || prompt.closing || current !== prompt.owner) return;
-  if (command && typeof command === 'object' && 'stock' in command) return runSpokenStock(command.stock, prompt, active);
+  // The wake word said again while Jarvis listens (Eugene, 2026-12-16): an acknowledgement, then a fresh command
+  // window (wake-word.ts finishCommand); never Understanding or "Not a navigation command".
+  if (command === 'ack') {
+    await closeWakePrompt(prompt, true);
+    if (active()) void showWakeResult('', nextWakeAck());
+    return true;
+  }
+  // No speech after a wake (no onset within 1.5 s, or no words in the transcript): back to standby with nothing
+  // shown, not "Not a navigation command" (2026-12-16). In the follow-up window the chatter mark below stays.
+  if (!command && !failed && !heard.trim() && !inFollowUp) {
+    await closeWakePrompt(prompt);
+    return false;
+  }
   if (!command && !failed) {
     const target = wakeNumberCorrection(heard, prompt.targets.length);
     if (target) return offerWakeChoice(prompt, [String(target)], active,
       (_index, valid) => runWakeCommand({ select: target }, valid, false, '', false, true));
   }
+  // The speech-error funnel (voice-funnel.ts): a mishearing of a command word ("ai chet") is repaired before any
+  // Understanding provider sees it. Outside a follow-up window a sure match runs like a grammar match; in one (chatter
+  // is likely) it is only context for Understanding, "ai chet (likely: ai chat)".
+  let likely: string | undefined;
+  if (!command && !failed && !resolved && heard.trim()) {
+    const funnel = funnelTranscript(heard, wakeIntentScreen(prompt).commands);
+    likely = funnel.hint;
+    if (funnel.match && !inFollowUp) {
+      command = funnel.match.command;
+      diag(`Hey Jarvis funnel ${funnel.match.via} -> ${funnel.match.command}`, true, 'wake-word-timing');
+    }
+  }
   let understood = false;
   const parsed = command;
   const mode = wakeUnderstanding;
-  if (!resolved && !command && !failed && heard.trim()
-    && (mode === 'local' && wakeIntentReady || mode === 'jev' && wakeJevReady && wakeJevKey?.saved
-      || mode === 'openrouter' && phoneAiAvailable())) {
+  const attempted = !resolved && !command && !failed && heard.trim() && mode !== 'off';
+  const understand = attempted ? wakeIntentProvider(mode) : undefined;
+  const badgeFor = (score: number) => mode === 'off' ? '' : `${understandingName[mode]} ${score}%`;
+  const withBadge = (label: string) => intentBadge ? `${intentBadge} · ${label}` : label;
+  if (attempted && !understand) {
+    const missing = mode === 'jev-openrouter' && !demoConnection || mode === 'jev' && wakeJevReady && wakeJevKey?.saved === false;
+    recordUnderstanding(mode, heard, { failure: { reason: missing ? 'missing-key' : 'unavailable' } });
+  }
+  // Understanding runs only for a paraphrase of a navigation command (docs/jarvis-navigation.md): its choices are the
+  // commands that apply on this screen plus NOT_NAVIGATION. Jarvis never sends a transcript to AI Chat, a Claude or
+  // Codex session or a lookup; anything else ends at "Not a navigation command".
+  if (understand && mode !== 'off') {
     understood = true;
     const stillCurrent = () => active() && wakePrompt === prompt && !prompt.closing && current === prompt.owner
       && glassesState.items === prompt.page && activeModule === prompt.module && mode === wakeUnderstanding && !wakePauseReason();
     const start = performance.now();
-    const bridgeRevision = connectionRevision;
+    // A slow provider must not look like a missed command: the transcript and "Understanding…" until it answers.
+    void showWakeCaption({ phase: 'understanding', state: tr('wakeIntentThinking'), words: heard });
     try {
-      const verdict = await understandVoice(heard, wakeIntentScreen(prompt),
-        mode === 'local' ? request => api.wakeIntent(intentMessages(request), request.choices.map(choice => choice.id))
-          : mode === 'jev' ? async request => {
-            const result = await api.wakeJev(request);
-            if (bridgeRevision === connectionRevision && wakeJevKey) {
-              wakeJevKey.calls = Math.max(wakeJevKey.calls, result.calls);
-              renderWakeJevKey();
-            }
-            return result.result;
-          } : request => phoneAi.voiceIntent(request), wakeChatFallback && modules.includes('ai'), inFollowUp);
+      const verdict = await timeWakeWork('understand', understandVoice(heard, wakeIntentScreen(prompt), understand, inFollowUp, voiceIntentAutoRunScore[mode], likely));
       if (!stillCurrent()) return;
+      recordUnderstanding(mode, heard, { ranking: verdict.ranking, failure: verdict.kind === 'retry' ? verdict.failure : undefined });
+      if (verdict.ranking) intentBadge = badgeFor(verdict.ranking[0].score);
       diag(`Hey Jarvis understanding ${mode} ${verdict.kind} ${Math.round(performance.now() - start)}ms`, true, 'wake-word-timing');
-      if (verdict.kind === 'confirm') return offerWakeChoice(prompt, verdict.choices.map(choice => wakeIntentLabel(choice.action!)),
-        active, (i, valid) => runWakeCommand(verdict.choices[i].action as WakeCommand, valid, false, '', false, true));
-      if (verdict.kind === 'run') {
-        if (verdict.choice.action === 'FALLBACK_CHAT') {
-          if (!wakeChatFallback) return false;
-          prompt.dispatching = true;
-          try {
-            if (activeModule !== 'ai') { selectModule('ai'); cancelModuleSwitch(); }
-            const sent = await startDefaultAiChat(() => { void aiHome(); }, null, undefined, heard,
-              () => active() && wakeChatFallback && wakePrompt === prompt && !prompt.closing && !wakePauseReason());
-            if (wakePrompt === prompt) await closeWakePrompt(prompt, true);
-            if (active()) {
-              if (!sent && current === prompt.owner && activeModule !== prompt.module) { selectModule(prompt.module); cancelModuleSwitch(); }
-              void showWakeResult('', tr(sent ? 'wakeIntentChat' : 'wakeFailed'));
-            }
-            return !!sent;
-          } catch {
-            if (wakePrompt === prompt) await closeWakePrompt(prompt, true);
-            if (active() && current === prompt.owner) {
-              if (activeModule !== prompt.module) { selectModule(prompt.module); cancelModuleSwitch(); }
-              void showWakeResult('', tr('wakeFailed'));
-            }
-            return false;
-          } finally { prompt.dispatching = false; }
-        }
-        command = verdict.choice.action;
-      }
-    } catch {
+      if (verdict.kind === 'confirm') return offerWakeChoice(prompt,
+        verdict.choices.map(choice => `${clipBytes(wakeIntentLabel(choice.action!), 32)} ${choice.score}%`),
+        active, (i, valid) => runWakeCommand(verdict.choices[i].action!, valid, false, '', false, true,
+          badgeFor(verdict.choices[i].score)) as Promise<boolean>);
+      if (verdict.kind === 'run') command = verdict.choice.action;
+    } catch (error) {
       if (!stillCurrent()) return;
+      recordUnderstanding(mode, heard, { failure: intentFailureFromError(error) });
       diag(`Hey Jarvis understanding ${mode} unavailable`, true, 'wake-word-timing');
     }
   }
@@ -12246,19 +12958,30 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
     try {
       await prompt.writes;
       if (!active() || prompt.closing || current !== prompt.owner) return;
+      if (command === 'powerLevel' || command === 'maximumPowerLevel') {
+        await closeWakePrompt(prompt, true);
+        return await startPowerLevelScan(prompt.owner, {
+          force: command === 'maximumPowerLevel',
+          active,
+          announce: label => { void showWakeResult(intentBadge ? '' : heard, withBadge(label)); },
+        });
+      }
       const changed = await wakeDeadline(dispatchWakeCommand(command, prompt, active), 15_000, 'Command page load timed out');
       if (!active() || wakePrompt !== prompt) return;
       if (changed || changed === 0) {
         await closeWakePrompt(prompt, true);
         if (!active()) return false;
-        if (command === 'powerLevel' && prompt.owner.kind === 'text' && prompt.owner.hud
-          && isSingleTileJarvis(prompt.owner) && hudJarvisSupportsPower(hudHome.style().id)
-          && typeof changed === 'number') {
-          void runPowerLevelEasterEgg(prompt.owner, changed);
-          return true;
+        const label = typeof changed === 'string' ? changed : intentBadge ? wakeIntentLabel(command) : wakeCommandLabel(command);
+        // Phase 3: the HUD shows the result in its panel. Elsewhere a navigation replaces the popup with the new page,
+        // and a command that stays on the page closes it, unless it returns a note to read ("Page 5 (last page)").
+        if (current?.kind === 'text' && current.hud || typeof changed === 'string') void showWakeResult(intentBadge ? '' : heard, withBadge(label));
+        else {
+          wakeLastResult = undefined;
+          void clearWakeCaption();
         }
-        void showWakeResult(heard, typeof changed === 'string' ? changed : wakeCommandLabel(command));
         if (command === 'stop' && parsed !== 'stop') wakeWord.interrupt();
+        // Learn from use: a command that followed a miss within 10 s names what the miss meant.
+        if (typeof command === 'string' && command !== 'stop') mishearings.resolved(command, 'voice', heard);
         return true;
       }
       failed = true;
@@ -12276,16 +12999,19 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
   }
   if (!active() || wakePrompt !== prompt || current !== prompt.owner) return;
   if (activeModule !== prompt.module) { selectModule(prompt.module); cancelModuleSwitch(); }
-  // In the follow-up window, unrecognised nearby speech never flashes "Not a command" and never closes targets.
+  // In the follow-up window, unrecognised nearby speech never flashes "Not a navigation command" and never closes
+  // targets; a sentence Understanding read and rejected does.
+  if (heard.trim() && !failed && !resolved) mishearings.miss(heard);
   if (inFollowUp && !failed) {
-    if (understood) void showWakeResult('', tr('wakeIntentRetry'));
+    if (understood) void showWakeResult('', tr('wakeNotNavigation'));
     else showWakeFollowChatter();
     return false;
   }
   // Initial wake unmatched (or failed command): clear numbered marks and show note in the home for 1.5 s without flashing.
-  const note = tr(failed ? 'wakeFailed' : understood ? 'wakeIntentRetry' : 'wakeUnknown');
+  // "Not a navigation command" carries no score badge: it has to fit one line of the 280 px list home, and the
+  // phone's "Last result" line keeps the scores.
   await closeWakePrompt(prompt, true);
-  if (active()) await showWakeResult('', note);
+  if (active()) await showWakeResult('', failed ? withBadge(tr('wakeFailed')) : tr('wakeNotNavigation'));
   return false;
 }
 
@@ -12362,14 +13088,21 @@ async function jumpWakePage(screen: Screen, requested: number, active: () => boo
   return clampNote(target + 1);
 }
 
-async function dispatchWakeCommand(command: WakeCommand, prompt: NonNullable<typeof wakePrompt>, active: () => boolean): Promise<boolean | string | number> {
+// Polls for a page change that a handler started without returning it, up to `ms`.
+async function waitForWakeChange(changed: () => boolean, ms: number) {
+  const until = performance.now() + ms;
+  while (!changed() && performance.now() < until) await new Promise(resolve => setTimeout(resolve, 50));
+  return changed();
+}
+
+async function dispatchWakeCommand(command: Exclude<WakeCommand, 'powerLevel' | 'maximumPowerLevel'>, prompt: NonNullable<typeof wakePrompt>,
+  active: () => boolean): Promise<boolean | string | number> {
   const s = prompt.owner;
   const changed = () => current !== s || glassesState.items !== prompt.page;
   const remount = async () => {
     if (wakeDispatching() && wakePrompt === prompt) await show(s, false, true);
   };
   if (typeof command === 'object') {
-    if ('stock' in command) return false;
     if ('select' in command) {
       await prompt.targets[command.select - 1]();
       return true;
@@ -12383,12 +13116,8 @@ async function dispatchWakeCommand(command: WakeCommand, prompt: NonNullable<typ
   }
   switch (command) {
     case 'stop': return true;
-    case 'powerLevel': {
-      const value = randomPowerLevel();
-      if (s.kind === 'text' && s.hud && isSingleTileJarvis(s) && hudJarvisSupportsPower(hudHome.style().id)) return value;
-      const formatted = value.toLocaleString('en-US');
-      return value >= POWER_LEVEL_OVERLOAD ? `POWER LEVEL ${formatted} · OVERLOAD` : `POWER LEVEL ${formatted}`;
-    }
+    // runWakeCommand answers a repeated wake word before dispatch; nothing changes on the page.
+    case 'ack': return false;
     case 'hud': await showHud(); return true;
     case 'next': case 'previous': {
       const step = command === 'next' ? 1 : -1;
@@ -12411,17 +13140,13 @@ async function dispatchWakeCommand(command: WakeCommand, prompt: NonNullable<typ
         if (s.reader instanceof ChatReader && current === s) void translateChat(s, s.reader);
       } else await s.menuActions?.find(action => action.id === 1001)?.run();
       return changed();
-    case 'newChat':
-      if (!modules.includes('ai')) return false;
-      if (activeModule !== 'ai') { selectModule('ai'); cancelModuleSwitch(); }
-      await startDefaultAiChat(() => { void aiHome(); });
-      return changed();
     // Esc / u / double-click: back, or the HUD from a page with no way back. Already on the HUD: nothing to do.
     case 'back':
       if (s.kind === 'text' && s.hud) return false;
       if (s.onBack) await Promise.resolve(s.onBack());
       else await showHud();
-      return changed();
+      // Some back handlers start a page that loads first (a module list fetches its rows) and return at once.
+      return changed() || waitForWakeChange(changed, 3000);
     // Tab / Shift+Tab from anywhere: the next or previous module's list (the keyboard does it on a module list).
     case 'nextModule': case 'previousModule': {
       const target = stepModule(modules, activeModule, command === 'nextModule' ? 1 : -1);
@@ -12441,14 +13166,6 @@ async function dispatchWakeCommand(command: WakeCommand, prompt: NonNullable<typ
       if (s.kind === 'text' && s.keysPage) return turnKeysPage(s, true);
       await showKeys(undefined, true);
       return changed();
-    // e and s on an open mail only (never a list row: a spoken command must not act on a row the user did not open).
-    case 'archive': case 'star': {
-      const mail = activeModule === 'email' && s.kind === 'text' && !s.voice ? s.reader?.mail : undefined;
-      if (!mail) return false;
-      const starred = mail.starred;
-      await mailAction(mail, command === 'archive' ? 'archive' : starred ? 'unstar' : 'star');
-      return command === 'archive' ? changed() : mail.starred !== starred;
-    }
     case 'coding': case 'email': case 'chat': case 'reader': case 'ai': case 'markets':
       if (!modules.includes(command)) return false;
       if (activeModule === command && !modulePending) await showModule(undefined, true);
@@ -13018,6 +13735,22 @@ function onEvent(e: EvenHubEvent, fromGlasses = true) {
     }
     return;
   }
+  // Press/release are system events even when another envelope accompanies them.
+  const ev = [e.sysEvent, e.textEvent, e.listEvent].find(event =>
+    event && [OsEventTypeList.LONG_PRESS_EVENT, OsEventTypeList.LONG_PRESS_RELEASE_EVENT].includes(event.eventType as OsEventTypeList))
+    ?? e.listEvent ?? e.textEvent ?? e.sysEvent;
+  // CLICK_EVENT(0) may be omitted from the event JSON.
+  const type = ev?.eventType ?? OsEventTypeList.CLICK_EVENT;
+  const physicalInput = !!e.menuItemClickEvent || (!!ev && (
+    type <= OsEventTypeList.DOUBLE_CLICK_EVENT || type === OsEventTypeList.LONG_PRESS_EVENT || type === OsEventTypeList.LONG_PRESS_RELEASE_EVENT));
+  if (fromGlasses && !e.audioEvent && physicalInput && powerExplosion.active()) {
+    if ([e.sysEvent, e.textEvent, e.listEvent].some(event => event?.eventType === OsEventTypeList.DOUBLE_CLICK_EVENT)) {
+      powerExplosionLog('Power level explosion: cancelled by double-click');
+      void powerExplosion.cancel();
+    }
+    return;
+  }
+  if (fromGlasses && !e.audioEvent && physicalInput && screenTimeout.consumeInput()) return;
   if (headMotionSession) {
     if (systemType === OsEventTypeList.SYSTEM_EXIT_EVENT || systemType === OsEventTypeList.ABNORMAL_EXIT_EVENT
       || systemType === OsEventTypeList.FOREGROUND_EXIT_EVENT) {
@@ -13040,6 +13773,8 @@ function onEvent(e: EvenHubEvent, fromGlasses = true) {
     }
   }
   if (systemType === OsEventTypeList.SYSTEM_EXIT_EVENT || systemType === OsEventTypeList.ABNORMAL_EXIT_EVENT) {
+    void powerExplosion.cancel(false);
+    screenTimeout.stop();
     wakeForegroundRevision++;
     setWakeGlassesForeground('exited', systemType === OsEventTypeList.SYSTEM_EXIT_EVENT ? 'SYSTEM_EXIT' : 'ABNORMAL_EXIT');
     wakeHoldPending = false;
@@ -13059,11 +13794,13 @@ function onEvent(e: EvenHubEvent, fromGlasses = true) {
     return;
   }
   if (systemType === OsEventTypeList.FOREGROUND_EXIT_EVENT) {
+    // Another app takes the glasses: end the sequence; FOREGROUND_ENTER repaints the page as usual.
+    void powerExplosion.cancel(false);
     wakeForegroundRevision++;
     if (wakeGlassesForeground !== 'exited') setWakeGlassesForeground('background', 'FOREGROUND_EXIT');
     wakeHoldPending = false;
     stopBootAnimation('FOREGROUND_EXIT');
-    reconcileWakeWord();
+    reconcileWakeWord('FOREGROUND_EXIT');
     resetGlassHold();
     return;
   }
@@ -13071,12 +13808,39 @@ function onEvent(e: EvenHubEvent, fromGlasses = true) {
   if (systemType === OsEventTypeList.FOREGROUND_ENTER_EVENT) {
     setWakeGlassesForeground('foreground', 'FOREGROUND_ENTER');
     const restoringHeadMotion = headMotionRestore && current === headMotionRestore;
-    reconcileWakeWord();
+    reconcileWakeWord('FOREGROUND_ENTER');
     // A cancelled recording is already returning to and repainting its underlying page.
     if (voiceClosing || restoringHeadMotion) return;
     const screen = current;
     if (!screen) return;
     const writes = screen.kind === 'text' ? readerWrites : sessionCursorWrites;
+    if (screen.kind === 'text' && screen.hud) {
+      // A delayed enter for the same menu return must leave the already-running scan
+      // on its acknowledged page. A subsequent foreground exit changes the revision.
+      if (pendingHudMenuPower?.owner !== screen && wakeCaption?.menuPowerFallbackRevision === wakeForegroundRevision
+        && wakeCaption.page === screen.hudPage && screen.hudPage === glassesState.items
+        && (screen.singleTileJarvisState?.power || screen.twinJarvisState?.power)) return;
+      const previous = hudForegroundRepaint;
+      const ready = (previous?.owner === screen ? previous.ready.catch(() => {}) : writes).then(async () => {
+        if (current === screen) await show(screen, false, true);
+      });
+      const repaint = { owner: screen, ready };
+      hudForegroundRepaint = repaint;
+      void ready.then(() => {
+        if (hudForegroundRepaint !== repaint) return;
+        const pending = pendingHudMenuPower;
+        if (pending?.owner === screen) return startHudMenuPower(pending);
+      }).catch(e => {
+        if (hudForegroundRepaint === repaint && pendingHudMenuPower?.owner === screen) {
+          clearTimeout(pendingHudMenuPower.timer);
+          pendingHudMenuPower = undefined;
+        }
+        diag((e as Error).message);
+      }).finally(() => {
+        if (hudForegroundRepaint === repaint) hudForegroundRepaint = undefined;
+      });
+      return;
+    }
     void writes.then(() => {
       if (current === screen) return show(screen, false, true);
     }).catch(e => diag((e as Error).message));
@@ -13103,13 +13867,7 @@ function onEvent(e: EvenHubEvent, fromGlasses = true) {
     else wakeWord.audio(e.audioEvent.audioPcm);
     return;
   }
-  // Press/release are system events even when another envelope accompanies them.
-  const ev = [e.sysEvent, e.textEvent, e.listEvent].find(event =>
-    event && [OsEventTypeList.LONG_PRESS_EVENT, OsEventTypeList.LONG_PRESS_RELEASE_EVENT].includes(event.eventType as OsEventTypeList))
-    ?? e.listEvent ?? e.textEvent ?? e.sysEvent;
   if (!ev) return;
-  // CLICK_EVENT(0) は既定値のため JSON から省かれて届くことがある
-  const type = ev.eventType ?? OsEventTypeList.CLICK_EVENT;
   if (fromGlasses && (e.listEvent || e.textEvent || type === OsEventTypeList.CLICK_EVENT
     || type === OsEventTypeList.DOUBLE_CLICK_EVENT || type === OsEventTypeList.SCROLL_TOP_EVENT
     || type === OsEventTypeList.SCROLL_BOTTOM_EVENT || type === OsEventTypeList.LONG_PRESS_EVENT
@@ -13159,8 +13917,9 @@ function onEvent(e: EvenHubEvent, fromGlasses = true) {
     if (type === OsEventTypeList.SCROLL_TOP_EVENT || type === OsEventTypeList.SCROLL_BOTTOM_EVENT) {
       stepHudBall(s, type === OsEventTypeList.SCROLL_TOP_EVENT ? -1 : 1);
     } else if (type === OsEventTypeList.CLICK_EVENT) {
-      if (s.singleTileJarvisState?.power) {
-        void clearWakeCaption(false);
+      if (pendingHudMenuPower?.owner === s) return; // The menu is still returning to the HUD.
+      if (s.singleTileJarvisState?.power || s.twinJarvisState?.power) {
+        void clearWakeCaption(true, true);
         return;
       }
       void openFromHud();
@@ -13192,7 +13951,7 @@ function onEvent(e: EvenHubEvent, fromGlasses = true) {
       void turnListPage(s, step);
       return;
     }
-    if (s.dimmingSaved !== undefined) {
+    if (s.dimmingSaved !== undefined || s.twoColLeftRows !== undefined) {
       // Skip the title when wrapping, and repaint only the cursor on the same page.
       if (next < 1) next = s.items.length - 1;
       else if (next >= s.items.length) next = 1;
@@ -13650,6 +14409,7 @@ function updateGlassesStatus(status: DeviceStatus) {
   }
   const wasAway = glassesAway();
   glassesStatus = next;
+  hudHome.feed.syncLive();
   reconcileWakeWord();
   renderGlassesStatus();
   diag(`Glasses status: ${next.connectType}, battery=${next.batteryLevel ?? '?'}, worn=${next.isWearing ?? '?'}, in case=${next.isInCase ?? '?'}`, true);
@@ -13695,6 +14455,15 @@ const pairingStore: PairingStore = {
   get: key => bridge.getLocalStorage(key),
   set: (key, value) => bridge.setLocalStorage(key, value),
 };
+const powerLevelSecret = createPowerLevelSecret(pairingStore, randomPowerLevel);
+async function nextPowerLevelReading(force = false) {
+  try {
+    return await powerLevelSecret.nextReading(force);
+  } catch (error) {
+    diag((error as Error).message, true, 'power-level');
+    return force ? POWER_LEVEL_MAX : randomPowerLevel();
+  }
+}
 const phoneAi = new PhoneAi({ get: key => bridge.getLocalStorage(key), set: (key, value) => bridge.setLocalStorage(key, value) });
 let bridgeHasChat = false;
 let bridgeHasMail = false;
@@ -13795,13 +14564,23 @@ let prefs = realPrefs;
 let demoBusy = false;
 // The live copy of the glasses' screen for the phone page, and the strip that draws it.
 const glassesState = emptyMirror();
+const screenTimeout = createScreenTimeout(glassesState, () => strip?.changed(), error => diag(String(error)));
 let strip: ReturnType<typeof createGlassesStrip> | undefined;
+// Phone extras (2026-12-16, phone-extras.ts): private phone-side features, switched by the licence; told when a power
+// level starts, reads, ends. None in a public build.
+// The frame pace the glasses' run uses on the active HUD style (the two-band styles' bands, else the single tile's Jarvis).
+function powerRunFrameMs(): number {
+  const id = hudHome.style().id;
+  return privateHudStyle(id)?.bands?.frameMs ?? hudJarvisFrameMs(id);
+}
+let phoneExtras: PhoneExtras | null = null;
+let phoneExplosionScene: ReturnType<typeof explosionScene> | null = null;
 // Phone-only choices the phone page reads synchronously (loaded once at start).
 // 'phone-closed' (2026-12-01): the collapsible module-page cards closed on this phone.
 // 'phone-open' (2026-12-03): the closed-by-default cards (Filters, Mailbox, Add to Reader) opened on this phone.
 // 'phone-settings-open' (2026-12-07): the Settings cards and Reader parts opened on this phone (all start folded).
 // 'phone-share-footer' (2026-12-01): the HUD Desk line on shared documents (share.ts; 'off' leaves it off).
-const PHONE_PREF_KEYS = ['phone-ai-open', 'phone-closed', 'phone-open', 'phone-settings-open', SHARE_FOOTER_KEY] as const;
+const PHONE_PREF_KEYS = ['phone-ai-open', 'phone-closed', 'phone-open', 'phone-settings-open', SHARE_FOOTER_KEY, COMPANY_SHARE_FORMAT_KEY] as const;
 const phonePrefs = new Map<string, string>();
 let demoNote: 'demoKept' | 'demoNoSlot' | null = null;
 
@@ -14036,7 +14815,7 @@ async function connect(reason: 'open' | 'reconnect' = 'reconnect') {
     if (!active()) return;
     diag(tr(noPcTest ? 'connNoPcTest' : 'notPairedDiag'), true, 'connection');
     voiceAvailable = false;
-    hudAgendaOffered = hudCodingMessagesOffered = false;
+    hudAgendaOffered = hudCodingMessagesOffered = hudChangesOffered = false;
     hudHome.feed.reset();
     readerDocs.cloudProxy = undefined;
     applyCapabilities({ chatFeatures: { transcribe: true, translate: true } });
@@ -14150,6 +14929,7 @@ async function openSavedOrHome(connection: Connection, screen: ConnectionScreen,
   wakeJevReady = !demoConnection && wakeReady && capabilities?.wakeJev === true;
   if (wakeJevReady && wakeUnderstanding === 'jev') void updateWakeJevKey();
   wakeFollowUpReady = wakeReady && capabilities?.wakeFollowUp === true;
+  wakeWaitReady = wakeReady && capabilities?.wakeWait === true;
   marketsBridgeOffered = connection.state === 'connected' && capabilities?.modules?.includes('markets') === true;
   bridgeHasChat = connection.state === 'connected' && capabilities?.modules?.includes('chat') === true;
   bridgeHasMail = connection.state === 'connected' && capabilities?.modules?.includes('email') === true;
@@ -14190,9 +14970,11 @@ async function openSavedOrHome(connection: Connection, screen: ConnectionScreen,
   if (!active()) return;
   phone?.connection(connection);
   if (coldOpen && screen === 'hud') phone?.showSettingsWithPreview?.();
+  if (coldOpen) await lastPage?.restore(); // after the HUD preview page: the saved place wins
   hudBridgeUp = connection.state === 'connected';
   hudAgendaOffered = capabilities?.hudAgenda === true;
   hudCodingMessagesOffered = capabilities?.hudCodingMessages === true;
+  hudChangesOffered = capabilities?.hudChanges === true;
   hudHome.feed.reset();
   if (screen === 'hud') return showHud();
   if (screen === 'list') return showModule(undefined, true);
@@ -14226,6 +15008,7 @@ function useLang(saved: string | null | undefined) {
   setLang(l);
   setApiLang(l);
   applyPage();
+  phoneExtras?.relabel();
   renderGlassesStatus();
   renderWakeStatus();
   renderWakeJevKey();
@@ -14241,6 +15024,8 @@ function useLang(saved: string | null | undefined) {
   syncPickRows();
   showKeyFocus(); // its aria-label, title and hint are not data-i18n texts
   showKeyAwake(); // Settings > Bluetooth keyboard's status line
+  whatsNew?.render(); // the note's text and the 'listed in English' line
+  helpLinks?.render(); // the Help rows' note line
   theme?.render(); // the Appearance card's "Following your phone: ..." line
   strip?.render(); // its caption and the canvas's description
   phoneHud?.render(); // Settings > HUD home's translated selects and slot labels
@@ -14249,13 +15034,15 @@ function useLang(saved: string | null | undefined) {
 // The page title: the name on its first line, the version under it in small text (D Lens, 2026-12-01).
 // A host without DOM building (the controller tests' stub page) gets the plain heading.
 function showHeading() {
+  const helpVersion = document.getElementById('help-version');
+  if (helpVersion && typeof __APP_VERSION__ === 'string') helpVersion.textContent = `${PHONE_APP_NAME} ${__APP_VERSION__}`;
   const heading = document.getElementById('app-heading');
   if (!heading) return;
-  if (typeof document.createElement !== 'function' || typeof heading.replaceChildren !== 'function') { heading.textContent = sessionHeading(); return; }
+  if (typeof document.createElement !== 'function' || typeof heading.replaceChildren !== 'function') { heading.textContent = `${PHONE_APP_NAME} ${__APP_VERSION__}`; return; }
   const version = document.createElement('span');
   version.className = 'ver';
   version.textContent = __APP_VERSION__;
-  heading.replaceChildren('HUD Desk', version);
+  heading.replaceChildren(PHONE_APP_NAME, version);
 }
 
 // Phone Settings language change: redraw the glasses screen that shows
@@ -14306,6 +15093,7 @@ async function loadPreferences() {
   turnBackground = parseTurnBackground(await prefs.get('reader-turn-bg'));
   turnHalo = await prefs.get(HALO_KEY) !== 'off'; // no saved choice = on
   inkLevel = parseInk(await prefs.get('reader-ink'));
+  await screenTimeout.load(prefs, document.getElementById('glasses-screen-timeout') as HTMLSelectElement | null);
   mailSignatureOn = await prefs.get(MAIL_SIGNATURE_KEY) === 'on';
   const resetMode = await prefs.get('usage-reset-mode');
   usageResetMode = RESET_MODES.includes(resetMode as ResetMode) ? resetMode as ResetMode : 'computer';
@@ -14322,14 +15110,17 @@ async function loadPreferences() {
   wakeEnabled = (await prefs.get(WAKE_WORD_KEY)) === 'on';
   const understanding = await prefs.get(WAKE_UNDERSTANDING_KEY);
   wakeUnderstanding = parseUnderstanding(understanding);
-  wakeChatFallback = (await prefs.get(WAKE_CHAT_FALLBACK_KEY)) === 'on';
+  if (understanding === 'openrouter') await prefs.set(WAKE_UNDERSTANDING_KEY, wakeUnderstanding).catch(() => {});
   const wakeUnderstandingSelect = document.getElementById('wake-understanding') as HTMLSelectElement | null;
   if (wakeUnderstandingSelect) wakeUnderstandingSelect.value = wakeUnderstanding;
-  ($('wake-chat-fallback') as HTMLInputElement).checked = wakeChatFallback;
   wakeIdleAnimOn = (await prefs.get(WAKE_IDLE_ANIM_KEY)) !== 'off';
+  setPowerLevelSound((await prefs.get(POWER_LEVEL_SOUND_KEY)) !== 'off');
   bootAnimOn = bootAnimEnabled(await prefs.get(BOOT_ANIM_KEY));
   setBatteryLog((await prefs.get(BATTERY_LOG_KEY)) === 'on');
   wakeFollowUpSeconds = parseWakeFollowUp(await prefs.get(WAKE_FOLLOW_UP_KEY));
+  wakeWaitSeconds = parseWakeWait(await prefs.get(WAKE_WAIT_KEY));
+  const wakeWaitSelect = $('wake-wait');
+  if (wakeWaitSelect) wakeWaitSelect.value = String(wakeWaitSeconds);
   const wakeFollowSelect = $('wake-follow-up');
   if (wakeFollowSelect) wakeFollowSelect.value = wakeFollowUpSeconds ? String(wakeFollowUpSeconds) : 'off';
   const wakeSwitch = $('wake-word-enabled');
@@ -14341,7 +15132,7 @@ async function loadPreferences() {
   hudStart = hudStartOn(await prefs.get(HUD_START_KEY));
   hudLicenceResult = null;
   hudLicencePicks = [];
-  if (hasPremiumHudStyles()) {
+  if (usesPremiumLicences()) {
     try {
       const savedLicence = (await prefs.get(HUD_LICENCE_KEY))?.trim() ?? '';
       hudLicencePicks = parseLicencePicks(await prefs.get(HUD_LICENCE_PICKS_KEY));
@@ -14357,12 +15148,15 @@ async function loadPreferences() {
       hudLicenceResult = { ok: false, error: 'unavailable' };
     }
   }
-  hudHome.setUnlockedPremiumStyles(hudLicenceResult?.ok ? hudLicenceResult.unlockedStyles : []);
+  hudHome.setUnlockedPremiumStyles(hudEntitledIds());
+  phoneExtras?.setEntitlements(hudEntitledIds());
   await restoreHudStylePrefs(prefs, hudHome.installedStyles(), {
     setOverridesFor: (id, raw, style) => hudHome.setOverridesFor(id, parseOverrides(raw, style.design, hudHome.hud)),
     setStyle: id => { hudHome.setStyle(id); },
   }, e => diag((e as Error).message), hudHome.styles());
   hudHome.setTextSize(parseHudTextSize(await prefs.get(HUD_TEXT_SIZE_KEY)));
+  hudHome.setNames(parseHudNames(await prefs.get(HUD_NAMES_KEY)));
+  hudHome.setCodeLabel(parseHudCodeLabel(await prefs.get(HUD_CODE_LABEL_KEY)));
   hudHome.setNightMode(parseHudNightMode(await prefs.get(HUD_NIGHT_MODE_KEY)));
   headMotionOn = privateHudStyles.some(style => style.motion) && await prefs.get(HEAD_MOTION_KEY) === 'on';
   syncHeadMotionHud(false);
@@ -14376,7 +15170,31 @@ async function loadPreferences() {
   $('lang').value = langPref;
 }
 
+function setPowerLevelSound(enabled: boolean) {
+  powerLevelSound.setEnabled(enabled);
+  const toggle = $('power-level-sound');
+  const test = $('power-level-test');
+  if (toggle) toggle.checked = enabled;
+  if (test) test.disabled = !enabled;
+}
+
 async function main() {
+  // An in-place link (support, feedback, key sign-ups, premium) leaves the WebView: save the page first (last-page.ts).
+  installExternalUrls(document, () => lastPage?.save());
+  // A trusted tap can unlock Web Audio even when it lands outside the Jarvis settings.
+  document.addEventListener('click', event => {
+    // The switch's change handler sees the new value before deciding whether to unlock.
+    if (event.isTrusted && !(event.target as Element | null)?.closest?.('#power-level-sound-row')) void powerLevelSound.unlock();
+  }, true);
+  // The phone's audio context is suspended again after the Even app's camera or album UI, a lock or another app
+  // (2026-12-18: "sometimes there is sound, sometimes not"). Resume it at each touch and each return to the page, so a
+  // run from the glasses finds it running. (Where the WebView refuses a resume without a touch, the first touch does it.)
+  for (const type of ['pointerdown', 'touchend', 'keydown']) {
+    document.addEventListener(type, event => { if (event.isTrusted) void powerLevelSound.unlock(); }, true);
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void powerLevelSound.unlock(); });
+  window.addEventListener('pageshow', () => { void powerLevelSound.unlock(); });
+  window.addEventListener('focus', () => { void powerLevelSound.unlock(); });
   showHeading();
   layoutHeader(); // the title and its version; English until the saved language loads
   window.addEventListener('resize', layoutHeader); // rotation, or a WebView that changes width
@@ -14384,10 +15202,28 @@ async function main() {
   if (typeof document.fonts?.ready?.then === 'function') void document.fonts.ready.then(layoutHeader);
   // Every page, text and image the glasses accept is copied for the phone's 'On your glasses' strip
   // (glasses-mirror.ts, 2026-12-01).
-  bridge = mirrorBridge(await waitForEvenAppBridge(), glassesState, () => strip?.changed());
+  bridge = screenTimeout.attach(await waitForEvenAppBridge());
   glassesTransport = createGlassesTransport(bridge, glassesState);
+  const timeoutSelect = document.getElementById('glasses-screen-timeout') as HTMLSelectElement | null;
+  timeoutSelect?.addEventListener('change', async () => {
+    const store = prefs;
+    const choice = timeoutSelect.value;
+    try {
+      await screenTimeout.save(store, choice);
+      if (store !== prefs || timeoutSelect.value !== choice) return;
+      screenTimeout.use(choice);
+      const screen = current;
+      if (screenTimeout.enabled() && screen?.kind === 'list' && !appListCursor(screen)) await show(screen, false, true);
+    } catch (error) {
+      diag(String(error));
+      if (store === prefs && timeoutSelect.value === choice) {
+        await screenTimeout.load(store, timeoutSelect).catch(e => diag(String(e)));
+        syncPickRows();
+      }
+    }
+  });
   const wakeCommands = $('wake-command-list');
-  if (wakeCommands) wakeCommands.textContent = [...WAKE_COMMAND_PHRASES, ...Object.values(WAKE_NUMBER_PHRASES), ...WAKE_STOCK_PHRASES].join(' · ');
+  if (wakeCommands) wakeCommands.textContent = [...WAKE_COMMAND_PHRASES, ...Object.values(WAKE_NUMBER_PHRASES)].join(' · ');
   $('battery-log-enabled')?.addEventListener('change', () => {
     const enabled = $('battery-log-enabled').checked;
     setBatteryLog(enabled);
@@ -14399,6 +15235,12 @@ async function main() {
   document.getElementById('phone-diagnostics')?.addEventListener('toggle', () => void renderBatteryLog());
   $('battery-log-copy')?.addEventListener('click', () => void copyBatteryLog());
   void batteryStore.prune().catch(() => undefined);
+  // Applies from the next wake; a command already waiting keeps its wait.
+  $('wake-wait')?.addEventListener('change', () => {
+    const selected = $('wake-wait').value;
+    wakeWaitSeconds = parseWakeWait(selected);
+    void prefs.set(WAKE_WAIT_KEY, String(wakeWaitSeconds)).catch(error => diag((error as Error).message));
+  });
   $('wake-follow-up')?.addEventListener('change', () => {
     const selected = $('wake-follow-up').value;
     wakeFollowUpSeconds = parseWakeFollowUp(selected);
@@ -14417,13 +15259,16 @@ async function main() {
     if (wakeUnderstanding === 'jev') void updateWakeJevKey();
     void prefs.set(WAKE_UNDERSTANDING_KEY, wakeUnderstanding).catch(() => {});
   });
-  $('wake-chat-fallback')?.addEventListener('change', () => {
-    wakeChatFallback = ($('wake-chat-fallback') as HTMLInputElement).checked;
-    void prefs.set(WAKE_CHAT_FALLBACK_KEY, wakeChatFallback ? 'on' : 'off').catch(() => {});
-  });
   $('wake-phone-talk')?.addEventListener('click', () => {
     if (phoneWakeAvailable() && !wakePauseReason()) void wakeWord.activate();
   });
+  $('power-level-sound')?.addEventListener('change', () => {
+    const enabled = $('power-level-sound').checked;
+    setPowerLevelSound(enabled);
+    if (enabled) void powerLevelSound.unlock();
+    void prefs.set(POWER_LEVEL_SOUND_KEY, enabled ? 'on' : 'off').catch(error => diag((error as Error).message));
+  });
+  $('power-level-test')?.addEventListener('click', () => void powerLevelSound.preview());
   $('wake-idle-anim')?.addEventListener('change', () => {
     const enabled = $('wake-idle-anim').checked;
     if (wakeIdleAnimOn === enabled) return;
@@ -14487,7 +15332,7 @@ async function main() {
     save: saveHudOverrides,
     styles: () => hudHome.styles().map(s => ({ id: s.id, name: s.name, resetLabel: s.resetLabel, perspective: s.perspective, twoBand: s.twoBand })),
     allStyles: () => {
-      if (!hasPremiumHudStyles()) {
+      if (!usesPremiumLicences()) {
         return hudHome.styles().map(s => ({ id: s.id, name: s.name, resetLabel: s.resetLabel, perspective: s.perspective, twoBand: s.twoBand }));
       }
       const unlocked = new Set(hudHome.styles().map(s => s.id));
@@ -14503,7 +15348,7 @@ async function main() {
         };
       });
     },
-    previewStyle: id => (hasPremiumHudStyles() ? hudHome.previewStyle(id) : null),
+    previewStyle: id => (usesPremiumLicences() ? hudHome.previewStyle(id) : null),
     licence: phoneHudLicenceView,
     activateLicence: activateHudLicence,
     removeLicence: removeHudLicence,
@@ -14513,6 +15358,16 @@ async function main() {
     setStyle: setHudStyle,
     textSize: () => hudHome.textSize(),
     setTextSize: setHudTextSize,
+    names: () => hudHome.names(),
+    setNames: async value => {
+      hudHome.setNames(value);
+      await saveHudLabelPreference(HUD_NAMES_KEY, value);
+    },
+    codeLabel: () => hudHome.codeLabel(),
+    setCodeLabel: async value => {
+      hudHome.setCodeLabel(value);
+      await saveHudLabelPreference(HUD_CODE_LABEL_KEY, value);
+    },
     nightMode: () => hudHome.nightMode(),
     setNightMode: setHudNightMode,
     headMotion: () => headMotionOn,
@@ -14554,6 +15409,14 @@ async function main() {
     save: pref => prefs.set(THEME_KEY, pref),
   });
   void theme.start().catch(e => diag((e as Error).message));
+  // The colour theme (Settings > Appearance; app/src/colour-theme.ts): only html[data-palette], the CSS is in the page.
+  void createColourTheme({
+    doc: document,
+    win: typeof window === 'undefined' ? undefined : window,
+    load: () => prefs.get(COLOUR_THEME_KEY),
+    save: id => prefs.set(COLOUR_THEME_KEY, id),
+    changed: () => syncPickRows(),
+  }).start().catch(e => diag((e as Error).message));
   strip = createGlassesStrip({
     doc: document,
     sceneUrl,
@@ -14568,7 +15431,72 @@ async function main() {
     label: key => tr(key),
   });
   void strip.start().catch(e => diag((e as Error).message));
+  // Phone extras (phone-extras.ts): none in a public build. An extra mounts only once the build or licence entitles it
+  // (hudEntitledIds); a failing one must not stop the app starting.
+  if (privatePhoneExtras.length) {
+    try {
+      phoneExtras = createPhoneExtras(privatePhoneExtras, {
+        load: async key => (await prefs.get(key)) ?? '',
+        save: (key, value) => prefs.set(key, value),
+        log: line => {
+          diag(line, true, 'phone-extra');
+          if (!demoConnection) void api.diagPage(`[extra] ${line}`).catch(() => {});
+        },
+        exportOffered: () => readerExport && !demoConnection,
+        exportImage: (name, png) => api.reader.exportImage(name, png),
+        // One photo through the Even app's camera or album UI (SDK 0.0.16; permissions 'camera' / 'album' in
+        // app.json). A host without the call (browser preview) throws, and the extra falls back to a file input.
+        photos: {
+          camera: () => phoneImage('captureImageFromCamera'),
+          album: () => phoneImage('pickImageFromAlbum'),
+        },
+        // The glasses' modules in the phone bar's order, the active one marked.
+        modules: () => ({ labels: modules.map(moduleShortLabel), active: modules.indexOf(activeModule) }),
+        // The reading for an extra's own power level run: the same function as the glasses' runs, so the saved prime
+        // (seven taps on the version) gives the maximum on either path and is used up once (2026-12-18).
+        nextReading: () => nextPowerLevelReading(),
+        // The power level sound for an extra's own short run (only while the power level sound is on). unlock() inside
+        // the tap resumes the shared audio context; play() resolves false when the sound was skipped.
+        sound: {
+          play: (value, frameMs) => powerLevelSound.play(value, frameMs),
+          stop: () => powerLevelSound.stop('phone extra closed'),
+          unlock: () => powerLevelSound.unlock(),
+        },
+        // The run's plan for an extra's own run: the glasses' function and the active style's pace (powerRunFrameMs).
+        powerRun: { plan: value => powerLevelRunPlan(value, powerRunFrameMs()) },
+        // The 200,000,000 explosion for an extra's own run: the glasses' own frames (one grey picture) and sound.
+        explosion: {
+          durationMs: POWER_EXPLOSION_MS,
+          prepare: () => { phoneExplosionScene = explosionScene(); powerExplosionSound.prepare(); },
+          frame: ms => renderExplosionGray(phoneExplosionScene ??= explosionScene(), ms),
+          boom: () => powerExplosionSound.play('explosion'),
+          stop: () => powerExplosionSound.stop('phone extra closed'),
+        },
+        // A picture to a chat: the phone's own picker, review and Send (phone-chat.ts), the same bridge call as the
+        // glasses picture's sheet (api.chat.shareImage, image/png).
+        chat: {
+          offered: () => canSendToChat(),
+          picker: (png, name, done, close) => sendToChatView({
+            chats: async page => withSelfTitles(await api.chat.list([], page, PHONE_CHAT_PAGE, chat?.sort() ?? 'recent')),
+            what: async () => ({ message: '', file: { name: `${name}.png`, size: png.length } }),
+            send: async (target, sendId) => {
+              if (target.readOnly) throw new Error('chat-read-only');
+              const result = await api.chat.shareImage(target.id, png, sendId, name);
+              if (!result.ok) throw new Error(tr('readerNotDone'));
+            },
+            done: (result, target) => done(result, target ? chatTarget(target) : undefined),
+            leaveOnSent: true,
+            close,
+          }),
+        },
+      });
+      phoneExtras.setEntitlements(hudEntitledIds());
+    } catch (e) {
+      console.warn('Phone extras not mounted', e);
+    }
+  }
   phone = createPhone({
+    onPageChange: () => powerLevelSound.stop('phone page changed'),
     phonePref: key => phonePrefs.get(key) ?? '',
     setPhonePref: async (key, value) => { phonePrefs.set(key, value); await prefs.set(key, value); },
     mailAccounts: () => mail?.accounts() ?? Promise.resolve([]),
@@ -14592,7 +15520,10 @@ async function main() {
     setPhoneAiPreset: (model, effort, transcriber) => phoneAi.setPreset(model, effort, transcriber),
     setPhoneAiWeb: enabled => phoneAi.setWeb(enabled),
     setPhoneAiKey: updatePhoneAiKey,
-    newAiChat: () => startDefaultAiChat(() => { void aiHome(); }),
+    newAiChat: () => {
+      void screenTimeout.activity();
+      return startDefaultAiChat(() => { void aiHome(); });
+    },
     changeAiChatEngine: saveAiEngine,
     openAiChat: id => openAiFromPhone(id),
     deleteAiChat: id => deleteAiFromPhone(id),
@@ -14656,7 +15587,10 @@ async function main() {
     codingSort: () => codingSort,
     codingSortOffered: () => codingSortBridge,
     codingBoardOffered: () => codingBoardOffered,
-    openBoardCard: card => showBoardSessions(card, () => openCodingBoard()),
+    openBoardCard: card => {
+      void screenTimeout.activity();
+      return showBoardSessions(card, () => openCodingBoard());
+    },
     setCodingSort: sort => changeCodingSort(sort, true).then(() => {}),
     setProvider: async id => {
       const store = prefs;
@@ -14776,6 +15710,16 @@ async function main() {
     marketsSetThreshold: setMarketThreshold,
     marketsSeenOnPhone: recordMarketOpen,
     marketsChoiceSource: () => deskMarkets.source,
+    // Settings > Markets 'Cached on your PC / phone' (docs/markets.md 'Markets cache'): the bridge's cache for a PC
+    // source, this phone's IndexedDB cache for Twelve Data and FMP.
+    marketsCacheStats: async where => where === 'phone' ? marketsCache.stats() : api.markets.cacheStats(),
+    marketsClearCache: async where => {
+      if (where !== 'phone') return api.markets.clearCache();
+      marketsCache.clearAll();
+      marketSecurities.clear();
+      await marketsCache.flush();
+      return marketsCache.stats();
+    },
     marketsOpenOnGlasses: (symbol, request) => openMarketFromPhone(symbol, request),
     openLibraryFile: openLibraryFromPhone,
     readerFilesOffered: () => readerDocs.files && modules.includes('reader'),
@@ -14815,6 +15759,7 @@ async function main() {
     // one) in Messaging's saved order (Unread first too, where the bridge sorts); a send is one bridge call,
     // once per send id.
     chatShareOffered: () => canSendToChat(),
+    marketsMountShare: (panel, company, provider) => addCompanyShare(panel, company, provider, companyShareDelivery),
     // The owner's own chat as '<name> (You)' (2026-12-02), as on the glasses.
     recentChats: async page => withSelfTitles(await api.chat.list([], page, PHONE_CHAT_PAGE, chat?.sort() ?? 'recent')),
     shareSource: id => api.reader.share(id),
@@ -14850,6 +15795,55 @@ async function main() {
       setAllowReplies: async on => { await chesly.setAllowReplies(on); await applyCheslyChange(); },
     },
   });
+  // What's new (Eugene, 2026-12-16): the last-seen version lives in the phone's storage, outside the demo namespace;
+  // a stored pairing code marks a phone that used HUD Desk before this note existed.
+  whatsNew = createWhatsNew(document, {
+    // typeof: the controller tests run main.ts without Vite's define (an undeclared name would throw).
+    version: typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '',
+    store: pairingStore,
+    previousInstall: async () => Boolean(await pairingStore.get('code')),
+    open: () => phone?.revealSetting('whats-new') ?? false,
+  });
+  void whatsNew.check();
+  helpLinks = createHelpLinks({
+    doc: document,
+    context: () => ({
+      appVersion: typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '',
+      bridgeVersion: bridgeVersionSeen,
+      phoneOs: phoneOsFromUserAgent(typeof navigator === 'object' ? navigator.userAgent ?? '' : ''),
+      evenApp: '', // the Even app does not report its version to the page
+      module: activeModule,
+      language: getLang(),
+    }),
+  });
+  helpLinks.render();
+  // Return to where the user left (last-page.ts): the phone page and scroll; the glasses module is the 'module' pref.
+  lastPage = createLastPage({
+    doc: document,
+    win: window,
+    store: pairingStore,
+    now: () => Date.now(),
+    page: () => phone?.page?.(),
+    showPage: page => { if (page === 'settings') phone?.showSettings?.(); else phone?.showModulePage?.(); },
+  });
+  const versionStatus = document.getElementById('help-version-status');
+  if (versionStatus) {
+    let clearVersionStatus: ReturnType<typeof setTimeout> | undefined;
+    $('help-version')?.addEventListener('click', async () => {
+      try {
+        const hint = await powerLevelSecret.tapVersion();
+        clearTimeout(clearVersionStatus);
+        versionStatus.textContent = hint === undefined ? ''
+          : hint === 'primed' ? tr('powerLevelPrimed')
+          : hint === 'already-primed' ? tr('powerLevelAlreadyPrimed')
+          : hint === 1 ? tr('powerLevelOneTap') : tr('powerLevelTapsAway', hint);
+        clearVersionStatus = setTimeout(() => { versionStatus.textContent = ''; },
+          typeof hint === 'number' ? POWER_LEVEL_TAP_WINDOW_MS : 2500);
+      } catch (error) {
+        diag((error as Error).message, true, 'power-level');
+      }
+    });
+  }
   const langSelect = document.getElementById('lang') as HTMLSelectElement;
   langSelect.value = langPref;
   syncPickRows();
@@ -14965,8 +15959,25 @@ async function main() {
   // An arrow whose keydown never reached the page (the host app may take it for its own focus)
   // acts on its keyup instead; one that had a keydown does not act twice.
   const arrowsDown = new Set<string>();
+  const wakeKeys = new Set<string>();
+  const wakeOnKey = (ev: KeyboardEvent) => {
+    const key = ev.code || keyName(ev);
+    const swallowed = ev.type === 'keyup' ? wakeKeys.delete(key) : wakeKeys.has(key);
+    if (!swallowed && !screenTimeout.consumeInput()) return;
+    if (ev.type === 'keydown') wakeKeys.add(key);
+    keyArrived();
+    ev.preventDefault();
+    ev.stopImmediatePropagation();
+  };
+  // Capture the wake key ahead of both the glasses shortcuts and the phone's own controls.
+  window.addEventListener('keydown', wakeOnKey, true);
+  window.addEventListener('keyup', wakeOnKey, true);
+  // Leave Escape, Tab, and button activation to the phone dialogs while they have focus.
+  const inHelpDialog = (ev: KeyboardEvent) =>
+    (ev.target as Element | null)?.closest?.('#full-changelog[open], .external-url-sheet[open]');
   window.addEventListener('keyup', (ev: KeyboardEvent) => {
     keyArrived(); // a key reached the page: the phone button turns green and the screen stays on
+    if (inHelpDialog(ev)) return;
     const key = keyName(ev);
     // Space: short press pages (Reader); a hold that already started releases through LONG_PRESS_RELEASE.
     if (key === ' ' || key === 'Spacebar') {
@@ -14996,6 +16007,7 @@ async function main() {
   });
   window.addEventListener('keydown', (ev: KeyboardEvent) => {
     keyArrived();
+    if (inHelpDialog(ev)) return;
     const target = ev.target as HTMLElement | null;
     const arrow = keyName(ev);
     if (ARROWS.has(arrow)) { arrowsDown.add(arrow); diag(`Key: ${arrow} (${ev.key || '-'}/${ev.code || '-'}/${ev.keyCode ?? '-'})`); }
@@ -15062,6 +16074,15 @@ async function main() {
     if (strip && !['Shift', 'Control', 'Alt', 'Meta', 'CapsLock'].includes(stripName)) {
       if (!(ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey) && stripKey(strip, stripName)) { ev.preventDefault(); return; }
       closeListStrip(strip);
+    }
+    if (ev.ctrlKey && !ev.metaKey && !ev.altKey
+      && (ev.code === 'Digit9' || (!ev.code || ev.code === 'Unidentified') && (ev.key === '9' || ev.keyCode === 57))) {
+      ev.preventDefault();
+      const owner = current;
+      if (ev.repeat || !owner || pendingHudMenuPower || powerExplosion.active()) return;
+      if (owner.kind === 'text' && (owner.singleTileJarvisState?.power || owner.twinJarvisState?.power)) return;
+      void startPowerLevelScan(owner, { force: ev.shiftKey, keyboard: true }).catch(e => diag((e as Error).message));
+      return;
     }
     if (ideKey(ev)) { ev.preventDefault(); return; }
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
@@ -15164,21 +16185,21 @@ async function main() {
   document.getElementById('black-screen')?.addEventListener('click', () => cover?.show());
   window.addEventListener('pageshow', ensureKeyFocus);
   // A focus event alone does not prove that keys arrive (1.0.83 on G2), so it leaves the label as is.
-  window.addEventListener('focus', ensureKeyFocus);
-  window.addEventListener('blur', loseKeys);
+  window.addEventListener('focus', () => {
+    reconcileWakeWord('focus', true);
+    ensureKeyFocus();
+  });
+  window.addEventListener('blur', () => { wakeKeys.clear(); loseKeys(); });
   // Capture: runs before the tapped control's own click (reconnectTap).
   document.addEventListener?.('click', reconnectTap, true);
+  document.addEventListener?.('pointerdown', checkWakePhoneInteraction, { capture: true, passive: true });
+  document.addEventListener?.('touchstart', checkWakePhoneInteraction, { capture: true, passive: true });
+  document.addEventListener?.('click', checkWakePhoneInteraction, true);
   document.addEventListener?.('visibilitychange', () => {
     const visible = document.visibilityState === 'visible';
-    const phoneVisible = document.visibilityState !== 'hidden';
-    if (wakePhoneVisible !== phoneVisible) {
-      wakePhoneVisible = phoneVisible;
-      diag(`Hey Jarvis foreground: phone ${phoneVisible ? 'visible' : 'hidden'} (visibilitychange)`, true);
-    }
     // Either lifecycle signal can be missing when the Even WebView unlocks.
-    if (visible) setWakePageActive(true, 'visibilitychange');
     if (!visible) wakeHoldPending = false;
-    reconcileWakeWord();
+    reconcileWakeWord('visibilitychange', visible);
     // Shown again (the phone unlocked): the page takes the focus (ensureKeyFocus) and asks for the screen
     // again. Keys come back only if the Even app gives the WebView the focus; when they were in use, the banner
     // asks for a tap anywhere (a touch gives the focus back). A key that arrives first hides it.
@@ -15198,14 +16219,14 @@ async function main() {
   });
   window.addEventListener('online', () => { chesly.resumeStream(); });
   window.addEventListener('pagehide', () => {
+    powerLevelSound.stop('phone page hidden');
     bootPhoneEvents?.add('pagehide');
     setWakePageActive(false, 'pagehide');
     wakeHoldPending = false;
-    reconcileWakeWord();
+    reconcileWakeWord('pagehide');
   });
   window.addEventListener('pageshow', () => {
-    setWakePageActive(true, 'pageshow');
-    reconcileWakeWord();
+    reconcileWakeWord('pageshow', true);
   });
   // Settings > Bluetooth keyboard: keep the screen on (saved on the phone, on unless switched off). Read after
   // the listeners above, so no key waits for the phone's storage.
@@ -15216,6 +16237,7 @@ async function main() {
   // way Workout Glass's countdown keeps ticking. Clearing the polls here made
   // chats stop until the phone was opened again. A real exit still stops them.
   await connect('open');
+  void lastPage?.restore(); // no-op when the open already restored it; covers an open without a bridge
 }
 
 main();

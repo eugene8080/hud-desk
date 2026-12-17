@@ -9,6 +9,7 @@ import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { whisperBinaries } from './platform.mjs';
 import { PDF_SETTINGS } from './reader.mjs';
+import { isOpenRouterVoiceModel } from './openrouter-models.mjs';
 
 const DEFAULT_DIR = fileURLToPath(new URL('../.local/ai-local-cloud/', import.meta.url));
 const localVoice = fileURLToPath(new URL('../.local/voice/', import.meta.url));
@@ -37,6 +38,16 @@ export const VOICE_GPU_MODEL_DIR = '.local/voice';
 export const VOICE_GPU_MODEL_URL =
   'https://huggingface.co/ggerganov/whisper.cpp/resolve/main/ggml-large-v3-turbo-q5_0.bin';
 
+// Default OpenRouter audio-input model for Voice to text, independent of AI Chat's model.
+// Checked 2026-12-16 UTC on https://openrouter.ai/api/v1/models:
+// google/gemini-3.5-flash-lite ($0.30/M audio input, $0.30/M text input, $2.50/M output).
+export const VOICE_OPENROUTER_DEFAULT_MODEL = 'google/gemini-3.5-flash-lite';
+export const VOICE_OPENROUTER_DEFAULT_NAME = 'Google: Gemini 3.5 Flash Lite';
+export const VOICE_OPENROUTER_DEFAULT_PRICING = Object.freeze({ audio: 0.3, input: 0.3, output: 2.5 });
+
+const validModelId = value => typeof value === 'string' && value.length > 0 && value.length <= 200 &&
+  /^[a-z0-9][a-z0-9./:_-]*$/i.test(value);
+
 // Free VRAM thresholds (MiB) for the local choices that use the GPU. Read-only warning only.
 export const GPU_THRESHOLDS = Object.freeze({
   voiceGpu: 2048,
@@ -48,6 +59,7 @@ const DEFAULTS = Object.freeze({
   version: 1,
   prefer: 'local',
   voice: 'local-cpu',
+  voiceOpenRouterModel: VOICE_OPENROUTER_DEFAULT_MODEL,
   cantonese: 'local',
   image: 'local',
 });
@@ -63,9 +75,12 @@ export class LocalCloudError extends Error {
 function readPrefs(value) {
   const prefer = PREFER.includes(value?.prefer) ? value.prefer : DEFAULTS.prefer;
   const voice = VOICE_CHOICES.includes(value?.voice) ? value.voice : DEFAULTS.voice;
+  const voiceOpenRouterModel = validModelId(value?.voiceOpenRouterModel)
+    ? value.voiceOpenRouterModel
+    : DEFAULTS.voiceOpenRouterModel;
   const cantonese = CANTONESE_CHOICES.includes(value?.cantonese) ? value.cantonese : DEFAULTS.cantonese;
   const image = IMAGE_CHOICES.includes(value?.image) ? value.image : DEFAULTS.image;
-  return { version: 1, prefer, voice, cantonese, image };
+  return { version: 1, prefer, voice, voiceOpenRouterModel, cantonese, image };
 }
 
 export function parseNvidiaSmi(text) {
@@ -143,6 +158,8 @@ export function createLocalCloudAi({
   // Same source as AI Chat's new-chat picker: resolves the engine's saved/default model
   // and whether the catalog marks it for audio or images. No guessed model IDs.
   cloudModel = async () => null, // (engine, modality) => { model, supports, why }
+  // Cached public OpenRouter model catalog for Voice to text's independent audio model picker.
+  openRouterCatalog = async () => null,
 } = {}) {
   const file = join(dir, 'settings.json');
   let prefs = { ...DEFAULTS };
@@ -216,6 +233,86 @@ export function createLocalCloudAi({
     };
   }
 
+  function audioCatalogEntry(model, isDefault = false) {
+    return {
+      id: model.id,
+      name: model.name || model.id,
+      ...(model.audio !== undefined && { audio: model.audio }),
+      ...(model.input !== undefined && { input: model.input }),
+      ...(model.output !== undefined && { output: model.output }),
+      ...(isDefault && { default: true }),
+    };
+  }
+
+  async function resolveOpenRouterVoice() {
+    await ensure();
+    const modelId = prefs.voiceOpenRouterModel || VOICE_OPENROUTER_DEFAULT_MODEL;
+    const catalog = await Promise.resolve().then(() => openRouterCatalog()).catch(() => null);
+    const allModels = Array.isArray(catalog?.models) ? catalog.models : null;
+    const audioModels = allModels ? allModels.filter(isOpenRouterVoiceModel) : [];
+
+    const defaultFromCatalog = audioModels.find(m => m.id === VOICE_OPENROUTER_DEFAULT_MODEL);
+    const defaultEntry = defaultFromCatalog
+      ? audioCatalogEntry(defaultFromCatalog, true)
+      : audioCatalogEntry({
+          id: VOICE_OPENROUTER_DEFAULT_MODEL,
+          name: VOICE_OPENROUTER_DEFAULT_NAME,
+          ...VOICE_OPENROUTER_DEFAULT_PRICING,
+        }, true);
+    const pickerModels = [
+      defaultEntry,
+      ...audioModels.filter(m => m.id !== VOICE_OPENROUTER_DEFAULT_MODEL).map(m => audioCatalogEntry(m, false)),
+    ];
+
+    let supports = true;
+    let why = null;
+    if (allModels) {
+      const exact = allModels.find(m => m.id === modelId);
+      if (exact) {
+        supports = isOpenRouterVoiceModel(exact);
+        if (!supports) why = `OpenRouter voice model (${modelId}) does not accept audio.`;
+      } else if (modelId !== VOICE_OPENROUTER_DEFAULT_MODEL) {
+        supports = false;
+        why = `OpenRouter catalog has no audio model named ${modelId}.`;
+      }
+    }
+    if (supports && !pickerModels.some(m => m.id === modelId)) {
+      pickerModels.push(audioCatalogEntry({ id: modelId, name: modelId }, false));
+    }
+    return { model: modelId, supports, why, models: pickerModels };
+  }
+
+  async function openRouterVoiceChoice(keyOk) {
+    const leaves = 'The recording leaves the PC to the OpenRouter audio model through the cloud proxy.';
+    const latency = 'Cloud adds a round trip.';
+    if (!keyOk) {
+      return {
+        id: 'openrouter',
+        available: false,
+        local: false,
+        cloud: true,
+        why: 'Add an OpenRouter API key in Settings → AI Chat.',
+        leaves,
+        latency,
+        modelId: prefs.voiceOpenRouterModel,
+        defaultModelId: VOICE_OPENROUTER_DEFAULT_MODEL,
+      };
+    }
+    const resolved = await resolveOpenRouterVoice();
+    return {
+      id: 'openrouter',
+      available: resolved.supports,
+      local: false,
+      cloud: true,
+      why: resolved.why,
+      leaves,
+      latency,
+      modelId: resolved.model,
+      defaultModelId: VOICE_OPENROUTER_DEFAULT_MODEL,
+      models: resolved.models,
+    };
+  }
+
   async function voiceOptions() {
     const key = await keys();
     const gpu = await gpuSupported();
@@ -236,9 +333,8 @@ export function createLocalCloudAi({
           folder: VOICE_GPU_MODEL_DIR,
         } },
       // Order = VOICE_CHOICES (Gemini last since 2026-12-06).
-      await cloudChoice('openrouter', 'audio', key.openrouter,
-        'Add an OpenRouter API key in Settings → AI Chat.',
-        'The recording leaves the PC to the OpenRouter speech model through the cloud proxy.'),
+      // OpenRouter voice uses its own audio-capable model setting, independent of AI Chat's model.
+      await openRouterVoiceChoice(key.openrouter),
       await cloudChoice('gemini', 'audio', key.gemini,
         'Add a Gemini API key in Settings → AI Chat.',
         'The recording leaves the PC to Google (Gemini API) through the cloud proxy.'),
@@ -266,10 +362,14 @@ export function createLocalCloudAi({
   async function imageOptions() {
     const key = await keys();
     const vision = await ollamaVision();
+    const localReady = vision === true || Boolean(vision?.model);
     const { claude, codex } = agents();
     return [
-      { id: 'local', available: vision, local: true, cloud: false,
-        why: vision ? null : 'Needs a vision model in Ollama on the bridge PC.',
+      { id: 'local', available: localReady, local: true, cloud: false,
+        ...(vision?.model && { modelId: vision.model }),
+        why: localReady ? null : vision?.code === 'ollama-unavailable'
+          ? 'Start Ollama on the bridge PC, then retry.'
+          : 'Install a vision model in Ollama on the bridge PC.',
         leaves: 'Nothing leaves the PC.' },
       // Order = IMAGE_CHOICES (Gemini last since 2026-12-06).
       await cloudChoice('openrouter', 'image', key.openrouter,
@@ -378,6 +478,7 @@ export function createLocalCloudAi({
       ok: true,
       prefer: prefs.prefer,
       voice: prefs.voice,
+      voiceOpenRouterModel: prefs.voiceOpenRouterModel,
       cantonese: prefs.cantonese,
       image: prefs.image,
       pdf: pdfRow.value,
@@ -428,6 +529,27 @@ export function createLocalCloudAi({
       return snapshot();
     }
     throw new LocalCloudError('unknown setting', 400);
+  }
+
+  async function setVoiceOpenRouterModel(value) {
+    await ensure();
+    const target = value === null || value === '' ? VOICE_OPENROUTER_DEFAULT_MODEL : value;
+    if (!validModelId(target)) throw new LocalCloudError('unknown setting', 400);
+    const catalog = await Promise.resolve().then(() => openRouterCatalog()).catch(() => null);
+    const allModels = Array.isArray(catalog?.models) ? catalog.models : null;
+    if (allModels) {
+      const exact = allModels.find(m => m.id === target);
+      if (exact && !isOpenRouterVoiceModel(exact)) {
+        throw new LocalCloudError(`OpenRouter voice model (${target}) does not accept audio.`, 400);
+      }
+      if (!exact && target !== VOICE_OPENROUTER_DEFAULT_MODEL) {
+        throw new LocalCloudError(`OpenRouter catalog has no audio model named ${target}.`, 400);
+      }
+    }
+    const next = { ...prefs, voiceOpenRouterModel: target };
+    await save(next);
+    log(`local-cloud task=voice-model engine=openrouter model=${target}`);
+    return snapshot();
   }
 
   async function setPrefer(mode) {
@@ -484,10 +606,18 @@ export function createLocalCloudAi({
       if (prefs.voice === 'local-cpu') return true;
       if (prefs.voice === 'local-gpu') return gpuModelInstalled() && await gpuSupported();
       const key = await keys();
+      if (prefs.voice === 'openrouter') {
+        return Boolean(key.openrouter && (await resolveOpenRouterVoice()).supports);
+      }
       return Boolean(key[prefs.voice] && (await cloudModel(prefs.voice, 'audio'))?.supports);
+    },
+    async openRouterVoiceModel() {
+      const { model, supports, why } = await resolveOpenRouterVoice();
+      return { model, supports, why };
     },
     snapshot,
     setChoice,
+    setVoiceOpenRouterModel,
     setPrefer,
     startGpuModelDownload,
     gpuStatus,
@@ -496,6 +626,13 @@ export function createLocalCloudAi({
       'POST /api/local-cloud-ai': async (_q, body) => {
         if (!body || typeof body !== 'object') throw new LocalCloudError('unknown setting', 400);
         if (Object.hasOwn(body, 'prefer')) return setPrefer(body.prefer);
+        if (Object.hasOwn(body, 'voiceOpenRouterModel')) {
+          await setVoiceOpenRouterModel(body.voiceOpenRouterModel);
+          if (Object.hasOwn(body, 'task') && Object.hasOwn(body, 'value')) {
+            return setChoice(body.task, body.value);
+          }
+          return snapshot();
+        }
         if (Object.hasOwn(body, 'task') && Object.hasOwn(body, 'value')) {
           return setChoice(body.task, body.value);
         }

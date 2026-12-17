@@ -1,7 +1,7 @@
 // Settings > Local or cloud AI (2026-12-05). One section with a Prefer switch, GPU status, and a
 // row per task. PDF writes the Reader's existing setting; AI Chat is a pointer only.
-import { api, type LocalCloudAiSettings, type LocalCloudChoice, type LocalCloudPrefer, type LocalCloudTask } from './api';
-import { t as tr, type Key } from './i18n';
+import { api, type LocalCloudAiSettings, type LocalCloudAudioModel, type LocalCloudChoice, type LocalCloudPrefer, type LocalCloudTask } from './api';
+import { intlLocale, t as tr, type Key } from './i18n';
 import { syncPickRows } from './pick-rows';
 
 export type PhoneLocalCloudDeps = {
@@ -56,6 +56,33 @@ function choiceLabel(task: string, id: string): string {
   return id;
 }
 
+function formatUsd(amount: number): string {
+  try {
+    return new Intl.NumberFormat(intlLocale(), {
+      style: 'currency', currency: 'USD', currencyDisplay: 'narrowSymbol', maximumFractionDigits: 4,
+    }).format(amount);
+  } catch {
+    return `$${Number(amount.toFixed(4))}`;
+  }
+}
+
+function shortAudioModelName(model: LocalCloudAudioModel): string {
+  const name = (model.name || model.id).trim();
+  const colon = /^[^:]{1,24}:\s+(.+)$/.exec(name);
+  return colon ? colon[1] : name;
+}
+
+function audioModelOptionText(model: LocalCloudAudioModel, isDefault: boolean): string {
+  const base = isDefault ? tr('localCloudVoiceDefault', model.name || model.id) : (model.name || model.id);
+  if (model.id.endsWith(':free')) return `${base} · ${tr('aiModelFree')}`;
+  if (model.audio !== undefined) return `${base} · ${tr('localCloudVoiceAudioPrice', formatUsd(model.audio))}`;
+  const prices = [
+    model.input !== undefined && tr('aiPriceInput', formatUsd(model.input)),
+    model.output !== undefined && tr('aiPriceOutput', formatUsd(model.output)),
+  ].filter(Boolean).join(' / ');
+  return prices ? `${base} · ${tr('aiPricePerMillion', prices)}` : base;
+}
+
 export function createPhoneLocalCloudAi(deps: PhoneLocalCloudDeps) {
   let settings: LocalCloudAiSettings | null = null;
   let error = '';
@@ -85,7 +112,7 @@ export function createPhoneLocalCloudAi(deps: PhoneLocalCloudDeps) {
     }
   }
 
-  async function save(body: { prefer?: LocalCloudPrefer; task?: LocalCloudTask; value?: string; download?: string }) {
+  async function save(body: { prefer?: LocalCloudPrefer; task?: LocalCloudTask; value?: string; voiceOpenRouterModel?: string; download?: string }) {
     if (saving) return;
     const mine = request;
     saving = true;
@@ -150,7 +177,38 @@ export function createPhoneLocalCloudAi(deps: PhoneLocalCloudDeps) {
     label.append(select);
     box.append(label);
     const chosen = (row.choices || []).find(c => c.id === row.value);
+    if (row.task === 'voice' && row.value === 'openrouter' && chosen?.models?.length) {
+      const sub = el('div', 'local-cloud-sub');
+      const modelLabel = el('label', 'row pick-row');
+      modelLabel.append(el('span', 'row-l', tr('localCloudVoiceAudioModel')));
+      modelLabel.append(Object.assign(el('span', 'row-v', ''), { ariaHidden: 'true' }));
+      modelLabel.append(Object.assign(el('span', 'chev', ''), { ariaHidden: 'true' }));
+      const modelSelect = el('select');
+      modelSelect.id = 'local-cloud-voice-openrouter-model';
+      modelSelect.setAttribute('aria-label', tr('localCloudVoiceAudioModel'));
+      const currentId = chosen.modelId || settings?.voiceOpenRouterModel || chosen.defaultModelId || chosen.models[0]?.id || '';
+      for (const model of chosen.models) {
+        const isDefault = model.default === true || (!!chosen.defaultModelId && model.id === chosen.defaultModelId);
+        const opt = el('option', '', audioModelOptionText(model, isDefault));
+        opt.value = model.id;
+        opt.dataset.rowText = shortAudioModelName(model);
+        modelSelect.append(opt);
+      }
+      if (currentId && chosen.models.some(model => model.id === currentId)) {
+        modelSelect.value = currentId;
+      } else if (currentId) {
+        modelSelect.value = '';
+        modelSelect.dataset.placeholder = currentId;
+      }
+      modelSelect.addEventListener('change', () => {
+        void save({ voiceOpenRouterModel: modelSelect.value });
+      });
+      modelLabel.append(modelSelect);
+      sub.append(modelLabel);
+      box.append(sub);
+    }
     const notes: string[] = [];
+    if (row.task === 'image' && row.value === 'local' && chosen?.modelId) notes.push(chosen.modelId);
     if (chosen?.leaves) notes.push(chosen.leaves);
     if (chosen?.latency) notes.push(chosen.latency);
     if (chosen && !chosen.available && chosen.why) notes.push(chosen.why);

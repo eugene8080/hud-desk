@@ -7,12 +7,12 @@
 // double-click at a module's top level comes back here.
 import type { HudDesign, HudRenderer } from './hud-pure.mjs';
 import { createHudFeed, providerSymbol, type HudBatteries, type HudFeedDeps, type QuotaLike } from './hud-feed';
-import { designMarkets, designNeeds, hudData, withTempUnit, type HudCoding, type HudEvent, type HudInputs, type HudMessage, type HudQuote, type HudWeather, type MarketEntry } from './hud-data';
+import { designMarkets, designNeeds, hudData, withTempUnit, type HudCoding, type HudCodingMessage, type HudEvent, type HudInputs, type HudMessage, type HudQuote, type HudWeather, type MarketEntry } from './hud-data';
 import { hudRenderer, renderStyleFrame, softCanvas, type HudCanvas, type HudFrame } from './hud-render';
 import { DEFAULT_HUD_STYLE, OFFERED_HUD_STYLES, PREMIUM_HUD_STYLES, hudStyles, type HudStyle, type HudStyleId } from './styles';
 import { paintHudJarvisTiles, spinPrismJarvisTile, type HudJarvisState } from './styles/jarvis-panel';
 import { hudTextFilter } from './hud-fonts';
-import { applyOverrides, bandOrderOf, DEFAULT_HUD_NIGHT_MODE, DEFAULT_HUD_TEXT_SIZE, isHudNightAt, isTickerField, jarvisLookOf, localMinutesOf, parseHudNightMode, parseHudTextSize, textPerspectiveOf, type HudNightMode, type HudOverrides, type HudTextSize } from './hud-catalog';
+import { applyOverrides, bandOrderOf, DEFAULT_HUD_NIGHT_MODE, DEFAULT_HUD_TEXT_SIZE, isHudNightAt, isTickerField, jarvisLookOf, localMinutesOf, parseHudNightMode, parseHudTextSize, textPerspectiveOf, type HudCodeLabel, type HudNames, type HudNightMode, type HudOverrides, type HudTextSize } from './hud-catalog';
 import { privateHudStyle, type BandJarvisFrame } from './styles/private-registry';
 import { HUD_DESIGN } from './hud-design';
 
@@ -75,10 +75,10 @@ export function hudDemoInputs(now: number, markets: MarketEntry[] = []): Pick<Hu
     mailUnread: 12,
     coding: [{ state: 'waiting', ws: 'hud-home', text: 'Approve' }, { state: 'done', ws: 'markets', text: 'Tests pass' }],
     codingMessages: [
-      { from: 'atlas', text: 'Import skips dupes.' },
-      { from: 'beacon', text: 'Retries pass.' },
-      { from: 'tandem', text: 'Tab order fixed.' },
-      { from: 'quartz', text: 'Chart fits mobile.' },
+      { from: 'atlas', session: 'Data import', text: 'Import skips dupes.' },
+      { from: 'beacon', session: 'Retry handling', text: 'Retries pass.' },
+      { from: 'tandem', session: 'Keyboard navigation', text: 'Tab order fixed.' },
+      { from: 'quartz', session: 'Mobile chart', text: 'Chart fits mobile.' },
     ],
     weather: { temp: 21, feels: 23, humidity: 78, cond: 'cloud', code: 2, wind: 14, rain: 30, sunrise: '06:52', sunset: '17:41' },
     batteries: { glasses: 76, phone: 58 },
@@ -90,8 +90,8 @@ export type HudReaders = {
   quotas(): QuotaLike[];
   // The selected source's quotes for provider symbols (markets-desk quotesFor): { symbol, last, changePct, change, error }.
   quotesFor(symbols: string[], provider: string): Promise<{ symbol: string; last?: number; change?: number; changePct?: number; error?: string }[]>;
-  readMessages(): Promise<{ items: HudMessage[]; unread: number }>;
-  readCodingMessages(): Promise<HudMessage[]>;
+  readMessages(fresh?: boolean): Promise<{ items: HudMessage[]; unread: number }>;
+  readCodingMessages(live?: boolean): Promise<HudCodingMessage[]>;
   readAgenda(): Promise<HudEvent[] | undefined>;
   readUsage(): Promise<Record<string, number>>;
   readMailUnread(): Promise<number | null>;
@@ -108,6 +108,11 @@ export type HudHomeDeps = {
   bridge(): boolean;
   messagesAvailable?(): boolean;
   mailAvailable?(): boolean;
+  phoneMessages?(): boolean;
+  phoneMail?(): boolean;
+  foreground?: HudFeedDeps['foreground'];
+  waitForChanges?: HudFeedDeps['waitForChanges'];
+  canWait?: HudFeedDeps['canWait'];
   demo(): boolean;
   inkLevel(): number;
   canvas(): HudCanvas | null;
@@ -143,6 +148,8 @@ export function createHudHome(deps: HudHomeDeps, styleIds?: readonly HudStyleId[
   let current: HudStyle = available.find(s => s.id === DEFAULT_HUD_STYLE) ?? available[0];
   let design = current.design;
   let textSize: HudTextSize = DEFAULT_HUD_TEXT_SIZE;
+  let names: HudNames = 'full';
+  let codeLabel: HudCodeLabel = 'workspace';
   let nightMode: HudNightMode = DEFAULT_HUD_NIGHT_MODE;
   let ball = 0;
   let fallback: HudCanvas | null = null;
@@ -153,12 +160,22 @@ export function createHudHome(deps: HudHomeDeps, styleIds?: readonly HudStyleId[
     bridge: () => !deps.demo() && deps.bridge(),
     messagesAvailable: deps.messagesAvailable ? () => !deps.demo() && deps.messagesAvailable!() : undefined,
     mailAvailable: deps.mailAvailable ? () => !deps.demo() && deps.mailAvailable!() : undefined,
+    phoneMessages: deps.phoneMessages ? () => !deps.demo() && deps.phoneMessages!() : undefined,
+    phoneMail: deps.phoneMail ? () => !deps.demo() && deps.phoneMail!() : undefined,
+    foreground: deps.foreground,
+    waitForChanges: deps.waitForChanges,
+    canWait: deps.canWait,
     demo: deps.demo,
     provider: () => deps.readers.provider(),
     quotas: () => deps.readers.quotas(),
     markets: () => designMarkets(design),
     needs: () => {
       const n = designNeeds(design);
+      if (deps.waitForChanges) {
+        const modules = deps.modules();
+        n.messages &&= modules.includes('chat');
+        n.mail &&= modules.includes('email');
+      }
       return nightMode === 'auto' ? { ...n, weather: true } : n;
     },
     async readQuotes(entries) {
@@ -173,8 +190,8 @@ export function createHudHome(deps: HudHomeDeps, styleIds?: readonly HudStyleId[
       }
       return out;
     },
-    readMessages: () => deps.readers.readMessages(),
-    readCodingMessages: () => deps.readers.readCodingMessages(),
+    readMessages: fresh => deps.readers.readMessages(fresh),
+    readCodingMessages: live => deps.readers.readCodingMessages(live),
     readAgenda: () => deps.readers.readAgenda(),
     readUsage: () => deps.readers.readUsage(),
     readMailUnread: () => deps.readers.readMailUnread(),
@@ -204,7 +221,7 @@ export function createHudHome(deps: HudHomeDeps, styleIds?: readonly HudStyleId[
     const now = deps.now(), modules = deps.modules();
     clampBall();
     const active = modules.indexOf(deps.active());
-    const baseInputs: HudInputs = { now, offsetMinutes: deps.offsetMinutes(), modules, ball, textFilter, ...(active >= 0 && { active }) };
+    const baseInputs: HudInputs = { now, offsetMinutes: deps.offsetMinutes(), modules, ball, textFilter, names, codeLabel, ...(active >= 0 && { active }) };
     if (deps.demo()) {
       const demo = hudDemoInputs(now, designMarkets(shown()));
       const f = (c?: number) => (c === undefined ? c : Math.round(c * 9 / 5 + 32));
@@ -227,7 +244,7 @@ export function createHudHome(deps: HudHomeDeps, styleIds?: readonly HudStyleId[
     if (!next || next === current) return false;
     current = next;
     design = applyOverrides(current.design, overridesOf.get(current.id) ?? {});
-    if (feed.running()) void feed.tick();
+    if (feed.running()) { feed.syncLive(); void feed.tick(); }
     return true;
   }
 
@@ -247,6 +264,10 @@ export function createHudHome(deps: HudHomeDeps, styleIds?: readonly HudStyleId[
       return !available.includes(current) && setStyle(DEFAULT_HUD_STYLE);
     },
     style: () => current,
+    names: () => names,
+    codeLabel: () => codeLabel,
+    setNames(next: HudNames) { names = next; },
+    setCodeLabel(next: HudCodeLabel) { codeLabel = next; },
     textSize: () => textSize,
     setTextSize(next: HudTextSize) {
       const clean = parseHudTextSize(next);
@@ -268,7 +289,10 @@ export function createHudHome(deps: HudHomeDeps, styleIds?: readonly HudStyleId[
     // A style's overrides (loaded at start, or the phone's change); the active style redraws with them.
     setOverridesFor(id: HudStyleId, next: HudOverrides) {
       overridesOf.set(id, next);
-      if (id === current.id) { design = applyOverrides(current.design, next); if (feed.running()) void feed.tick(); }
+      if (id === current.id) {
+        design = applyOverrides(current.design, next);
+        if (feed.running()) { feed.syncLive(); void feed.tick(); }
+      }
     },
     hud,
     feed,
@@ -296,7 +320,8 @@ export function createHudHome(deps: HudHomeDeps, styleIds?: readonly HudStyleId[
       return spinPrismJarvisTile(tile, state, { night: nightState().night, userLevel, irisFrame });
     },
     paintJarvis(baseTiles: readonly (readonly number[])[], state: HudJarvisState, progress?: number,
-      userLevel = deps.inkLevel(), crisp = false, irisFrame?: number, idleAnimated?: boolean): number[][] {
+      userLevel = deps.inkLevel(), crisp = false, irisFrame?: number, idleAnimated?: boolean, standbyLabel?: string,
+      standbyShort?: string): number[][] {
       const canvas = deps.canvas();
       const inp = inputs();
       const ov = overridesOf.get(current.id);
@@ -312,6 +337,8 @@ export function createHudHome(deps: HudHomeDeps, styleIds?: readonly HudStyleId[
         progress,
         ...(irisFrame !== undefined && { irisFrame }),
         ...(idleAnimated !== undefined && { idleAnimated }),
+        ...(standbyLabel !== undefined && { standbyLabel }),
+        ...(standbyShort !== undefined && { standbyShort }),
       });
     },
     renderFastBox(opts: {
@@ -362,7 +389,7 @@ export function createHudHome(deps: HudHomeDeps, styleIds?: readonly HudStyleId[
         const f = (c?: number) => (c === undefined ? c : Math.round(c * 9 / 5 + 32));
         demo.weather = { ...demo.weather, unit: 'f', temp: f(demo.weather.temp), feels: f(demo.weather.feels) };
       }
-      const inp: HudInputs = { now, offsetMinutes: deps.offsetMinutes(), modules, ball: 0, textFilter, ...(active >= 0 && { active }), ...demo };
+      const inp: HudInputs = { now, offsetMinutes: deps.offsetMinutes(), modules, ball: 0, textFilter, names, codeLabel, ...(active >= 0 && { active }), ...demo };
       const ov = overridesOf.get(id);
       return renderStyleFrame(target, hud, canvas, drawn, hudData(drawn, inp), {
         bridge: true, demo: true, userLevel: 15, now: deps.now,

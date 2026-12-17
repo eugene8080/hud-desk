@@ -167,7 +167,9 @@ test('the strip redraws at most every 300 ms, hides when switched off, and keeps
 test('the four translated scene thumbnails select the same live picture in Settings and on the module page', async () => {
   const { document } = parseHTML(readFileSync(new URL('../app/index.html', import.meta.url), 'utf8'));
   const { exports: i18n } = loadI18n();
-  const choices = [...document.querySelectorAll('#glasses-scene button')];
+  // The four scene pictures, and nothing else in the public page (a phone extra may add a choice without data-scene).
+  const choices = [...document.querySelectorAll('#glasses-scene button[data-scene]')];
+  assert.equal(document.querySelectorAll('#glasses-scene button').length, 4);
   const state = mirror.emptyMirror();
   const saved = new Map();
   const timers = [];

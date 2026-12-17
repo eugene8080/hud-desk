@@ -38,9 +38,12 @@ async function fixture(t, { timeoutMs, keyFile } = {}) {
       return;
     }
     const probabilities = Object.fromEntries(Object.keys(body.questions.command.criteria).map(id => [id, 0]));
-    Object.assign(probabilities, preset === 'close' ? { markets: .52, reader: .46, UNKNOWN: .02 }
-      : { markets: .98, reader: .01, UNKNOWN: .01 });
-    const answer = { type: 'choice', choice: preset === 'wrong-id' ? 'delete' : 'markets',
+    // The catch-all: NOT_NAVIGATION from this app, UNKNOWN from an app older than 2026-12-16.
+    const none = Object.hasOwn(probabilities, 'NOT_NAVIGATION') ? 'NOT_NAVIGATION' : 'UNKNOWN';
+    Object.assign(probabilities, preset === 'close' ? { markets: .52, reader: .46, [none]: .02 }
+      : preset === 'none' ? { markets: .01, reader: .01, [none]: .98 }
+      : { markets: .98, reader: .01, [none]: .01 });
+    const answer = { type: 'choice', choice: preset === 'none' ? none : preset === 'wrong-id' ? 'delete' : 'markets',
       probabilities, confidence: preset === 'close' ? .31 : .95 };
     if (preset === 'invalid-distribution') answer.probabilities.reader = .8;
     res.setHeader('content-type', 'application/json');
@@ -58,14 +61,14 @@ async function fixture(t, { timeoutMs, keyFile } = {}) {
 test('Jev sends one authenticated Choice and keeps the key and call count on the bridge', async t => {
   const { jev, file, options, requests, choosePreset } = await fixture(t);
   assert.deepEqual(await jev.settings(), { saved: false, calls: 0 });
-  assert.deepEqual(await jev.decide(request), { result: null, calls: 0 });
+  assert.deepEqual(await jev.decide(request), { result: null, calls: 0, reason: 'missing-key' });
   assert.deepEqual(await jev.save({ key: ' ' + key + ' ' }), { saved: true, calls: 0 });
   assert.equal(await readFile(file, 'utf8'), key);
 
   const { understandVoice } = appLoader()('voice-intent');
   const screen = { module: 'hud', page: 'HUD home', commands: new Set(['markets', 'reader']), targets: [] };
   const provider = async input => (await jev.decide(input)).result;
-  const run = await understandVoice(request.transcript, screen, provider, false);
+  const run = await understandVoice(request.transcript, screen, provider);
   assert.equal(run.kind, 'run');
   assert.equal(run.choice.action, 'markets');
   const [sent] = requests;
@@ -75,11 +78,15 @@ test('Jev sends one authenticated Choice and keeps the key and call count on the
   assert.equal(sent.body.model, 'jev-latest');
   assert.deepEqual(sent.body.state, { transcript: request.transcript, module: request.module, page: request.page });
   assert.equal(sent.body.questions.command.type, 'choice');
-  assert.deepEqual(Object.keys(sent.body.questions.command.criteria).sort(), ['UNKNOWN', 'markets', 'reader']);
+  // Navigation only (docs/jarvis-navigation.md): the commands on this screen plus NOT_NAVIGATION, one question.
+  assert.deepEqual(Object.keys(sent.body.questions.command.criteria).sort(), ['NOT_NAVIGATION', 'markets', 'reader']);
+  assert.deepEqual(Object.keys(sent.body.questions), ['command']);
+  assert.match(sent.body.questions.command.instructions, /NOT_NAVIGATION/);
+  assert.doesNotMatch(sent.body.questions.command.instructions, /FALLBACK_CHAT|UNKNOWN/);
   assert.ok(!JSON.stringify(sent.body).includes(key));
 
   choosePreset('close');
-  assert.equal((await understandVoice(request.transcript, screen, provider, false)).kind, 'confirm');
+  assert.equal((await understandVoice(request.transcript, screen, provider)).kind, 'confirm');
   assert.deepEqual(await jev.save({ key: replacement }), { saved: true, calls: 2 });
   const restarted = createJevIntent(options);
   assert.deepEqual(await restarted.settings(), { saved: true, calls: 0 });
@@ -88,8 +95,30 @@ test('Jev sends one authenticated Choice and keeps the key and call count on the
   assert.equal(decision.result.confidence, 52);
   assert.equal(requests.at(-1).authorization, 'Bearer ' + replacement);
   assert.deepEqual(await restarted.save({ key: null }), { saved: false, calls: 1 });
-  assert.deepEqual(await restarted.decide(request), { result: null, calls: 1 });
+  assert.deepEqual(await restarted.decide(request), { result: null, calls: 1, reason: 'missing-key' });
   await assert.rejects(readFile(file), { code: 'ENOENT' });
+});
+
+test('Jev answers NOT_NAVIGATION as a retry, keeps legacy UNKNOWN requests, and refuses stock listing requests', async t => {
+  const { jev, requests, choosePreset } = await fixture(t);
+  await jev.save({ key });
+  const { understandVoice } = appLoader()('voice-intent');
+  const screen = { module: 'hud', page: 'HUD home', commands: new Set(['markets', 'reader']), targets: [] };
+  choosePreset('none');
+  const verdict = await understandVoice('why is nvidia share price dropping', screen, async input => (await jev.decide(input)).result);
+  assert.equal(verdict.kind, 'retry');
+  assert.equal(verdict.ranking[0].id, 'NOT_NAVIGATION');
+  // An older app's request (catch-all UNKNOWN) still works, with the same rule worded for UNKNOWN.
+  choosePreset('run');
+  assert.equal((await jev.decide(request)).result.first, 'markets');
+  assert.match(requests.at(-1).body.questions.command.instructions, /Choose UNKNOWN/);
+  // The stock listing Choice and its market / asset class questions were removed: refused before any call.
+  const before = requests.length;
+  assert.equal((await jev.decide({ transcript: 'Alphabet class C', module: 'markets', page: 'stock lookup',
+    choices: [{ id: 'STOCK_1', label: 'GOOG' }, { id: 'STOCK_2', label: 'GOOGL' }, { id: 'NONE_OF_THE_ABOVE', label: 'none' }],
+    markets: [{ id: 'US', label: 'US' }, { id: 'UNSPECIFIED', label: 'none' }] })).reason, 'invalid');
+  assert.equal(requests.length, before);
+  assert.deepEqual(await jev.settings(), { saved: true, calls: 2 });
 });
 
 test('Jev rejects requests outside the Choice limit and falls back on malformed replies, denial or timeout', async t => {
@@ -98,20 +127,21 @@ test('Jev rejects requests outside the Choice limit and falls back on malformed 
   await jev.save({ key });
   const choices = [...request.choices, ...Array.from({ length: 252 }, (_, i) => ({ id: 'extra_' + i, label: 'Extra option' }))];
   assert.deepEqual(await jev.decide({ ...request, choices: [...choices, { id: 'one_more', label: 'Too many' }] }),
-    { result: null, calls: 0 });
+    { result: null, calls: 0, reason: 'invalid' });
   assert.deepEqual(await jev.decide({ ...request, choices: [request.choices[0], request.choices[0], request.choices[2]] }),
-    { result: null, calls: 0 });
+    { result: null, calls: 0, reason: 'invalid' });
   assert.equal((await jev.decide({ ...request, choices })).result.first, 'markets');
   assert.equal(Object.keys(requests[0].body.questions.command.criteria).length, 255);
-  for (const [i, kind] of ['wrong-id', 'invalid-distribution', 'denied', 'hang'].entries()) {
+  const failures = [['wrong-id', 'invalid'], ['invalid-distribution', 'invalid'], ['denied', 'http', 429], ['hang', 'timeout']];
+  for (const [i, [kind, reason, status]] of failures.entries()) {
     choosePreset(kind);
-    assert.deepEqual(await jev.decide(request), { result: null, calls: i + 2 });
+    assert.deepEqual(await jev.decide(request), { result: null, calls: i + 2, reason, ...(status && { status }) });
   }
   assert.equal(requests.length, 5);
 });
 
 test('bridge Jev routes require direct private pairing and return only safe status and scores', async t => {
-  const { jev, dir, requests } = await fixture(t);
+  const { jev, dir, requests, choosePreset } = await fixture(t);
   const token = 'fixture-pairing-token';
   const origin = await serve(t, createBridge({
     token, jevIntent: jev, privateHosts: ['127.0.0.1'], mailConfig: null, beeperConfig: null,
@@ -144,5 +174,7 @@ test('bridge Jev routes require direct private pairing and return only safe stat
   const decided = await post(path, request);
   assert.deepEqual(await decided.json(), { result: { first: 'markets', second: 'reader', confidence: 98, alternative: 1 }, calls: 1 });
   assert.deepEqual(await (await get(path + '/key')).json(), { saved: true, calls: 1 });
-  assert.equal(requests.length, 1);
+  choosePreset('denied');
+  assert.deepEqual(await (await post(path, request)).json(), { result: null, calls: 2, reason: 'http', status: 429 });
+  assert.equal(requests.length, 2);
 });

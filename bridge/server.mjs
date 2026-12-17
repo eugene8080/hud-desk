@@ -24,6 +24,7 @@ import { leaveOnStop } from './lifecycle.mjs';
 import { createWakeWord, MAX_WAKE_WORD_BYTES, WakeWordError } from './wake-word.mjs';
 import { createVoiceIntent } from './voice-intent.mjs';
 import { createJevIntent } from './jev-intent.mjs';
+import { createMishearingLog } from './voice-mishearings.mjs';
 import { createReader, MAX_BODY_BYTES, ReaderError } from './reader.mjs';
 import { createAi, createItemContext } from './ai-chat.mjs';
 import { createMailContext } from './ai-mail.mjs';
@@ -31,6 +32,7 @@ import { createMailMcp } from './ai-mail-mcp.mjs';
 import { runInWorker } from './reader-worker.mjs';
 import { createCalendar } from './calendar.mjs';
 import { createHud } from './hud.mjs';
+import { createHudChanges } from './hud-changes.mjs';
 import { AiError } from './ai-engines.mjs';
 import { MAX_FILE_BYTES as MAX_UPLOAD_BYTES } from './reader-folder.mjs';
 import { MAX_EXPORT_IMAGE_BYTES } from './reader-export.mjs';
@@ -49,6 +51,7 @@ import { createEvenAgent, EVEN_AGENT_KEY_FILE, isEvenAgentPath } from './even-ag
 import { createWatchPhotos } from './watch-photo.mjs';
 import { createPublicImageListener, readPublicImagesConfig } from './watch-public-img.mjs';
 import { createMarkets, MarketsError } from './markets.mjs';
+import { analysisShareRoutes, ANALYSIS_INPUT_LIMIT } from './analysis-share.mjs';
 
 const here = fileURLToPath(new URL('.', import.meta.url));
 const DIST = join(here, '../app/dist');
@@ -61,9 +64,9 @@ const local = existsSync(localFile) ? JSON.parse(readFileSync(localFile, 'utf8')
 // Local or cloud AI (2026-12-05): filled in createBridge; imaging reads the image row through this.
 const localCloudGate = { choice: async () => 'local', read: null, model: null };
 // Images on the glasses (2026-11-27): ffmpeg from PATH, `ffmpegPath`, or the Chat voice set-up's path.
-// The Read view uses the local Ollama vision model: `visionModel`, else the Chat translation model.
+// visionModel overrides capability-based Ollama discovery for local picture reading.
 const imaging = createImaging({ ffmpeg: local.ffmpegPath ?? local.beeper?.ffmpegPath,
-  model: local.visionModel ?? local.beeper?.translationModel,
+  model: local.visionModel,
   imageChoice: () => localCloudGate.choice(),
   imageModel: engine => localCloudGate.model?.(engine),
   cloudRead: (engine, png, model) => localCloudGate.read ? localCloudGate.read(engine, png, model)
@@ -233,9 +236,10 @@ function codingRoutes(agents, orca, orcaSnapshotMs = 3_000) {
   // Start the process scan beside the Orca listing (it does not need excluded). Filter local rows with
   // this listing's excluded set so an Orca session never also appears as a local-agent row, even when
   // the process half is older than the Orca half (or the reverse while a refresh runs).
-  const listThreads = async (fresh = false) => {
+  const listThreads = async ({ fresh = false, waitForSnapshot = false } = {}) => {
     const processReady = agents.prepareProcesses();
-    const [{ threads, excluded, worktrees, available }] = await Promise.all([fresh ? orcaSnapshot(true) : orcaListing(), processReady]);
+    const snapshot = fresh || waitForSnapshot ? orcaSnapshot(fresh) : orcaListing();
+    const [{ threads, excluded, worktrees, available }] = await Promise.all([snapshot, processReady]);
     if (fresh && !available) throw Object.assign(new Error('Orca unavailable'), { code: 'orca-unavailable' });
     return [...threads, ...await agents.list(excluded, worktrees)].sort((a, b) => (b.lastOutputAt || 0) - (a.lastOutputAt || 0));
   };
@@ -320,7 +324,10 @@ function codingRoutes(agents, orca, orcaSnapshotMs = 3_000) {
     // Behind the pairing token like every /api/ route; characters outside a plain set are replaced and the line is
     // capped, so a stray text can never reach the log.
     'POST /api/diag/page': (_q, b) => {
-      const line = String(b?.line ?? '').replace(/[^A-Za-z0-9 :=,;|()#/_.>\[\]·-]/g, '?').slice(0, 600);
+      const raw = String(b?.line ?? '').slice(0, 600);
+      const line = raw.startsWith('Stock decision ') || raw.startsWith('Stock lookup ')
+        ? raw.replace(/[^\p{L}\p{M}\p{N} :=,;|()#/_.>\[\]·'’&-]/gu, '?')
+        : raw.replace(/[^A-Za-z0-9 :=,;|()#/_.>\[\]·-]/g, '?');
       console.log(`[app] ${line}`);
       return { ok: true };
     },
@@ -382,7 +389,7 @@ function codingRoutes(agents, orca, orcaSnapshotMs = 3_000) {
   const orcaRows = async () => { const snapshot = await orcaSnapshot(); return snapshot.available ? snapshot.threads : null; };
   return { routes, listThreads, readHistory, orcaAvailable: async () => (await orcaSnapshot()).available, orcaKnown, orcaRows,
     peekOrcaRow: handle => listing?.threads.find(row => row.handle === handle),
-    summaryThreads: () => listThreads(true) };
+    summaryThreads: () => listThreads({ fresh: true }) };
 }
 
 const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml' };
@@ -390,7 +397,7 @@ const activityTrace = new Map();
 
 export function createBridge({
   token = process.env.EHO_TOKEN || secrets.token(),
-  mailConfig = local.mail, beeperConfig = local.beeper, privateHosts = local.privateHosts, mailOptions, beeperOptions,
+  mailConfig = local.mail, beeperConfig = local.beeper, privateHosts = local.privateHosts, mailOptions, beeperOptions, analysisShareOptions,
   relayConfig = null, identity,
   localAgentsConfig = config.localAgents, localAgentsOptions,
   // The Reader (2026-11-30) is on unless config.local.json has reader.enabled false. Folder intake
@@ -421,6 +428,7 @@ export function createBridge({
   // pass marketsOptions.providers (fake providers) and marketsOptions.dir (a temporary settings folder).
   marketsConfig = null, marketsOptions = null,
   wakeWordFactory = createWakeWord, voiceIntent = createVoiceIntent(), jevIntent = createJevIntent(),
+  mishearingLog = createMishearingLog(),
 } = {}) {
   const agents = createLocalAgents(localAgentsConfig, localAgentsOptions);
   const { routes, listThreads, readHistory, orcaAvailable, orcaKnown, orcaRows, peekOrcaRow, summaryThreads } =
@@ -429,6 +437,7 @@ export function createBridge({
   const mail = settings && createMail(settings, { imaging, ...mailOptions });
   const beeperSettings = readBeeperConfig(beeperConfig);
   const chat = beeperSettings && createBeeper(beeperSettings, { imaging, ...beeperOptions });
+  const analysisShare = analysisShareRoutes({ chat, mail, ...analysisShareOptions });
   const privateHostAllowed = allowPrivateHost(privateHosts);
   const evenAgent = evenAgentOptions && createEvenAgent({
     ...evenAgentOptions, privateHostAllowed, raw, send,
@@ -444,6 +453,15 @@ export function createBridge({
   // npm run calendar:connect. Tests pass aiOptions.calendar (a module with stubbed Google, or null for none).
   const calendar = aiOptions && ('calendar' in aiOptions ? aiOptions.calendar : createCalendar({ accounts: settings?.accounts ?? [] }));
   const hud = createHud({ calendar, coding: { listThreads, readHistory } });
+  hud.routes['GET /api/hud/changes'] = createHudChanges({
+    ...(chat && { messages: chat.hudRevision }),
+    ...(mail && { mail: mail.hudRevision }),
+    coding: async () => {
+      const since = Date.now() - 2 * 3600_000;
+      return (await listThreads({ waitForSnapshot: true })).map(row => [row.handle, row.lastOutputAt, row.needsYouAt,
+        row.finishedAt > since ? row.finishedAt : null, row.title, row.worktreeName, row.workspaceLabel, row.workspaceName]);
+    },
+  });
   // Mail and messages in AI Chat (2026-12-15, bridge/ai-mail.mjs): search and Gmail drafts in the Email module's mailboxes
   // and Beeper, with a localhost MCP server for the CLI engines. PDF text through the Reader's worker conversion.
   // Tests pass aiOptions.mailContext (or null for none).
@@ -463,47 +481,22 @@ export function createBridge({
   // { claudeCommand, codexCommand } as { file, prefix } for spawning. 1.0.200 handed cli()'s bare path string to
   // the dispatch, so Claude/Codex picture reading never started (bridge/local-cloud-dispatch.mjs localCloudAgents).
   const cloudAgents = () => localCloudAgents(localAgentsConfig);
-  const localCloudDispatch = createLocalCloudDispatch({
-    cloudProxy: readerConfig?.cloudProxy,
-    credentials: async () => {
-      if (!ai?.credential) return {};
-      const gemini = await ai.credential('gemini');
-      const openrouter = await ai.credential('openrouter');
-      return { gemini: gemini.key || '', openrouter: openrouter.key || '' };
-    },
-    cloudModel: aiCloudModel,
-    agents: cloudAgents,
-    proxyOptions: { routeFile: localCloudOptions.routeFile },
-    log: line => console.log(line),
-    ...localCloudOptions.dispatch,
-  });
+  const localCloudCredentials = async () => {
+    if (!ai?.credential) return {};
+    const gemini = await ai.credential('gemini');
+    const openrouter = await ai.credential('openrouter');
+    return { gemini: gemini.key || '', openrouter: openrouter.key || '' };
+  };
   const localCloud = createLocalCloudAi({
     pdf: reader && {
       get: () => reader.routes['GET /api/reader/settings'](new URLSearchParams()),
       set: pdfEngine => reader.routes['POST /api/reader/settings'](new URLSearchParams(), { pdfEngine }),
     },
-    credentials: async () => {
-      if (!ai?.credential) return {};
-      const gemini = await ai.credential('gemini');
-      const openrouter = await ai.credential('openrouter');
-      return { gemini: gemini.key || '', openrouter: openrouter.key || '' };
-    },
+    credentials: localCloudCredentials,
     cloudModel: aiCloudModel,
+    openRouterCatalog: () => ai?.openRouterCatalog ? ai.openRouterCatalog() : Promise.resolve(null),
     agents: cloudAgents,
-    ollamaVision: async () => {
-      // Direct Ollama probe: imaging.readable() also follows the cloud image row.
-      const model = local.visionModel ?? local.beeper?.translationModel;
-      if (!model) return false;
-      try {
-        const res = await fetch('http://127.0.0.1:11434/api/show', {
-          method: 'POST', headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ model }), signal: AbortSignal.timeout(3000),
-        });
-        if (!res.ok) return false;
-        const info = await res.json();
-        return info.capabilities?.includes('vision') === true;
-      } catch { return false; }
-    },
+    ollamaVision: () => imaging.localVision().catch(error => ({ code: error.code })),
     markerBusy: () => false,
     ollamaLoaded: async () => {
       try {
@@ -515,6 +508,18 @@ export function createBridge({
     },
     log: line => console.log(line),
     ...localCloudOptions,
+  });
+  const localCloudDispatch = createLocalCloudDispatch({
+    cloudProxy: readerConfig?.cloudProxy,
+    credentials: localCloudCredentials,
+    cloudModel: async (engine, modality) => {
+      if (engine === 'openrouter' && modality === 'audio') return localCloud.openRouterVoiceModel();
+      return aiCloudModel(engine, modality);
+    },
+    agents: cloudAgents,
+    proxyOptions: { routeFile: localCloudOptions.routeFile },
+    log: line => console.log(line),
+    ...localCloudOptions.dispatch,
   });
   localCloudGate.choice = () => localCloud.choice('image');
   localCloudGate.read = localCloudDispatch.readImageCloud;
@@ -665,20 +670,18 @@ export function createBridge({
       catch (error) { throw error instanceof ReaderError ? new MailError(error.code, error.status ?? 500) : error; }
     };
   }
-  // imageLabels: the AI Labels view (charts) exists on this bridge and the vision model answers;
-  // bridges before it omit the field, and the app does not offer the view.
+  // These advertise view support. A local dependency failing at run time is shown in the view,
+  // so the user can see the cause and retry without reconnecting the glasses.
   // Independent awaits run together (2026-12-04): a cold serial path stacked imaging + AI engines + Orca +
   // chat features + reader proxy into multi-second capabilities; Promise.all keeps wall time near the slowest.
   // Kept values (2026-12-04, after beta 1.0.174): after a pause, capabilities still waited 1.27-1.46 s for the Orca
-  // listing (3 s snapshot, ~1 s `orca` call), and past a minute for the Ollama checks (imaging.readable and Chat
-  // translation, cached 60 s inside, up to 3 s each) and past 30 s for the proxy route files. Each now answers its
+  // listing (3 s snapshot, ~1 s `orca` call), and past a minute for Chat translation's Ollama check
+  // and past 30 s for the proxy route files. Each now answers its
   // last value and reloads in the background (keptValue, orcaKnown); only the first call after a start waits.
-  const keptImageRead = keptValue(() => imaging.readable(), 60_000);
   const keptChatFeatures = chat?.features ? keptValue(() => chat.features(), 60_000) : null;
   const keptCloudProxy = reader ? keptValue(() => reader.cloudProxy(), 30_000) : null;
   const capabilities = async () => {
-    const [read, aiEngines, orcaOn, chatFeatures, readerCloudProxy, marketsInfo, readerNews, evenAgentOn] = await Promise.all([
-      keptImageRead(),
+    const [aiEngines, orcaOn, chatFeatures, readerCloudProxy, marketsInfo, readerNews, evenAgentOn] = await Promise.all([
       ai ? ai.available().catch(() => []) : Promise.resolve([]),
       orcaKnown(),
       keptChatFeatures ? keptChatFeatures() : Promise.resolve(undefined),
@@ -687,7 +690,8 @@ export function createBridge({
       reader?.newsFeeds().catch(() => 0),
       evenAgent ? evenAgent.configured() : Promise.resolve(false),
     ]);
-    return { voice: voiceAvailable(), images: imaging.available(), imageRead: read, imageLabels: read,
+    const images = imaging.available();
+    return { voice: voiceAvailable(), images, imageRead: images, imageLabels: images,
       // localCloudAi (2026-12-05): GET/POST /api/local-cloud-ai (Local or cloud AI in phone Settings).
       localCloudAi: true,
       bridgeVersion: BRIDGE_VERSION,
@@ -707,6 +711,7 @@ export function createBridge({
       // the field, and the HUD dims its agenda list.
       ...(hud.routes['GET /api/hud/agenda'] && { hudAgenda: true }),
       hudCodingMessages: true,
+      hudChanges: true,
       // evenAgent (2026-12-15; bridge/even-agent.mjs): the private Hey Even pilot has a key. Absent otherwise and on
       // bridges before it; the glasses' '?' voice page then leaves out the Hey Even section.
       ...(evenAgentOn && { evenAgent: true }),
@@ -768,7 +773,7 @@ export function createBridge({
     // The process table (a PowerShell scan on Windows): only the bridge's own start, so test bridges do not each
     // spawn one; GET /api/threads starts it beside the Orca listing anyway.
     void agents.prepareProcesses();
-    void keptImageRead().catch(() => {});
+    if (imaging.available()) void imaging.localVision().catch(() => {});
     void keptChatFeatures?.().catch(() => {});
     void keptCloudProxy?.().catch(() => {});
     markets?.warm();
@@ -780,6 +785,8 @@ export function createBridge({
   } });
   routes['POST /api/wake-intent'] = (_q, input) => voiceIntent(input);
   routes['POST /api/wake-intent/jev'] = (_q, input) => jevIntent.decide(input);
+  // The speech-error funnel's learning log (docs/voice-commands.md, "Speech errors"): transcript text only, local file.
+  routes['POST /api/voice-mishearing'] = (_q, input) => mishearingLog.record(input);
   routes['GET /api/wake-intent/jev/key'] = () => jevIntent.settings();
   routes['POST /api/wake-intent/jev/key'] = (_q, input) => jevIntent.save(input);
   const direct = (req, res) => {
@@ -790,8 +797,8 @@ export function createBridge({
     return handle(req, res, token, routes, async () => ({
       ...await capabilities(),
       ...(privateHostAllowed(req.headers) && wakeWord.available() &&
-        { wakeWord: true, wakeFollowUp: true, wakeIntent: true, wakeJev: true }),
-    }), mail, chat, privateHostAllowed, reader, ai, widget, watch, markets, hud, wakeWord);
+        { wakeWord: true, wakeFollowUp: true, wakeWait: true, wakeIntent: true, wakeJev: true }),
+    }), mail, chat, privateHostAllowed, reader, ai, widget, watch, markets, hud, wakeWord, analysisShare);
   };
   const server = createServer(direct);
   server.once('close', wakeWord.close);
@@ -800,7 +807,7 @@ export function createBridge({
     const pairing = identity ?? relayIdentity();
     // Only traffic authenticated and replay-checked by connectRelay enters this
     // adapter. Internet callers cannot claim a trusted host with an HTTP header.
-    const trusted = (req, res) => handle(req, res, token, routes, capabilities, mail, chat, () => true, reader, ai, widget, watch, markets, hud);
+    const trusted = (req, res) => handle(req, res, token, routes, capabilities, mail, chat, () => true, reader, ai, widget, watch, markets, hud, undefined, analysisShare);
     let stopRelay;
     server.once('listening', async () => {
       try {
@@ -892,7 +899,7 @@ async function relayRequest(handler, token, { method, path, contentType }, bytes
   return result;
 }
 
-async function handle(req, res, token, routes, capabilities, mail, chat, privateHostAllowed, reader, ai, widget, watch, markets, hud, wakeWord) {
+async function handle(req, res, token, routes, capabilities, mail, chat, privateHostAllowed, reader, ai, widget, watch, markets, hud, wakeWord, analysisShare) {
   const url = new URL(req.url, 'http://x');
   // アプリを別オリジン(固定の置き場所)から開いても呼べるようにする。認証は Bearer なので Cookie は使わない
   res.setHeader('access-control-allow-origin', '*');
@@ -924,7 +931,7 @@ async function handle(req, res, token, routes, capabilities, mail, chat, private
     return handlePrivate(req, res, url, 'hud', hud?.routes[key], token, privateHostAllowed);
   }
   if (url.pathname.startsWith('/api/markets/')) {
-    return handlePrivate(req, res, url, 'markets', markets?.routes[key], token, privateHostAllowed);
+    return handlePrivate(req, res, url, 'markets', analysisShare[key] ?? markets?.routes[key], token, privateHostAllowed);
   }
   // 'Send to HUD Desk' (2026-11-30): pages from the phone's Chrome, authorised by the add-only key only.
   // /api/reader/link (2026-12-04): a link from the Android share target or the desktop extension, same key.
@@ -974,7 +981,10 @@ async function handle(req, res, token, routes, capabilities, mail, chat, private
         const packet = await raw(req, MAX_WAKE_WORD_BYTES).catch(() => null);
         if (!packet) return send(res, 413, { error: 'Audio packet too large' });
         res.setHeader('cache-control', 'no-store');
-        return send(res, 200, await wakeWord.request(url.searchParams.get('id'), url.searchParams.get('action'), packet));
+        // wait (after 1.0.394): the app's no-onset deadline for a wake capture, bridge/wake-word.mjs WAKE_FRAMES.
+        const waitText = url.searchParams.get('wait');
+        const wait = waitText === null ? undefined : /^\d{1,9}$/.test(waitText) ? Number(waitText) : Number.NaN;
+        return send(res, 200, await wakeWord.request(url.searchParams.get('id'), url.searchParams.get('action'), packet, { wait }));
       }
       const route = key === 'GET /api/capabilities' ? capabilities : routes[key];
       if (!route) return send(res, 404, { error: 'not found' });
@@ -1017,6 +1027,7 @@ async function handle(req, res, token, routes, capabilities, mail, chat, private
 async function handlePrivate(req, res, url, module, route, token, privateHostAllowed) {
   const started = Date.now();
   let count = 0;
+  let pictureView, pictureTarget, pictureOutcome;
   const errorShape = error => module === 'ai' || module === 'reader' || module === 'markets' || module === 'hud' ? { ok: false, error } : { error };
   // Browsers send preflight without bearer credentials. Apply the host gate to preflight as well.
   try {
@@ -1040,6 +1051,12 @@ async function handlePrivate(req, res, url, module, route, token, privateHostAll
       if (!/^application\/octet-stream\b/i.test(String(req.headers['content-type'] ?? ''))) throw new ReaderError('bad request', 415);
       if (Number(req.headers['content-length']) > limit) throw new ReaderError(tooBig, 413);
       try { input = await raw(req, limit); } catch { throw new ReaderError(tooBig, 413); }
+    } else if (module === 'markets' && url.pathname === '/api/markets/share' && req.method === 'POST') {
+      if (!/^application\/json\b/i.test(String(req.headers['content-type'] ?? ''))) throw new MarketsError('bad request', 415);
+      if (Number(req.headers['content-length']) > ANALYSIS_INPUT_LIMIT) throw new MarketsError('analysis-size', 413);
+      let bytes;
+      try { bytes = await raw(req, ANALYSIS_INPUT_LIMIT); } catch { throw new MarketsError('analysis-size', 413); }
+      try { input = JSON.parse(bytes.toString('utf8')); } catch { throw new MarketsError('bad request', 400); }
     } else if (module === 'chat' && url.pathname === '/api/chat/share-image') {
       // The glasses picture to a chat (2026-12-02): a PNG, up to 8 MB, as Save on the PC takes it.
       if (!/^application\/octet-stream\b/i.test(String(req.headers['content-type'] ?? ''))) throw new BeeperError('bad request', 415);
@@ -1064,15 +1081,35 @@ async function handlePrivate(req, res, url, module, route, token, privateHostAll
         throw new MailError('bad request', 400);
       }
     }
-    const result = await route(url.searchParams, input);
+    if (url.pathname === '/api/chat/image' && (input?.view === 'read' || input?.view === 'labels')) {
+      pictureView = input.view;
+    }
+    if (url.pathname === '/api/hud/changes') {
+      // The wait is held only on the direct private connection. The relay uses ordinary reads.
+      if (!res.once) return send(res, 404, errorShape('not found'));
+      const controller = new AbortController();
+      res.once('close', () => controller.abort());
+      const result = await route(url.searchParams, input, { signal: controller.signal });
+      if (!controller.signal.aborted) return send(res, result.ok ? 200 : 503, result);
+      return;
+    }
+    const result = pictureView
+      ? await route(url.searchParams, input, { onImageTarget: target => { pictureTarget = target; } })
+      : await route(url.searchParams, input);
+    if (pictureView) pictureOutcome = result.engineChanged ? 'ok reason=target-changed' : 'ok';
     const transcribed = module === 'chat' && url.pathname === '/api/chat/transcribe' && Boolean(result.text);
     count = Array.isArray(result) ? result.length : result.items?.length ?? result.messages?.length ?? Number(transcribed);
     return send(res, 200, result);
   } catch (error) {
+    if (pictureView) {
+      const code = (error instanceof BeeperError || error instanceof ImageError) ? error.code : 'internal';
+      pictureOutcome = `error reason=${JSON.stringify(code)}`;
+    }
     if (module === 'ai') return error instanceof AiError
       ? send(res, error.status, errorShape(error.code)) : send(res, 500, errorShape('internal'));
     if (module === 'markets') return error instanceof MarketsError
-      ? send(res, error.status, errorShape(error.code)) : send(res, 500, errorShape('internal'));
+      ? send(res, error.status, { ...errorShape(error.code), ...(error.shareProgress && { shareProgress: error.shareProgress }) })
+      : send(res, 500, errorShape('internal'));
     // Reader answers carry ok: false with the reason (the contract in docs/reader.md).
     if (module === 'reader') {
       return (error instanceof ReaderError || error instanceof ImageError) && error.status
@@ -1084,7 +1121,13 @@ async function handlePrivate(req, res, url, module, route, token, privateHostAll
       : send(res, 500, { error: 'internal' });
   } finally {
     const path = route ? url.pathname : `/api/${module}/*`;
-    console.log(`[${module}] ${path} ${res.statusCode} count=${count} ${Date.now() - started}ms`);
+    const elapsed = Date.now() - started;
+    if (pictureView) {
+      const engine = pictureTarget?.engine === 'local' ? 'ollama'
+        : ['claude', 'codex', 'openrouter', 'gemini'].includes(pictureTarget?.engine) ? pictureTarget.engine : '-';
+      const model = /^[a-z0-9][a-z0-9./:_-]{0,199}$/i.test(pictureTarget?.model ?? '') ? pictureTarget.model : '-';
+      console.log(`[chat] ${path} ${res.statusCode} view=${pictureView} engine=${engine} model=${model} ${elapsed}ms ${pictureOutcome}`);
+    } else console.log(`[${module}] ${path} ${res.statusCode} count=${count} ${elapsed}ms`);
   }
 }
 

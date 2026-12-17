@@ -1,6 +1,6 @@
 # Local or cloud AI
 
-Updated: 2026-12-06 UTC
+Updated: 2026-12-16 UTC
 
 Phone **Settings → Local or cloud AI** chooses where each AI task runs on the bridge PC.
 Defaults keep today's behaviour. Cloud rows only offer engines already set up (Gemini or
@@ -24,7 +24,7 @@ fallback between local and cloud: a failed cloud call shows an error on the glas
 |---|---|---|---|
 | Local on the CPU (default) | whisper-server with `ggml-base.en` and `-ng` | Nothing | Free on this PC |
 | Local on the GPU | whisper-server without `-ng`, larger `ggml-large-v3-turbo-q5_0` model | Nothing | Free; needs a GPU-capable whisper-server build (`-ng` / `--no-gpu` in `--help`) and the larger model file on the PC |
-| Cloud · OpenRouter | OpenRouter key already in AI Chat; uses that engine's AI Chat model when the catalog lists `audio` input | The recording, through the cloud proxy | OpenRouter per-model rates ([audio input](https://openrouter.ai/docs/guides/overview/multimodal/audio)) |
+| Cloud · OpenRouter | OpenRouter key already in AI Chat (stored on the bridge PC); uses its own audio model setting (`voiceOpenRouterModel`), independent of AI Chat's chat model. Default: `google/gemini-3.5-flash-lite` ($0.30/M audio input, $0.30/M text input, $2.50/M output; checked 2026-12-16 UTC on `https://openrouter.ai/api/v1/models`). Selecting **Cloud · OpenRouter** reveals a compact **Audio model** picker populated from OpenRouter's cached public model list (filtered to interactive `audio`-input models, plus the default). | The recording (and any Hey Jarvis watchlist/command vocabulary hints), through the cloud proxy | OpenRouter per-model rates ([audio input](https://openrouter.ai/docs/guides/overview/multimodal/audio)) |
 | Cloud · Gemini API | Google AI Studio key already in AI Chat; uses that engine's AI Chat model | The recording, through the cloud proxy | Gemini plan / paid token rates ([audio understanding](https://ai.google.dev/gemini-api/docs/audio)) |
 
 Cloud always adds a network round trip. Logs: `task=voice choice=… duration=…ms` (never the audio or transcript);
@@ -68,14 +68,20 @@ Claude and Codex run the CLI that the bridge finds for Coding (`localAgents.clau
 conversion. Beta 1.0.200 passed that CLI's path in the wrong shape, so these two rows failed at once on every
 picture (`failed duration=10ms`); fixed 2026-12-06 (`localCloudAgents` in `bridge/local-cloud-dispatch.mjs`).
 
-Cloud rows reuse the engine's model from **Settings → AI Chat** (the new-chat picker source). There is no
-second model picker here: if that model cannot take audio or images per the catalog, the row shows as
-unavailable with why.
+Cloud rows reuse the engine's API key from **Settings → AI Chat**. **Voice to text → Cloud · OpenRouter** keeps its own audio-capable model setting (`voiceOpenRouterModel`, default `google/gemini-3.5-flash-lite`) so a text-only AI Chat model (such as `deepseek/deepseek-chat`) never blocks voice input; it is unavailable only when no OpenRouter key is saved or when the chosen voice model does not accept audio. Other cloud rows (**Voice to text → Cloud · Gemini API** and **Picture reading**) continue to reuse the engine's model from **Settings → AI Chat**: if that model cannot take audio or images per the catalog, the row shows as unavailable with why.
 
 **AI Readout** names the Ollama vision model or the cloud model used for that read, along with
 where it runs. Its cached readouts are specific to the engine and model. When Claude or Codex
 selects its own model, the label says **default model**. The separate **AI Labels** view draws
 positioned overlays and is available with Ollama vision.
+
+For local picture reading, the bridge checks installed Ollama models for the `vision` capability
+and picks the smallest by installed size. Set `visionModel` in `bridge/config.local.json` to prefer
+a specific installed vision model. If that model is missing or lacks vision, discovery uses the
+other installed models. Messaging keeps the readout action available so it can show when Ollama
+needs to be started, a vision model needs to be installed, or the request timed out and can be retried.
+The bridge logs the Messaging route, view, engine, model, elapsed time and outcome. Picture bytes,
+readout text and provider responses stay out of that log.
 
 ### AI Chat
 

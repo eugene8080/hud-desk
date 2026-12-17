@@ -13,6 +13,7 @@ import { intlLocale, t } from './i18n';
 import { dailySource, dateText, displaySymbol, fixed, formatPrice, intradayMissingLine, intradaySource, marketReadError, shortDateText, sourceLine, standInHeader, type IntradayRead, type MarketReadOptions, type MarketSecurity, type MarketsSource } from './markets';
 import type { AnalystBroker, AnalystHistoryPoint, AnalystPeriod, AnalystRatingBucket, AnalystSummary, CompanyAnalysts, CompanyPlanSection, CompanyRead, CompanyView, DailySeriesView, IntradayView, SegmentSeries, StandInIntraday } from './markets-contract';
 import { indexStandIn, isMarketIndex } from './markets-intraday';
+import { assetClassOf } from './markets-asset-class';
 import { TWELVE_DATA } from './markets-twelve-data';
 
 const NO_INDEX_FALLBACK_ERRORS = new Set([
@@ -345,13 +346,20 @@ export function parseCompanyView(raw: unknown): CompanyView {
   }
   return view;
 }
-// GET /api/markets/company's answer: { company: CompanyView, stale? }. A kept view (the provider failed just now) keeps
-// its stale code, so its pages say the data is old and why.
+// GET /api/markets/company's answer: { company: CompanyView, stale?, refreshing? }. A kept view (the provider failed just
+// now) keeps its stale code, so its pages say the data is old and why. refreshing: a stored view while the bridge
+// reads the changed blocks; the phone asks again (app/src/phone-markets.ts loadCompany).
+// A refreshing answer is asked for again every REFRESH_FOLLOW_MS, at most REFRESH_FOLLOW_TRIES times (45 s: an
+// incremental Bloomberg read takes about 10 s, a cold one about 25 s).
+export const REFRESH_FOLLOW_MS = 3_000, REFRESH_FOLLOW_TRIES = 15;
+export const isRefreshing = (result: unknown): boolean =>
+  !!result && typeof result === 'object' && 'view' in result && (result as { view?: CompanyRead }).view?.refreshing === true;
 export function parseCompanyAnswer(raw: unknown): CompanyRead {
   const answer = obj(raw);
   const view: CompanyRead = parseCompanyView(answer?.company);
   const error = cleanText(obj(answer?.stale)?.error, 60);
   if (error) view.stale = { error };
+  else if (answer?.refreshing === true) view.refreshing = true;
   return view;
 }
 
@@ -859,9 +867,11 @@ export function companyPageSource(view: CompanyRead, page: CompanyPage, provider
   return companySource(view, provider, now);
 }
 
-// Which watchlist entries can have a company view: not an index (^GSPC, SPX, SPX Index), currency/future (=X/=F),
-// or Bloomberg non-equity yellow key; a provider without yellow keys sends plain tickers, which can.
-export const companyCandidate = (symbol: string) => !isMarketIndex(symbol) && !/=| (Index|Curncy|Comdty|Corp|Govt|Mtge|Muni|Pfd|M-Mkt)$/i.test(symbol);
+// Which entries can have a company view: company shares only (asset class equity, markets-asset-class.ts). The class
+// is the one a provider reported for the symbol (a lookup the user opened or added: FMP's BTCUSD is crypto, SPY US
+// Equity an ETF); an entry saved before classes falls back to its symbol form: not an index (^GSPC, SPX, SPX Index),
+// not a Yahoo pair or future (=X/=F), not a Bloomberg non-equity yellow key. Plain tickers count as shares.
+export const companyCandidate = (symbol: string) => !isMarketIndex(symbol) && !symbol.includes('=') && assetClassOf(symbol) === 'equity';
 // The older capability records could omit the flag. Only a definite no skips the route probe.
 export const mayOfferCompany = (provider: string, providers: ReadonlyArray<{ id: string; company?: boolean }>) =>
   provider === 'twelve-fmp' || (provider !== TWELVE_DATA && providers.find(item => item.id === provider)?.company !== false);

@@ -21,6 +21,7 @@ import { createReaderFolder, FOLDER_ISSUES } from './reader-folder';
 import { createPhoneLibrary } from './phone-library';
 import { createPhoneNews } from './phone-news';
 import { createPhoneMarkets } from './phone-markets';
+import type { ShareCompany } from './company-share';
 import type { MarketQuotaInfo, MarketQuote, MarketQuotes, MarketSecurity, MarketWatchlist, MarketsSettings, MarketsSource } from './markets';
 import type { MarketThreshold } from './markets-read';
 import { createPhoneOffline } from './phone-offline';
@@ -62,6 +63,7 @@ export type GlassesList = { rows: GlassesRow[]; count: string };
 export type PhonePrefKey = 'phone-ai-open' | 'phone-closed' | 'phone-open' | 'phone-settings-open' | typeof SHARE_FOOTER_KEY;
 
 export type PhoneDeps = {
+  onPageChange?(): void;
   phonePref(key: PhonePrefKey): string;
   setPhonePref(key: PhonePrefKey, value: string): Promise<void>;
   // Settings > Email accounts: every mailbox the bridge has, with its state.
@@ -192,6 +194,9 @@ export type PhoneDeps = {
   marketsSetThreshold?(value: MarketThreshold): Promise<void>;
   marketsSeenOnPhone?(provider: string, symbol: string, result: MarketSecurity): void;
   marketsChoiceSource?(): MarketsSource;
+  // Settings > Markets 'Cached on your PC' (bridge/markets-watchlist-cache.mjs).
+  marketsCacheStats?(where: 'pc' | 'phone'): Promise<{ securities: number; bytes: number }>;
+  marketsClearCache?(where: 'pc' | 'phone'): Promise<{ securities: number; bytes: number }>;
   // A tap on a watchlist ticker opens that security on the glasses (main.ts openMarketFromPhone, 2026-12-10).
   marketsOpenOnGlasses?(symbol: string, request: Promise<MarketSecurity>): unknown;
   // Reading without the PC (2026-12-07; app/src/phone-offline.ts, main.ts): the phone copy of documents and News articles.
@@ -246,6 +251,7 @@ export type PhoneDeps = {
   // (newest first, every network), what a document's message carries (its link, else the file the bridge
   // attaches), and the two sends: a document (the bridge reads its file itself) and the glasses picture.
   chatShareOffered(): boolean;
+  marketsMountShare?(panel: HTMLElement, company: ShareCompany, provider: string): void;
   recentChats(page: number): Promise<ChatPage>;
   shareSource(id: string): Promise<ReaderShareSource>;
   // attach (2026-12-02): the web article's text goes as its .txt (the review named it).
@@ -497,7 +503,10 @@ export function createPhone(deps: PhoneDeps) {
     seenOnPhone: deps.marketsSeenOnPhone,
     choiceSource: deps.marketsChoiceSource ? () => deps.marketsChoiceSource!() : undefined,
     openOnGlasses: deps.marketsOpenOnGlasses,
+    mountShare: deps.marketsMountShare,
     reveal: id => { revealSetting(id); },
+    cacheStats: deps.marketsCacheStats,
+    clearCache: deps.marketsClearCache,
   });
   // Offline reading (2026-12-07): Settings > Reader > Offline reading.
   const offlineCopy = createPhoneOffline({
@@ -534,6 +543,7 @@ export function createPhone(deps: PhoneDeps) {
     byId('page-home').hidden = next !== 'home';
     byId('page-settings').hidden = next !== 'settings';
     if (changed) {
+      deps.onPageChange?.();
       byId('page-home').style.paddingBottom = '';
       byId('page-settings').style.paddingBottom = '';
       collapseHome();
@@ -1282,6 +1292,7 @@ export function createPhone(deps: PhoneDeps) {
       aiSettings = result;
       if (lastConnection.state === 'connected' || lastConnection.state === 'demo') {
         deps.updateAiEngines(result.engines.filter(engine => engine.available && engine.id !== PHONE_AI).map(engine => engine.id));
+        if (provider === 'openrouter' || provider === 'gemini') void localCloudAi.load();
       }
     } catch (error) {
       message = aiError((error as Error).message);
@@ -1728,10 +1739,9 @@ export function createPhone(deps: PhoneDeps) {
           ariaLabel: tr('aiKey'),
           labels: keyLabels,
         });
-        const link = el('a', 'key-get-link', tr('aiPhoneGetKey'));
-        link.href = PHONE_AI_KEY_URL;
-        link.target = '_blank';
-        link.rel = 'noopener noreferrer';
+        const link = el('button', 'key-get-link', tr('aiPhoneGetKey'));
+        link.type = 'button';
+        link.dataset.externalUrl = PHONE_AI_KEY_URL;
         const keyLine = el('div', 'ai-key-line');
         keyLine.append(keyLabel, keyField.root, link);
         controls.append(keyLine, el('p', 'note', tr('aiPhoneTools')));

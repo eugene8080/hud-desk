@@ -188,8 +188,11 @@ function harness(t, gmail, yahoo = false) {
   t.after(() => server.emit('close'));
   function request(path, body, { token = 'fake-bridge', host = privateHost } = {}) {
     return new Promise(resolve => {
-      const req = Readable.from(body ? [Buffer.from(JSON.stringify(body))] : []);
-      Object.assign(req, { url: path, method: body ? 'POST' : 'GET', headers: { host, authorization: `Bearer ${token}` } });
+      const binary = Buffer.isBuffer(body);
+      const req = Readable.from(body ? [binary ? body : Buffer.from(JSON.stringify(body))] : []);
+      Object.assign(req, { url: path, method: body ? 'POST' : 'GET', headers: {
+        host, authorization: `Bearer ${token}`, ...(body && { 'content-type': binary ? 'application/octet-stream' : 'application/json' }),
+      } });
       const res = {
         setHeader() {},
         writeHead(statusCode) { this.statusCode = statusCode; },
@@ -213,6 +216,26 @@ function harness(t, gmail, yahoo = false) {
   };
   return { ...fake, request, get, labels, threads, action, images, logs };
 }
+
+test('a company analysis sent through SMTP goes only to the authenticated mailbox', async t => {
+  const h = harness(t, false);
+  const path = '/api/markets/share';
+  const report = { name: 'Fixture analysis', title: 'Fixture analysis', subtitle: '1 Jan 2026',
+    source: 'Source Demo data', content: '<div class="cv"><p class="cv-facts">Fixture data</p></div>',
+    omitted: 'Charts omitted.', attached: 'Text attached.' };
+  const input = { target: 'email', account: 'fixture', format: 'text', report, sendId: 'fixture-self' };
+  assert.deepEqual((await h.request(path)).answer.accounts, [{ id: 'fixture', address }]);
+  assert.equal((await h.request(path, { ...input, to: 'other@example.test' })).status, 400);
+  assert.equal((await h.request(path, input)).status, 200);
+  assert.equal(h.sent.length, 1);
+  assert.deepEqual(h.sent[0].envelope, { from: address, to: [address] });
+  const mime = await simpleParser(h.sent[0].raw);
+  assert.equal(mime.to.value[0].address, address);
+  assert.equal(mime.cc, undefined);
+  assert.equal(mime.bcc, undefined);
+  assert.equal(mime.attachments[0].contentType, 'text/markdown');
+  assert.match(mime.attachments[0].content.toString(), /Fixture data/);
+});
 
 test('Yahoo handles mixed-case Inbox, special-use fallbacks, paged SEARCH and explicit Seen changes', async t => {
   const h = harness(t, false, true);

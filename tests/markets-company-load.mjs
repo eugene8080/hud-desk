@@ -7,6 +7,7 @@ import { readFileSync } from 'node:fs';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { loadI18n } from './load-i18n.mjs';
 import * as synthetic from '../app/src/markets-synthetic.mjs';
+import * as cachePolicy from '../app/src/markets-cache-policy.mjs';
 
 const transpile = name => ts.transpileModule(readFileSync(new URL(`../app/src/${name}`, import.meta.url), 'utf8'), {
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
@@ -14,7 +15,7 @@ const transpile = name => ts.transpileModule(readFileSync(new URL(`../app/src/${
 
 export function loadCompanyModules(globals = {}) {
   const { exports: i18n } = loadI18n();
-  const imports = { './i18n': i18n, './markets-synthetic.mjs': synthetic };
+  const imports = { './i18n': i18n, './markets-synthetic.mjs': synthetic, './markets-cache-policy.mjs': cachePolicy };
   const require = name => {
     if (!(name in imports)) throw new Error(`tests/markets-company-load.mjs did not load ${name}`);
     return imports[name];
@@ -26,7 +27,9 @@ export function loadCompanyModules(globals = {}) {
   imports['./fine-text'] = load('fine-text.ts', { Uint8ClampedArray });
   imports['./markets-chart-axes'] = load('markets-chart-axes.ts');
   imports['./markets-intraday'] = load('markets-intraday.ts');
+  imports['./markets-asset-class'] = load('markets-asset-class.ts');
   imports['./markets-lookup'] = load('markets-lookup.ts');
+  imports['./markets-voice-directory'] = load('markets-voice-directory.ts');
   imports['./markets-twelve-data'] = load('markets-twelve-data.ts', { URL, AbortSignal });
   imports['./markets-fmp'] = load('markets-fmp.ts', { URL, AbortSignal });
   imports['./markets-combined'] = load('markets-combined.ts', { URL, AbortSignal });

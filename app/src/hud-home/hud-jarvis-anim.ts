@@ -57,6 +57,10 @@ export function createHudJarvisAnimator(deps: HudJarvisAnimatorDeps) {
     startedAt: number | null;
     timer: ReturnType<typeof setTimeout> | undefined;
     onComplete?: () => void;
+    // The frame index the glasses now show: called when its write is acknowledged (or when the frame is identical to
+    // the one already shown). A sound kept in step with the animation uses this, not the nominal frame clock, because
+    // the G2 shows frames later than the clock when writes are slow (power-level-sound.ts, 2026-12-16).
+    onShown?: (index: number) => void;
   };
 
   type LoopState = {
@@ -79,6 +83,7 @@ export function createHudJarvisAnimator(deps: HudJarvisAnimatorDeps) {
   let lastAcked: number[] | undefined;
   let deferredHudRepaint: (() => void) | undefined;
   const interleavedQueue: InterleavedItem[] = [];
+  let interleavedInFlight: string | undefined;
   let lastTurnWasInterleaved = false;
   let inFlight = false;
   let pumping = false;
@@ -88,6 +93,10 @@ export function createHudJarvisAnimator(deps: HudJarvisAnimatorDeps) {
   let idleResolvers: (() => void)[] = [];
 
   const isBusy = () => inFlight || !!anim || !!pendingImmediate;
+
+  function shown(state: AnimState, index: number) {
+    if (state.onShown) try { state.onShown(index); } catch (err) { deps.onError?.(err); }
+  }
 
   function clearAnimTimer() {
     if (anim?.timer !== undefined) {
@@ -143,7 +152,7 @@ export function createHudJarvisAnimator(deps: HudJarvisAnimatorDeps) {
 
   type NextWork =
     | { kind: 'immediate'; tile: number[] }
-    | { kind: 'anim'; tile: number[]; animRef: AnimState }
+    | { kind: 'anim'; tile: number[]; animRef: AnimState; index: number }
     | { kind: 'interleaved'; item: InterleavedItem }
     | { kind: 'loop'; tile: number[]; loopRef: LoopState };
 
@@ -176,6 +185,7 @@ export function createHudJarvisAnimator(deps: HudJarvisAnimatorDeps) {
       const tile = anim.frameAt(chosen);
       const isFinal = chosen === anim.length - 1;
       if (samePixels(lastAcked, tile)) {
+        shown(anim, chosen);
         if (isFinal) {
           const done = anim.onComplete;
           anim = undefined;
@@ -184,7 +194,7 @@ export function createHudJarvisAnimator(deps: HudJarvisAnimatorDeps) {
         }
         return pickNext();
       }
-      return { kind: 'anim', tile, animRef: anim };
+      return { kind: 'anim', tile, animRef: anim, index: chosen };
     }
 
     // Priority 2: fair 1-for-1 interleaving between queued non-Jarvis quadrant writes and continuous loop.
@@ -230,12 +240,14 @@ export function createHudJarvisAnimator(deps: HudJarvisAnimatorDeps) {
     const writeStart = now();
 
     if (next.kind === 'interleaved') {
+      interleavedInFlight = next.item.key;
       lastTurnWasInterleaved = true;
       void Promise.resolve()
         .then(() => next.item.run())
         .then(() => { interleavedSent++; })
         .catch(err => { deps.onError?.(err); })
         .finally(() => {
+          interleavedInFlight = undefined;
           inFlight = false;
           if (pendingImmediate || anim) {
             pump();
@@ -285,6 +297,7 @@ export function createHudJarvisAnimator(deps: HudJarvisAnimatorDeps) {
         if (ok) {
           lastAcked = next.tile.slice();
           sent++;
+          if (next.kind === 'anim' && anim && anim.seq === activeSeq) shown(anim, next.index);
         }
       })
       .catch(err => {
@@ -328,7 +341,7 @@ export function createHudJarvisAnimator(deps: HudJarvisAnimatorDeps) {
   return {
     // Run a multi-frame single-quadrant animation (supersedes any previous finite animation).
     // Accepts either a pre-rendered array or a lazy frame source so skipped frames incur zero render cost.
-    animate(frames: FrameSource, opts: { frameMs?: number; onComplete?: () => void } = {}) {
+    animate(frames: FrameSource, opts: { frameMs?: number; onComplete?: () => void; onShown?: (index: number) => void } = {}) {
       stopAnim();
       pendingImmediate = undefined;
       if (!frames.length) {
@@ -348,6 +361,7 @@ export function createHudJarvisAnimator(deps: HudJarvisAnimatorDeps) {
         startedAt: null,
         timer: undefined,
         onComplete: opts.onComplete,
+        onShown: opts.onShown,
       };
       pump();
     },
@@ -394,6 +408,10 @@ export function createHudJarvisAnimator(deps: HudJarvisAnimatorDeps) {
       if (!inFlight && !anim && !pendingImmediate) {
         pump();
       }
+    },
+
+    hasInterleaved(key: string) {
+      return interleavedInFlight === key || interleavedQueue.some(item => item.key === key);
     },
 
     // Called by non-Jarvis HUD repaints (clock, prices, lists, module rail) during short finite animations.

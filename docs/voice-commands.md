@@ -1,6 +1,11 @@
 # Voice commands: Hey Jarvis, Hey Even, and the keyboard-to-voice review
 
-Generated: 2026-12-15
+> **2026-12-16: Hey Jarvis is navigation only** (phase 2 of [jarvis-navigation.md](jarvis-navigation.md)). Stock
+> lookup, price questions, archive / star mail, new chat, "ask Claude …" and every AI Chat path were removed. Anything
+> that is not a navigation command answers **Not a navigation command** and sends nothing anywhere. Sections marked
+> *history* describe 1.0.388 and earlier and are kept for their measurements.
+
+Generated: 2026-12-16 (Speech errors section: 2026-12-18)
 
 The glasses' **?** page has two pages. Page 1 lists the keys (`keysAll` in `app/src/i18n/*.ts`). Page 2 lists the
 voice commands (`app/src/voice-commands.ts`). A swipe, **Right** / **PgDn** or a short **Space** turns to page 2;
@@ -21,8 +26,10 @@ menu already at the firmware's ten items do not get it.
 
 ## Which tool for which job
 
-Keyboard commands act on the row or page in front of you. Hey Jarvis handles exact phrases immediately and can route
-looser wording when Understanding is enabled. Hey Even is Even AI's sentence-level agent for read-only questions.
+Keyboard commands act on the row or page in front of you. Hey Jarvis moves between screens: exact phrases run at
+once, and Understanding (when on) maps a paraphrase of a navigation command to that command. Hey Even is Even AI's
+sentence-level agent for read-only questions. Stocks: the ring and the phone (Markets search). Mail actions: the ring.
+AI questions: AI Chat, opened by voice ("ai chat") and asked there.
 
 ## Understanding
 
@@ -32,85 +39,337 @@ provider. Choices use the same IDs as the help list and are filtered against the
 refer to visible targets. A page or percentage choice requires a spoken number in range. Private row titles are
 excluded. For example, “take me back to where I saw my holdings” can open Markets when that module is offered.
 
-The app checks the two highest-ranked IDs and their scores before acting. Ollama and OpenRouter use constrained
-JSON with model-reported scores. For Jev, the bridge converts the two highest Choice probabilities to the same
-0–100 scale. A score
-of at least 94 with a margin of at least 30 can run a command. Close actionable scores (top score at least 42 and
-margin at most 20) open a two-choice picker. Inferred numbered selections, mail archive/star, new chats and inferred
-actions during a follow-up window require confirmation even at a high score. Use the ring to select a row or say its
-selection number. A double-click cancels. The picker expires in 12 seconds. Low scores, invalid results and UNKNOWN
-ask for another attempt. **Send unmatched questions to AI Chat** is off by default. With it on, a high-scoring
-FALLBACK_CHAT on the initial command starts a new question with the configured AI Chat engine. A request for an
-unsupported view such as “show me what's overdue” can only go to AI Chat if classified as an information question.
+The choices are the navigation commands that apply on the current screen plus **NOT_NAVIGATION** (questions,
+lookups, stocks and prices, mail actions, requests for an AI, unclear or incidental speech, several commands). The
+providers are classifiers over this closed list: they return two IDs and two scores, never text.
+
+The app checks the two highest-ranked IDs and their scores before acting. Ollama and Jev Router use
+constrained JSON with model-reported scores. For TypeSafe Jev through the PC, the bridge converts the two highest
+Choice probabilities to the same 0–100 scale. Automatic navigation requires a score of at least 87 for PC Jev,
+88 for Ollama, or 94 for Jev Router, with a margin of at least 30 in each case. An inferred page or percentage
+choice must agree with the unit explicitly spoken.
+Close actionable scores (top score at least 42 and margin at most 20) open a two-choice picker. Inferred numbered
+selections and inferred actions during a follow-up window require confirmation even at a high score. Use the ring to
+select a row or say its selection number. A double-click cancels. The picker expires in 12 seconds. NOT_NAVIGATION, a
+low score, an invalid result, a timeout or any other error answer **Not a navigation command** (`wakeNotNavigation`,
+nine languages) on one line and end the command; nothing is sent to AI Chat, a Claude or Codex session or Markets.
+The 1.0.388 setting **Send unmatched questions to AI Chat** was removed; a stored value is ignored.
+
+Since phase 3 (2026-12-16) the glasses show no score: a navigation closes the Jarvis popup (the new page replaces it)
+and **Not a navigation command** shows in the popup without one. The confirmation picker shows each offered choice's score. **Last result** in Hey Jarvis Settings shows the latest
+unmatched utterance checked during the current app session, the provider and time, and the top two choices with
+scores or a short reason why classification was unavailable. The phone keeps that line in memory.
 
 | Provider | Where Understanding runs | Key |
 | --- | --- | --- |
 | **Local model (PC)** | On the paired PC in loopback Ollama. Uses the smallest installed completion model by default. | None |
 | **TypeSafe Jev (through your PC)** | The paired bridge sends unmatched transcripts, screen context and available command choices to TypeSafe. | Paste a TypeSafe key into the Hey Jarvis card and choose **Save on PC**. The phone shows **Saved on PC** with **Replace** and **Remove key**. |
-| **OpenRouter (phone)** | The phone sends unmatched transcripts and command choices to OpenRouter and its model provider, using `openai/gpt-4.1-nano`. | **AI Chat → On this phone** |
-| **Off** | Built-in phrases, stock grammar and visible-number correction remain available. | None |
+| **TypeSafe Jev (OpenRouter, phone)** | The phone uses `typesafe/jev-router` on OpenRouter for unmatched transcripts and command choices, including when the PC bridge is absent. | **AI Chat → On this phone** |
+| **Off** | Built-in phrases and visible-number correction remain available. | None |
+
+A saved **OpenRouter (phone)** Understanding setting changes to **Off** when the app starts.
 
 Set `HUD_DESK_VOICE_INTENT_MODEL` on the bridge to choose another installed Ollama model. The separate
 transcription setting controls where the audio goes. With no PC bridge, **Speak a command** can send audio to
 the configured OpenRouter transcription model. Passive wake detection uses the bridge.
 
-Jev is offered on a compatible directly paired PC. The bridge stores the credential in its private local
-folder and exposes only a saved status and call count to the phone. It uses bearer authentication and sends
+TypeSafe Jev through the PC is offered on a compatible directly paired PC. The bridge stores the credential in its
+private local folder and exposes only a saved status and call count to the phone. It uses bearer authentication and sends
 one Choice question with up to 255 options to `POST https://api.typesafe.ai/v1/systemone` using `jev-latest`.
 The bridge validates the returned choice and probability distribution. The Settings card counts outbound
 attempts since bridge start, including failed attempts. A seven-second timeout or invalid response leaves
 Jarvis on the built-in command path. A missing key makes no call. TypeSafe lists $0.042 per million input
 tokens with free output as of 2026-12-15. [TypeSafe API](https://docs.typesafe.ai/api/system-one) ·
-[Choice](https://docs.typesafe.ai/primitives/choice) · [Pricing](https://typesafe.ai/pricing) ·
-[OpenRouter model and pricing](https://openrouter.ai/openai/gpt-4.1-nano)
+[Choice](https://docs.typesafe.ai/primitives/choice) · [Pricing](https://typesafe.ai/pricing)
+
+TypeSafe Jev on the phone uses the saved AI Chat OpenRouter key directly from phone storage. The key goes only to OpenRouter.
+With no key, a timeout or an invalid response, Jarvis uses the built-in command path. Jev Router selects the serving
+model for each request and the cost varies with that model. [Jev Router model and pricing](https://openrouter.ai/typesafe/jev-router)
 
 ### Classifier measurement
 
 `node scripts/benchmark-voice-intent.mjs` replays the 83 invented loose utterances in
-`tests/fixtures/voice-intent.json` after transcription. The PC's existing `qwen3.8-27b-ctx32k` ranked 70/83
+`tests/fixtures/voice-intent.json` after transcription. Since 2026-12-16 the archive, star, AI Chat and unclear rows
+expect NOT_NAVIGATION; the figures below are from before that relabelling (history) and were not re-run. The PC's
+existing `qwen3.8-27b-ctx32k` ranked 70/83
 correctly. It ran 46 correct actions, offered six confirmations containing the correct choice and retried 31
 times, including two cold-load timeouts. There were zero wrong automatic actions in this fixture. Median classifier
 latency was 502 ms, p95 was 704 ms and the first request reached the 10,064 ms timeout. The sample measures
 decision latency and false actions on invented transcripts. It does not establish a population false-action rate.
-OpenRouter was checked with a strict-schema fake response and a successful browser preflight. No existing key
-was available to the benchmark runner, so live OpenRouter latency and accuracy remain open. The same runner
-accepts `--openrouter` with an explicitly configured `OPENROUTER_API_KEY` to run the paid replay.
-Jev's request, ranking, credential controls, call counting and error paths were checked against a fake HTTP
-server. Live Jev measurements await a TypeSafe key.
+Jev Router was checked with a strict-schema fixture response. The runner accepts `--openrouter` with an explicitly
+configured `OPENROUTER_API_KEY` to run the paid replay on `typesafe/jev-router`. Live latency and accuracy remain open.
+PC Jev's request, ranking, credential controls, call counting and error paths were checked against a fake HTTP
+server before the live paraphrase measurement below.
 
-## Open a stock by voice
+#### Navigation paraphrases (2026-12-16)
 
-From any screen, say “bring me the stock chart for AeroVironment”, “stock page for AVAV US Equity”,
-“AVAV chart”, or spell the ticker (“A V A V”). The active Markets source searches its directory. FMP charges
-one call per search, with a possible second call for name fallback. Twelve Data debits one search credit.
-Bloomberg uses the Desktop API's instruments service. It converts lookup IDs such as `AVAV US<equity>` to
-price-feed IDs such as `AVAV US Equity`, and prefers the US composite for an exact unqualified US match.
-Demo uses invented securities. After an empty or failed search, Jarvis tries other configured sources.
-Combined phone sources try FMP first and then Twelve Data. When the phrase specifies a ticker, Jarvis can finally
-verify its provider-specific symbol directly with a quote. The screen uses the source that found the security,
-and the selected Markets source stays as set. Exchange words such as US, HK and LN restrict the results.
-If several results are plausible the glasses show two or three numbered choices.
+The [160-utterance fixture](../tests/fixtures/jarvis-paraphrases.json) contains 120 invented navigation paraphrases
+across all 20 supported command types and 40 other utterances. Both providers received the same fixture contexts
+and transcript text so this measures classification, including where the app's grammar would already match a phrase.
+PC Jev used the running bridge's saved credential, and local Ollama used `qwen3.8-27b-ctx32k:latest`. Only the fixture
+utterances and synthetic screen context were sent. Retry includes the expected rejection of non-navigation speech.
 
-“Chart” opens the price chart on page one. “Page” starts at the company overview where the source supports it.
-The lookup and opening leave the watchlist alone. The security's **Add to watchlist** menu action saves it
-explicitly when the listing belongs to the selected watchlist. The sources searched see the lookup text and
-symbol. The bridge diagnostics record the search stage, provider, query, result count and error code.
-Normal detail and chart calls still apply.
+| Provider | Descriptions and decision policy | Correct runs | Retry | Confirm | Wrong runs | Median ms |
+| --- | --- | ---: | ---: | ---: | ---: | ---: |
+| PC Jev | Prior labels, score ≥94 | 49 | 102 | 9 | 0 | 230 |
+| PC Jev | Expanded labels, score ≥94 | 60 | 93 | 7 | 0 | 231 |
+| PC Jev | Expanded labels, score ≥87 and unit check | 79 | 74 | 7 | 0 | 231 |
+| Ollama | Prior labels, score ≥94 | 84 | 70 | 6 | 0 | 513 |
+| Ollama | Expanded labels, score ≥94 | 93 | 60 | 6 | 1 | 547 |
+| Ollama | Expanded labels, score ≥88 and unit check | 94 | 60 | 6 | 0 | 547 |
 
-On 2026-12-15, the running bridge returned zero results for AVAV and ORCL despite receiving valid Bloomberg
-instrument responses. A read-only run through the corrected bridge returned AVAV US Equity for AVAV and
-AeroVironment, and ORCL US Equity for ORCL and Oracle. Bloomberg lookup and FMP directory request shapes are
-described by the providers. [Bloomberg API guide](https://data.bloomberglp.com/professional/sites/4/blpapi-developers-guide-2.54.pdf#page=101) ·
-[FMP Search](https://site.financialmodelingprep.com/developer/docs#search)
+The final rows replay the recorded provider scores through the app decision policy. The old PC Jev labels
+retried “command list,” “keyboard shortcuts,” and “command menu.” With the new help-page description PC Jev
+ranked the right command at 98, 96, and 90 respectively, and Ollama ranked it at 98, 96, and 98. Ollama also
+gave `percent_100` a score of 98 for “jump to page one hundred.” The unit check rejects that action. Sweeping
+the score cutoff with the 30-point margin and the unit check gave the most correct automatic actions with zero
+wrong actions at 87 for PC Jev and 88 for Ollama. Every confirmation in the final rows included the expected
+command. These are in-fixture results for one Ollama model and one run per description set.
+
+Run `node scripts/benchmark-voice-intent.mjs --paraphrases` for Ollama or add `--jev` for the running local bridge.
+The Jev run takes the bridge's configured private host in `HUD_BENCHMARK_BRIDGE_HOST` and the path to its pairing
+token file in `HUD_BENCHMARK_BRIDGE_TOKEN_FILE`. It connects over loopback and reads only the bridge's key status
+before classification. `--legacy-labels` sends the original choice labels and `--legacy-threshold` applies the old
+94-point cutoff. Both flags use the current unit check.
+
+## Speech errors (2026-12-18)
+
+Eugene, 2026-12-18: "when I voice ... ai chat I might hear chet or check instead of chat. and Jev does not assign a high
+probability that that might be chat. so it's really more of a voice to text problem ... is jev even the right tool for
+the job?" Jev, Ollama and OpenRouter Understanding are text classifiers: they judge what a sentence means and assume the
+words are right. A sound error ("ai chet") is a transcription error, so it is repaired before Understanding, the same
+way for every choice (PC Jev, phone Jev, the local model, Off). Jev stays for paraphrases ("take me back to where I
+saw my holdings"), which the grammar and the funnel cannot know.
+
+The layers, in the order a command goes through them:
+
+1. **Transcriber prompt.** Every command utterance after the wake word, the first one too, goes to the transcriber
+   with a short vocabulary prompt: the command phrases valid on the current screen and the visible row numbers
+   (`wakeVocabulary` in `app/src/wake-word.ts`, `Glasses commands: coding, email, messaging, ai chat, ...`). Before a screen
+   is mounted the prompt names the module commands (`WAKE_DEFAULT_COMMANDS` in `app/src/main.ts`). The prompt goes to the
+   local Whisper server, the cloud engines (`bridge/local-cloud-dispatch.mjs`, "Possible vocabulary, only when heard")
+   and the phone's OpenRouter transcription. Free dictation (AI Chat message text, mail replies) never gets it. The command part stays
+   short (about 150 characters with ten commands): a long Whisper prompt makes the model write words nobody said.
+2. **Whole-phrase grammar** (`matchWakeCommand`): exact phrases, one edit in a word of five letters or more.
+3. **Funnel** (`app/src/voice-funnel.ts`), only when the grammar missed and the transcript is at most five words with no
+   digits:
+   * **Alias table** (`MISHEARING_ALIASES`): a heard word in a command slot becomes the command word, and the result
+     must be exactly one of that command's accepted phrases. "open ai chet", "ai check", "open ai jet" give
+     "open ai chat". "check my mail" has no such phrase and is left alone, as is any sentence that only mentions a command
+     word. `star` and `stop` are not aliases of each other: "star this mail" heard as "stop" closed the session.
+   * **Sound key** (`soundKey`, the Markets voice directory's approach with ch/sh/j merged and voiced stops merged with
+     voiceless ones): the phrase and every accepted phrase valid on this screen become consonant skeletons ("chat",
+     "chet", "chad", "shat", "jet" are all `Xt`). A command wins with an exact key match and no other command at that
+     distance, or one edit when the key has at least five letters and no other command is within one edit. "Open
+     masseging" opens Messaging; "ai chuck" matches nothing and falls through.
+   * The funnel runs only the module commands, home, menu, recent, commands, next / previous module and refresh. It never
+     runs stop, back, next, previous, page, percent or the power level commands, and only a command valid on the mounted
+     screen. A sure match runs like a grammar match (`Hey Jarvis funnel alias -> ai` in the bridge's timing log). In the
+     follow-up window, where chatter is likely, a funnel match is context only, never a run.
+4. **Understanding.** When the funnel found a candidate but did not run it, Understanding gets the original words plus
+   the candidate: `open AI chet (likely: open ai chat)`. Page numbers and the page / percent unit are still read from the
+   original words.
+
+### Learning from use
+
+When a command misses and, within 10 seconds, the user says it again and it matches, or opens that module by hand, the
+phone reports `heard -> meant` to the PC bridge (`POST /api/voice-mishearing`). The bridge appends one line of text
+(`heard`, `meant`, `via`, time) to `bridge/.voice-mishearings.jsonl`: gitignored, no audio, only phrases of at most six
+words, nothing that contains an address, link or long number, at most 64 KB (the oldest lines go first). The words
+are on the PC only. `node scripts/voice-mishearings.mjs` summarises the file (`--min <n>`, default 2) and prints
+proposed `MISHEARING_ALIASES` rows for pairs the grammar and funnel still miss. A person reads the proposals and adds the
+accepted ones by hand; nothing is ever added automatically.
+
+### Measurement (2026-12-18, invented transcripts)
+
+`tests/fixtures/voice-intent.json` has 115 rows: the 83 earlier paraphrase and negative rows, and 32 new ones (16
+mishearings of command words, 16 sentences that only contain a command-sounding word: "check my mail", "what did Chad
+say", "cody is coding"). Every row misses the grammar by construction (`tests/voice-intent.test.mjs`). The new
+mishearings that the grammar's one-edit rule already catches ("massaging", "open market", "open mail") are not rows.
+`node scripts/benchmark-voice-intent.mjs --offline` is the grammar alone; add `--funnel` for the funnel.
+
+| Stage                       | Rows run | Correct | False actions | Mishearing rows fixed |
+|-----------------------------|---------:|--------:|--------------:|----------------------:|
+| Grammar alone               |        0 |       0 |             0 |                0 of 16 |
+| Grammar plus funnel         |       15 |      15 |             0 |               15 of 16 |
+
+Left over: "go to chad" (Messaging or AI Chat is not knowable from "chat" alone). The 83 earlier rows and the 16 negatives
+produce no funnel run. Not measured with a provider: Understanding still decides the other rows, and its numbers in
+"Classifier measurement" are unchanged.
+
+To check on the glasses: say "Hey Jarvis" and then "AI chat" a few times, "open messaging", "open email" and "check my
+mail" (it must stay **Not a navigation command**). Mishearings of AI chat as "chet" or "check" should now open AI Chat;
+the bridge timing log shows `Hey Jarvis funnel alias -> ai` for them.
+
+## Stocks by voice (removed 2026-12-16)
+
+Jarvis no longer opens stocks or answers price questions (Eugene, 2026-12-16: "not even to open stock pages").
+"Stock chart for Google on Bloomberg", "what is the price of bitcoin", "look up nvidia" and "find a stock" answer
+**Not a navigation command**. Say **markets** to open the watchlist, then pick a row with the ring or by its number,
+or search on the phone. The lookup code (`app/src/markets-lookup.ts`, provider searches, asset classes) stays for
+typed search in Markets ([markets.md](markets.md)). The spoken lookup's parse rules, listing understanding and
+measurements are in this file's git history (before commit `7c676f4c`).
+
+## What the glasses show (since 2026-12-16)
+
+Idle, the wake detector is waiting: **Standby · say Hey Jarvis**, or **Jarvis standby** where that does not fit, in
+each surface's small standby slot. The idle label never says "listening": people read "Jarvis listening" as "speak
+now" and said a navigation word without the wake word (Eugene, 2026-12-16).
+
+After the wake word (phase 3 of [jarvis-navigation.md](jarvis-navigation.md), 2026-12-16):
+
+- **Every surface except the HUD: a centred popup**, a bordered box over the page (276 x 96 px at x 150, y 96). Line 1
+  is **JARVIS · Say a command**, then **JARVIS** with the words heard so far on lines 2 and 3: the newest words, with a
+  left ellipsis when older words no longer fit, so a long sentence always shows what Jarvis heard last. With
+  Understanding running, line 1 reads **JARVIS · Understanding…**. A result replaces the words: **Not a navigation
+  command**, **Could not run command**, or a note such as **Page 5 (last page)**; it shows for 1.5 s, then the popup
+  closes. A command that opens another page closes the popup at once (the new page replaces it); a command that stays
+  on the page closes it too. Numbered rows stay visible to the left of the box.
+- **The HUD: each style's Jarvis panel**, row 1 **JARVIS** and the state (LIVE, Understanding…, the follow-up seconds),
+  row 2 the newest words with a left ellipsis; a result takes the panel. Prism Chassis shows the same on its one-line
+  dock.
+- **Follow-up window** (no wake word needed): **Next command? 8s** in the standby slot; words spoken in the window open
+  the popup.
+
+Pixel pages paint the popup into their own image tiles and resend the tiles underneath to close it. Native-text pages
+show it with a black image behind a text box (both mounted, unwritten, with the page) and are rebuilt at the same
+position and selection to close it. Screenshots: [jarvis-display/](jarvis-display/).
+## Capture since 2026-12-16 (navigation only)
+
+Commands are one to three words, so capture is short (`bridge/wake-word.mjs` createEndpoint, `app/src/wake-word.ts`):
+
+- **End of speech:** 440 ms of silence (22 VAD frames of 20 ms), for every command.
+- **Longest command:** 2.5 s from the speech onset (`COMMAND_MS`, bridge `MAX_CAPTURE_FRAMES` 125; the bridge ends
+  the command there, end `cap`). Until 1.0.394 it counted from the wake word, which cut a late start short (1.0.393:
+  onset at 1.4 s, cut at 2.4 s). A bridge or app of 1.0.394 or older keeps the count from the wake.
+- **No hold:** the unfinished-phrase hold (`WAKE_HOLD_MS`, `wakeNeedsMore`) and the bridge's `resume` flag were
+  removed; no navigation command has a pause inside it. An end that an older bridge still marks `resume` runs at once.
+- **Follow-up reply:** keeps 400 ms before the detected onset, as before.
+- **Speech level (2026-12-16, after the 1.0.389 G2 log):** a frame is speech at 3 x the room's noise floor (onset,
+  3 frames) and stays speech down to 2 x; the floor is the 20th percentile of the last 2 s of frame levels, fed by the
+  listening audio before the wake, so a capture starts from the room level just before it, and paused from a speech
+  onset to its end, so a command is measured against the room before it and never against itself. Until then the estimate
+  started at 25 RMS and learned only from frames under the threshold, so a room level of 90 RMS or more (the G2) held
+  it there: no command ever ended on silence (0 of 90 timing lines had `speechEnd`), and room noise opened follow-up
+  "replies" (all 39 empty transcripts were follow-ups).
+- **Wait for a command (setting, Hey Jarvis card, 2026-12-16):** 3 s, **5 s** (default), 10 s or 15 s, counted from the
+  moment the "say a command" cue is shown on the glasses; if the cue paint is skipped, from the wake plus the last
+  measured cue delay. No onset by then ends the capture at once with no audio (`noSpeech`, timing line
+  `audio=0ms words=0`) and goes back to standby with nothing shown; a transcript with no words after a wake does the
+  same. The app sends the deadline with each capture packet (`wait`, a byte offset in its command buffer, 0 until the
+  cue shows); a bridge that supports it says `capabilities.wakeWait`. Safety cap in the app: cue + wait + 2.5 s.
+  Why (Eugene, beta 1.0.393: "it only listens for about 2 seconds then goes back to stand by"): 1.0.392 gave 1.5 s
+  from the wake word; the cue took 120-895 ms and he waits for it, so 8 of 9 wakes in the log ended `no-speech` at
+  1.52 s with no speech at all (peak 480-618 against a floor of 320-438). Without `wakeWait` (an older bridge) the
+  1.5 s from the wake still applies.
+- **Follow-up window:** unchanged: it waits for its own countdown, and a reply is capped 2.5 s after its onset.
+- **Repeated wake word:** a transcript that is only the wake word ("Hey Jarvis.", "Jarvis?", "OK Jarvis", "Hey Jarvis,
+  hey Jarvis", Whisper's near spellings) is command `ack`: a random acknowledgement (`wakeAcks`: "Yes?", "I'm here",
+  "Ready and waiting", "At your service", "More work, master?", "Still here", "Go ahead", "All ears", "Listening, sir",
+  "Standing by"; never the same twice in a row) and a fresh command window with the follow-up countdown, 8 s when the
+  follow-up window is Off. No Understanding call. "Hey Jarvis, coding" runs coding (the wake word is removed first).
+
+**Capture levels.** The bridge logs one line per command capture and per follow-up window: levels only, never audio
+or words (frame RMS of 16-bit PCM, full scale 32767):
+
+```
+[wake-word] capture session=3 kind=wake end=silence floor=212>240 peak=2810 onset=300ms speech=340ms heard=1120ms
+```
+
+kind: `wake` (after the wake word) or `follow` (follow-up window); end: `silence` (440 ms end), `no-speech` (no onset
+by the wait), `cap` (2.5 s after the onset) or `closed` (the app ended it: a follow-up window that ran out, or the
+safety cap); wait (paced wake captures only): the no-onset deadline from the capture start, `pending` before the cue;
+floor: the room level when the capture began > when the line was written; peak: the loudest 20 ms; onset: where
+speech began after the start; speech: onset to the last speech frame; heard: audio the bridge examined. With
+`HUD_DESK_WAKE_LEVELS=1` in the bridge's environment the line ends with `levels=`: the loudest frame of each 80 ms,
+in order, so a G2 trace shows the room level, the command and whether the end was reachable (speech must reach
+3 x floor; the end needs 440 ms below 2 x floor).
+
+The phone and the bridge log still get one timing line per command (`wakeTimingLine`); the `hold`, `lookup`,
+`stockUnderstand` and `open` stages are gone:
+
+```
+Hey Jarvis next-module total=2102ms cue=310ms capture=1400ms speechEnd=900ms endpoint=500ms
+  audio=1300ms transcribe=402ms match=0ms page=300ms understand=420ms heard=[Next module.]
+```
+
+Measured on synthetic PCM only (`tests/wake-capture.test.mjs`, `tests/fixtures/wake-pcm.mjs`: room noise 20-400
+RMS, speech 1500-3000 RMS): short commands end 410-490 ms after speech, a silent wake at 1.52 s; the 1.0.389 detector
+ran to the 2.5 s cap at room levels of 120 RMS and more. Not yet measured on Eugene's G2 recordings (phase 4 of
+[jarvis-navigation.md](jarvis-navigation.md)); the capture level line above is the evidence to collect.
+
+## Long commands (2026-12-16)
+
+*History: beta 1.0.388. Replaced the same day by navigation only; see "Capture since 2026-12-16" above. The exit
+words and the 3 s wait for a back that loads its page still apply.*
+
+Eugene (2026-12-16, beta 1.0.386): "simple commands like coding markets reader, 1, 2, 3 etc works. but 'stock chart for
+google on bloomberg' sometimes it takes 5-6 tries" and "when i enter the voice commands menu with jarvis, there doesn't
+seem to be a way to exit from there with a voice command?". The bridge log of that session had two commands cut at
+"Open the stock chart for..." and "Open the stock page for", and a reply to "Which company?" heard as "Book."
+(evidence table: [worklog.md](worklog.md), 2026-12-16 jarvis-speed).
+
+How a command is captured now (`bridge/wake-word.mjs` createEndpoint, `app/src/wake-word.ts`):
+
+- **End of speech.** 480 ms of silence ends a command, as before. Once the speech has lasted 1.2 s, 640 ms is needed:
+  long commands have pauses between their phrases.
+- **Unfinished phrases are held.** When the transcript at the end stops on a word a command does not end on (for, of,
+  on, from, with, the, chart, page, price, quote, stock, open, …) or on Whisper's trailing "...", the app keeps
+  listening for up to 1.2 s more (`wakeNeedsMore`, `WAKE_HOLD_MS`). The glasses show what was heard so far. If
+  speech starts again, the end moves; if not, the command runs as heard ("Open the stock chart for" asks "Which
+  company?"). A complete command, a number or one word alone is never held. The transcript of the held audio is
+  reused, so the hold adds no transcription. Only a bridge that answers `resume` (1.0.388 and later) is held.
+- **Longest command 7 s** (was 4 s), counted from the wake word. Silence still ends short commands at once.
+- **A reply after "Which company?"** keeps 400 ms before the detected onset (was 160 ms): a soft first sound (the f
+  of "Facebook") comes before the onset the detector needs.
+
+What Jarvis reads in a lookup (`app/src/markets-lookup.ts` parseMarketLookup):
+
+- A spoken source at the end is a provider choice, never part of the name: "on", "from", "with", "using", "via",
+  "in" or "through" before Bloomberg, Twelve Data or FMP ("using the Bloomberg terminal", "with Twelve Data", "via
+  F M P"), also as Whisper spells them (Blumberg, 12 data). A source cut off after its preposition ("Stock chart for
+  Google on...") leaves the name clean. "for ON" and "of IN" stay tickers. A named source that is not set up still
+  answers "… is not set up."
+- Lead-ins: "I want (to see) …", "I'd like …", "Can I see …", "Can you show me …", "Give me …", "Get me …",
+  "Tell me …", "What is / what's (the current) price of …".
+- Questions about one instrument: "how is gold doing", "how's Tesla trading", "what's bitcoin trading at", "how much is
+  ether (worth)" (one to three words; pronouns, app screens, "the market", weather and time are not instruments).
+- "Open the reader", "go to markets": "open the X" and "go to X" read as "open X".
+
+On the glasses: the transcript and **Looking up on Bloomberg…** while the providers search, the transcript and
+**Understanding…** while the Understanding provider decides (`wakeStockLooking`, `wakeIntentThinking`, nine
+languages), then the result as before.
+
+Leaving a page by voice: **back**, **go back**, **exit**, **close**, **cancel** (also "close this", "exit this", "go
+out"). The voice commands page shows "back · exit". On the voice commands page opened from a module list, a spoken
+back now waits for the list to load (it answered "Could not run command" while the list was still loading); any back
+handler that loads its page after returning gets up to 3 s. `scripts/check-voice-exit-simulator.mjs` checks exit,
+close and go back from page 2 on the G2 simulator.
+
+**Timing line.** Every spoken command writes one line to the bridge log (`[app] Hey Jarvis …`) and to the phone's
+diagnostics (`wakeTimingLine`). The phone's copy ends with the transcript; the bridge log's copy ends with the word count
+(`words=6`), as the bridge does not log transcripts (store/privacy-and-terms.md):
+
+```
+Hey Jarvis stock-lookup total=9002ms cue=310ms capture=3400ms speechEnd=2700ms endpoint=700ms hold=1250ms
+  audio=3300ms transcribe=402ms match=0ms page=5200ms lookup=2100ms stockUnderstand=900ms open=2000ms
+  heard=[Stock chart for Google on Bloomberg.]
+```
+
+total is wake word heard to command done (capture + transcribe + match + page). cue: the numbered page shown;
+capture: wake word to end of capture; speechEnd: speech length; endpoint: silence waited; hold: time held for an
+unfinished phrase; audio: audio sent to speech-to-text; transcribe: speech-to-text after capture (0 when the preview
+was reused); page: the whole command after the transcript, split into understand (Understanding of an unmatched
+command), lookup (provider searches), stockUnderstand (Understanding of the candidates) and open (opening the
+security). The phone's transcript is at most 120 characters; there are no keys or provider data in either copy.
 
 ## Spoken number corrections
 
-Command capture supplies the transcriber with the visible number words and valid command phrases. The hints contain
-app vocabulary rather than the labels of documents, mail and other user items. On a miss, a whole-utterance alias
+Command capture supplies the transcriber with the visible number words and valid command phrases (since
+2026-12-16 no stock names, tickers or "stock chart" words). Document and mail labels stay out of the prompt. On a miss, a whole-utterance alias
 like “end” or “number end” can suggest 10 only when target 10 is visible. The prompt requires an explicit ring
 or voice selection. “Stop listening” still ends the session. The same alias can annotate a visible choice in the
-intent provider's candidate list. The transcriber hint reaches Whisper, the bridge's cloud audio chat models and
-OpenRouter transcription endpoints that support provider-specific prompts.
+intent provider's candidate list. The transcriber hint reaches Whisper, the bridge's cloud audio chat models (Gemini and OpenRouter — OpenRouter voice uses its own audio-capable model setting under **Settings → Local or cloud AI → Voice to text**, defaulting to `google/gemini-3.5-flash-lite` at $0.30/M audio input, $0.30/M text input, $2.50/M output checked 2026-12-16 UTC, independent of AI Chat's chat model, while reusing AI Chat's OpenRouter key on the PC) and OpenRouter transcription endpoints that support provider-specific prompts.
 
 ### Number recognition measurement
 
@@ -161,9 +420,9 @@ Decision: **K** keyboard-only, **J** Hey Jarvis (built in this change unless mar
 | Compose | c | K | Needs typed text; dictation follows the hold, not the wake word. |
 | Reply, reply all | r · a | K | As compose: a draft needs text. |
 | Forward | f | K | As compose. |
-| Archive, delete | e · # · Del | J (archive), K (delete) | **"archive mail"**, "archive" (new) on an open mail only; undo is z. Delete stays on keys: harder to reverse. |
+| Archive, delete | e · # · Del | K | "archive mail" was a Jarvis command from 2026-12-15 to 2026-12-16; removed with navigation only: the ring archives. Delete stays on keys: harder to reverse. |
 | Unread, read | Shift+U · Shift+I | K | Opening a mail marks it read; "mark unread" is a rare correction and a two-word phrase near others. Candidate if asked. |
-| Star, undo | s · z | J (star), K (undo) | **"star this mail"**, "star" (new) on an open mail toggles the star. Undo stays on keys: it is timed (MAIL_UNDO_MS) and context-bound. |
+| Star, undo | s · z | K | "star this mail" was a Jarvis command from 2026-12-15 to 2026-12-16; removed with navigation only: the ring stars. Undo stays on keys: it is timed (MAIL_UNDO_MS) and context-bound. |
 | Next box | Tab | K | Draft editing. |
 | Review mail | Ctrl+Enter | K | Draft editing; review precedes a send. |
 | Review reply | Enter | K | Draft editing. |
@@ -180,11 +439,14 @@ Decision: **K** keyboard-only, **J** Hey Jarvis (built in this change unless mar
 | Find, next | Ctrl+F · F3 | K | The query is free text. |
 | Previous match | Shift+F3 · Shift+Enter | K | Follows a typed find. |
 | Search content | Ctrl+F, Enter | K | The query is free text. |
-| Refresh, new | Ctrl+R · Ctrl+N | J (had) | "refresh page", "refresh"; "new chat" for AI Chat. A new Coding session or mail draft needs more input. |
+| Refresh, new | Ctrl+R · Ctrl+N | J (refresh), K (new) | "refresh page", "refresh". "new chat" was removed on 2026-12-16: it starts work rather than moving between screens; say "ai chat" and start one there. |
 | Back, forward | Alt+Left · Alt+Right | K | History steps are rare; "back" covers the common case. |
 | This page | ? | J | **"voice commands"**, "commands", "help" (new): opens page 2. |
 
 ## Short or longer phrases (measured 2026-12-15)
+
+*History: the archive, star and new chat rows below were measured while those were commands; they were removed on
+2026-12-16. The other rows still decide the shown forms.*
 
 Eugene (2026-12-15): "sometimes voice recognition recognizes two three-word commands better than single word
 commands; if I just say next sometimes it doesn't pick it up as well as next page". Checked against published work and
@@ -278,13 +540,16 @@ Limits: generated voices, not Eugene's voice or the G2 microphone; one recognise
 model may differ); no endpoint timing from the live wake capture. Repeat on a real recording before drawing more from
 small differences (one or two clips).
 
-## Hey Jarvis commands after this change
+## Hey Jarvis commands (since 2026-12-16)
 
-The eight additions of 2026-12-15 are **back**, **next module**, **previous module**, **open menu**, **recent**,
-**voice commands**, **archive mail** and **star this mail** (shown forms; the one-word forms work too). `tests/wake-word.test.mjs` checks their aliases and near misses ("start",
-"stars", "the menu", "archive this email" and "help me" match nothing). **archive** and **star** act only on an open
-mail in Email, never on a list row: a spoken command must not act on a row the user did not open. Where a command does
-not apply (archive outside an open mail, back on the HUD), Jarvis answers **Could not run command** and nothing changes.
+The command set is the "Command set" table of [jarvis-navigation.md](jarvis-navigation.md): modules (coding, email,
+messaging, markets, open reader, ai chat, go home), moving (next, previous, back, next module, previous module),
+numbered rows (number &lt;N&gt;), reader position (page &lt;N&gt;, &lt;N&gt; percent), refresh page, open menu,
+recent, voice commands and stop listening. Back also answers to exit, close and cancel
+([Long commands](#long-commands-2026-12-16)). The hidden power level answers "detect power level", "detect power" and
+"detect level" (and the other forms in `WAKE_SECRET_COMMANDS`). `tests/wake-word.test.mjs` checks the aliases and near
+misses ("start", "stars", "the menu", "archive mail", "new chat" and "help me" match nothing). Where a command does not
+apply (back on the HUD), Jarvis answers **Could not run command** and nothing changes.
 
 ## Hey Even: today, and proposals
 

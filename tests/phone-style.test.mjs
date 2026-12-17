@@ -10,6 +10,7 @@ import { readFileSync, existsSync } from 'node:fs';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { loadI18n } from './load-i18n.mjs';
 import { hdMonoBytes, hdMonoChars, hdMonoNames, monoWidth } from './hd-mono-font.mjs';
+import { APP_THEMES, CSS_VARS, DEFAULT_THEME, FONTS, PALETTES, SYSTEM } from '../app/src/design/tokens.mjs';
 
 const html = readFileSync(new URL('../app/index.html', import.meta.url), 'utf8');
 const css = html.slice(html.indexOf('<style>'), html.indexOf('</style>'));
@@ -25,14 +26,20 @@ function block(selector) {
 }
 const dark = block(':root');
 const light = { ...dark, ...block('html[data-theme="light"]') };
+// Every app colour theme as the page resolves it (2026-12-18, app/src/colour-theme.ts sets html[data-palette]): the
+// default theme is :root and the light block; each other theme overrides them with its own two blocks.
+const themes = Object.fromEntries(APP_THEMES.map(id => {
+  if (id === DEFAULT_THEME) return [id, { dark, light }];
+  const own = block(`html[data-palette="${id}"]`);
+  return [id, { dark: { ...dark, ...own }, light: { ...light, ...own, ...block(`html[data-palette="${id}"][data-theme="light"]`) } }];
+}));
 
-// Eugene's exports from the style lab (D Lens, compact, Lens green), dark and light.
-const DARK = { bg: '#000000', surface: '#161616', 'surface-2': '#262626', line: '#2a2a2a', 'ctl-line': '#7a7a7a', text: '#f2f2f2',
-  muted: '#a8a8a8', accent: '#5fd38d', 'accent-ink': '#000000', 'accent-2': '#5fd38d', ok: '#38d26f', bad: '#ff5f56', warn: '#ffb000',
-  'chip-bg': '#000000', 'chip-ink': '#00ff00', 'chip-line': '#2f5f2f' };
-const LIGHT = { bg: '#f2f2f0', surface: '#ffffff', 'surface-2': '#ebebea', line: '#e2e2e0', 'ctl-line': '#8a8a88', text: '#121212',
-  muted: '#5b5b59', accent: '#0d6b3b', 'accent-ink': '#ffffff', 'accent-2': '#0d6b3b', ok: '#129a4a', bad: '#ff5f56', warn: '#ffb000',
-  'chip-bg': '#e6f3ea', 'chip-ink': '#0b5a2b', 'chip-line': '#c6e2cf' };
+// The default theme's base colours as tokens.mjs defines them (since 2026-12-18 the app ships colour themes; 1.0.406's
+// D Lens export lives on as the 'current' palette, tests/design-tokens.test.mjs).
+const expected = theme => Object.fromEntries(Object.entries(CSS_VARS).flatMap(([token, names]) =>
+  names.map(name => [name.slice(2), PALETTES[DEFAULT_THEME][theme][token]])));
+const DARK = expected('dark');
+const LIGHT = expected('light');
 
 const rgb = hex => [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16));
 const lum = ([r, g, b]) => { const f = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; }; return 0.2126 * f(r) + 0.7152 * f(g) + 0.0722 * f(b); };
@@ -42,29 +49,38 @@ function colour(tokens, name) {
   const value = tokens[name];
   const ref = /^var\((--[a-z0-9-]+)\)$/.exec(value);
   if (ref) return colour(tokens, ref[1]);
-  const mix = /^color-mix\(in srgb, var\((--[a-z0-9-]+)\) (\d+)%, (#[0-9a-f]{6})\)$/i.exec(value);
-  if (mix) { const a = colour(tokens, mix[1]), b = rgb(mix[3]), t = Number(mix[2]) / 100; return a.map((v, i) => v * t + b[i] * (1 - t)); }
+  // A mix of two colours (the light selection tint): each side a hex or a var() of another token.
+  const mix = /^color-mix\(in srgb, var\((--[a-z0-9-]+)\) (\d+)%, (#[0-9a-f]{6}|var\(--[a-z0-9-]+\))\)$/i.exec(value);
+  if (mix) {
+    const a = colour(tokens, mix[1]), t = Number(mix[2]) / 100;
+    const b = mix[3].startsWith('var(') ? colour(tokens, mix[3].slice(4, -1)) : rgb(mix[3]);
+    return a.map((v, i) => v * t + b[i] * (1 - t));
+  }
   assert.match(value, /^#[0-9a-f]{6}$/i, `${name}: ${value}`);
   return rgb(value);
 }
 
-test('the two themes carry Eugene\'s exported tokens exactly', () => {
-  for (const [name, value] of Object.entries(DARK)) assert.equal(dark[`--${name}`], value, `dark --${name}`);
-  for (const [name, value] of Object.entries(LIGHT)) assert.equal(light[`--${name}`], value, `light --${name}`);
-  // Type scale, spacing and shape (the same in both themes).
-  assert.deepEqual(['--s1', '--s2', '--s3', '--s4'].map(n => dark[n]), ['12px', '14.5px', '17.5px', '21.5px']);
-  assert.deepEqual(['--side', '--pad', '--gap', '--row', '--tap', '--r', '--r-ctl'].map(n => dark[n]), ['12px', '12px', '8px', '44px', '44px', '14px', '8px']);
+test('the two themes carry the default colour theme and the shipped system exactly', () => {
+  // The tokens are generated from app/src/design/tokens.mjs and may refer to one another.
+  const hex = c => '#' + c.map(v => Math.round(v).toString(16).padStart(2, '0')).join('');
+  for (const [name, value] of Object.entries(DARK)) assert.equal(hex(colour(dark, `--${name}`)), value, `dark --${name}`);
+  for (const [name, value] of Object.entries(LIGHT)) assert.equal(hex(colour(light, `--${name}`)), value, `light --${name}`);
+  // Type scale, spacing and shape (the same in both themes): Option 1 (SYSTEM).
+  const px = n => `${n}px`;
+  assert.deepEqual(['--s1', '--s2', '--s3', '--s4'].map(n => dark[n]), [SYSTEM.type.s1, SYSTEM.type.s2, SYSTEM.type.s3, SYSTEM.type.s4].map(px));
+  assert.deepEqual(['--side', '--pad', '--gap', '--row', '--tap', '--r', '--r-ctl'].map(n => dark[n]),
+    [SYSTEM.spacing.side, SYSTEM.card.padX, SYSTEM.spacing.gap, SYSTEM.spacing.row, 44, SYSTEM.card.radius, SYSTEM.spacing.ctlRadius].map(px));
   assert.equal(dark['--card-title'], 'var(--s3)');
   assert.equal(dark['--readout'], 'var(--s3)');
-  assert.equal(dark['--head-weight'], '650');
-  assert.match(dark['--font-head'], /^"HD Mono", /);
-  assert.match(dark['--font-body'], /^"HD Mono", /);
+  assert.equal(dark['--head-weight'], String(SYSTEM.type.weightHead));
+  assert.equal(dark['--font-head'], FONTS[SYSTEM.type.uiFont].stack);
+  assert.equal(dark['--font-body'], FONTS[SYSTEM.type.uiFont].stack);
   assert.match(css, /\.top h3 \{[^}]*font-size: var\(--s4\);/, 'the title is --s4');
 });
 
-test('text passes WCAG AA in both themes; controls and focus rings 3:1; state colours as text use darker shades on light', () => {
+test('text passes WCAG AA in every colour theme, dark and light; controls and focus rings 3:1; state text uses darker shades on light', () => {
   const rows = [];
-  for (const [name, tokens] of [['dark', dark], ['light', light]]) {
+  for (const [name, tokens] of Object.entries(themes).flatMap(([id, pair]) => [[`${id} dark`, pair.dark], [`${id} light`, pair.light]])) {
     const c = n => colour(tokens, n);
     const pairs = [
       ['text on card', 'text', 'surface', 4.5], ['text on page', 'text', 'bg', 4.5], ['text on a field', 'text', 'surface-2', 4.5],
@@ -74,17 +90,20 @@ test('text passes WCAG AA in both themes; controls and focus rings 3:1; state co
       ['error text on card', 'bad-text', 'surface', 4.5], ['warning text on card', 'warn-text', 'surface', 4.5],
       ['field border on card', 'ctl-line', 'surface', 3], ['focus ring on page', 'accent', 'bg', 3], ['focus ring on card', 'accent', 'surface', 3],
       ['switch or check on card', 'accent', 'surface', 3],
+      // The keyboard button's warning (phone-header.ts): its words on the warning colour, in every theme.
+      ['keyboard warning label', 'key-warn-ink', 'key-warn', 4.5],
     ];
     for (const [label, fg, bg, need] of pairs) {
       const r = ratio(c(`--${fg}`), c(`--${bg}`));
-      rows.push(`${name.padEnd(5)} ${label.padEnd(34)} ${r.toFixed(2).padStart(5)}:1 (needs ${need})`);
+      rows.push(`${name.padEnd(26)} ${label.padEnd(34)} ${r.toFixed(2).padStart(5)}:1 (needs ${need})`);
       assert.ok(r >= need, `${name}: ${label} ${r.toFixed(2)}:1`);
     }
   }
-  // On light, the bright state fills (his values, kept for dots) are under 3:1, so text uses darker shades.
-  assert.ok(ratio(rgb(LIGHT.bad), rgb(LIGHT.surface)) < 3 && ratio(rgb(LIGHT.warn), rgb(LIGHT.surface)) < 3);
-  assert.notEqual(light['--bad-text'], LIGHT.bad);
-  assert.notEqual(light['--warn-text'], LIGHT.warn);
+  // On light, a bright state colour is a fill (dots); its text is its own darker shade where the fill would be too pale.
+  for (const id of APP_THEMES) {
+    const t = PALETTES[id].light;
+    assert.ok(ratio(rgb(t.negativeText), rgb(t.surface)) >= 4.5 && ratio(rgb(t.warnText), rgb(t.surface)) >= 4.5, id);
+  }
   // The state fills are used for dots only, never as text colour.
   assert.doesNotMatch(css, /(?<!background(?:-color)?: )(?<![-a-z])color: var\(--(bad|warn)\)/);
   console.log(rows.join('\n'));
@@ -139,8 +158,10 @@ test('chevrons are 20 px and turn with aria-expanded; selects show a 20 px down 
   assert.match(css, /summary::after \{ content: ""; flex: none; width: 20px; height: 20px;/, 'setup sections');
   assert.match(css, /details\[open\] > summary::after \{ transform: rotate\(90deg\); \}/);
   assert.match(css, /var\(--chev-down\) no-repeat right 10px center \/ 20px 20px/);
-  assert.match(dark['--chev-down'], /stroke='%23a8a8a8'/, 'dark: the muted colour');
-  assert.match(light['--chev-down'], /stroke='%235b5b59'/, 'light: the muted colour');
+  for (const [id, pair] of Object.entries(themes)) {
+    assert.ok(pair.dark['--chev-down'].includes(`stroke='%23${PALETTES[id].dark.muted.slice(1)}'`), `${id} dark: the muted colour`);
+    assert.ok(pair.light['--chev-down'].includes(`stroke='%23${PALETTES[id].light.muted.slice(1)}'`), `${id} light: the muted colour`);
+  }
   assert.match(html, /<button type="button" id="conn-toggle" class="card-toggle status" aria-expanded="false" aria-controls="conn-body">[\s\S]*?<span id="conn-chevron" class="chev" aria-hidden="true"><\/span><\/button>/);
   // Value rows (style lab): label, value, a 20 px chevron; the workspace row turns its chevron when open.
   assert.match(html, /<button type="button" id="ws-toggle" class="row pick-row" aria-expanded="false">[\s\S]*?<span class="chev" aria-hidden="true"><\/span><\/button>/);
@@ -376,10 +397,11 @@ test('the module page and Settings follow the lab: order of the cards, the Help 
   const en = i18n.dictionaryFor('en');
   assert.deepEqual([en.readerSettingsTitle, en.mailAccountsTitle, en.messagingNetworksTitle, en.helpTitle],
     ['Glasses display', 'Email accounts', 'Messaging networks', 'Help']);
-  // Help keeps setup and gestures at the top, with the Even pilot and Diagnostics under Advanced.
+  // Help opens with What's new (2026-12-16, tests/whats-new.test.mjs), then setup and gestures, with the Even pilot
+  // and Diagnostics under Advanced.
   const help = settings.slice(settings.indexOf('id="help-title"'));
   assert.deepEqual([...help.matchAll(/<summary data-i18n="(\w+)"/g)].map(m => m[1]),
-    ['setupTitle', 'opsTitle', 'settingsAdvanced', 'evenAgentTitle', 'diagTitle', 'imuPace']);
+    ['whatsNewTitle', 'setupTitle', 'opsTitle', 'settingsAdvanced', 'evenAgentTitle', 'diagTitle', 'imuPace']);
   assert.deepEqual([en.setupTitle, en.opsTitle, en.diagTitle], ['Getting started on your PC', 'Gestures on the glasses', 'Diagnostics']);
   assert.match(help, /id="even-agent-url"/);
   assert.match(help, /id="diag"/);
@@ -390,7 +412,7 @@ test('the module page and Settings follow the lab: order of the cards, the Help 
     const d = i18n.dictionaryFor(lang);
     assert.match(d.evenAgentSetup, /npm run even-agent:key -- new/, lang);
     assert.match(d.pairHelp, /<code>npm run pair<\/code>/, lang);
-    assert.match(d.pairHelp, /href="https:\/\/eugene8080\.github\.io\/hud-desk\/#setup" target="_blank" rel="noopener"/, lang);
+    assert.match(d.pairHelp, /data-external-url="https:\/\/eugene8080\.github\.io\/hud-desk\/#setup"/, lang);
   }
   // Send pages from Chrome lives in Settings > Reader now; the Demo mode switch in the pairing card.
   assert.match(settings, /<details id="send-pages" hidden>/);

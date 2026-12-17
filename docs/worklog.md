@@ -16,6 +16,1021 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-17 UTC worker chesly-merge (Claude Sonnet 5.5, task `task_a2f1c7c5a5a6`, NOT merged, no beta, no push). Merged main into eugene8080/chesly. Conflicts: `app/src/chat.ts` (list keeps the fresh-HUD argument on the selected source), `app/src/main.ts` (HUD messages read keeps main's parallel `Promise.all` with the active Chesly or bridge chat API), `app/src/hud-home/hud-feed.ts` and `hud-home.ts` (main's live change waits and foreground fast poll kept as they were; new `phoneMessages`/`phoneMail` deps make a selected Chesly source poll at the normal cadence, and exclude it from the bridge wait cursors, even with a PC bridge up). Setup screen: the Get a key and terms links are Copy buttons (`data-external-url`, no anchors: tests/phone-navigation.test.mjs forbids them; not money links), plus a privacy line and policy button in nine languages (Eugene's review of Chesly's privacy policy). docs/chesly.md: Read only key by default, Full access for replies only, revoke steps. API check against agents.chesly.app/docs (api, events, errors): no drift found. tests/ui.test.mjs harness now loads the real `chesly` module (no key, idle). Checked: tsc, app build, full `npm test`. Open: Eugene's Chesly account and key for a live check (create a Read key at web.chesly.app/api/keys, paste it in Settings, Messaging networks, Chesly (your key)); no affiliate/discount link yet (`CHESLY_DISCOUNT_CODE` empty).
+
+2026-12-18 UTC release automation (worker task_1c99102e86fd, branch eugene8080/release-auto, not yet merged or released): added `npm run release` (scripts/release.mjs: next patch version, bridge version only when bridge/ changed since the last release, control-character gate, tsc, public suite 0 failures, private suite against .local/private-known-failures.txt, upload HUD Desk then HUD Desk+ with check-then-retry (max 3, retry only when `evenhub ls` lacks the version), explicit-path commit with trailers from --agent/env, tag beta-<version>, push, private-repo push, bridge restart, summary; `--dry-run`, `--no-plus`, `--include`, `--resume`, `--record-known-failures`), `.gitattributes` `docs/worklog.md merge=union`, scripts/worker-check.mjs (CI step on non-main branches: fails a branch that changes app.json version, BRIDGE_VERSION or LATEST_BRIDGE_VERSION), and the private-name guard (.githooks/pre-commit and commit-msg, scripts/install-hooks.mjs, scripts/private-name-guard.mjs, CI range scan). CLAUDE.md release policy now names the one command. Checked: tsc; full suite 2624 tests 2622 pass / 0 fail (tests/release.test.mjs with fake git/exec/evenhub, tests/release-guards.test.mjs with scratch repos incl. the union merge); `npm run release -- ... --dry-run` against this repo (plans 1.0.420, bridge unchanged, no writes). NOT done: no real release, upload, push or bridge restart; hooks not installed in the main checkout (run `npm run hooks:install` once there); the private suite and tests/private-hud do not exist in this worktree, so that path ran only against fakes. Open: TODOS.md line 31 still contains the private feature name, which the CLAUDE.md public-repo rule says must not appear; the CI guard scans added lines only, so it does not fail on it.
+
+2026-12-17 18:14 UTC HUD Desk+ removed-tester test, results after removal (18:08 UTC): (1) straight away: HUD Desk+ still opens and works on the removed test account; (2) after force-closing and reopening the Even app: the Even app showed its own dialog "this feature is already active" with "End feature and continue"; after that HUD Desk+ opened and worked. So far a removed tester keeps the installed build, which matches option 3. (3) next-day check pending (Eugene, tomorrow).
+
+2026-12-17 18:08 UTC HUD Desk+ removed-tester test, run 2: the second Even account (re-invited 2026-12-17 16:57 UTC) was Active and Eugene installed HUD Desk+ 1.0.419 on it (screenshots from that account: header HUD Desk+ 1.0.419, the style picker lists Smoked Twin, Sodium Port, Sodium Visor and Sodium Haze; Offline, no PC paired, as expected for a fresh install). Tester removed at 2026-12-17 18:08 UTC (0 testers). Open: Eugene checks whether HUD Desk+ still appears, opens and keeps premium now, after force-closing the Even app, and the next day. Payment model is option 3 (keep what you have), so if it stays, the beta route already matches it.
+
+2026-12-18 UTC beta 1.0.419 (bridge unchanged, 1.0.418): BMC_URL set to the live Buy Me a Coffee membership page (app/src/support-links.ts), so Settings > Help shows Support HUD Desk (opens in place); tests/links-help.test.mjs pins the URL and injects empty URLs for the hidden-row rule. Built with the private library; HUD Desk+ updated. Checked: tsc, full suite 2599 tests 2597 pass / 0 fail.
+
+2026-12-17 16:12 UTC HUD Desk+ removed-tester test NOT valid yet: the second Even account (the supporters' address) was invited (16:07 UTC) and showed Active; the screenshot of premium styles in HUD Desk+ was taken on Eugene's main (owner) account by mistake, not the test account, and the test account had not installed HUD Desk+. The coordinator removed the tester at 16:12 UTC (0 testers) before that was clear. Eugene: "please hold". To redo: re-invite the test account, he installs HUD Desk+ on it and confirms premium on that account, then remove and check (now / after Even app restart / next day). Owner account sees HUD Desk+ regardless of the tester list.
+
+2026-12-18 UTC beta 1.0.418 (bridge 1.0.418): merged markets-store (Claude Opus 5.5, 1d9e92b4): the Markets cache (Eugene: a cache, not a database): only watchlist securities, deleted at once on watchlist removal and at bridge start if no longer listed, rows older than markets.cacheYears (default 5) dropped, no age or size expiry, Clear in Settings > Markets; one policy for the PC cache (Bloomberg) and the phone cache (FMP, Twelve Data). Worker live Bloomberg: second open 1 request in 1.6-1.7 s (was 33 after any release); next day cached view in 1.6 s with 19 background requests, none for history; phone cache for 30 tickers x 5 years 2.94 MB. Not done: FMP still downloads whole statement payloads; phone daily bars stay at 3 months. Built with the private library; HUD Desk+ updated. Checked: tsc, full suite 2599 tests 2597 pass / 0 fail, private (same 3 Sodium Haze image failures). Bridge restarted.
+
+2026-12-18 UTC beta 1.0.417 (bridge 1.0.417): merged design-system (Claude Opus 5.5, ddb4c3f0): the HUD Desk Design System (Eugene picked Option 1 for type, buttons, cards, spacing, charts; tokens in app/src/design/tokens.mjs), 8 colour themes in Settings > Appearance > Colour theme (default bloomberg-terminal), analyst chart always Bloomberg colours, shares print in the chosen theme (bridge analysis-layout/analysis-share). Worker: WCAG passes in all 8 themes dark and light; series colour-blind scores LOW in 7 of 16 theme-modes (docs/design-system.md section 18). Private layout test now measures with the design-system font (private commit). Built with the private library; HUD Desk+ updated. Checked: tsc, full suite 2581 tests 2579 pass / 0 fail, private suite (same 3 Sodium Haze image failures). Bridge restarted.
+
+2026-12-18 UTC design-system BUILD (Claude Opus 5.5, task_3bf2a267a5a7; branch eugene8080/design-system, main 1.0.416 merged at 449d43cb). Eugene's pick: "For evertying but the following adjustments, i want Option 1: multiple color themes selectable ... tokyo night, nord, night owl, Tyrell Gold, cyberpurnk (netrunner megenta), VSCode dark Modern. Bloomberg Terminal Amber and bloomberg terminal navy. analyst colors always stay on bloomberg". Done: SYSTEM = Option 1 (+ anr bloomberg, estLine 1.5, chips follow the theme; 1.0.406 kept as LEGACY_SYSTEM); 8 app themes in PALETTES (app: true), generated by scripts/design-themes.mjs (derived, then gain/loss tuned for colour-vision limits and light accents for the selection tint); DEFAULT_THEME bloomberg-terminal; build-tokens writes html[data-palette] blocks; app/src/colour-theme.ts + Settings > Appearance 'Colour theme' row (9 languages: colourThemeLabel), first-paint cache hd-palette, pref phone-colour-theme shared with Demo; shares: GET /api/markets/share lists palettes, the phone sends report.palette only when listed, the bridge accepts only APP_THEMES and prints in it. Fixes found on the way: theme chips 3.98:1 (ink now accent 85% + text: >= 5.00:1 everywhere); Tokyo Night light selection 4.497:1 (accent darkened); light-mode ANR target/price keys invisible on white (1 px outline). Checked: WCAG in all 8 themes x dark/light (tests/phone-style.test.mjs); per-theme colour-blind scores in docs/design-system.md section 18 (LOW: series pairs in 7 of 16 theme-modes, VS Code light 1.9 worst; all gain/loss pairs pass). bridge/ changed: analysis-layout.mjs, analysis-share.mjs (versions NOT set; coordinator). HUD G2 styles and goldens unchanged. Not done: no beta, no push, no bridge restart. Seen: Netrunner's keyboard warning is orange (its loss colour is orange).
+
+2026-12-17 UTC worker markets-store (Claude Opus 5.5, task `task_a9a512ea7d3d`): Markets cache for watchlist securities, one policy for PC and phone (`app/src/markets-cache-policy.mjs`; docs/markets.md 'Markets cache'). Measured first (scripts/markets-cache-measure.mjs, live Terminal, counts and times only): a company open was 33 Bloomberg requests (23.4 s); the next day, or after any bridge release (the old `.local/markets-cache/` entries carried the bridge version; the live folder held entries from 20 versions), all 33 again (30.2 s). Bridge 1.0.417: `bridge/markets-watchlist-cache.mjs` keeps each watchlist security's blocks as plain JSON per series (atomic temp + rename); `company()` reads closed periods (fiscal years, reported quarters and their consensus, segments, ANR weekly/monthly grids) never again except the last two periods once after a new report or earnings date, and current values (forward/fiscal consensus, open quarter, analysts, brokers, header, today's ANR point via one short DAILY bdh; DAILY allowed in markets-bloomberg.py) after 12 h. A cached view older than 12 h is answered at once with `refreshing: true` and refreshed in the background; phone and glasses ask again every 3 s (max 15). Watchlist warm-up (equities, one at a time, paused while someone reads, hourly checks). Scope per Eugene's rulings relayed 2026-12-18: watchlist securities only (others memory-only), removal deletes at once, bridge start deletes leftovers, rows older than `markets.cacheYears` (default 5) dropped, no age or size eviction (the old detail/intraday cache's 20 MB prune is off and it is watchlist-only too), Clear. Phone (FMP, Twelve Data): IndexedDB writes watchlist securities only, deletes on removal, prunes five years, provider data survives app releases (schema stamp), 50 MB quota guard without LRU (30 securities with five years of daily data and fundamentals measure 2.94 MB); FMP statements and segments wait for an earnings date (or 92 days) instead of the UTC day; estimates/earnings/targets/grades and Twelve Data earnings on the 12 h TTL. Settings > Markets: `Cached on your PC / phone: N securities, X MB` + Clear (nine languages). After (same equities): second open and after restart 1 request (quote), 1.6-1.7 s; next day answer 1.6 s from cache, then 19 background requests in 15.2 s (none historical); after a release as after a restart; cold open after warm-up 3 requests (quote, intraday), company 1.7 s. Tests: tests/markets-watchlist-cache.test.mjs (14) and new phone cases in tests/markets-cache.test.mjs. NOT done: no beta, no push, no bridge restart (coordinator); no `npm run changelog:add` entry (release step); FMP still fetches whole statement payloads (FMP charges per call, so fewer calls rather than fewer rows); daily price bars on the phone stay three months; HUD Desk+ unaffected beyond the shared app code.
+
+2026-12-18 UTC beta 1.0.416 (bridge unchanged, 1.0.414): merged share-analysis (Codex, 9b564211): Markets share in 2 taps (Share, destination) or 3 with a format, no confirm or Close step, panel closes with a toast, round X, labels PDF / A4 images / Markdown and WhatsApp / bare addresses; G2 mirrored. Built with the private library; HUD Desk+ updated. Checked: tsc, full suite 2555 tests 2553 pass / 0 fail.
+
+2026-12-18 UTC beta 1.0.415 (bridge unchanged, 1.0.414): merged links-help (Claude, ae468b5e): money links (FMP and Twelve Data sign-up, premium buy, Buy Me a Coffee, feedback form) open in place through one helper with the line Opens here. Reopen HUD Desk to come back; other links keep Copy; the phone page and scroll are restored on relaunch; Settings > Help rows for Support, Send feedback (Google Form prefill, docs/feedback.md) and Report on GitHub, hidden while their URLs are empty (BMC_URL, FEEDBACK_FORM_URL, PREMIUM_BUY_URL all empty for now). Built with the private library; HUD Desk+ updated to the same version. Checked: tsc, full suite 2555 tests 2553 pass / 0 fail, private 129/132 (same 3 Sodium Haze image failures).
+
+2026-12-17 UTC worker Markets direct share (Codex GPT-6, task `task_1e166c6d637e`): on phone and G2, Share opens
+one picker with an optional format choice. Selecting WhatsApp or a mailbox sends immediately. The phone shows a
+44 px round close button and the tapped button shows progress. Both surfaces close the picker and show a transient
+success message. A definite failure stays in the picker and reuses the send ID on retry. An uncertain delivery
+holds that destination in the current picker. Updated the copy in all nine languages. Focused tests checked the
+two- and three-tap paths, progress guards, toast dismissal and retry IDs. Chromium Demo checks passed at 360 px
+and 412 px. The full development suite recorded 2,540 passes, two skips and zero failures. This is an app-only
+change. No bridge version change, release, or restart.
+2026-12-18 UTC design-system: main merged (1.0.414 A4 columns, b0977e36 by the share-analysis worker) into the share stylesheet (Claude Opus 5.5, Eugene re-sent the column request: "the chart and valuation table can be in one row ... these 4 charts can fit into 2 rows, 2 columns ... the buy hold table and buy hold chart can go in one row"). Fact: all three were already done on main and in beta 1.0.414; this branch predated them. Resolved: app/src/phone-company.ts keeps main's height/labelScale parameters plus chartStyle(doc); bridge/analysis-layout.mjs keeps shareCss, main's .print-row/.print-anr rules moved into app/src/design/share-css.mjs with tokens (sheet padding 9mm 10mm; 21.5px = --s4, 12px = --s1; brokers' even rows color-mix of --text 5% in --surface instead of #f3f4f5). Playground share screen now runs the phone's companyShareReport and the bridge's paginateAnalysis (source embedded by scripts/build-playground.mjs; not moved, to keep out of the share-analysis worker's file), so it shows the A4 columns and page breaks. Not reproduced in the preview: the bridge's attribute filter (inert). Not done: no set applied, no beta, no push.
+
+2026-12-18 UTC HUD Desk+ created on Even Hub (Eugene: Buy Me a Coffee on the quietsignal Gmail, supporters as beta testers "is ok since that's what ocuclaw ... did", "everything else ... is a go"): `npm run plus:pack` built .local/plus/hud-desk-plus-1.0.414.ehpk (1,962,480 bytes); `evenhub create` for com.eugene8080.huddeskplus "HUD Desk+" (first try: fetch failed, nothing created per `evenhub ls`; retry created app and Private build 1.0.414); `evenhub promote 1.0.414 --to beta` -> beta 1.0.414. Testers: none yet. CLAUDE.md release policy now adds plus:update after each beta. Open: Eugene creates the BMC page (membership tier, question "Your Even Realities account email"), sends its URL (Settings > Help row) and stores the BMC API token in Windows Credential Manager for plus:testers.
+
+2026-12-18 UTC worker links-help (Claude Sonnet 5.5, task `task_49defeeffae4`): money links open in place, the last page returns, Settings > Help rows. `app/src/in-place-link.ts` holds the explicit list (`IN_PLACE_LINKS`: FMP sign-up, Twelve Data sign-up, premium purchase URL, Buy Me a Coffee, feedback form; matched by https origin and path); `installExternalUrls` navigates those with `location.assign` after saving the page, all other links keep the Copy dialog. A line "Opens here. Reopen HUD Desk to come back." (nine languages) sits under the Markets key sign-up and the HUD Buy button and the two Help rows. `app/src/last-page.ts` saves the phone page (home or Settings) and scroll under `last-page` before an in-place link and on visibilitychange/pagehide, and restores it after the HUD preview page at cold open; invalid, older than 24 h or unknown state is ignored; nothing is written before the restore ran. Help rows (`app/src/help-links.ts`, `app/src/support-links.ts`): Support HUD Desk (`BMC_URL`) and Send feedback / Report a bug (`FEEDBACK_FORM_URL`) are empty constants, so both rows are hidden; Report on GitHub copies a prefilled new-issue URL. Prefill parameter names and the form mapping: `docs/feedback.md`. `tests/phone-navigation.test.mjs` now allows `location.assign` in `app/src/in-place-link.ts` only. Tests: `tests/links-help.test.mjs`. NOT done: the Markets company view scroll is not saved apart from the page scroll; the Even app version is not known to the page (sent as `unknown`); no beta, no push; coordinator to set `BMC_URL`, `FEEDBACK_FORM_URL`, `PREMIUM_BUY_URL` and the FMP affiliate link.
+
+2026-12-18 UTC beta 1.0.414 (bridge 1.0.414): merged plus-app (Codex, b1900af3): HUD Desk+ build variant (com.eugene8080.huddeskplus, premium unlocked at build time), plus:pack/create/update, masked BMC tester sync (dry run default); the HUD Desk+ app is NOT created yet (waits for Even's answer on supporter betas and the BMC page). Merged share-analysis (Codex, b0977e36): A4 print layout in two-column rows, 2x2 charts, analysts summary beside the ANR chart (Demo 5 -> 4 pages). Built with the private library. Checked: tsc, full suite 2542 tests 2540 pass / 0 fail, private 129/132 (same 3 Sodium Haze image failures). Bridge restarted.
+
+2026-12-17 UTC worker Markets A4 print layout (Codex GPT-6, task `task_4dd8aa96ca0b`): bridge 1.0.414 gives PDF
+and A4 images the same column layout. Intraday and Valuation are paired. Forward multiples and Quarterly EPS are
+paired, with Fiscal years below when three tables cannot fit. EPS, GAAP EBIT, segment revenue and segment EBIT
+form a two-by-two grid. The analyst summary sits beside the target, price and spread plots, and the broker table
+uses the full width. Segment data tables, source and page numbers are retained. Fabrikam, the NVDA Demo stand-in,
+went from five to four A4 pages. Sampled table cells, legend text and chart values measured about 22 px of visible
+ink in 1,131 × 1,600 PNGs. All four previews reached Telegram. The full development suite recorded 2,532 passes
+and two skips with no failures. After merging main, the app build, 61 focused tests and G2/SMTP share checks
+passed. PDF text stayed inside the page bounds for all six Demo equities in English, German and Italian.
+The print uses the current palette while the design-system token work is on its own branch. No release or restart.
+
+2026-12-18 UTC beta 1.0.413 (bridge 1.0.413): merged share-analysis (Codex, 6afda8b3): WhatsApp Images sends one inline photo per A4 page in order (caption on page 1 only, resumable without duplicates), email keeps one message with all page PNGs, last page rebalanced (>= 30 % fill). Worker: 22 px table ink after downscaling to 1600 px; PNG 1.47 MB vs JPEG 3.38 MB, so PNG. Checked: tsc, full suite 2533 tests 2531 pass / 0 fail. Bridge restarted. Open: album grouping and WhatsApp recompression on the phone.
+
+2026-12-17 UTC worker plus-app (Codex GPT-6, task `task_a33d77884d86`): added the HUD Desk+ build and release commands, a separate generated Even Hub manifest, and supporter tester sync with a dry run, masked addresses, and local invitation ownership. Packed 1.0.412 with the private library and verified the package ID and phone heading. TypeScript, the normal app build, both local packs and focused Plus tests passed. The full suite ran 2,540 tests with 2,538 passes, zero failures and two skips. The workspace doctor reported missing local Whisper files. The BMC API documents membership messages. A pilot must confirm a private membership message or an API-backed question field before automated invitations. Even's approval of the unpublished supporter use remains open. The coordinator owns creation, upload, beta promotion, live tester sync and push. See `docs/supporters.md`.
+
+2026-12-17 UTC worker WhatsApp company analysis photos (Codex GPT-6, task `task_87a1f87ba21c`): bridge 1.0.413
+sends one inline PNG per A4 page in order, with a caption on page one. After a refusal, the same share resumes at
+the failed page within the bridge's ten-minute send window. An uncertain delivery stops the share and asks the
+user to check WhatsApp. Email Images still sends one message with all PNGs. PDF and PNG share larger table text
+and move whole broker rows to fill short final pages. At 1,131 × 1,600 px, sampled broker lettering measured 22 px
+of visible ink in a downscaled render. The seven 48-broker Demo pages were 115–304 kB each, 1.47 MB as PNG versus
+3.38 MB as quality-92 JPEG. The 38-broker regression filled at least 30% of the last page. All seven Demo previews
+were sent to Telegram. Beeper Desktop's live API 5.0.0 schema confirmed the outbound attachment type `image`.
+The app build and G2/SMTP checks passed. The full suite during development passed 2,526 tests with two skips.
+The final focused company-share and Beeper run passed 62 tests, and the updated phone retry test passed.
+WhatsApp album display and phone-side compression await an on-device beta check. No release or restart.
+2026-12-18 UTC design-system: shares in the system, colour theme dropdown, chips, estimate outline (Claude Opus 5.5, direct requests from
+Eugene; branch eugene8080/design-system, main merged at 27c86a84 (1.0.412 share PDF/images/Markdown); not released, no push). Eugene: the
+green chips not in the theme; thinner estimate outlines with a weight selector; the colour themes as a dropdown that still changes live
+with the arrows; "we need a design system for the market module pdf and image shares too ... it should be one integrated system". Done:
+`SYSTEM.chip.style` (G2 green shipped / theme accent; picking a colour theme switches it), `SYSTEM.chart.estLine` (0.5-3 px, shipped 1.5;
+CSS and the renderer's inset), the colour theme as a native select grouped by source (Up / Down apply at once; shortcuts left to the
+select). Shares: `app/src/design/share-css.mjs` + `shareDeclarations` + `SYSTEM.share.theme` (light default); `bridge/analysis-layout.mjs`
+now prints with the active palette's tokens, the system fonts embedded (CSP font-src data:) and the phone's chart rules. Found while
+merging: main's print CSS took only the .cv rules, so with the chart colours now in :root its charts would have lost their colours; fixed
+by the same change. Checked: a Demo share printed by the bridge's own printer (5 A4 pages, HD Mono, coloured stacks); the playground's new
+"PDF / image share" screen and Share menu in Chrome. Tests: design-tokens 11, design-playground 10, company-share 8 (real print) pass.
+Not done: the shipped share look changed (HD Mono and the type scale instead of Arial and 11.5 / 13 / 22 px), applied with the rest of
+the system on its next beta; no beta here.
+
+2026-12-18 UTC beta 1.0.412 (bridge 1.0.412): merged share-analysis fix (Codex, 45121e09): the Images format sends PNG pages (one email with every page; WhatsApp one stitched PNG document), PDF stays separate; Markdown email is multipart with aligned monospace HTML tables, plain text and the .md attachment; WhatsApp text in code fences. Merged overlay-flow follow-up 4 (private 72b9ab6; public worklog squashed as 470c12a2): pinch anywhere sizes only the globe (0.4x-3x), double tap resets, the saved image uses the same size. Built with the private library. Checked: tsc, full suite 2526 tests 2524 pass / 0 fail, private suite (same 3 Sodium Haze image failures). Bridge restarted. Open: Eugene's check of PNG and PDF in WhatsApp and table alignment in Gmail web and mobile.
+
+2026-12-17 UTC worker share-analysis format fix (Codex GPT-6, task `task_2d49d62ec934`): Beta 1.0.411 forwarded
+the selected format from phone and G2. The bridge had turned WhatsApp Images into PDF because the send API has one
+attachment. It now sends the complete A4 layout in one PNG document. Email still attaches the A4 pages individually
+to one message. Markdown email carries plain text and a monospace HTML alternative alongside the original attachment.
+The Demo PNG measured 1,587 by 8,972 pixels and 660,450 bytes. Orca preview checked desktop and 360 px mobile widths
+with Gmail's documented whitespace rewrite. The wide broker table scrolled horizontally with rows intact.
+Focused tests covered format selection, final attachment MIME types, Markdown fences and MIME alternatives.
+TypeScript and app build passed. Full suite recorded 2,524 passes, zero failures and two skips.
+Bridge version 1.0.412. Live Gmail and WhatsApp clients await the device check.
+
+2026-12-18 UTC worker overlay-flow (Claude Sonnet 5.5): phone extra, pinch to size the globe. Two fingers anywhere on the photo size only the globe (0.4x to 3x, never past 46 % of the screen's short side); the reading block and labels keep their size; one finger still drags; a double tap on the globe sets the size back to 1. Touch-action none covers the whole photo screen. The saved picture uses the same size and place. Checked: tsc and build in both modes, private extra tests 84/84, public tree has no private names. Not tried on a phone.
+
+2026-12-18 UTC beta 1.0.411 (bridge 1.0.411): merged share-analysis follow-up (Codex, 43ae4be1): one self-only delivery per Markets share as PDF (default; A4 pages printed on the PC), A4 PNG pages or Markdown; Email to me lists every connected mailbox, chosen by account id (worker Demo sizes: PDF 4 pages 304,887 bytes, 4 PNGs 661,540, Markdown 3,542). Merged hud-live follow-up (Codex, 01eb2830): Settings > HUD home Chat/Code names (Full or Initials) and Code label (Workspace or Session); identical Coding previews from two sessions of one worktree collapsed, different ones numbered (bridge target lowered from 1.0.412 to this release). Merged overlay-flow follow-up 3 (private ebb87e3; public worklog squashed as 061b58c8): one 64 px bottom bar in every stage, one X at the right, Share. Private tests updated for the two new HUD settings rows (private 3276b8a). Eugene 2026-12-18: betas continue; public Even Hub publishing waits for the FMP affiliate link. Checked: tsc, full suite 2526 tests 2524 pass / 0 fail, private 122/125 (same 3 Sodium Haze image failures). Bridge restarted.
+
+2026-12-17 UTC worker HUD labels (Codex GPT-6, `task_69e11ef9f302`): Settings > HUD home adds compact,
+localized Chat/Code names and Code label rows. Defaults are Full and Workspace. The previous preview reader
+emitted one row per session handle, so distinct handles in a worktree with the same newest assistant text
+produced the same display row. The new reader skips repeated handles and keeps both label sources. The phone
+collapses identical label and text pairs and numbers later Coding rows with a shared label before the clipping
+edge. Local Claude Code and Codex Workspace labels come from the discovered project or worktree folder.
+Messaging and Coding pages use their existing data. The simulator verified the two rows at 360 px, option
+persistence after reload, Initials changing both HUD lists and Session changing only the Coding list. Bridge
+target 1.0.412. TypeScript, the app build and all seven HUD goldens passed. The full run had 2,523 passes,
+2 skips and one obsolete select-count assertion. After correcting that assertion, the 167-test affected run
+and the final focused checks passed. The worktree leaves beta publication, push and the bridge restart to integration.
+
+2026-12-18 UTC beta 1.0.410 (bridge unchanged, 1.0.409): merged changelog-inapp (Codex, 47e9a324): Settings > Help > Full changelog opens all versions in-app with Close and Back; every phone link that would navigate the Even WebView away now shows the URL with Copy (SDK 0.0.16 has no external-browser call); audit table in docs/changelog.md. Built with the private library. Checked: tsc, full suite 2522 tests 2520 pass / 0 fail, private 122/125 (same 3 Sodium Haze image failures). Open: Android back gesture in the changelog view on the phone.
+
+2026-12-17 UTC worker share-analysis follow-up (Codex GPT-6, task `task_b869ca11b50f`): Phone and G2 choose
+PDF, A4 PNGs or Markdown and remember the format. The PC prints one A4 layout with selectable text and
+vector charts. One email carries all PNGs or the selected document. Beeper sends one PDF for the A4 image
+choice and attaches over-limit Markdown in one message. Email offers each verified connected mailbox and
+sends from that mailbox to its own address. The Demo report has four pages, a 304,887-byte PDF,
+661,540 bytes of PNGs and 3,542 bytes of Markdown. The Demo PDF preview was sent to Telegram.
+TypeScript, the app build and the full suite passed with 2,521 passes, no failures and two skips.
+Bridge version is 1.0.411. Live delivery and the physical device check await release.
+
+2026-12-18 UTC worker overlay-flow, follow-up 4 (Claude Sonnet 5.5; same branch, main merged, not released, no push). Eugene on beta 1.0.409
+(two annotated screenshots): the bottom bar was tall with the X at the far left; the result sheet was taller, with an empty top row, a small X at
+its top right and a second X over the left edge of Save to PC. "I think we should unify the bottom controls on the standby and share pages ... the
+same height. close x is moved to the same spot in line with the text on the right side. share with chat is shortened to 'share'". Now the phone
+extra's view has ONE bottom bar in every stage: the same height (64 px, was about 100 and 190 px), the stage's controls on the left (Take photo and
+Gallery; the globe button centred in the whole bar; nothing but the X while scanning; Save to PC, Share, Retake after the scan) and exactly one X at
+the right end of the same row, a 44 px target. The result sheet's X, its empty row and its buttons are gone; the tray is now only a sheet above the
+bar for a status line or the chat picker, and it is not shown when it has nothing to say. Cause of the overlap: the old tray covered the bar and
+carried its own X while the bar's X stayed under it. "Share to chat" is "Share" in all nine languages; the longer labels in French, German, Spanish
+and Italian were shortened so the three buttons and the X fit in one row at 320 px (measured with the app's own font). No public code changed. The
+Chromium layout test now checks, in 320 px (all nine languages) and 390 px: equal bar height across the four stages, one X at the right end in the
+row's middle, a tap at the X's centre and at each button's centre reaches only that element, no overlaps, no clipped label. Checked: public `HUD_PRIVATE_STYLES=0` tsc and
+build exit 0, full suite 2522 tests, 2520 pass / 0 fail / 2 skipped; private tsc and build exit 0, private suite 122 / 125 (the same 3 Sodium
+Haze goldens). Not checked on a phone.
+
+2026-12-17 UTC worker changelog-inapp (Codex GPT-6, `task_1853defb4eb9`): Settings > Help > What's new
+keeps the ten-entry preview and opens an offline full-screen changelog. The generated text covers all
+177 versions in 161 entries through 1.0.409. Close and browser Back return to the open Help card.
+The installed Even SDK has no external-browser method, so website, GitHub, provider, terms and purchase
+buttons show a selectable URL with Copy. The audit is in `docs/changelog.md`. TypeScript, the app and
+standalone Markets builds, and the changelog and store checks passed. The full suite passed with 2,520
+passes and two skips. Changelog and navigation tests passed again after the reloaded-history fix.
+An Orca mobile-width component
+preview checked the full list, Close, Escape and history Back. The Android Even app gesture still needs
+a device check. Beta publication, push and bridge restart stay with the coordinator.
+
+2026-12-18 UTC beta 1.0.409 (bridge 1.0.409): merged overlay-flow follow-up 2 (Claude Sonnet 5.5, d389c662, squashed as 444720cb; private 9bd1bc1): Send/Save close the phone extra view in one tap with a toast, failures stay, no double send; the globe sits inside the centre button (a CSS selector also matched the globe canvas and put it over the X). Merged hud-live (Codex, fa5a5b4c): bridge change waits, Beeper burst coalescing, Coding refresh and dirty-tile redraws, so HUD messages and Coding change within seconds (worker: 24 synthetic messages visible within 4 s; idle 1 read and 1 write a minute). Changelog: three older entries that named the hidden power-level feature replaced by Fixes and polish (CHANGELOG.md, app What's new, site). Checked: tsc, full suite 2519 tests 2517 pass / 0 fail, private 122/125 (same 3 Sodium Haze image failures). Bridge restarted.
+2026-12-18 UTC design-system playground: Colour theme menu (Claude Opus 5.5, direct request from Eugene; branch eugene8080/design-system,
+not released, no push). Eugene: "a color themes drop down just for the colors section ... include my color themes from my
+claude-usage-widget repo. add some blade runner, cyberpunk, vscode, bloomberg terminal themes". Done: `scripts/playground/colour-themes.mjs`
+with 32 themes (4 design-system palettes; 11 watch-face themes from claude-usage-widget garmin/faces/grid/editor/claude-grid-editor.html;
+7 widget themes from docs/widget-editor/usage-grid-editor.html; 3 Blade Runner, 2 Cyberpunk, 3 VS Code, 2 Bloomberg), derived to the 22
+tokens for dark and light with readability lifted to 4.5:1 text and 3:1 marks; the Colour menu's first control changes only the colours.
+Fixed: `scripts/design-options.mjs`'s command-line guard read `process` and would have thrown in the browser bundle. Checked in Chrome by
+keys (theme stepped, preset / font / buttons unchanged, status line with the colour-blind measures). Tests: design-playground 8 (new
+colour-theme test). Not done: the derived themes are not tuned for the colour-blind band limits (reported per theme); app unchanged.
+
+2026-12-18 UTC design-system playground: Option 1 and Bloomberg analyst colours (Claude Opus 5.5, direct request from Eugene in the
+worker terminal; branch eugene8080/design-system, not released, no push). Eugene sent his export ("set this as a new option 1 in the html,
+i might try more options") and a Bloomberg ANR screenshot ("follow bloomberg colors ... right now yours is all greyed out"). Done: saved
+options `docs/design-system/options/*.json` become the first presets (Option 1 = his export, base Current, analyst chart Bloomberg); the
+analyst colours are a system token `chart.anr` (grey = 1.0.406, series = one mapping, bloomberg = FIXED bbg* green / khaki / red bars,
+white target, yellow price, green spread); `normalizeSystem` completes older exports. Checked in Chrome: Option 1 loads first with his
+fonts, ghost buttons, raised cards and the Bloomberg analyst chart. Measured Bloomberg: bands >= 8.6 dE in every vision type; price line
+1.6:1 on the khaki Hold band. App unchanged (shipped system keeps grey; the coordinator asked not to apply a set yet).
+
+2026-12-18 UTC worker design-system, phase 3 (Claude Opus 5.5, task `task_b9036104b05c`; branch eugene8080/design-system, main
+merged at a3f82c8f; not released, no push). Eugene: bars and stacks not in the theme colours; fonts, sizes, buttons, button gaps, card
+styles, card gaps to be selectable; "gen a html that I can play with ... full keyboard navigation". Done: (1) Charts: series 1 = each
+candidate's accent (amber / cyan / mint bars, line and first segment), ANR Buy = series 2 (the accent target would vanish on an accent
+band; amber vs red bands measured 3.2 dE on light); Terminal Amber, Neon Rain and Phosphor Mint pass every limit again in dark and
+light (light series orders searched; Neon Rain light Buy #6b8cff, neutral #d0d4de). Guard extended: every app/src/phone-*.ts and
+markets-*.ts, every .cv-* CSS rule colour must be var(), the renderer has no fill/stroke attributes, glasses-mirror.ts only G2 green.
+(2) System tokens: `SYSTEM` + `SYSTEM_SCHEMA` + `validateSystem` / `validateTokenSet` in app/src/design/tokens.mjs (type: UI and
+numbers font from 7 candidates with licences, s1-s4, weights; button style/radius/height/padding/gap/weight; card style/radius/
+padding/gap; spacing side/row/control/gap/field radius; chart bar radius/width/grid weight/labels), generated into :root; app/index.html
+button, .btns, .card, row selects and chart grid use them; app/src/phone-company.ts reads the chart geometry (`chartStyle`). Shipped
+values = 1.0.406 (style, compact and geometry tests unchanged in substance). (3) `docs/design-system/playground.html` (npm run
+playground, scripts/build-playground.mjs + scripts/playground/ui.mjs + entry.mjs): one offline file (2.4 MB: fonts, Demo snapshots,
+the nine i18n dictionaries the renderer bundles), menus Theme/Colour/Type/Buttons/Cards/Spacing/Charts, real company view redrawn by
+the app renderer, Watchlist/Mail/Settings/AI from DOM snapshots of the Demo preview, components sheet, type specimen; full keyboard
+(Tab, Enter/Space, Up/Down, Shift, Left/Right, Esc, E, L, R, ?), localStorage, export JSON valid against the schema, presets. Checked
+in Chrome by real keys (Tab to Preset, Up changed it, Right changed the screen, saved). Also fixed: none further. Tests: new
+`tests/design-playground.test.mjs` (6), design-tokens 8, compact density test reads the tokens. Screenshot sent to Telegram.
+Not done: no theme or token set applied to the app (waits on Eugene's export); snapshots live in .local (retake when those screens
+change); fonts other than HD Mono are not bundled in the app; layout strays 8-12 unchanged.
+
+2026-12-17 UTC worker hud-live (Codex GPT-6, `task_0a5957c478c6`): the foreground HUD holds one paired, private
+wait for Messaging, unread Email and Coding changes. Beeper Desktop events refresh the shared chat list, and
+Coding uses the existing Orca snapshot. Email still follows the configured provider cache cadence. The phone
+falls back to 10-second reads in foreground, keeps minute reads on the inactive mounted HUD and stops reads
+when leaving HUD home. Repaints coalesce over one second and only changed image tiles use the glasses write queue.
+The clock keeps its minute timer and changed tiles get turns between Jarvis frames. Bridge and app update prompt
+target 1.0.409 on main 1.0.408. The worktree build leaves beta publication, push and the bridge restart to the coordinator.
+
+Two-minute synthetic Messaging fixture, after warm-up, one message every five seconds. Visible arrivals 2/24 →
+24/24, maximum live delay 4.0 s. Phone bridge requests 1 → 24/min for list and wait requests, plus a message-history
+request for each changed chat preview in production. Changed tile writes 2 → 13/min including the clock. Idle in
+both versions was 1 phone request and 1 clock tile write per minute. Three messages within one second became one
+tile write. While Coding is shown, the PC samples its shared Coding state about 15 times per minute even when it
+stays unchanged. On a paired G2 simulator with a synthetic bridge, a Coding reply appeared in 4.34 s and only the lower
+right quadrant changed. The simulator and fixture terminals were closed. TypeScript, app build and the full suite
+passed on the merged tree, with 2,514 passed and 2 skipped. HUD goldens stayed unchanged. Physical G2 check remains open.
+
+2026-12-18 UTC beta 1.0.408 (bridge 1.0.408): merged voice-funnel (Claude Sonnet 5.5, 5032b4f4): speech-error funnel between transcription and the command grammar (alias table + sound-key match for module/home/menu/recent/refresh commands, never stop/back/page), Whisper vocabulary on the first utterance, Understanding gets the likely correction as context, local mishearing log (bridge, gitignored) with a proposal script. Benchmark offline: grammar alone 0/16 mishearing rows, with the funnel 15/16, 0 false actions on 115 rows. Built with the private library. Checked: tsc, full suite, private suite (same 3 Sodium Haze image failures). Bridge restarted. Open: Eugene's G2 check (AI chat repeatedly; check my mail must not navigate); Jev/Ollama not re-measured.
+
+2026-12-18 UTC beta 1.0.407 (bridge 1.0.407): merged share-analysis (Codex, 1499b4ad): Share on the Markets company view, phone and G2, sends numbered unbranded PNGs (source and data time kept) only to the user's own WhatsApp note-to-self chat (verified from Beeper account and participant ids) or the first configured mailbox; the bridge picks the destination itself and refuses anything else. Built with the private library. Checked: tsc, full suite 2502 tests 2500 pass / 0 fail / 2 skipped, private 116/119 (same 3 Sodium Haze image failures). Bridge restarted after upload. Open: Eugene's phone and G2 check of both destinations.
+
+2026-12-18 UTC worker voice-funnel (Claude Sonnet 5.5, task `task_5a4d1aa14bb1`; branch `eugene8080/voice-funnel`, main merged, not released, no push, no bridge restart). Eugene: "chet or check instead of chat ... it's really more of a voice to text problem ... is jev even the right tool?" Answer: Jev stays for paraphrases; sound errors are now repaired before any Understanding choice. Built: `app/src/voice-funnel.ts` (alias table `MISHEARING_ALIASES`, consonant-skeleton `soundKey`, clear-winner rule; runs only module commands, home, menu, recent, commands, module switch, refresh, never stop/back/page/power level; a sure match runs outside the follow-up window and is only a hint inside it), `understandVoice` takes `likely` so providers see `open AI chet (likely: open ai chat)`, `main.ts` `runWakeCommand` calls the funnel after the grammar and number correction, and the transcriber prompt now has a module-command fallback (`WAKE_DEFAULT_COMMANDS`) when no screen is mounted; the prompt was already sent for the first utterance whenever a wake popup exists (`wakePrompt`), and the bridge passes it to Whisper and the cloud engines. Learning: `app/src/voice-mishearings.ts` tracker (miss, then a matching command or a module tap within 10 s), `POST /api/voice-mishearing`, `bridge/voice-mishearings.mjs` (gitignored `bridge/.voice-mishearings.jsonl`, text only, max 6 words, 64 KB, no addresses or long numbers), `scripts/voice-mishearings.mjs` proposes alias rows; nothing is auto-added. `store/privacy-and-terms.md` now names the local list. Bridge changed: BRIDGE_VERSION and LATEST_BRIDGE_VERSION set to 1.0.407 (the next beta; change both if the release number differs). Benchmark (`scripts/benchmark-voice-intent.mjs --offline [--funnel]`, fixture 115 rows, 32 new): grammar alone fixes 0 of 16 mishearing rows; grammar plus funnel runs 15 of 16, 15 correct, 0 false actions on all 115 rows (the 16 new negatives such as "check my mail" included). Left over: "go to chad" (Messaging or AI Chat is ambiguous). Not measured with Jev, Ollama or OpenRouter (no provider reachable from this worktree). Not done: the follow-up window does not run funnel matches (chatter risk); no phone or glasses test; docs/voice-commands.md "Speech errors".
+
+2026-12-17 UTC worker share-analysis (Codex GPT-6, task `task_7569eeac6fe2`): Phone and G2 Markets Share
+render the company view to numbered PNGs with source and timestamps. The revised brief removes the stamp and
+limits delivery to the verified WhatsApp self-chat or the first configured Email mailbox. The private bridge
+route accepts neither a chat ID nor an email address. Gmail verifies the connected profile, SMTP checks the
+mailbox against the configured login names, and unverified or ambiguous WhatsApp chats are unavailable.
+Demo simulates delivery. Orca Chromium rendered seven parts for the invented company and fourteen parts with
+forty long synthetic broker rows, all below the 4 MiB relay cap. Sent the unbranded Demo preview to Telegram.
+TypeScript and the app build passed. Full suite passed with 2,500 tests, 0 failures and 2 skipped.
+Bridge version 1.0.407 is set for the next app release. No beta, push or bridge restart. Delivery to real
+accounts and rendering in the Even Android WebView await the phone and G2 check.
+2026-12-18 UTC worker design-system, phase 1b: the system (Claude Opus 5.5, task `task_8f36dc8ed2c9`; branch eugene8080/design-system,
+not released, no push). Eugene (relayed): "the point of the design system is to unify the design ... cover the entire app", and
+"distill some of the concepts that I have applied in the app already ... compact spacing, titles and drop-down menus on the same row".
+Done: `app/src/design/tokens.mjs` (+ `.d.mts`) is the one source of colour: 22 base tokens per palette and theme, FIXED colours
+(G2 display, scene, blackout, recording, mark), ONE chart mapping `roleMap(theme)` (series 1 = actuals, session line, first
+segment and ANR Buy; Hold = neutral band; Sell = negative band; target = accent; price = text; bands 40 % dark / 50 % light), the
+switch `ACTIVE_PALETTE`. `npm run tokens` (`scripts/build-tokens.mjs`) writes marked regions in `app/index.html` and
+`app/src/markets-entry.css`. The app still wears 1.0.406 (`'current'` with `LEGACY_ROLES`): the generated values equal the old ones;
+the one visible change is the standalone Markets app (`app/markets.html`), whose own green-tinted greys became the app tokens.
+All other colour literals in `app/index.html` became tokens. Candidates Terminal Amber, Neon Rain, Phosphor Mint pass every limit in
+`scripts/design-check.mjs` in dark and light (text 4.5:1, marks 3:1, ANR lines on bands, Buy/Hold/Sell >= 8 dE in every vision type;
+measured: green-Buy vs red-Sell bands collapse under 4 dE, hence Buy = series 1). `docs/design-system.md` rewritten as the spec:
+principles (compact by default, one row label-left control-right, 44 px targets with 30 px controls, say it once, numbers like a
+terminal; sources and measured effects from the 2026-12-12..15 entries), colour, type, spacing, shape, components, states, data
+visualisation, icons, motion, G2 mapping, module inventory and 13 inconsistencies (items 8-12, weights / spacing / radii / icon sizes /
+durations, left for after the theme pick). Tests: new `tests/design-tokens.test.mjs` (regions current, limits, one mapping, colour-literal
+guard, glasses-shot colours = FIXED); `tests/phone-compact-layout.test.mjs` new density test (30 px selects in 44 px rows, On/Off select,
+terminal number rules); `tests/phone-style.test.mjs` and `tests/phone-header.test.mjs` resolve var() references (same values).
+Fixed `scripts/phone-preview-sdk.ts` (stale stub: no `ImuReportPace` / `StartUpPageCreateResult`, so the dev preview never loaded).
+Previews: 5 real Demo screens (company view, watchlist, Email, Settings, AI settings) at 360 px, current + 3 themes, sent to Telegram.
+Not done: no theme applied (waits on Eugene's pick); Temperature-and-unit one-row rule not under test (row built at run time);
+inconsistencies 8-12 untouched; `app/src/glasses-shot.ts` keeps its literals (test-held to FIXED; share-analysis works nearby).
+
+2026-12-18 UTC worker design-system, phase 1 (Claude Opus 5.5, task `task_8f36dc8ed2c9`; branch eugene8080/design-system, not released,
+no push). Eugene: the ANR chart is grey; wants Bloomberg-based, modern / Blade Runner options and a "HUD Desk Design System".
+Done: `docs/design-system.md` (draft): inventory of every phone colour with path:line, the semantic token list, four options
+(Terminal Amber, Sodium Street, Neon Rain, Phosphor Desk) and their checks. `scripts/design-options.mjs` holds the option values and
+the checks (WCAG contrast; deuteranopia / protanopia / tritanopia by Machado 2009 + OKLab distance); `scripts/design-preview.mjs`
+renders the real phone company panel (Demo FBKM US Equity, linkedom) into one page per option. Captured with the Chrome extension
+at 360 CSS px and sent to Eugene's Telegram (current + 4). Checked: all text tokens >= 4.5:1 (lowest 4.9:1), chart marks >= 3:1
+(lowest 5.0:1), ANR target >= 3:1 and price >= 4.5:1 on every band, Buy/Hold/Sell min dE 11.8-17.3 in every vision type (today's
+greys: 5.7). Open: Eugene's pick (asked via the coordinator); the orange rule vs Bloomberg amber. Not done: phase 2 (tokens module,
+replacing literals, guard test, full guide); no app code changed.
+
+2026-12-18 UTC worker overlay-flow, follow-up 3 (Claude Sonnet 5.5, task `task_ad79d28ba05f`, continued; same branch, main merged, not
+released, no push). Eugene on beta 1.0.406 (screenshots): after a scan, Share to chat showed "Sent to ..." with a Close button and then the
+result bar again, so leaving took Send + Close + X; and on the photo screen in Standby an empty ring sat in the centre while the small
+globe was drawn on top of the X, so tapping X started the scan. (1) Send now sends and closes the whole view in one tap, back on Settings
+where Open was, with a short toast ("Sent to <chat>"); Save to PC the same ("Saved on the PC"). A failed send or save stays in the view with
+the reason and a retry (Send keeps its send id); while sending the button shows "Sending..." and repeat taps do nothing. Public hook:
+`app/src/phone-chat.ts` `sendToChatView` gains `leaveOnSent` and `done(result, chat)`; `app/src/phone-extras.ts` `chat.picker` `done` carries the
+chat's name; `app/src/main.ts` passes it. The Reader share panel and the glasses picture sheet keep their own "Sent to ..." sheet. New test
+`tests/chat-send-leave.test.mjs`. (2) Cause of the globe on the X: the view's blanket rule for full-screen canvases also matched the globe canvas
+inside the bar's centre button; being absolute it left the button and landed at the bar's left edge (a positioned ancestor), leaving the ring
+empty. Fix: the rule now targets only the view's own canvases, the globe canvas is static inside its button, and the X sits above everything with
+its 44 px target. A real-browser test (headless Chromium, 320 and 390 px, four stages) checks the globe is a child of the centre button, inside
+the ring, and that elementFromPoint at and around the X's centre is the X; it fails on the old CSS (checked). Checked: public
+`HUD_PRIVATE_STYLES=0` tsc and build exit 0, full suite 2496 tests, 2494 pass / 0 fail / 2 skipped; private tsc and build exit 0, private
+suite 122 / 125 (the same 3 Sodium Haze goldens). Also removed a private test file name from the previous entry. Not checked on a phone.
+
+2026-12-18 UTC beta 1.0.406 (bridge unchanged, 1.0.397): merged overlay-flow follow-up (Claude Sonnet 5.5, ef220500, squashed as b3f46d9c so no private name enters public history; private 9f40964): the phone extra scan runs on the glasses' power-level plan (same frames, pace, sound, explosion; about 10 s, 20 s with the maximum). Built with the private library. Checked: tsc, full suite 2493 tests 2491 pass / 0 fail / 2 skipped, private 116/119 (same 3 Sodium Haze image failures as before the merge). Changelog: Fixes and polish.
+
+2026-12-18 UTC worker overlay-flow, follow-up 2 (Claude Sonnet 5.5, task `task_ad79d28ba05f`; same branch, main merged, not released,
+no push). Eugene on 1.0.405 (built before the first follow-up): "[the feature] from phone is very short, only about two three
+seconds. I want them the same length as the runs up to 10 to 15 seconds on the G2". 1.0.405 held the 2.6 s scan; the first
+follow-up (5ddedbc7) made it 10 s with the explosion, with its own copy of the numbers. Now ONE plan feeds both:
+`power-level-explosion.ts` `powerLevelRunPlan(value, frameMs)` (timeline = `buildPowerLevelTimeline`, pace, build-up length, the
+10 s explosion for the maximum). The glasses' run (`main.ts` `runPowerLevelEasterEgg`) takes its timeline and pace from it, and an
+extra's own run takes the same plan through the host (`phone-extras.ts` `powerRun.plan`, pace `powerRunFrameMs()` = the active HUD
+style's own: 145 ms single tile and Sodium bands, 125 ms Smoked Twin). Durations (nominal, from the plan): 10.0 s at 145 ms, 8.6 s at
+125 ms, and for 200,000,000 plus 10 s of explosion = 20.0 s; on the glasses BLE lag makes a run a little longer (Eugene: 10-15 s;
+the animator drops frames but lands the last, so the phone's clock matches the nominal length, not the lag). The sound takes the plan's
+pace. Tests: `tests/power-explosion.test.mjs` (plan), the private library's flow tests (fake clock: same frames, phase order
+pace. Tests: `tests/power-explosion.test.mjs` (plan), the private flow test (fake clock: same frames, phase order
+and end as the plan; sound scheduled through the whole count-up; close mid-scan stops sound and explosion and shows no result bar).
+Checked: public `HUD_PRIVATE_STYLES=0` tsc and build exit 0, full suite 2491 pass / 0 fail / 2 skipped; private tsc and build exit
+0, private suite 116 / 119 (the same 3 Sodium Haze goldens). Not checked on a phone. Not done: matching BLE lag (the phone has none);
+cancel by tap during the explosion (Close ends it).
+
+---
+
+2026-12-18 UTC worker overlay-flow, follow-up (Claude Sonnet 5.5; same branch, not released, no push). Eugene on beta 1.0.405:
+the glasses run works very well; the premium phone feature's own scan is "very very short, it lacks the whole build up and the
+explosion when I do the maximum power level, and even on a normal one is shorter than expected". Cause (video
+`Record_2026-12-17-13-46-45`, 0:14-0:17: the phone count-up ran about 3 s and ended on the OVERLOAD banner): the private scan
+used 19 frames in 2.6 s instead of the glasses' 69 frames at 145 ms (about 10 s) and had no explosion. Fix: the scan now uses the
+glasses' timeline and pace, and a 200,000,000 reading adds the 10 s explosion on the phone with its boom. Public hook
+(name-neutral): `app/src/phone-extras.ts` `PhoneExtraHost.explosion` (`prepare()`, `frame(ms)` one 576 x 288 grey picture,
+`boom()`, `stop()`), wired in `app/src/main.ts` to `power-level-explosion.ts` `renderExplosionGray` (new; `renderExplosionFrame` is
+now that plus the tile cut, output unchanged) and the existing explosion sound. Checked: public `HUD_PRIVATE_STYLES=0` tsc and
+build exit 0, full suite 2490 pass / 0 fail / 2 skipped; private tsc and build exit 0, private suite 113 / 116 (the same 3 Sodium
+Haze goldens). Not checked on a phone: frame rate of the explosion (one frame costs about 90 ms on the PC, more on a phone; it
+draws the frame for the time reached, so it may look choppier than on the glasses while the sound stays on time), the boom's timing.
+Not done: no skip or cancel by tap during the explosion (Close ends it and stops the sound); no per-style glasses frame pace (the
+phone uses 145 ms).
+
+---
+2026-12-18 UTC beta 1.0.405 (bridge unchanged, 1.0.397): merged overlay-flow (Claude Sonnet 5.5, abed3f57; private 7318537): phone extra camera-first flow, shared power-level sound resume, glasses and phone runs kept apart, share an image to a Messaging chat; private library merged and copied in; built with the private library. Checked: tsc, full suite 2491 tests 2489 pass / 0 fail / 2 skipped, private tests 113/116 (the 3 Sodium Haze image failures also fail before the merge, same three tests). Changelog: Fixes and polish; sound effects play more reliably.
+
+2026-12-17 UTC contributions set up (Eugene: "okay with you doing those three things", after a Reddit user asked to contribute or fork): added CONTRIBUTING.md (issues and PRs welcome, checks to run, public-data rules, sign-up/partner links such as FMP_SIGNUP_URL are maintainer-set, premium styles not in the repo, MIT inbound = outbound). GitHub settings: main branch protection (required status check `test`, force pushes and deletion blocked, enforce_admins off so the owner's release pushes still land; a future approved history rewrite must lift the force-push block first); Actions approval for fork pull requests raised from first-time contributors to all external contributors. Already in place: test.yml runs on pull_request (not pull_request_target) with contents: read, default workflow token read-only. Not done: no CODEOWNERS, no monitoring bot (GitHub notifications suffice for now).
+
+2026-12-18 UTC worker overlay-flow (Claude Sonnet 5.5, task `task_405e55191883`), branch `eugene8080/overlay-flow`, not
+released, no push, no bridge restart (brief); bridge/ unchanged (image/png is already in beeper.mjs SHARE_TYPES;
+POST /api/chat/share-image takes a PNG up to 8 MB). Eugene tested 1.0.404 on Android with the G2 and reported the premium
+phone feature's flow as inconsistent: sound sometimes, the graphic on the G2 and/or the phone, the primed maximum power
+level only from the G2. Root causes: (1) the phone's own scan took its reading from `randomPowerLevel` (the private
+library's startGameScan), never from `nextPowerLevelReading`, the only function that reads and clears the prime
+(`app/src/power-level-secret.ts`); (2) `power-level-sound.ts` created its audio context only at a click and skipped a
+glasses-run sound at once when the context was not running (`begin()`), and nothing resumed it after the Even app's camera
+UI, a lock or another app; (3) the host forwarded every glasses run to the extra (`phoneExtras.powerStart/Frame/Phase/End`),
+and the extra's "open when power level starts" setting (on by default) opened and animated its view from that run: the
+first 3 s of `Record_2026-12-17-11-57-41` (phone view reading 8,469,116, LOCK 100%, OVERLOAD MAX 200,000,000 while the
+glasses ran) show it; (4) no code path from the phone's scan to the glasses was found; the "just the G2" cases fit the
+sound/graphic mix above, and a test now pins that the extra reaches no glasses call. Public changes (name-neutral):
+`app/src/phone-extras.ts` loses the power hooks and gains `nextReading()`, `sound.unlock()` / `play()` resolving whether the
+sound started, and `chat.offered()` / `chat.picker()` (the phone's own picker for one PNG); `app/src/main.ts` forwards no glasses
+run to extras, passes `nextPowerLevelReading`, and resumes the shared audio context at each touch, return to the page and
+focus; `app/src/power-level-sound.ts` `unlock()` resolves true when audio runs and shares one resume, a glasses run now resumes
+suspended audio by itself and starts at the first frame after it runs (it was skipped for the whole run); `docs/hud-home/README.md`,
+tests `tests/phone-extras.test.mjs` and `tests/power-level-sound.test.mjs`. Checked: public `HUD_PRIVATE_STYLES=0` tsc and build
+exit 0, full suite 2489 pass / 0 fail / 2 skipped. Private library (branch `overlay-flow`): one phone flow (Open goes straight to
+the Even app camera; photo -> screen with the Jarvis globe button in place of the shutter; cancelled -> Take photo, Gallery,
+Close; result bar Save to PC / Share to chat / Retake; Share to chat through the host picker), nine languages; private tsc and build
+exit 0, private suite 113 / 116 (the 3 failures are the Sodium Haze golden images, as in the 2026-12-17 entry). Not checked
+on a phone: the camera flow, the globe button, the sound after the camera returns, Share to chat to a real chat. Not done: no own
+camera (the Even WebView blocks getUserMedia, everything-evenhub #62); no proof that a glasses-launched run sounds while the Even
+app keeps the WebView in the background (a hidden page stops the sound by design: `pagehide`); no beta, no store text.
+
+---
+
+2026-12-17 UTC beta 1.0.404 (bridge unchanged, 1.0.397): merged overlay-gallery (Claude Opus, 09e0fc5f): phone extras photos hook to the Even SDK camera and album (bridge.captureImageFromCamera / pickImageFromAlbum), camera and album permissions in app/app.json; private library merged (b76b29c) and copied in; built with the private library. Checked: tsc, full suite 2486 pass / 0 fail / 2 skipped, private tests 57/57.
+
+2026-12-17 UTC worker overlay-gallery (Claude Opus 5.5, task `task_5b441d23151f`), branch `eugene8080/overlay-gallery`, not
+released, no push, no bridge restart (brief); bridge/ unchanged. Eugene tested beta 1.0.403 in the Even app (Android
+recording): the premium phone feature's gallery path and Save on the PC worked; its in-WebView camera route returned no
+photo, Download saved nothing on the phone, the result tray had no close, and the back gesture reached the Even app's
+exit dialog. Coordinator update the same day: use the SDK's own `captureImageFromCamera` / `pickImageFromAlbum`. Public
+changes (name-neutral): `app/src/phone-extras.ts` `PhoneExtraHost.photos` (`camera()`, `album()`, type `PhoneImage`);
+`app/src/main.ts` wires them to the Even bridge (`phoneImage()`, throws where the bridge lacks the call, so an extra
+can fall back to a file input); `app/app.json` declares `camera` and `album` permissions (descriptions name no
+feature; declared in public builds too, since one manifest serves both builds and the public code calls the SDK
+through the hook); `tests/hud-complications.test.mjs` pins the new list; `docs/hud-home/README.md` documents the hook;
+`docs/sdk-feature-requests.md` camera request rewritten as save / share image plus the back gesture to confirm. The
+private branch (the worker report has the copy steps) removes the in-WebView camera, the capture input, the Camera chip
+and Download, adds Close in the result tray, the back-gesture history entry, Gallery, and the SDK camera on the
+shutter. Checked: public `HUD_PRIVATE_STYLES=0` tsc and build exit 0, full suite 2486 pass / 0 fail / 2 skipped; private
+tsc and build exit 0, private suite 102 / 105 (the 3 failures are Sodium Haze golden images and fail identically on the
+private library's main without these changes). Not checked on a phone: the SDK camera and album in the Even app, the
+back gesture with the new history entry, the tray Close. Not done: a phone download (no SDK save or open-in-browser
+call; a `target=_blank` bridge URL and "press and hold to save" were not built because neither can be shown to work in
+the Even WebView).
+
+2026-12-16 UTC public history rewritten (Eugene approved): git filter-repo on a mirror clone, limited to the commits
+after 9b66bd6b (`--refs main eugene8080/ci-green ^9b66bd6b`), removed the premium phone feature's files and wording
+from 33 commits; 2 commits that only added those files are gone. Earlier history and the tags are unchanged (an
+unlimited run also rewrote 1,911 older commits, because filter-repo strips GitHub's signature on the PR #1 merge;
+that run was discarded). main d8b58658 -> 07718bb8 and ci-green 631d0169 -> 34442b15, pushed with
+--force-with-lease; the current tree is byte-identical (abbffc74). Checked: no commit message, path or file content
+in the rewritten range mentions it. Local main reset to the new origin/main; worktrees reader-video-2, chesly,
+reader-video and video-300g branch from before 9b66bd6b and are not affected. Open: GitHub still serves the old
+commits by SHA until it garbage-collects them; a GitHub Support request purges them sooner (Eugene's call). The
+Even Hub version notes for 1.0.400-1.0.402 still name the feature: the CLI cannot edit notes (upload -m only); the
+choice was deleting those three builds or the portal. Eugene chose deletion: `evenhub rm` removed 1.0.400, 1.0.401 and
+1.0.402 (ok), beta stays on 1.0.403, and `evenhub ls` now lists no version note with the feature's name.
+
+2026-12-16 UTC beta 1.0.403 (bridge unchanged, 1.0.397): merged premium-overlay (Claude Opus, 80dbb2b7): a premium phone feature moved to the private library behind the name-neutral app/src/phone-extras.ts hook (entitled with any sodium- style licence); built with the private library. Also merged ci-green (main CI green, run 49909411733).
+
+2026-12-16 UTC worker premium-overlay (Claude Opus 5.5, task `task_8055bc47edb6`), branch
+`eugene8080/premium-overlay`, not released, no push, no bridge restart (brief); bridge/ unchanged. Eugene (2026-12-16):
+the camera photo feature of betas 1.0.400-1.0.402 is for buyers of the premium Sodium styles only, so it must not be in
+the public repo. Done: (1) the feature's code, art, strings (53 keys out of the nine `app/src/i18n/*.ts`), markup and
+CSS (out of `app/index.html`), tests, scripts and docs moved to the private style library (a branch of the
+private repo; the worker report has the copy steps); (2) a name-neutral public hook,
+`app/src/phone-extras.ts` (`PhoneExtra`, `createPhoneExtras`): private top-level `*.extra.ts` modules, globbed in
+`app/src/hud-home/styles/private-registry.ts`, are told the licence's unlocked premium style IDs (`hudEntitledIds()` in
+main.ts), mount on their first entitlement, switch on and off with the licence, add their own markup and strings, and
+get the power level hooks only while on; every call is guarded; the Vite public-build plugin and `tests/app-loader.mjs`
+now handle every private glob by its type / suffix; (3) public tests: new `tests/phone-extras.test.mjs` (5),
+`tests/licence.test.mjs` forbids the extra's markup attribute in a `HUD_PRIVATE_STYLES=0` bundle, the scene-picker and
+touch-action tests expect only the public page; (4) `CHANGELOG.md` 1.0.400 keeps the power level sound fix, 1.0.401 and
+1.0.402 read "Fixes and polish." (folded), outputs regenerated (`npm run changelog`), `store/features.md` what's new
+reworded; older worklog entries for that work reworded to "premium feature work"; (5) `docs/sdk-feature-requests.md`
+"Camera for Even Hub plugins" now also asks for camera capture results from a file input (the Even WebView opened the
+camera and returned nothing on 1.0.402) and for Web Share with files (no share sheet), worded generically;
+`docs/hud-home/README.md` "Phone extras", `docs/premium-licence.md` step 6. In the private part: gallery chooser by
+default with a one-line hint, the camera route only where it returned a photo (remembered per phone, one "try" button),
+Save on the PC before Download when sharing is unavailable. Checks: see the worker report. NOT done: no beta, no push,
+no copy into the main checkout's private folder (the coordinator places it; steps in the report).
+
+2026-12-16 UTC worker ci-green. Main run 49895416172 reached the 60-second limits in two Windows
+PowerShell fallback tests and the eight-second limit in the pipe test, which had no shell output.
+The tests now invoke Windows PowerShell directly with profile loading and interaction disabled,
+surface spawn errors, and allow up to three minutes on CI. The pipe test waits for stdout and stderr
+to close, then asks the fixture process to echo a byte over loopback to prove it is still running.
+All 11 restart fallback tests passed on local Windows PowerShell 5.1. Production code is unchanged.
+
+2026-12-16 UTC beta 1.0.402 (bridge unchanged, 1.0.397): premium feature work (private library, not in this repo).
+
+2026-12-16 UTC worker (Claude Opus 5.5, task `task_032fa1af6314`): premium feature work; its record is in the private
+library, not in this repo. Not released by the worker, no push, no bridge restart; bridge/ unchanged.
+
+2026-12-16 UTC beta 1.0.401 (bridge unchanged, 1.0.397): premium feature work (private library). docs/sdk-feature-requests.md:
+"Camera for Even Hub plugins" request with a draft message for Eugene to post (NOT posted).
+
+2026-12-16 UTC worker (Claude Opus 5.5, task `task_762c5a0dfbbd`): premium feature work; its record is in the private
+library. In this repo: `docs/sdk-feature-requests.md` "Camera for Even Hub plugins" (getUserMedia refused at once
+with NotAllowedError and no prompt in the Even app's WebView on Android) and a draft message for Eugene (NOT posted).
+2026-12-16 UTC worker ci-green follow-up. Windows `test` run 49882335275 had one failure: the Chat share
+fixture's PDF conversion was still running at the 15-second polling deadline. The fixture now awaits
+the Reader's conversion queue and pending writes through its existing `idle()` hook, and closes the
+Reader before removing its temporary files. The share assertions still check the original PDF metadata
+and bytes. All 16 Chat share tests passed locally. On Windows run 49885718036 the Chat share test
+passed, but the Connection card geometry test hit the same Edge port-file lock as the compact layout
+test had in run 49868795393. Both geometry tests now share the port reader that retries while the
+file is absent or locked. Only tests and this log changed.
+
+2026-12-16 UTC beta 1.0.400 (bridge unchanged, 1.0.397): merged explosion-2 follow-up (Claude Opus, aa3d961e): Eugene heard the audio cut out just before 200M on the G2. Causes: clearWakeCaption stopped the build-up sound when the explosion took over the HUD, and the build-up tones ran on the nominal 145 ms clock while the boom started before the first explosion tile showed. Now no stop on caption clear during the sequence, build-up steps on acknowledged frames and holds its top tone, boom at the first acknowledged explosion tile; one AudioContext; stop reasons logged. Sound content unchanged. Open: G2 check. Also merged ci-green (Codex GPT-6.2 Sol, f5309caf; Windows CI short temp paths and Edge DevTools start race; branch run 49875401093 passed) and premium feature work (Claude Opus, b535f008; private library).
+
+2026-12-16 UTC worker explosion-2 (Claude Opus 5.5, task `task_1ec5864def14`), branch `eugene8080/explosion-2`, not
+released, no push, no bridge restart (brief); bridge/ unchanged. Eugene on beta 1.0.399 (G2): "the audio always cuts
+out just before the 200m number refreshes onto the screen"; then (via the coordinator) "the software is causing the
+sound glitch, not the sound". Sound content unchanged: explosion samples and both build-up cue schedules hash the same
+as main (checked). Playback causes found, in the order asked: (a) one AudioContext already, but the handover was a
+hard stop; (b) on the HUD, the explosion phase called `clearWakeCaption`, which always called
+`powerLevelSound.stopCommand()`: a stop before the explosion was on the glasses (now skipped while the sequence runs;
+the new ui test fails without that guard); (c) the build-up sound ran on the
+nominal 145 ms clock (its phase step came from the frame being DRAWN, and each phase's tones ended at their nominal
+time), the G2 shows frames later, and the boom started at the explosion phase, before the cover page and its first tile
+were on the glasses. Fix: the HUD animator reports acknowledged frames (`onShown`, `app/src/hud-home/hud-jarvis-anim.ts`)
+and the takeover reports the frame of each pass after its first acknowledged tile; the sound steps on those; the scan
+and lock tones hold at their end pitch until the next phase or the boom (`hold`, `app/src/power-level-sound.ts`); the
+boom starts at the explosion's first acknowledged tile (grace 1.5 s), fading the held tone over 30 ms, and the
+explosion's 10 s are counted from that moment, so the hiss cross-fade and the end follow the sound; a pass stops
+between tiles once the 10 s are up. Wiring in `createPowerExplosionAudio` (`app/src/power-level-explosion-sound.ts`);
+main.ts uses it. The Settings sound test keeps the nominal clock. New `tests/power-explosion-sound-sync.test.mjs` (6
+tests: fake AudioContext, fake glasses acknowledging 300-900 ms late): longest silence from the build-up into the boom
+under 100 ms and boom within 50 ms of the first explosion acknowledgement, for the takeover and the HUD animator; the
+boom plays its full 10 s; cancel before the boom; grace start; preview unchanged; the handover is the only stop.
+Every stop of either player now logs its reason, and during the sequence to the bridge log. Checks: tsc clean, app
+build OK. Not done: no G2 or simulator run of the new timing (the simulator acknowledges fast, so it cannot show the
+old gap); no Telegram preview (the sound content did not change).
+2026-12-16 UTC worker ci-green (Codex GPT-6.2 Sol). Windows `test` run 49868795393 failed in 19 cases.
+Antigravity and Grok tests now compare against the native canonical transcript path. The Reader test fixture
+now uses the same canonical temp root as `fs/promises.realpath`, so the Windows short temp alias no longer
+causes library and export fixtures to fall through to the real AppData refusal. The compact phone geometry
+test retries while Chromium creates and unlocks its DevTools port file. Production folder validation still
+checks AppData and junctions. In `pages` run 49854761130, artifact upload succeeded and GitHub Pages failed
+to fetch its metadata. Run 49155663793 timed out in `syncing_files`. Runs 49857506215 and 49868795301
+deployed successfully. The workflow is unchanged. This branch changes tests and the work log only.
+
+2026-12-16 UTC beta 1.0.399 (bridge unchanged, 1.0.397): merged worker explosion-2 (Claude Opus, 4d2db7a9): Eugene found the explosion cloud too cartoon-like and the static screen too slow; now a centre glow, a 4-octave noise cloud that rises and erodes into particles, no static phase, hiss cross-faded into the fade. Simulator 8.1 passes/s; open: G2 frame rate and level curve.
+
+2026-12-16 UTC worker explosion-2 (Claude Opus 5.5, task `task_56177bceaaa6`), branch `eugene8080/explosion-2`, not
+released, no push, no bridge restart (brief); bridge/ unchanged. Eugene on betas 1.0.396-1.0.398: the cloud was "too
+cartoon like", the first cloud's edges "too sharp", and the static screen "loads too slowly". Done: the explosion
+(`renderExplosionFrame`, `app/src/power-level-explosion.ts`) is now a Gaussian glow blooming from the centre, one faint
+noise-broken shock ring, and a cloud built from four rotated, upward-drifting octaves of value noise that boils, rises,
+erodes from 5 s into drifting particles and is black by 9.7 s; a dither by perceived brightness makes its edge sparse
+dim specks. The static phase is gone (`POWER_STATIC_MS`, `renderStaticFrame`, `staticSamples` removed): the sequence is
+build-up then explosion, and the page is restored when the cloud has faded. Sound: one 10 s buffer whose rumble
+cross-fades into TV-static hiss from 5 s (`POWER_EXPLOSION_HISS_FROM`, shared with the cloud's dissipation), silent at
+10 s. main.ts: only the static hook and its window time removed. Measured: the simulator shows levels 1-8 as green 96,
+131, 157, 179, 197, 214, 230, 244 and 9-15 as 255 (captures, this run), which is why the old dithered smoke looked flat
+and hard. Simulator run (`scripts/check-power-explosion-simulator.mjs`, fixture 8851, simulator 9951): explosion 81
+passes, 318 tile writes in 10.0 s (8.1 passes/s); restore differences HUD 0.04, Coding list after a voice "stop" in the
+explosion 0.00, HUD after a double-click in the build-up 0.05. Render about 90 ms a frame in Node. New strip and GIF in
+`docs/power-explosion/`; WAV at `.local/power-explosion/power-level-200m.wav` (not tracked, 0.9 MB); all three sent to
+Telegram. Checks: tsc clean, app build OK, `tests/power-explosion.test.mjs` 20/20 (new: soft edge, hiss in the fade,
+cancel late in the explosion for both build-ups), full suite 2476 tests, 2474 pass, 2 skipped, 0 fail. Open: G2 frame
+rate (expected about 1.4-1.6 passes/s, write-bound) and whether the G2's level curve matches the simulator's; not
+done: the phone-side hooks (other worker).
+
+2026-12-16 UTC beta 1.0.398 (bridge unchanged, 1.0.397): merged worker power-secret (Codex GPT-6.2 Sol, 1e6ac68d): hidden triggers for the 200,000,000 power level (seven taps on the version in Settings > Help primes the next scan; phrases maximum / max / full power level; Ctrl+9 and Ctrl+Shift+9). Deliberately not in CHANGELOG.md, README, store/ or the voice commands page (changelog says Fixes and polish). Open: G2 check.
+
+2026-12-16 UTC worker power-secret (Codex GPT-6.2 Sol, task `task_ff8d9432eebf`). Seven taps on the
+HUD Desk version in Settings > Help, at most 1.5 seconds apart, prime one 200,000,000 scan. The
+countdown starts at tap four and all feedback is available in nine languages. The prime is shared
+between demo and paired mode, survives reload, and is consumed by the next scan from voice, the HUD
+menu, the HUD action list, or the keyboard. The existing overload, explosion and static sequence
+runs at 200,000,000. Saying "maximum power level", "max power level" or "full power level" starts
+it directly. Ctrl+9 scans, and Ctrl+Shift+9 forces the sequence. The shortcuts respect text entry,
+open drafts and active scans. The voice and keyboard help pages and release notes omit the triggers.
+TypeScript, the app build and 23 focused tests passed, including a HUD foreground repaint during
+the storage read. The full suite on the 1.0.396 base reported 2,472 passed, 2 skipped and no failures.
+After merging beta 1.0.397, TypeScript and the app build passed again. The focused shortcut, release
+and language checks reported 134 passed, 1 skipped and no failures.
+Bridge files did not change. Physical G2 verification and beta are with the coordinator.
+
+2026-12-16 UTC worker (Claude Opus 5.5, task `task_016a07fc53bc`): premium feature work; its record is in the private
+library. Not released by the worker, no push, no bridge restart; bridge/ unchanged.
+
+2026-12-16 UTC beta 1.0.397 (bridge unchanged, 1.0.395): merged worker changelog (Claude Opus, 1e33cdae): CHANGELOG.md as the one source (163 versions backfilled from 1.0.233), README What's new, site/changelog.html, Settings > Help > What's new and a one-time update note on the phone; release step npm run changelog:add, and beta:update refuses a version without an entry. Open: Even app check of the Help section.
+
+2026-12-16 UTC worker image-readout (Codex GPT-6.2 Sol, task `task_09b9c43ab679`). Messaging Fit and
+Zoom returned 200 on the synthetic picture. The same viewer's AI Readout returned a 0 ms HTTP 400
+before Beeper asset fetch or Ollama inference. The chat image route rejected `expectedEngine` and
+`expectedModel`, which the viewer sends for every engine. The route now accepts both through the
+shared view validation. Local reading checks installed Ollama models for vision, prefers the smallest
+by installed size, and honors an available vision-capable `visionModel` override. AI Readout and AI
+Labels show separate missing-model, Ollama-unavailable and timeout messages. Messaging logs each
+readout or labels request with route, engine, model, duration and outcome. The logs omit picture and
+readout content.
+
+Live check through the Messaging HTTP route with synthetic pictures and FFmpeg selected
+`qwen3.8-27b-ctx32k:latest`. Distinct PNGs with known text read correctly in 8,442 ms cold and 421 ms
+warm, excluding the target handshake. A separate synthetic chart produced 23 candidate label
+lines in 3,757 ms with the model warm and rendered the expected title overlay. The app API contract
+test covers all five engines. Fake Ollama covers selection, override, labels, setup failures, timeout
+and retry. The glasses UI test covers the three Ollama error messages. With the power-explosion
+merge, TypeScript and the app build passed and the full suite reported 2,434 pass, 2 skipped,
+0 fail. Bridge files changed. A paired G2 check and beta release remain with the coordinator.
+
+After merging main `6f16fad9`, TypeScript and the app build passed again. The focused image, UI,
+language and release checks reported 126 pass, 1 skipped and 2 changelog failures. The app and
+store metadata name 1.0.396 while the newest changelog entry is 1.0.395. The affected release
+files match main and remain with the coordinator.
+
+2026-12-16 UTC beta 1.0.396 (bridge unchanged, 1.0.395): merged worker power-explosion (Claude Opus, 983f61d3): readings 1..200,000,000, 1 in 10 exactly 200M; at 200M a faster OVERLOAD build-up, 10 s explosion with synthesised phone sound, 5 s static in the Sodium band rectangles; cancel by exit/stop/back/cancel without the wake word or a ring double-click; page restored exactly. Open: G2 frame rate (about 1.6 full-screen passes a second expected) and whether the phone sound reaches the glasses mic; private two-band styles not run.
+
+2026-12-16 UTC worker power-explosion (Claude Opus 5.5, task `task_14d8e1637737`), branch
+`eugene8080/power-explosion`, not released, no push, no bridge restart (brief). Power level 200,000,000
+([power-explosion.md](power-explosion.md)). Readings now 1 .. 200,000,000, never 0; 1 in 10 is exactly 200M
+(`POWER_LEVEL_EXPLOSION_SHARE`); 9M .. 199,999,999 unchanged. At 200M the counter pegs over the last 10% of the scan,
+OVERLOAD flashes every 4th frame down to every frame, the beeps speed up to 45 ms apart into a continuous rising tone
+(`power-level-sound.ts`). Then a 10 s full-screen explosion (flash held 0.4 s so all four tiles show it, billowing
+fireball, three shockwave rings, debris, rising smoke, embers) with a synthesised explosion sound (crack, boom, rumble,
+debris; `power-level-explosion-sound.ts`, samples through Web Audio), then 5 s of TV static in the two Sodium Visor
+band rectangles (288 x 144 at y 72; numbers copied from the private sodium-band.ts) with a faint hiss, then the page
+underneath comes back. HUD styles with a power readout draw the build-up in their Jarvis panel; every other surface
+gets a band build-up from the takeover. Cancel at any phase: exit/stop/back/cancel without the wake word (a held
+follow-up window, `wakeWord.openWindow`/`closeWindow`) or a ring double-click; other ring input is swallowed, other
+words are logged and ignored. The takeover is a cover in `screen-timeout.ts` (`cover`/`coverImage`/`uncover`): app
+writes go to the mirror only, the timeout pauses, uncover rebuilds the latest logical page. Phase lines and every
+utterance heard during the sequence go to the bridge log (`[power-explosion]`). Tests: `tests/power-explosion.test.mjs`
+(18: distribution over 20,000 draws, 200M timeline and sound, 10/10/5 s sequence, cancel words, layouts valid for the
+SDK, renderers, sound, controller run and cancel in each phase, HUD explode() and grace, cover/uncover, held wake
+window); `tests/ui.test.mjs` +1 (200M on a list: band takeover, mic open, double-click restores the list); the harness
+keeps other power level readings below 200M (`options.powerRandom`); `tests/wake-word.test.mjs` updated for 1..200M.
+Checks on the tree merged with main 1.0.395 (one import conflict, `parseWakeWait`, resolved): tsc clean, app build
+passed, full suite 2,426 pass, 2 skipped, 0 fail. Simulator (own: fixture 8841, automation 9941, CDP 9361, WebView2
+`.local/power-explosion-webview`; `scripts/check-power-explosion-simulator.mjs`): HUD full run done, restore difference
+0.10 (HUD iris/clock animation); Coding list cancelled by voice 'stop' in the explosion, restore 0.00; HUD cancelled by
+double-click in the build-up, 0.06. Simulator write rate: 284 tile writes in 10 s (explosion, four tiles), 82 in 5 s
+(static); on the G2 at ~150 ms per write expect about 1.6 full-screen passes a second. Previews
+[power-explosion/strip.png](power-explosion/strip.png), [boom.gif](power-explosion/boom.gif) (48 KB) and the WAV
+(`scripts/render-power-explosion-preview.mjs`, 25 s, kept out of git) sent to Eugene's Telegram. Bridge not changed.
+NOT done: G2 hardware run (frame rate, flash, whether the phone's explosion sound reaches the glasses microphone: read
+the `[power-explosion]` and `[wake-word]` lines in the bridge log); private two-band HUD styles (Sodium Visor and
+others) are absent from this worktree, so their path (`isTwoBandHud`, external build-up then explode()) was checked by
+type only; voice cancel is covered by the simulator, not by a UI-harness test.
+
+2026-12-16 UTC beta 1.0.395 (bridge 1.0.395): merged worker jarvis-capture-wait (Claude Opus, a217b873). Eugene on 1.0.393/394: Jarvis listened about 1.5 s then went back to standby; the log showed 8 of 9 wakes ending no-speech at 1.52 s while he waited for the cue. Now Wait for a command 3/5/10/15 s (default 5) from the cue paint, command cap 2.5 s from speech onset, wakeWait capability. Open: G2 check.
+
+2026-12-16 UTC worker jarvis-capture-wait (Claude Opus 5.5, task `task_ef3c1ee8045d`), branch
+`eugene8080/jarvis-capture-wait` from main fe838e96 (beta 1.0.393), not released, no bridge restart. Eugene (G2, beta
+1.0.393): "when i say hey jarvis now, it only listens for about 2 seconds then goes back to stand by. there should be a
+setting ... 5s 10s 15s?". Evidence, `[wake-word] capture` lines of sessions 2-10 in the main checkout's bridge log
+(read only): 8 of 9 wakes ended `no-speech onset=none heard=1520ms` with peak 480-618 against a floor of 320-438 (no
+speech at all; the G2 room level the jarvis-capture entry inferred is about 350 RMS); session 4 caught speech at
+onset=1400ms (peak 12813) and was cut at 2.4 s by the 2.5 s cap counted from the wake. The cue was painted 120-895 ms
+after the wake and Eugene waits for it, so the 1.5 s no-onset window, counted from the wake word, usually ran out first;
+detection itself was fine. Done: (1) Settings > Hey Jarvis: **Wait for a command** 3 s / 5 s (default) / 10 s / 15 s
+(`wake-wait`, `wakeWait` in nine languages, `parseWakeWait`), stored, sent with each wake capture packet as `wait` (a
+byte offset in the app's command buffer; 0 until the cue shows); the bridge reports `capabilities.wakeWait` and the
+app paces only such a bridge. (2) The wait starts when the cue paint resolves (`watchCommandCue` -> `startWaiting`); if
+the phase handler painted nothing, at wake + the last measured cue delay (500 ms before any). (3) A paced wake capture
+runs up to 20 s on the bridge and ends 2.5 s after the detected onset (end `cap`), 440 ms end unchanged; the app's
+safety cap is cue + wait + 2.5 s (before the cue: 2 s allowance + wait + 2.5 s); the command buffer holds that. (4)
+Follow-up window unchanged. A capture without `wait` (an app of 1.0.394 or older) keeps 1.5 s and 2.5 s from the wake.
+The capture level line gains `wait=` for paced captures. Tests: `tests/wake-capture.test.mjs` +8 (onset at 1.4 / 4 / 9 s
+with 3 / 5 / 10 / 15 s at the G2 floor of 350 RMS: found when before cue + wait, `no-speech` within 80 ms of cue + wait
+otherwise; no give-up before a late cue; cap 2.5 s after the found onset for onsets at 1.4 and 4 s; legacy 1.5 s;
+malformed `wait` rejected and logged `wait=`; app wait from the painted cue at 700 ms and safety cap at 8200 ms; skipped
+paint uses wake + 500 ms; setting values and default), `tests/ui.test.mjs` (default 5 s, restored 10 s, stored 3 / 15
+/ 5, the packet carries cue + 10 s), `tests/phone-compact-layout.test.mjs` (the new row). NOT verified on the G2; the
+row is shown also with a bridge without `wakeWait`, where it has no effect (as the follow-up row). bridge/ changed
+(wake-word.mjs, server.mjs): the release needs BRIDGE_VERSION and a bridge restart. Also fixed: the ui test "Jarvis
+acknowledges a repeated wake word ..." (jarvis-capture) failed about 1 run in 12 on main after the jarvis-display merge:
+`sayWake` feeds two packets, and in a follow-up window the second packet could start a further reply and a third
+acknowledgement equal to the first; follow-up replies now feed one packet (0 failures in 30 runs). A test artefact,
+not a product race. After merging main 9476f014: full suite 2,407 pass, 0 fail, 2 skipped.
+
+2026-12-16 UTC worker changelog (Claude Opus 5.5, task `task_689d89dd0c32`, NOT merged). Eugene asked for a running user changelog on GitHub, the website and the app's Help. Built: (1) `CHANGELOG.md` at the root, the one source, backfilled 1.0.233 (public release) to 1.0.394 from the Beta commit subjects, store/features.md and this log: 162 versions under 147 headings (runs with one user change folded, e.g. 1.0.234–1.0.237 HUD Watch), both public releases (1.0.233, 1.0.300) marked, removals listed as 'Removed:' (1.0.389 voice stock lookup, 1.0.390 OpenRouter nano, 1.0.342 Fast HUD). Left out on purpose: private HUD style names, premium/licence work, the personal-only Yahoo source, the Capital IQ mock; those betas read 'Fixes and polish.'. (2) `scripts/changelog.mjs` (`npm run changelog`) renders README.md's 'What's new' (newest 3, between `<!-- changelog:start/end -->`), `site/changelog.html` (every version, anchor `#v1-0-NNN`, site style, counter tag, linked from index.html's menu and footer and privacy.html's menu) and `app/src/changelog-data.ts` (newest 10). (3) Phone: Settings > Help > What's new as the first Help section (app/index.html Help card only) with 'Full changelog' to the website; `app/src/whats-new.ts` shows a one-time note 'Updated to 1.0.NNN — What's new' under the header when the stored `whats-new-seen` differs from the build (tap opens the section, × dismisses, both store it); fresh installs store silently, a phone with an earlier pairing code sees it once. Six `whatsNew*` keys in all nine languages; the entries stay English with a 'listed in English' line for other languages. (4) Release step `npm run changelog:add -- <version> "<change>" ...` adds the entry, regenerates the outputs and writes features.md's what's new and Current beta line; `beta:update` refuses a version without an entry; CLAUDE.md Release policy line, docs/changelog.md, docs/website.md. Checked: tests/changelog.test.mjs (14) and tests/whats-new.test.mjs (8); tests/ui.test.mjs stubs './whats-new'; tests/phone-style.test.mjs Help order updated; tsc clean; app build OK; full suite 2,423 tests: 2,420 passed, 1 failed (the Help order assertion, fixed after the run and re-run with the affected files: 70 passed), 2 skipped. Screenshots: the website page in Orca's browser (copy without the counter script) and the note and Help section in the phone preview (scripts/phone-preview.mjs on port 8797; the preview SDK stub stops main.ts before the phone page starts, a pre-existing gap, so whats-new.ts was driven directly on the real index.html). Not done: beta, push, bridge restart (coordinator); a push of site/ publishes the changelog page through Pages; the G2/phone check in the Even app.
+
+2026-12-16 UTC beta 1.0.394 (bridge unchanged, 1.0.392): merged worker jarvis-display (Claude Opus, a63500d0): phase 3. Centred popup 276x96 at (150,96) on every surface except the HUD (pixel pages restore tiles exactly; native pages pre-mount IDs 10/11 and rebuild on close); HUD panel two rows (state, newest words). 83 goldens. Open: G2 check (native close flicker, four-tile latency); Large/Larger HUD sizes; private two-band renderers; Prism dock shows 2-3 words; Markets standby reads 'Jarvis' alone; wide pixel-list count loses its left end at standby.
+
+2026-12-16 UTC worker jarvis-display (Claude Opus 5.5, task `task_ec66f601b1e7`), branch `eugene8080/jarvis-display`,
+not released. Phase 3 of [jarvis-navigation.md](jarvis-navigation.md) (Display decision): a centred popup on every
+surface except the HUD, and the HUD panel reworked in place. One state formatter and one popup renderer:
+`app/src/jarvis-display.ts` (`JarvisView`; `jarvisPopupLines` wraps the newest words with a left ellipsis, measured in
+the real font; `paintJarvisPopupTiles` for pixel pages; `jarvisPopupBacking` for native pages; `hudJarvisStateOf` for
+the HUD). `showWakeCaption(view)` / `clearWakeCaption` in `app/src/main.ts` route every frame; frames are coalesced.
+Popup 276 x 96 at (150, 96); line 1 (JARVIS and the state) above the tile seam, the words below it, so a transcript
+update rewrites the two bottom tiles only. Pixel pages restore the latest underlying tiles on close; native pages mount
+an unwritten image `jarvis-pop-bg` (ID 10) and an empty text `jarvis-pop` (ID 11) with the page and are rebuilt to
+close (`closeNativeJarvisPopup`; a live follow-up prompt gets its numbers painted again). A command that opens another
+page shows no result; one that stays on the page closes the popup, unless it returns a note (`Page 5 (last page)`);
+the HUD shows every result. Follow-up countdown and chatter stay in the small standby slot. Removed: the active use of
+the old slots (native list/reader caption with the VOICE/HINT yield, `paintMarketWakeHome` footer, pixel reader footer,
+pixel list row 0), `formatWakeHomeText`, `wakePageRightCounter`. HUD (`jarvis-panel.ts`): `HudJarvisState` gains
+`status`, `keepEnd`, `result`; row 1 JARVIS and the state, row 2 the newest words; a result too long for row 2 takes
+both rows; Prism's one-line dock uses the same logic and draws a too-long result in a smaller cap. Main merged twice
+(start; 1.0.392 before worker_done, one conflict in `understandingName`, resolved to main); the repeated-wake
+acknowledgement from 1.0.392 reuses an open native popup and stays under the prompt. Tests: `tests/jarvis-display.test.mjs` (24: 40-word
+sentence, every Jarvis string in nine languages in the popup for native and all 17 pixel fonts and in all 7 HUD
+panels, HUD goldens 7 styles x 9 states with no pixel outside the panel, popup goldens on a pixel list, pixel reader,
+Markets detail and the ? page; 83 PNG crops in `tests/golden/jarvis/`, 45 KB); 17 `tests/ui.test.mjs` Jarvis tests
+rewritten for the popup (native popup text, one rebuild on close at the same reply page). The tests found and fixed
+two fits: French "Dites une commande" did not fit line 1 in the native font (the state now moves to line 2); French
+"Impossible d’exécuter la commande" did not fit the Prism dock. Checks: tsc clean; app build passed; full suite
+2,389 pass, 2 skipped, 0 fail (`--test-concurrency=4`; two 1.0.392 tests that read the old slot updated). Simulator (own simulator, WebView2 folder `.local/jarvis-display-webview`, automation 9931, CDP 9351,
+fixture 8831): `scripts/check-voice-exit-simulator.mjs` passed (exit, close, go back: difference to the list 0.00;
+its wait regex updated for the Standby label); `scripts/check-jarvis-display-simulator.mjs` captured 10 surfaces and 7
+HUD styles ([jarvis-display/](jarvis-display/), 24 PNGs, 98 KB): difference before wake vs after close 0.00 on the
+native Coding/Email/Reader/Markets lists, native reader page, ? page, Markets detail and Terminus list; 0.13-0.18 on
+the Coding readers (only the animated footer activity text; body and Pg 4/4 identical after the rebuild); 0.03-0.09 on
+the HUD (iris animation). Bridge not changed. NOT done: G2 hardware check (four-tile popup latency, about 150 ms per
+tile write on earlier diagnostics, and the flash of the native rebuild on close are unmeasured); Understanding state in
+the simulator (the fixture offers no Understanding provider; covered by goldens); Large/Larger HUD text sizes not in
+the goldens; private two-band styles get `status`/`keepEnd` but their renderers are not in the public repo; Prism dock
+shows only the last two or three words of a long sentence; the Markets standby label still reads "Jarvis" alone at
+the right of the footer (`tickerTiles`, a longer label would cover the source line) and a wide pixel-list count still
+loses its left end under the standby label (audit finding 5): both left for a follow-up. No beta, push or bridge
+restart (brief).
+
+2026-12-16 UTC beta 1.0.393 (bridge unchanged, 1.0.392): merged worker wake-visible (Codex GPT-6.2 Sol, 73b22797): the phone-visible flag was read once at load and changed only on visibilitychange, which the Even WebView can skip after an update; now a live check, refresh on interaction, a status tap re-check, and a diagnostics line naming the fallback. Open: real Even app update-and-reopen check.
+
+2026-12-16 UTC worker wake-visible (`task_023194291cd3`). Hey Jarvis now reads phone visibility live and rechecks on phone focus,
+pageshow, pointer/touch/click (including a tap on the paused status), glasses foreground events, and every two
+seconds during a phone foreground pause. A stale pagehide clears on a new visible reading or a visible phone
+event. Phone recovery keeps the glasses foreground gate in place, and fallback transitions record their source
+in Diagnostics. Simulated Even bridge tests cover hidden startup, missed visibilitychange and pageshow, and the
+background and exit gates. TypeScript and the production build passed. The full suite had 2,375 passes, two skips,
+and zero failures. Reproducing the update and reopen sequence on the real Even app and G2 remains open. App-only
+change. Beta release and bridge restart were outside this dispatch.
+
+2026-12-16 UTC beta 1.0.392 (bridge 1.0.392): merged worker jarvis-capture (Claude Opus, 4178b141). Cause: the bridge noise floor learned only from quiet frames, so a G2 room level of 90 RMS or more froze it and end of speech never fired (0 of 90 timing lines in 1.0.389 had speechEnd); all 39 empty transcripts were follow-up windows opened by room noise. Now an adaptive floor (20th percentile of 2 s), no-speech wake ends at 1.5 s, wake-word-only transcript answers with a random reply and re-arms. Open: G2 check; read the [wake-word] capture lines in the bridge log.
+
+2026-12-16 UTC worker jarvis-capture (Claude Opus 5.5, task `task_9623ec15d78b`), branch `eugene8080/jarvis-capture`,
+not released, no bridge restart. Brief: every Hey Jarvis command on Eugene's G2 (beta 1.0.389) ran the full 2.5 s and
+many transcribed to nothing. Evidence, the 90 `[app] Hey Jarvis` lines in the main checkout's bridge log
+(.local/custom-output.log, read only), counted by kind (a wake line has `wakeDelay`; a follow-up line has none and
+`audio` above 2500 ms because of the 400 ms pre-roll):
+
+```
+kind        lines  words=0  matched  unmatched with words
+----------  -----  -------  -------  --------------------
+wake           14        0        8                     6
+follow-up      76       39       20                    17
+all            90       39       28                    23
+```
+
+speechEnd appears in 0 of 90 lines (every capture ended on the 2.5 s timer), and `wakeDelay == wakePacket` in 14 of
+14 wakes (the bridge's last 20 ms frame of every wake packet was at 90 RMS or more). Cause (`bridge/wake-word.mjs`
+createEndpoint): a frame was speech at max(90, 3 x noise) and the noise estimate started at 25 and learned only from
+frames below that threshold; a room level of 90 RMS or more counts as speech, the estimate never moves, the 440 ms
+end never fires, and in a follow-up window room noise is an "onset" that captures 2.5 s of nothing. So all 39 empty
+transcripts are follow-up windows opened by room noise, not false wakes (0 of 14 wakes were empty), not lost pre-roll
+and not Whisper dropping short audio (the empty lines transcribed in 22-68 ms: no speech in the audio). The G2's
+actual level is inferred, not recorded: no G2 audio or level trace exists. Fix (bridge): `createNoiseFloor`, the 20th
+percentile of the last 2 s of frame levels, fed by every frame of the session from the listening audio on except
+inside a speech segment (so unbroken speech cannot raise the floor and end itself: the first full-suite run caught
+that in tests/jarvis-long-commands.test.mjs); onset at
+3 x floor, speech continues down to 2 x floor; a wake with no onset in 1.5 s ends at once with `noSpeech` and
+`endBytes` 0 (1.5 s, not 1.2 s: the cue reached the glasses up to 844 ms after a wake); the wake delay uses the same
+floor; one `[wake-word] capture ...` level line per capture (levels only), with the 80 ms trace behind
+`HUD_DESK_WAKE_LEVELS=1` (docs/voice-commands.md, "Capture levels"). Kept: 440 ms end, 2.5 s cap, 400 ms follow-up
+pre-roll; the existing byte-offset contract test passes unchanged. App: a wake with no speech (or an empty
+transcript) goes back to standby with nothing shown (`runWakeCommand`), not "Not a navigation command"; follow-up
+empties keep the chatter mark. Coordinator additions (Eugene): a transcript that is only the wake word (Whisper
+spellings included) is command `ack`: a random acknowledgement from `wakeAcks` (nine languages, 9-10 each, never the
+same twice in a row, `pickWakeAck` with an injectable random source), a fresh command window (8 s when follow-up is
+Off), no Understanding call, timing label `ack`; "Hey Jarvis, coding" strips the wake word and runs coding. Replay on
+synthetic PCM (`tests/fixtures/wake-pcm.mjs`, "next" 330 ms, speech end at 630 ms):
+
+```
+room RMS   old end     new end   new after speech   silent wake old   new
+--------   --------   --------   ----------------   ---------------   -------
+      20    1120 ms    1120 ms             490 ms          cap 2.5 s   1520 ms
+     120   cap 2.5 s   1120 ms             490 ms          cap 2.5 s   1520 ms
+     250   cap 2.5 s   1120 ms             490 ms          cap 2.5 s   1520 ms
+     400   cap 2.5 s   1040 ms             410 ms          cap 2.5 s   1520 ms
+```
+
+Tests: `tests/wake-capture.test.mjs` (12: the old detector's failure, unbroken 2.3 s speech runs to the cap, four commands x four room levels x two speech
+levels end within 540 ms of speech, no end inside a 200 ms word gap, no-speech wakes, 8 s of follow-up noise opens
+nothing, bridge session with the level line and trace, app no-speech path, ack matching and re-arm, rotation, ack
+widths in nine languages); `tests/ui.test.mjs` (ack with Understanding on: zero classifier calls, re-arm with
+follow-up Off, no-speech wake back to standby); `tests/wake-word.test.mjs` log expectation. NOT verified on the G2:
+the room level, whether 3 x / 2 x floor separates Eugene's voice from the G2's noise, the 1.5 s no-onset limit for a
+speaker who waits for the cue, and whether the wake word's own tail starts the capture (it would now end on silence
+and go back to standby silently). Next evidence: the `[wake-word] capture` lines after the next beta; set
+`HUD_DESK_WAKE_LEVELS=1` for traces. Files: bridge/wake-word.mjs, app/src/wake-word.ts, app/src/main.ts (two
+branches at the top of runWakeCommand, the ack picker, the `ack` case in dispatchWakeCommand), app/src/i18n/*.ts
+(`wakeAcks`), docs/voice-commands.md, docs/jarvis-navigation.md, tests. bridge/ changed: the release needs
+BRIDGE_VERSION.
+
+2026-12-16 UTC beta 1.0.391 (bridge unchanged, 1.0.389): merged worker screen-timeout (Codex GPT-6.2 Sol, df584381): six-option glasses screen timeout, default Never; blank page on timeout, background writes paused, exact restore, the waking input does not act. Simulator checked. Open: G2 check; background-event and head-tilt wake.
+
+2026-12-16 UTC worker screen-timeout (Codex GPT-6.2 Sol, task `task_ffc083785fcd`). Settings > Glasses display
+offers 30 s, 1 min, 10 min, 30 min, 1 hr and Never (default) in nine languages. The timeout rebuilds a blank
+input-capturing page. The app continues polling and holds updated text and tiles in memory while glasses writes
+pause. Wake restores the same page, selection and scroll state. Ring, temple and keyboard input that wakes the
+screen is consumed. Explicit phone navigation still runs, and Jarvis restores the page before running the command.
+Glasses lists use the app cursor where the SDK cannot set a native list's cursor on rebuild. The official simulator
+with an isolated WebView2 profile confirmed all-black pixels at 30 seconds, pixel-identical restore on double-click
+and immediate command execution after Hey Jarvis wakes the display. [Simulator check](screen-timeout/README.md).
+TypeScript and the app build passed. The full suite on the merged code passed 2,352 tests and skipped 2.
+Main's subsequent 1.0.390 merge updated release metadata and documentation only.
+Physical G2 verification, head-tilt wake and opt-in wake for background events are open. Bridge code is unchanged.
+Beta, push and bridge restart remain with the coordinator.
+
+2026-12-16 UTC beta 1.0.390 (bridge unchanged, 1.0.389): merged workers power-sound (Codex GPT-6.2 Sol, 1f9f5f10) and jarvis-classifiers (Codex GPT-6.2 Sol, df7e863f). power-sound: Web Audio synthesis synced to the power level frames, default-on switch and Test sound; preview WAV sent to Telegram; open: phone check with the Even app in the background or locked, and whether the first voice start needs a tap. jarvis-classifiers: OpenRouter gpt-4.1-nano Understanding removed (stored choice becomes Off), every navigation command described, 160-utterance fixture measured: PC Jev 79 correct / 0 wrong at score 87 with a unit check, Ollama 94 / 0 at 88; test temp folders now in the OS temp folder.
+
+2026-12-16 UTC worker power-sound added synthesized phone audio to the existing HUD power-level animation.
+The 50-frame buildup drives accelerating, rising beeps over a spin-up sweep, followed by a lock chime and the
+stuttering alarm at the HUD's 9,000,000 threshold. The visual frames and timings are unchanged. Phone Settings
+has a default-on Power level sound switch and a glasses-free Test sound button in all nine languages. A tap
+unlocks Web Audio. Cancellation and leaving the page stop playback. The
+[10-second WAV](power-level-sound/preview.wav) regenerated byte-for-byte and was sent through Telegram.
+TypeScript, the production build and 12 targeted checks passed. Full suite: 2,339 passed, 2 skipped, 0 failed.
+Phone checks pending: whether audio plays with
+the Even app backgrounded or the phone locked, and whether the first voice scan after opening needs a tap.
+Existing Jarvis foreground rules pause wake-word capture while the phone page is hidden. Beta release,
+push and bridge restart remain with the coordinator.
+2026-12-16 UTC worker jarvis-classifiers (Codex GPT-6.2 Sol, task `task_4e27f590507f`). Removed standalone
+OpenRouter Understanding and persisted Off for its saved setting. Kept Local model, PC Jev, phone Jev Router and Off.
+Scoped the shared phone help keys to Jev Router in all nine locales. The `--openrouter` benchmark now uses
+`typesafe/jev-router` and completed all 83 fixture requests with a stub transport. Added descriptions for every
+Jarvis command and replayed 120 navigation paraphrases and 40 other utterances through the running bridge's Jev
+and local Ollama, before and after the descriptions. Final decision replay at score 87 for PC Jev and 88 for Ollama,
+with the 30-point margin and explicit page/percent check, gave 79 and 94 correct runs and zero wrong runs for both.
+All three reported help phrases ran on both providers in replay. Phone Jev Router keeps score 94. Measurements and
+commands are in [docs/voice-commands.md](voice-commands.md). TypeScript, the app build and the full suite passed
+(2,336 passed, 2 skipped, 0 failed). Concurrent test runs beside this worktree created transient export folders.
+A scoped rerun recorded all 18 export and library fixture allocations in OS temp and verified their cleanup at
+exit (44 passed). No matching directories remained beside the worktree or in OS temp. No bridge code, beta upload,
+push, or bridge restart in this worker.
+
+2026-12-16 UTC beta 1.0.389 (bridge 1.0.389): merged workers jarvis-strip (Claude Opus, 8d18910e), jarvis-audit (Codex GPT-6.2 Sol, 325582a6, docs only) and jarvis-popup-spike (Codex GPT-6.2 Sol, 7817adc7, docs and fixture only). Design: docs/jarvis-navigation.md (Eugene: Jarvis navigation only). jarvis-strip removed stock lookup, price questions, archive/star, new chat, ask-Claude, FALLBACK_CHAT, MARKETS_LOOKUP and the Send to AI Chat confirm and setting; Understanding offers navigation commands plus NOT_NAVIGATION; capture 2.5 s cap, 440 ms end, no hold; standby labels; detect power / detect level. Not done: simulator voice-exit check; voice-only Markets helpers left for a Markets task; phase 3 display (centred popup, HUD panel rework) open.
+
+2026-12-16 UTC worker jarvis-strip (Claude Opus 5.5, task `task_37e87b15d81b`), branch `eugene8080/jarvis-strip`,
+not released. Phase 2 of [jarvis-navigation.md](jarvis-navigation.md): Hey Jarvis is navigation only.
+Removed from the Jarvis path (app and bridge): the `{ stock }` wake command and `parseMarketLookup` in the grammar,
+`WAKE_STOCK_PHRASES`, the "Which company?" follow-up and `runSpokenStock`, stock Understanding (`understandStock`, the
+market, names_company and asset_class questions in `voice-intent.ts`, `bridge/voice-intent.mjs` and
+`bridge/jev-intent.mjs`), securities in the transcription prompt, archive / star mail, new chat, `explicitAiRequest`
+("ask Claude …"), FALLBACK_CHAT, MARKETS_LOOKUP, the "Send to AI Chat?" confirm, the setting "Send unmatched questions to
+AI Chat" (phone control removed; a stored `wake-chat-fallback` value is ignored), `marketLookupFromSentence`, and 12
+dead i18n keys (wakeStock*, wakeIntentChat*, wakeIntentFallback, wakeUnknown, wakeIntentRetry) in nine languages.
+Understanding offers the commands that apply on the screen plus `NOT_NAVIGATION`; NOT_NAVIGATION, a low score, an
+invalid answer or any error shows **Not a navigation command** (`wakeNotNavigation`, nine languages). Measured in the
+glasses font: "Jarvis: Not a navigation command" is 292 px, wider than the 280 px list home, so a status that fits
+only without the "Jarvis: " prefix drops it, and this answer carries no score badge (the phone's Last result keeps the
+scores); es, fr, it and ja were shortened to fit (largest 274 px). The bridge accepts `NOT_NAVIGATION`, and `UNKNOWN`
+from older apps; a stock listing request is refused before any call. Capture: `COMMAND_MS` and bridge
+`MAX_CAPTURE_FRAMES` 2.5 s (were 7 s), end of speech 440 ms for every command (was 480 ms, 640 ms after 1.2 s of
+speech), `WAKE_HOLD_MS`, `wakeNeedsMore`, `holdForMore` and the bridge `resume` flag removed: no command in the
+"Command set" table has a pause inside it. The timing line has no `hold`, `lookup`, `stockUnderstand` or `open`
+stage. Coordinator request: power level also answers "detect power" and "detect level" (`WAKE_SECRET_COMMANDS`;
+tests: each matches, "detect" alone and near misses match nothing, every navigation alias still matches itself).
+Tests: 7 sentences ("what's happening with NVIDIA", "why is nvidia share price dropping", "look up nvidia", "what
+is the price of bitcoin", "ask Claude what time it is", "archive mail", "new chat") end at Not a navigation command in
+`tests/ui.test.mjs` with Understanding off and local, with zero AI Chat creates or sends, zero phone AI requests and
+zero Markets lookups; unit forms in `tests/jarvis-long-commands.test.mjs`. Removed tests of the removed features
+(voice stock lookups in ui, stock Understanding, asset_class questions, long-command hold). Fixture
+`tests/fixtures/voice-intent.json`: archive, star, FALLBACK_CHAT and UNKNOWN rows relabelled NOT_NAVIGATION; the
+benchmark figures in docs/voice-commands.md predate that and were not re-run. Docs: docs/voice-commands.md (Hey Jarvis
+parts rewritten; Long commands and Short or longer phrases marked history), docs/markets.md, store/privacy-and-terms.md,
+phase 2 ticked. Checks: `npx --prefix app tsc -p app --noEmit` clean; `npm --prefix app run build` passed; full suite
+2,331 pass, 2 skipped, 1 fail (first run): "HUD power level reaches its final hold once (late foreground)" (41 !== 68 frames)
+under `--test-concurrency=4`; it passed 3 of 3 runs alone and touches no changed code path (timing under load).
+NOT done: the simulator voice-exit check (`scripts/check-voice-exit-simulator.mjs`): a second simulator joined the
+WebView2 browser of the simulator already running (pid 169996, another worker's) and exposed no CDP port; that
+simulator was left running, mine was closed. NOT removed: the voice-only Markets helpers that are now unreachable
+from the app (`markets-desk.ts` lookupSpoken, spokenPreferredProvider, stockSourceConfigured, stockVocabulary,
+recordStockOpen; `markets-voice-directory.ts`; `openMarketSecurity`'s `lookup` parameter in `main.ts`): Markets files
+and tests (stock-lookup-primary, markets-lookup) still exercise them, so their removal belongs to a Markets task.
+Open for Eugene: decision 1 says Jarvis never calls an LLM or a paid AI, but the Understanding choices still include
+Ollama (local LLM), OpenRouter `openai/gpt-4.1-nano` and Jev Router (paid); all are constrained to the closed list and
+return no free text. The 440 ms end and 2.5 s cap are reasoned, not measured (phase 4). Bridge code changed; the
+coordinator owns beta, push and bridge restart.
+Second coordinator request, same worker (Eugene: an idle label reading like "Jarvis listening" made people say a
+navigation word without the wake word): idle shows **Standby · say Hey Jarvis** (`wakeStandby`), else **Jarvis
+standby** (`wakeStandbyShort`), never "[Hey Jarvis]" or "Jarvis" alone (`standbyForRoom` in
+`app/src/wake-targets.ts`, HUD panels, Prism, band); awake **Jarvis: say a command** (`wakeAwake`; HUD panels keep
+"JARVIS Say a command"); follow-up **Next command? 8s** (`wakeFollowNext`); `wakeListening` removed; nine languages
+(ko full form shortened to fit 280 px). Native text-page slot widened to 144 px (x 216-360, was 230-346) and the
+pixel slot to 17 cells, so the short label fits in every language. Six HUD goldens regenerated (`npm run
+golden:update`; prism-chassis and rain-archive actuals viewed before). Tests: no idle or follow-up label in any
+language matches that language's word for listening; full then short fallback; widths. Full suite after: 2,333
+pass, 2 skipped, 0 fail; tsc clean; app build passed.
+
+2026-12-16 UTC worker jarvis-popup-spike (Codex GPT-6.2 Sol). [Popup spike](jarvis-popup-spike.md)
+records 20 official G2 simulator screenshots and a standalone developer-QR hardware test. A premounted
+native border is visible while empty and underlying text shows through. An unwritten image and empty
+borderless text preserved the baseline. Black Gray8 hid all underlying text in the rectangle. A transparent
+PNG was acknowledged but remained black. Rebuilding restored the native baseline exactly. A centered
+276 × 96 pixel popup took four writes and 52.9 ms median per refresh. The same box inside one tile took
+one write and 11.0 ms. Both restored pixel for pixel without a rebuild. The panel-level diagnostic fills
+all 12 container slots. Four-tile pages fill the image limit. The fixture and QR passed loopback checks.
+Phone LAN access and the physical G2 check are open. Work was confined to the fixture, report and work log.
+
+2026-12-16 UTC beta 1.0.388 (bridge 1.0.388): merged workers jarvis-speed (Claude Opus, 59d6687f) and watch-hello (Codex GPT-6.2 Sol, 9e2f36dd). jarvis-speed: end-of-speech 640 ms after 1.2 s of speech, 7 s cap, resumable end; spoken source parsed; back/exit/close/cancel everywhere; root cause of 'what is the price of Bitcoin' opening a Claude workspace session: no question form in the grammar, no Markets choice in Understanding, and FALLBACK_CHAT sent at once; now MARKETS_LOOKUP and AI Chat only on 'ask Claude' or a glasses confirm. Per-command timing line in the bridge log. watch-hello: hello flags publicPhotos, inlinePhotos, voiceNotes; Garmin watch docs. Open: 640 ms and 1.2 s are reasoned, not measured; his G2 check; his Voice to text was Local CPU, not GPU.
+
+2026-12-16 UTC worker watch-hello (Codex GPT-6.2-sol, `task_373300bae909`). Watch hello now reports `publicPhotos`,
+`inlinePhotos` and `voiceNotes` using Beeper access, FFmpeg, the running public image listener and FunASR setup as
+applicable. The private host gate and watch key handling retain their existing behavior. `README.md` and
+`docs/watch-api.md` cover private HTTPS setup and the single active watch key. The Windows and macOS self-host
+instructions run the bridge from the source folder. Verified watch-key creation, status and revocation in an
+extracted source archive without Git metadata. One authenticated, read-only request through the private host
+returned HTTP 200 from bridge 1.0.387 with Coding, Chat and dictation enabled. That release predates the new flags.
+TypeScript and the app build passed. The full suite had 2,331 passes, 2 skips and 0 failures. The optional phone
+Settings row was skipped to keep the change in the watch API and setup docs. Bridge code changed. The coordinator
+owns beta, push and bridge restart.
+2026-12-16 UTC worker jarvis-speed (Claude Opus 5.5, task `task_d333b579abbd`), branch `eugene8080/jarvis-speed`, not
+released. Eugene (beta 1.0.386 on the G2): long commands ("stock chart for google on bloomberg") need 5-6 tries; no
+voice exit from the voice commands page. Evidence, read-only, from the main checkout's `.local/custom-output.log`
+(bridge 1.0.386, started 2026-12-16 05:18 UTC, last line 08:40 UTC; the log has no timestamps, so per-stage times for
+these attempts cannot be read from it):
+
+| Wake session (log line) | Transcript and what followed | Stage that failed |
+| --- | --- | --- |
+| 55 (2104) | "Open the stock chart for..." → ask-company; reply "Book." → Bloomberg search [Book] 53 rows in 2,385 ms; Jev names=14 → ask-company again | capture: ended in the pause before the name (480 ms end-of-speech); reply: onset clipped "Facebook" to "Book" (160 ms pre-roll) |
+| 94 (3578) | "Stock chart on Google from Bloomberg." → [Alphabet] 26 rows in 1,894 ms → GOOGL US Equity chosen; intraday 2,097 ms; company page 18,284 ms | none: first-time success; the company pages are the slow part |
+| 100 (3842) | "Open the stock page for" → ask-company | capture: cut before the name |
+| 59, 60, 77-79, 87-93, 95-99, 101 | no Stock line; 2 to 11 speech-to-text requests each | unknown: the app logged no transcript or timing for non-stock commands (seven wakes in a row, 87-93, end in the success at 94) |
+
+Speech-to-text was local Whisper on the CPU (`local-cloud task=voice choice=local-cpu`), 272 to 459 ms a request, not
+the GPU. Ruled out: the parser ("Stock chart for Google on Bloomberg." already gave query Google, source bloomberg);
+no Jev busy or timeout line. Not ruled out for the unlogged wakes: the 4 s capture cap (the app and the bridge both cut
+at 4 s from the wake word, cue time included). Changed: bridge end-of-speech 640 ms once speech has lasted 1.2 s (480
+ms before that); capture cap 7 s in app and bridge; follow-up pre-roll 400 ms; the bridge keeps counting after an end
+and marks it `resume`, and the app holds an end for up to 1.2 s when its transcript stops on an unfinished word or
+"..." (`wakeNeedsMore`), reusing that transcript as the final; parser: sources after with/using/via/in/through, the
+Blumberg and "12 data" spellings, a cut-off source preposition dropped, lead-ins ("I want", "Can I see", "Give me"),
+"open the X" / "go to X" as "open X"; glasses captions "Looking up on <source>…" and "Understanding…" (new keys
+`wakeStockLooking`, `wakeIntentThinking`, nine languages); back also answers exit, close, cancel, close this, exit this,
+go out, and the voice commands page shows "back · exit"; the '?' page's leave returns its page change and a spoken back
+waits up to 3 s for a page that loads after its handler returns (from a module list it reported "Could not run
+command" while the list loaded); one timing line per command in the bridge log (`[app] Hey Jarvis <command> total=…
+<stage>=… words=N`; the phone's diagnostics copy has the transcript instead, as the bridge does not log transcripts,
+store/privacy-and-terms.md; docs/voice-commands.md "Long commands"). Priority bug from Eugene on beta 1.0.387 ("what
+is the price of Bitcoin" opened the Claude workspace and started a session): the restarted bridge's log shows wake
+session=2, two local-CPU transcriptions, no Stock line, then POST /api/ai/chats and `[ai] claude-workspace ...
+mode=fits`. Cause: the grammar read "price of X" only at the start of a sentence; the Understanding choices had no
+Markets option, so FALLBACK_CHAT was the only fit; a high-scoring FALLBACK_CHAT sent at once when "Send unmatched
+questions to AI Chat" was on. Fixed: question forms ("what is / what's / tell me the price of X", "how is X doing",
+"how much is X") are Markets lookups in the grammar; Understanding is offered MARKETS_LOOKUP whenever Markets is a
+module (the name is the sentence minus question and command words, `marketLookupFromSentence`); FALLBACK_CHAT never
+sends by itself: the glasses ask "Send to AI Chat?" (new key `wakeIntentChatConfirm`, nine languages) unless the
+sentence names the AI ("ask Claude …", `explicitAiRequest`), which skips Understanding. store/privacy-and-terms.md says
+so. Round trips (coordinator's TypeSafe note): "stock chart for google on bloomberg" makes 0 Understanding calls
+before the lookup and at most 1 after it (security, market, names_company and asset_class in one request), before and
+after this change; an unmatched sentence makes 1 command call before and after; no voice path made two Understanding
+calls, so none was merged. Checks: tsc, app build, new
+`tests/jarvis-long-commands.test.mjs` (12: the logged transcripts replayed through `wakeNeedsMore` and the parser, the
+bridge endpoint at 480/640 ms and 7 s, a held end that moves, hold expiry, no hold for a complete command or an old
+bridge, the timing line), updated wake-word and voice-commands tests; full suite 2,345 tests: 2,342 pass, 2 skipped, 1 fail (tests/jev-intent.test.mjs expected the Jev choice list without the new MARKETS_LOOKUP; expectation updated, that file and tests/voice-intent.test.mjs then 12 of 12), new UI test "Jarvis never starts an AI Chat session unasked" (price questions start no session and make no Understanding call; "Ask Claude ..." sends without one; a 98% FALLBACK_CHAT shows "Send to AI Chat?" and sends only after a tap). Simulator (wake-word
+fixture, demo data, `scripts/check-voice-exit-simulator.mjs`, new): "open coding" → "voice commands" → "exit" / "close"
+/ "go back" each returned to the Coding list identical to the capture before (mean difference 0.00 against 9.93 for the
+commands page). bridge/ changed (`bridge/wake-word.mjs`): the release needs BRIDGE_VERSION and a bridge restart; the
+app holds only with a bridge that sends `resume`. Not done: no beta, push or bridge restart (brief); no live G2 or
+real-voice check (the hold and the 640 ms end are tuned on reasoning and the two logged cut-offs, not measured on his
+voice); the old-code simulator run that would show the back failure before the fix was not made; the 18 s Bloomberg
+company page after a spoken chart is not changed (Markets, out of this task's area); "Hey Jarvis" commands remain
+English-only, so the exit words are English in every language.
+
+2026-12-16 UTC beta 1.0.387 (bridge 1.0.387): merged workers asset-classes (Claude Opus, 869f705c), reader-video (Claude Opus, d946a9b7, docs only) and agent-explainer (Gemini 4 Neon, 377524ce, docs only). asset-classes: lookup across every asset class from provider metadata (Bloomberg unfiltered search, Twelve Data instrument_type, FMP exchange), one class module drives collapse, company view and price digits; asset_class Understanding question; worker live Bloomberg: bitcoin XBTUSD Curncy, ether XETUSD Curncy, gold XAUUSD Curncy, S&P 500 SPX Index, Google GOOGL US. Open: Twelve Data/FMP fixture-tested only; FMP cannot mark ETFs; XAU shows XAU as currency; phone Add choice buttons had no design pass; his G2 check.
+
+2026-12-16 UTC worker asset-classes (Claude Opus 5.5, task `task_8094ccd8dc56`), branch `eugene8080/asset-classes`, not
+released. Eugene (2026-12-15) asked how to find Bitcoin or Ether in Markets and ruled out hand-made name → symbol tables.
+Every lookup row now carries one asset class (equity, etf, fund, index, fx, crypto, commodity, bond, other) taken only
+from provider metadata (`app/src/markets-asset-class.ts`): Bloomberg yellow key + SECURITY_TYP/TYP2 + CRNCY/BASE_CRNCY
+(values read live on the Terminal: XBTUSD Curncy CROSS/CRYPTO base XBT; XAU Curncy SPOT, crncy XAU; SPX Index Equity
+Index; CT10 Govt US GOVERNMENT/Note; SPY ETP/Mutual Fund), Twelve Data `instrument_type`, FMP's `exchange` (CRYPTO,
+FOREX, COMMODITY, INDEX); ISO 4217 metal codes make a pair a commodity. Bloomberg search: no yellow-key filter, 100
+rows (unfiltered, Facebook kept 75 equity rows of 100 against 25 of 50), two BDPs of 50, custom `.` indices and
+`<corp>` aggregate rows dropped. Twelve Data and FMP keep every instrument type. Ranking rules in one place
+(`markets-lookup.ts` `scoredMarketMatches` / `collapseByClass`): issuer collapse for listed classes only (Bloomberg
+gives all crosses company 305221), one pair per base (USD quote, spot before futures), trackers found by name below
+the instrument and out of the candidates, pair base name ("Bitcoin / …") an exact match, ordered spoken words above
+run-together substrings, guessed lowercase tickers ("gold") compete with names; FMP/Twelve rows collapse per issuer
+name when the issuer trades in the home market (the lookup-full open item). Understanding: an `asset_class` choice
+(classes present + UNSPECIFIED) in the same request as security/market/names_company for Jev, Ollama and OpenRouter;
+labels carry the class; ids stay STOCK_n; `names_company` keeps its key, broadened to any instrument. The answer
+narrows the candidates; a market answer applies only to listed securities. Display: company view for equity only;
+price digits by class (Bitcoin 44,281.53, EURUSD 1.0842, index 2 dp); the app remembers each opened or added
+symbol's class (localStorage, 400). Spoken forms: "price of X", "quote for X", "open X" (verb open, one or two words,
+not an app screen). Phone Add runs the same lookup for anything not in a provider's symbol form (one match added,
+several as up to 3 buttons, none adds the text; new i18n key `marketsAddPick`, nine languages). Live, read-only,
+sequential through the worktree worker (1.4 to 4.4 s each): bitcoin → XBTUSD Curncy; ether → XETUSD Curncy; gold →
+XAUUSD Curncy (Gold.com and Goldman Sachs stay candidates); euro dollar → EURUSD Curncy; S&P 500 → SPX Index; SPY →
+SPY US Equity; Google → GOOGL US; Facebook → META US (inferred, asks); Google Swiss → GOOGL SW; US 10 year treasury
+→ two treasury-spread indices shortlisted, CT10 Govt among the candidates. Live Jev (the bridge's TypeSafe key, the
+worktree's `bridge/jev-intent.mjs` called directly because the running bridge lacks asset_class; 4 calls): price of
+bitcoin → XBTUSD crypto 99; chart for gold → XAUUSD commodity 80; Google → GOOGL US 88 (one class, no class
+question); US 10 year treasury → CT10 Govt 38, class bond, market US, which exposed and fixed a market re-search for a
+venue-less bond (UI test added). Bloomberg intraday charts opened live for XBTUSD, XETUSD, XAU, EURUSD, SPX, CT10.
+Checks: tsc, app build, full suite 2,331 tests, 2,329 pass, 2 skipped, 0 fail; new tests/markets-asset-classes.test.mjs
+(12) with tests/fixtures/bloomberg-lookup-asset-classes.json (recorded live, public instruments). bridge/ changed
+(markets-bloomberg.py and .mjs, jev-intent.mjs, voice-intent.mjs): the release needs BRIDGE_VERSION and a bridge restart.
+Not done: no beta, push or bridge restart (brief); Twelve Data and FMP paths fixture-tested only (keys on the phone);
+FMP and Twelve Data intraday charts for crypto not checked live; FMP search does not tell ETFs apart (they rank as
+equity); `XAU Curncy` shows "XAU" as its currency because Bloomberg's SPOT rows put the priced asset in CRNCY (open);
+the phone Add choice buttons are plain buttons with no design pass and no phone preview; "US 10 year treasury" without Understanding offers the
+spread indices, not CT10 Govt.
+
+2026-12-16 UTC worker reader-video (Claude Opus 5.5, task `task_9aa55923feef`), branch `eugene8080/reader-video`, docs and
+scripts only, not rendered. Wrote `docs/video/storyboard-reader.md` (16:9 tour R01-R17, 2:35 planned; 9:16 Short S1-S8,
+52 s; Phase A stills and Phase B capture/render shot plan with source, data and S/M/L size per shot) and
+`docs/video/narration-reader.md` (17 lines, each at most 2.3 words a second, checked by count; captions and note lines).
+Every step checked at tag `v1.0.300`: Clipped / Feed / PC Library tabs, preload, `j`/`k` next document, Contents,
+Keep on phone, Location row, airplane-mode Reader, Send to a chat. Left out as beta-only: the Metered tab, the Paused
+state, Reddit feeds. Found: Send to a chat has no comment field (1.0.300 and main); the tour adds the comment as a
+Messaging voice reply. Ran Ask AI once on the local Ollama model `qwen4-35b-a3b-ctx128k` through the bridge's AI Chat code
+(`scripts/video-reader-ask.mjs`, new): Holmes, whole EPUB (581,185 characters, over the window, long-document path
+`mode=relevant`), *In "The Red-Headed League", how did Holmes solve the crime?*, answered in 127 s, four correct steps
+and one misattributed detail. Invented annual report (`scripts/video-reader-report.py`, new: Contoso Optics, figures
+computed so the statements tie): at Effort Default it failed twice with `answer too long` (the model's thinking counts
+against the 4,096-token answer cap, bridge/ai-engines.mjs, the same at `v1.0.300`); at Effort Off it answered in 8 s,
+figures right except "inventory nearly doubled" (+49 %). Answers cached in this worktree's `.local/store-assets/reader/`
+(gitignored); quotes in the storyboard. Not done: no capture, render, narration audio (no ElevenLabs credits spent),
+upload, beta or push (brief); the offline capture recipe (stop the fixture after the phone sync) is untried. Open for
+Eugene: story, PDF choice, narrated or music, Short 9:16 or 16:9, and whether the Default-effort failure is fixed first.
+2026-12-16 UTC worker agent-explainer (Antigravity Gemini 4 Neon, task `task_96d111b226db`, branch `eugene8080/agent-explainer`, docs-only, NOT merged). Wrote standalone HTML explainer `docs/explainers/jarvis-agent-routing.html` (inline CSS and five inline SVG diagrams, zero external fonts/scripts/CDNs, responsive phone/desktop, light/dark, clearly marked as a PLANNED design with nothing built yet) explaining the proposed Jev fast router + Jarvis Agent + HUD Desk MCP architecture: (1) what MCP is (`bridge/ai-mail-mcp.mjs` built today vs proposed `markets_lookup`/`markets_open`/`markets_watchlist`/Reader/News tools); (2) today's path vs proposed path walking through `"I want to see the stock chart for Facebok"` with G2 glasses frames at each step; (3) the three-gate router decision diagram and five worked examples (Google/Google Swiss, Facebok typo, cut-off `"for me"`, `"what moved my watchlist today"`, explicit `"Ask Jarvis"`); (4) cost and latency table, side-by-side bar chart, token-size measurements from `bridge/ai-mail.mjs` (4 mail tools = 2,149 chars / ~540 tokens; 10 proposed HUD tools = 3,929 chars / ~980 tokens; sample 3-question Jev stock call = 1,932 chars / ~480 tokens), explicit arithmetic, and a 30 commands/day (80% fast / 20% agent) monthly comparison; (5) benefits and risks side by side; (6) build order and G2 glasses previews. Prices verified 2026-12-16 UTC against `https://openrouter.ai/api/v1/models` (`openai/gpt-4.1-nano` $0.10/$0.40, `anthropic/claude-haiku-5.5` $0.10/$0.50, `deepseek/deepseek-chat` $0.2574/$1.0287, `google/gemini-3.5-flash-lite` $0.30/$2.50, `openai/gpt-4.1-mini` $0.40/$1.60, `anthropic/claude-sonnet-5.5` $2.00/$10.00 per 1M tokens; `typesafe/jev-router` variable), `https://typesafe.ai/pricing` ($0.042/1M input, $0 output), and repo docs (`docs/voice-commands.md`, `docs/markets.md`, `docs/local-cloud-ai.md`). Checked: validated HTML with `linkedom` (0 scripts, 0 external links/images, 5 inline SVGs), rendered all five SVGs to PNG via repo `sharp` and inspected them visually (fixed spacing on `svg-proposed` and `svg-router`), sent `svg-router.png` preview to Eugene's Telegram. No headless browser screenshot of the full page was taken (validated via `linkedom` + `sharp` SVG rendering instead). `agy usage` stayed at 8% weekly Gemini remaining. Not done: no app/ or bridge/ changes, no beta, push, or bridge restart.
+
+2026-12-15 UTC beta 1.0.386 (bridge 1.0.386): merged worker stock-lookup-3 (Claude Opus, 325c9c63): Bloomberg lookup reads 50 rows plus one BDP, keeps shares only, one listing per company (primary, or the watchlist market, else US); Understanding asks security, market and names_company in one request; command words alone ask Which company. Root cause: the app ranking (exact-issuer preference picked Tradegate lines; Meta dropped for not containing facebook), not speech-to-text or Jev. Open: his G2 check.
+
+2026-12-15 UTC worker stock-lookup-3 (Claude Opus 5.5, task `task_1c93b8b20401`), branch `eugene8080/stock-lookup-3`,
+not released. Cause, from the live Terminal (read-only, one lookup at a time): the search already ranks GOOGL US first for
+"Alphabet" and META US first for "Facebook". The app's name ranking lost them. "Alphabet Inc (Tradegate)" scored as an
+exact issuer match, and "Meta Platforms" does not contain "facebook", so only the leveraged ETPs were left. Speech to text
+was not the break. Fix: the Bloomberg worker reads 50 rows and describes them with one BDP (SECURITY_TYP, SECURITY_TYP2,
+ID_BB_COMPANY, EQY_PRIM_SECURITY_TICKER, EQY_PRIM_SECURITY_COMP_EXCH, COMPOSITE_EXCH_CODE; each checked with
+FieldInfoRequest). The app keeps shares only and keeps one listing per company: the primary listing, or the line in the
+watchlist's dominant market (else US). A spoken market searches "name + code" ("Google Swiss" → [Alphabet SW] → GOOGL
+SW). A provider-ranked name mismatch is marked inferred and never opens unasked. A command-words-only query ("Open the
+stock chart for") asks "Which company?". Understanding sends one request with three questions: `security` over up to 30
+collapsed candidates, `market` (14 markets + UNSPECIFIED) and `names_company` (Jev Noul). Ollama and OpenRouter get the
+same questions as three JSON fields. Stock decision lines add market=, names= and candidates=. Live replay through the
+worktree worker and ranking: Google → GOOGL US, Facebook → META US (inferred, asks yes), Alphabet → GOOGL US, "for me"
+→ asks with no lookup, Google Swiss → GOOGL SW, Alphabet US → GOOGL US; 1.3 to 2.8 s per lookup. Checks: tsc, app build,
+full suite 2,315 pass / 2 skipped / 0 fail; new tests/stock-lookup-primary.test.mjs and a UI test. bridge/ changed
+(markets-bloomberg.py and .mjs, jev-intent.mjs, voice-intent.mjs), so the release needs BRIDGE_VERSION and a bridge
+restart. Not done: no beta, push or bridge restart (brief); FMP and Twelve Data not collapsed because their search rows
+carry no company id; live Jev not called (no TypeSafe key used).
+
+2026-12-15 UTC beta 1.0.385 (bridge 1.0.385): merged worker or-voice (Antigravity Gemini 4 Neon, 3269b1b3): OpenRouter voice-to-text has its own audio model (default google/gemini-3.5-flash-lite), picker from the OpenRouter audio catalog; key stays on the PC. Same day: GPU Whisper installed on the bridge PC (large-v3-turbo q5_0 + whisper.cpp b5907 CUDA 12.4 build in .local/voice/bin; CPU build kept in bin-cpu-b5454; jfk.wav 0.8 s total on the RTX 5090 after a one-off 45 s first run). Open: his live OpenRouter voice check.
+
+2026-12-16 UTC worker or-voice (Antigravity Gemini 4 Neon, task `task_46060f5d6229`, NOT merged). Gave **Settings → Local or cloud AI → Voice to text → Cloud · OpenRouter** its own `voiceOpenRouterModel` setting (`bridge/local-cloud-ai.mjs`, `bridge/openrouter-models.mjs`, `bridge/ai-chat.mjs`, `bridge/local-cloud-dispatch.mjs`, `bridge/server.mjs`), independent of AI Chat's chat model so a text-only chat model such as `deepseek/deepseek-chat` no longer greys out OpenRouter voice. Default model (checked 2026-12-16 UTC against `https://openrouter.ai/api/v1/models`, filtered for `audio` in `architecture.input_modalities` and excluding `:batch`, meta-routers, and music generation): `google/gemini-3.5-flash-lite` ($0.30/M audio input, $0.30/M text input, $2.50/M output). Kept the existing PC-bridge trust model: the OpenRouter API key remains stored on the bridge PC via AI Chat (`ai.credential('openrouter')`), is never sent by the phone in `/api/local-cloud-ai` or `/api/transcribe`, and is never logged or returned in API payloads. Availability now requires only the saved OpenRouter key and an audio-capable voice model (updated bridge reason text no longer blames AI Chat's model). Confirmed Hey Jarvis watchlist/command hints reach OpenRouter's transcription prompt (`Possible vocabulary, only when heard: ...`) and added Japanese prompt handling to match Gemini. Phone UI (`app/src/phone-local-cloud-ai.ts`, `app/src/api.ts`, `app/src/phone.ts`, `app/index.html`) shows a compact nested **Audio model** picker under **Voice to text** when **Cloud · OpenRouter** is selected (cached audio-capable OpenRouter models plus default, concise closed-row text, 44 px target), localized in all nine languages (`app/src/i18n/*.ts`), and reloads Local or cloud AI after AI Chat key edits. Updated `docs/local-cloud-ai.md` and `docs/voice-commands.md`. Sent 390 px dark-theme phone preview (`docOverflow: false`, `pickHeight: 44`, `rowVClipped: false`) to Eugene's Telegram. Checked: `npx --prefix app tsc -p app --noEmit` (clean), `npm --prefix app run build` (clean), full suite `node --test --test-concurrency=4 --test-timeout=120000 tests/*.test.mjs` (2,313 tests: 2,311 pass, 0 fail, 2 skipped), and post-merge (`main` `074c6ee3`) `tsc`, build, and 51 focused tests (`local-cloud-ai` 22/22 including fake OpenRouter bridge & phone UI tests, `phone-style`, `store-features`, `session-list`) all passing. Bridge files changed (`bridge/`). Not done: live paid OpenRouter transcription check (no key in test env), coordinator merge, beta release, push, or bridge restart.
+
+2026-12-15 UTC beta 1.0.384 (bridge 1.0.384): merged worker jev-openrouter (Codex GPT-6.2 Sol, f6cd2118: Understanding provider TypeSafe Jev via the AI Chat OpenRouter key, typesafe/jev-router since jev-latest returned 404; provider and score on the glasses; Last result line; bridge returns failure reasons) and worker lookup-full (Claude Opus, 82d7803c: spoken lookups open the full company view; chart starts on page 1, page on the overview). Open: his G2 checks; live phone Jev unverified (no key in the test env).
+
+2026-12-15 UTC beta 1.0.383 (app only, bridge 1.0.381): worker power-menu (Codex GPT-6.2 Sol, 0c33d3e9) merged: Detect power level from the HUD long-press menu starts after the foreground repaint (400 ms fallback), so the menu return no longer wipes it. Open: his G2 check.
+2026-12-16 UTC worker jev-openrouter (Codex GPT-6.2 Sol, task `task_4b55345056a2`). **Hey Jarvis → Understanding**
+offers **TypeSafe Jev (OpenRouter, phone)** even without a PC. It uses the OpenRouter key saved under **AI Chat → On this phone**
+and shares the phone classifier’s strict JSON, thresholds, confirmations, fallback and stock-call diagnostics.
+OpenRouter lists `typesafe/jev-router` with structured-output support and variable pricing. The public endpoint for
+`typesafe/jev-latest` returned 404. Localized the option and linked pricing note in all nine languages. The 390 px
+phone preview from the merged worktree was sent to Telegram. The expanded scope adds provider and score to the
+glasses result, scores to confirmation rows, and a session-only **Last result** with heard text and the top two
+choices or a failure reason. The bridge now returns safe Jev and Ollama failure codes and HTTP statuses. TypeScript,
+the production build, 13 focused app and bridge tests, and doctor with the existing Whisper assets passed. The full
+suite on `68c85ed0`, incorporating `main` at `a3880dc7`, passed 2,306 tests with two skipped and zero failures.
+Live phone Jev checks remain open because the benchmark environment has no OpenRouter key. The confidence
+diagnostics change the bridge. Release and deployment stay with the coordinator.
+
+2026-12-16 UTC worker power-menu (Codex GPT-6.2 Sol, task `task_58d7258327fc`). Detect power level now waits
+for the HUD foreground repaint to finish. A 400 ms fallback handles a missing foreground-enter event, and a
+late enter for the same return keeps the scan on its acknowledged page. Regression cases cover click and
+foreground enter in both orders, an enter after the fallback, the keyboard action list, and the voice path.
+The official G2 simulator 0.9.5 on Sodium Port emitted foreground enter, menu click 1605, then foreground exit
+about 247 ms later, with no second enter. The three black-flattened captures sent to Telegram show the scan at
+about 2 s and 6 s and the final lock at 10 s. The simulator also showed the hold and return to standby. TypeScript,
+the linked production build, and eight focused controller cases passed. The full suite passed 2,302 tests with
+two skipped and zero failures. The local private fixture was adapted to deliver a foreground enter or advance
+the fallback before asserting on the scan. Physical G2 event order and playback remain open for Eugene.
+App-only change. Beta delivery and integration are with the coordinator.
+
+2026-12-15 UTC worker lookup-full (Claude Opus 5.5, task `task_99a259010068`, NOT merged). Eugene on beta 1.0.382 (real G2, Bloomberg): a spoken "stock chart for Google" opened only the quote and chart pages, not the 9-10 pages a watchlist pick opens. Cause: `openMarketSecurity` in `app/src/main.ts` skipped the company view when the lookup view was `chart`. Now a spoken lookup opens exactly what a watchlist pick opens (same reads, same provider rules); only the start page differs: "chart" keeps the watchlist's first page (the price chart), "page" or no such word starts at the company overview. A source without company data still opens the quote and chart detail. Add to watchlist and the stock-lookup-2 source priority and consent rules are unchanged. `docs/voice-commands.md` states the new rule (the glasses' voice-command page 2 had no chart rule to change). Tests: three new UI tests in `tests/ui.test.mjs` (Bloomberg fake with company data: same read and page count as the watchlist pick, chart starts page 1, page starts at the overview; Bloomberg fake with `company: false`: detail unchanged; FMP fake: company view with the watchlist page count, chart first); the two company cases fail on the old code. Checked: `tsc --noEmit` clean, app build, full suite 2302 tests, 2300 pass, 0 fail, 2 skipped. Official G2 simulator (wake-word fixture, Demo data, named Orca terminals, closed after): "bring me the stock chart for R L C D" opened Pg1/10 on the chart, "stock page for RLCD US Equity" Pg2/10 on the overview; the capture went to Telegram. Found: the Settings wake status now reads "[Hey Jarvis] to wake..." in standby, so `scripts/check-wake-word-simulator.mjs` waiting for the exact text "Listening" no longer passes its first step (not changed here). bridge/ not changed. Not done: coordinator merge, beta, push, G2 check.
+
+2026-12-15 UTC beta 1.0.382 (app only, bridge 1.0.381): worker sodium-band (Antigravity Gemini 4 Neon, e7f5e485; private 77b4e2a) merged: waiting caption [Hey Jarvis] to wake... on all 11 styles (nine languages), Sodium Port/Visor mini standby globe that expands on wake, Detect power level as row 2 of the HUD long-press menu, two-column HUD style picker. Open: his G2 check.
+
+2026-12-15 UTC beta 1.0.381 (bridge 1.0.381): worker stock-lookup-2 (Codex GPT-6.2 Sol, 4746e25c) merged: glued exchange codes repaired (live Bloomberg: googus -> GOOG US Equity), the selected Markets source always wins (another source only with consent), phonetic name matching and Whisper hints from the watchlist, guided numbered choice, Understanding provider picks among candidates; generated-speech ranking 14/22 -> 21/22. Bridge restarted. Open: Eugene's G2 voice check.
+2026-12-15 UTC worker hud-followups (Antigravity Gemini 4 Neon, task `task_42da74af5422`, NOT merged). Delivered four HUD and Jarvis follow-ups on merged `main` (`2882102f`) plus the private styles library (`77b4e2a`): (1) added a mini spinning geodesic standby sphere (`3000 ms` idle cadence, `0` idle writes when `Animate idle Jarvis mark` is off, immediate `sendImmediate` on slow-idle vertical rail swipes, and smooth expand/shrink transitions via `idleFrameMs` / `closeSteps` / `replaceAt` hooks in `app/src/hud-home/styles/private-registry.ts`, `app/src/hud-home/styles/jarvis-panel.ts`, and `app/src/main.ts`); (2) updated the waiting-state Jarvis caption across all 11 HUD styles, native/pixel lists, reader status slots, and phone status (`wakeStandby` in all 9 languages under `app/src/i18n/*.ts` + `app/index.html`, keeping `"[Hey Jarvis]"` untranslated and shortening cleanly to `"[Hey Jarvis]"` where tight, while keeping listening/live wording strictly for post-wake states); (3) put `"Detect power level"` (`hudDetectPowerLevel`, 9 languages, `<= 24 B` UTF-8) first in `hudMenu()` (G2 Row 2 after OS `"Display off"`) and enabled the ~10 s power-level animation + 3 s lock + tap-to-dismiss across all 11 HUD styles; (4) switched the 11-style HUD picker to a two-column layout (`body` left 6 + `body-right` right 5, zero overflow across Native, pixel Menu fonts, and phone preview taps). Sent both the 10-panel pixel mock-up board and the 10-panel official G2 Simulator 0.9.5 capture board to Telegram (live 69-frame power-level run sent `69/69` frames, `0` dropped, `9.89 s` = `6.98 fps`, `10.1 ms` median write, `0` right-band writes, `0` outside pixels, pixel-aligned 2-col native picker). Checked on `2882102f`: `tsc --noEmit`, linked (`HUD_PRIVATE_STYLES=1`) and public (`HUD_PRIVATE_STYLES=0`, `0` private matches) Vite builds, unit tests (`112/112` linked, `53/53` public; `67/67` + `8/8` post-merge), and UI tests (`82/82` linked, `9/9` public; `9/9` + `4/4` post-merge). Not done: physical G2 check, coordinator merge, git push, beta upload, and bridge restart.
+
+2026-12-15 UTC worker stock-lookup-2 (Codex GPT-6.2 Sol, task `task_c38e3a70b491`). Jarvis now checks the
+selected Markets source first, repairs verified ticker and market joins such as `googus`, and can accept a spoken
+source override or ask a follow-up question. The watchlist, recent opens and a monthly on-demand phone directory help
+rank company names and ticker spellings. A fallback listing is opened through the preferred source when it verifies
+there. The glasses ask before opening on another source. For close listings, the configured Understanding provider
+can choose from up to 12 verified candidates. An uncertain or rejected choice leaves the numbered picker. The
+paired bridge logs lookup decisions and counts Understanding calls without including credentials.
+
+Live, read-only Bloomberg returned GOOG and GOOGL for the repaired query. The resolver selected `GOOG US Equity`.
+In 22 stock-command clips from two Windows voices decoded by CPU Whisper base.en, the previous lookup put the
+intended listing first on 14 clips, vocabulary alone on 17, and vocabulary plus the new resolver on 21. The clipped
+AVAV cases offered confirmation. One Tencent clip was transcribed as “your consent” and remained unresolved.
+The app integration test verified the “Which company?” prompt and the Bloomberg-to-Twelve Data consent before any
+Twelve Data quote request. Fake Ollama, Jev and OpenRouter verified the bounded stock Choice and score handling.
+TypeScript, the production app build and doctor passed. The full suite on merged main (`9105cc84`) passed 2,295
+tests with two skipped and zero failures. The added glasses integration test passed in a separate targeted run.
+Open: physical G2 speech and live Understanding checks. Bridge code changed. Beta delivery, push and bridge
+restart are with the coordinator.
+
 2026-12-15 UTC beta 1.0.380 (bridge 1.0.380): worker codex-workspace (Claude Opus) merged: Codex (workspace) engine with the same folder, mail and draft tools over the bridge MCP, Run code setting and scratch sweep; the Engine menu switches a workspace chat between Claude and Codex, carrying missed turns (60,000 characters) and a folder listing. Codex has no refusal hook, so the sweep runs on every Codex turn in a synced folder. Bridge restarted. Open: Eugene's live switch check.
 
 2026-12-15 UTC worker codex-workspace (Claude Opus 5.5, task `task_7519592de03c`, NOT merged). Added **Codex (workspace)** (`codex-workspace`): the installed Codex CLI (checked against codex-cli 0.177.4 help and binary strings, no live run) in the chat's working folder, `codex exec --json` then `codex exec resume <thread id>`, prompt on stdin. Sandbox `workspace-write` with only the scratch as an extra writable root, network only with Run code and skills, `approval_policy=never`, `--ignore-user-config` and `--ignore-rules` (the user's `[windows] sandbox` level is passed on), hooks off, `mcp_servers={}` plus the bridge mail server with the per-turn secret in `HUD_MAIL_MCP_TOKEN`, rules as `developer_instructions`, `AGENTS.md` or `CLAUDE.md` for folder rules. Scratch `<TEMP>\codex\workspace\<key>\scratchpad` (engineScratch); no refusal hook for Codex (its hooks need trust and would load the user's global hooks.json), so the after-turn MOVE sweep runs on every Codex turn in a synced folder, also with code off. Shared Settings (working folder, Run code) on both phone cards; new strings in nine languages. Switching: a chat keeps one folder; `claudeWorkspace` and `codexWorkspace` keep their own session ids and `historyCount`; an engine that missed turns gets them (newest first, 60,000-character bound) plus a listing of the folder's documents. Chat files lists both session files. Mail `save_attachment` and draft attachments work for both workspace engines. Docs: docs/ai-chat.md 'Codex (workspace) and switching mid-chat'. Checked: tests/ai-codex-workspace.test.mjs (9 tests, fake CLIs: args, scratch, sweep, MCP wiring, failure mapping, switch Claude -> Codex -> Codex -> Claude), full `npm test` 2,288 pass, 0 fail, 2 skipped; `tsc --noEmit` and the app build pass. Bridge files changed. Not done: no live Codex or Claude run (Eugene's check: switch a workspace chat both ways and confirm Chat files shows both sessions and one folder); not checked whether `codex exec resume` re-emits `thread.started` (the bridge accepts either); no beta, push or bridge restart.

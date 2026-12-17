@@ -3,6 +3,7 @@
 // opens the document on the glasses, Refresh reads at once, and the card reads again every 20 s
 // (3 s while one converts). Synthetic documents; the bridge and the glasses are stubbed deps.
 import test from 'node:test';
+import * as cachePolicy from '../app/src/markets-cache-policy.mjs';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
@@ -30,7 +31,7 @@ function phoneModule(document, timers, fakeApi = {}, navigator = {}) {
   const sort = load('sort.ts', { require: () => i18n });
   const chat = load('chat.ts', { require: name => ({ './i18n': i18n, './mail': mail, './api': api, './session-list': list, './sort': sort, './chat-lang.mjs': chatLang })[name] });
   const modules = {
-    './api': api, './i18n': i18n, './session-list': list, './mail': mail, './chat': chat, './sort': sort,
+    './markets-cache-policy.mjs': cachePolicy, './api': api, './i18n': i18n, './session-list': list, './mail': mail, './chat': chat, './sort': sort,
     './filters': load('filters.ts', { require: () => i18n }),
     './usage-reset': load('usage-reset.ts', { require: () => i18n }),
     './reader-module': load('reader-module.ts', { TextEncoder, require: name => ({ './i18n': i18n, './api': api, './chat': chat, './session-list': list })[name] }),
@@ -51,6 +52,7 @@ function phoneModule(document, timers, fakeApi = {}, navigator = {}) {
   // Markets (2026-12-10): app/src/phone-markets.ts and its helpers (app/src/markets.ts).
   modules['./markets-read'] = load('markets-read.ts', { require: () => load('coding-read.ts', {}) });
   modules['./markets-chart-axes'] = load('markets-chart-axes.ts', { require: name => (name === './i18n' ? i18n : undefined) });
+  modules['./markets-asset-class'] = load('markets-asset-class.ts', {});
   modules['./markets-intraday'] = load('markets-intraday.ts', { require: name => modules[name] });
   modules['./markets-twelve-data'] = load('markets-twelve-data.ts', { require: name => modules[name] });
   modules['./markets-fmp'] = load('markets-fmp.ts', { require: name => modules[name] });
@@ -164,7 +166,7 @@ test('unpaired phone can save and remove its own OpenRouter key without a bridge
   } });
   await settle();
   const provider = () => c.document.querySelector(`[data-engine="${id}"]`);
-  assert.equal(provider().querySelector('a').href, 'https://openrouter.ai/keys');
+  assert.equal(provider().querySelector('button[data-external-url]').dataset.externalUrl, 'https://openrouter.ai/keys');
   const field = provider().querySelector('input[type="password"]');
   field.value = 'sk-or-v1-0000111122223333abcd';
   c.click(provider().querySelector('.ai-key-row button'));
@@ -2273,7 +2275,7 @@ test('changing HUD style keeps the redrawn picker focused at the same viewport p
     const before = original.getBoundingClientRect().top;
     Object.defineProperty(original, 'value', { value: 'prism-chassis' });
     original.dispatchEvent(new view.Event('change'));
-    assert.equal(document.querySelectorAll('select').length, 4, 'perspective is now available');
+    assert.ok(document.querySelector('select[aria-label="Text perspective"]'), 'perspective is now available');
     assert.ok(focused === document.querySelector('select'), 'the replacement style picker owns focus');
     assert.equal(focused.getBoundingClientRect().top, before);
   } finally {

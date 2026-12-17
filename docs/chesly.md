@@ -1,6 +1,6 @@
 # Chesly phone-side Messaging and Email
 
-Updated: 2026-12-15
+Updated: 2026-12-17
 
 HUD Desk can read your connected chats and email directly from the phone through your own
 [Chesly](https://chesly.app/) account and API key, with or without a PC bridge.
@@ -34,10 +34,21 @@ each connected network's own rules apply). When a HUD Desk first-year 20% discou
   **Read-only key**. Mark-read (`POST /v1/chats/{id}/read`) is skipped in read-only mode so read-only usage stays
   strictly `GET`-only.
 
+- **What Chesly keeps (its privacy policy, <https://chesly.app/privacy>, read 2026-12-17):** Chesly stores a readable copy
+  of the chats and email you connect on its servers; it is not end-to-end encrypted. The setup screen says so in nine
+  languages (`cheslyPrivacyNote`) and offers the policy address through the Copy dialog (`cheslyPrivacyLink`, not a
+  money link). Connect only accounts you are comfortable sharing with Chesly.
+- **Key choice:** create a **Read only** key by default. Use a **Full access** key only if you want replies (and then also
+  turn on Allow replies in HUD Desk).
+- **Revoke:** delete the key at [web.chesly.app/api/keys](https://web.chesly.app/api/keys) (HUD Desk then shows Invalid
+  Chesly key; also use Remove on the key field to forget it on the phone), and disconnect networks in the Chesly app.
+
 ## API contract and live updates
 
 Implementation: `app/src/chesly.ts`, `app/src/phone-chesly.ts`, `app/src/chat.ts`, `app/src/mail.ts`, `app/src/main.ts`.
-API reference: [agents.chesly.app/docs](https://agents.chesly.app/docs) (`Chesly-Version: 2026-11-01`).
+API reference: [agents.chesly.app/docs](https://agents.chesly.app/docs) (`Chesly-Version: 2026-11-01`). Checked 2026-12-17
+against `agents.chesly.app/docs/api.md`, `events.md` and `errors.md`: every endpoint, query parameter (`sort`, `network`,
+`networks`, `after`, `Last-Event-ID`) and error code (`too_many_streams`, `events_expired`, `insufficient_scope`) used here exists.
 
 - **CORS:** `api.chesly.app` allows the Even app's local origin (`http://127.0.0.1:<port>`) and `localhost` for the G2
   simulator.

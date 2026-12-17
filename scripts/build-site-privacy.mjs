@@ -127,6 +127,7 @@ export function renderPrivacyPage(markdown) {
       <a href="index.html#features">Features</a>
       <a href="index.html#your-data">Your data</a>
       <a href="index.html#setup">Set up</a>
+      <a href="changelog.html">Changelog</a>
       <a href="privacy.html" aria-current="page">Privacy</a>
       <a href="https://github.com/eugene8080/hud-desk">GitHub</a>
     </nav>

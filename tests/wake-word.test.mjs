@@ -10,21 +10,40 @@ import { appLoader } from './app-loader.mjs';
 
 const load = appLoader();
 const {
-  matchWakeCommand, parseWakeFollowUp, wakeCommandLabel, WAKE_COMMAND_PHRASES,
+  matchWakeCommand, parseWakeFollowUp, wakeCommandLabel, WAKE_COMMAND_PHRASES, WAKE_COMMANDS,
   WAKE_SECRET_COMMANDS, POWER_LEVEL_MAX, POWER_LEVEL_OVERLOAD, POWER_LEVEL_BUILD_FRAMES,
   POWER_LEVEL_LOCK_FRAMES, POWER_LEVEL_TOTAL_FRAMES, POWER_LEVEL_HOLD_MS,
   randomPowerLevel, buildPowerLevelTimeline, powerLevelJitterSamples,
 } = load('wake-word');
 const { batteryRate } = load('wake-word-battery');
 
+test('the maximum power phrases are exact and leave navigation typo handling intact', () => {
+  assert.deepEqual(Array.from(WAKE_SECRET_COMMANDS.maximumPowerLevel),
+    ['maximum power level', 'max power level', 'full power level']);
+  for (const phrase of WAKE_SECRET_COMMANDS.maximumPowerLevel) {
+    assert.equal(matchWakeCommand(`Hey Jarvis, ${phrase}.`), 'maximumPowerLevel', phrase);
+  }
+  for (const nearMiss of ['maximun power level', 'maximum powre level', 'max power levels', 'full power lever', 'full power', 'maximum power level now']) {
+    assert.equal(matchWakeCommand(nearMiss), undefined, nearMiss);
+  }
+  for (const [command, aliases] of Object.entries(WAKE_COMMANDS)) {
+    for (const phrase of aliases) assert.equal(matchWakeCommand(phrase), command, phrase);
+  }
+  assert.equal(matchWakeCommand('previos page'), 'previous');
+  assert.equal(matchWakeCommand('open makrets'), 'markets');
+  assert.equal(matchWakeCommand('detect powre level'), 'powerLevel');
+});
+
 test('wake matching accepts all commands, handles punctuation and small errors, and rejects sentences', () => {
   const commands = {
     'OPEN CODING!': 'coding', 'open e-mail': 'email', 'open mesaging': 'chat', 'open reeder': 'reader',
     'Open A.I. Chat': 'ai', 'open makrets': 'markets', 'Back to H.U.D.': 'hud', 'Next page.': 'next',
-    'previous page please': 'previous', 'Hey Jarvis, new chat': 'newChat', 'please refresh': 'refresh',
+    'previous page please': 'previous', 'please refresh': 'refresh',
   };
   for (const [phrase, command] of Object.entries(commands)) assert.equal(matchWakeCommand(phrase), command, phrase);
-  for (const phrase of ['I said open reader', 'do not open reader', 'open ai', '', 'next song', 'open the market today']) {
+  // Navigation only (docs/jarvis-navigation.md): new chat, archive and star are no longer commands.
+  for (const phrase of ['I said open reader', 'do not open reader', 'open ai', '', 'next song', 'open the market today',
+    'Hey Jarvis, new chat', 'archive mail', 'Star this mail.', 'archive', 'star']) {
     assert.equal(matchWakeCommand(phrase), undefined, phrase);
   }
   for (const [phrase, select] of [['select two', 2], ['two', 2], ['number four', 4], ['Select 12!', 12], ['twenty', 20], ['twenty-one', 21]]) {
@@ -38,11 +57,11 @@ test('wake matching accepts all commands, handles punctuation and small errors, 
 test('Jarvis lists short aliases and distinguishes page, percentage and row numbers', () => {
   // The shown (first) forms; multi-word where the 2026-12-15 Whisper measurement favoured them (docs/voice-commands.md).
   assert.deepEqual(Array.from(WAKE_COMMAND_PHRASES), ['coding', 'email', 'messaging', 'open reader', 'ai chat', 'markets',
-    'go home', 'next', 'previous', 'new chat', 'refresh page', 'stop listening',
-    'back', 'next module', 'previous module', 'open menu', 'recent', 'voice commands', 'archive mail', 'star this mail']);
+    'go home', 'next', 'previous', 'refresh page', 'stop listening',
+    'back', 'next module', 'previous module', 'open menu', 'recent', 'voice commands']);
   assert.deepEqual(Array.from(WAKE_COMMAND_PHRASES, matchWakeCommand),
-    ['coding', 'email', 'chat', 'reader', 'ai', 'markets', 'hud', 'next', 'previous', 'newChat', 'refresh', 'stop',
-      'back', 'nextModule', 'previousModule', 'menu', 'recent', 'commands', 'archive', 'star']);
+    ['coding', 'email', 'chat', 'reader', 'ai', 'markets', 'hud', 'next', 'previous', 'refresh', 'stop',
+      'back', 'nextModule', 'previousModule', 'menu', 'recent', 'commands']);
   assert.equal(matchWakeCommand('HUD'), 'hud');
   assert.equal(matchWakeCommand('chat'), undefined);
   for (const [phrase, page] of [['Page 165.', 165], ['Page one hundred and sixty-five', 165], ['page 9,999', 9999],
@@ -66,9 +85,8 @@ test('Jarvis voice additions match their aliases and reject near misses and sent
   const expected = {
     'Back.': 'back', 'go back': 'back', 'Hey Jarvis, next module': 'nextModule', 'previous module please': 'previousModule',
     'Menu': 'menu', 'open menu': 'menu', 'recent': 'recent', 'Recent places.': 'recent', 'commands': 'commands',
-    'Voice commands': 'commands', 'help': 'commands', 'Archive!': 'archive', 'archives': 'archive', 'Star.': 'star',
+    'Voice commands': 'commands', 'help': 'commands',
     // Multi-word aliases of 2026-12-15 (docs/voice-commands.md, short or longer phrases).
-    'archive mail': 'archive', 'Star this mail.': 'star', 'Start this mail.': 'star', 'star this male': 'star',
     'refresh page': 'refresh', 'stop listening': 'stop', 'Go home.': 'hud', 'home screen': 'hud', 'Number four': { select: 4 },
   };
   for (const [phrase, command] of Object.entries(expected)) assert.deepEqual(JSON.parse(JSON.stringify(matchWakeCommand(phrase) ?? null)), command, phrase);
@@ -76,7 +94,7 @@ test('Jarvis voice additions match their aliases and reject near misses and sent
   assert.equal(matchWakeCommand('last page'), 'previous');
   assert.equal(matchWakeCommand('back to hud'), 'hud');
   for (const phrase of ['start', 'stars', 'many', 'go back to sleep', 'archive this email', 'star the message', 'next modules please now',
-    'the menu', 'help me', 'recently']) {
+    'the menu', 'help me', 'recently', 'Archive!', 'Star.', 'Start this mail.']) {
     assert.equal(matchWakeCommand(phrase), undefined, phrase);
   }
 });
@@ -136,16 +154,21 @@ test('the bridge detector checks packet sizes and ownership and closes a lease',
     assert.deepEqual(await detector.request(id, 'capture', Buffer.alloc(2560)), {
       detected: false, speechBytes: 5120, endBytes: 10240,
     });
+    // After an end the endpoint keeps counting, so offsets stay those of the app's buffer: silence repeats the same end.
+    assert.deepEqual(await detector.request(id, 'capture', Buffer.alloc(2 * 2560)), {
+      detected: false, speechBytes: 5120, endBytes: 10240,
+    });
     await assert.rejects(detector.request(other, 'follow', empty), { status: 409 });
     assert.deepEqual(await detector.request(id, 'follow', empty), { detected: false, capture: true });
     for (let i = 0; i < 7; i++) {
       assert.deepEqual(await detector.request(id, 'capture', Buffer.alloc(25600)), { detected: false }, 'waiting silence is not a speech segment');
     }
-    assert.deepEqual(await detector.request(id, 'capture', speech), { detected: false, startBytes: 174080 });
+    // The reply keeps 400 ms before its onset (PREROLL_FRAMES): onset frame 280, minus 20 frames of 640 bytes.
+    assert.deepEqual(await detector.request(id, 'capture', speech), { detected: false, startBytes: 166400 });
     assert.deepEqual(await detector.request(id, 'capture', Buffer.alloc(3 * 2560)),
-      { detected: false, startBytes: 174080, previewBytes: 186880 });
+      { detected: false, startBytes: 166400, previewBytes: 186880 });
     assert.deepEqual(await detector.request(id, 'capture', Buffer.alloc(3 * 2560)),
-      { detected: false, startBytes: 174080, speechBytes: 181760, endBytes: 186880 });
+      { detected: false, startBytes: 166400, speechBytes: 181760, endBytes: 186880 });
     await detector.request(id, 'stop', empty);
     await assert.rejects(detector.request(id, 'score', Buffer.alloc(2560)), { status: 409 });
     assert.deepEqual(await detector.request(other, 'start', empty), { detected: false });
@@ -153,7 +176,11 @@ test('the bridge detector checks packet sizes and ownership and closes a lease',
     await assert.rejects(detector.request(other, 'capture', speech), { status: 409 });
     detector.close();
     assert.deepEqual(log, [
-      '[wake-word] start session=1 warm=false', '[wake-word] wake session=1', '[wake-word] stop session=1 reason=requested',
+      '[wake-word] start session=1 warm=false', '[wake-word] wake session=1',
+      // One level line per capture (2026-12-16): levels only, never audio or words.
+      '[wake-word] capture session=1 kind=wake end=silence floor=0>0 peak=1500 onset=80ms speech=80ms heard=640ms',
+      '[wake-word] capture session=1 kind=follow end=silence floor=0>0 peak=1500 onset=5600ms speech=80ms heard=6160ms',
+      '[wake-word] stop session=1 reason=requested',
       '[wake-word] start session=2 warm=true', '[wake-word] stop session=2 reason=shutdown',
     ]);
   } finally {
@@ -298,34 +325,47 @@ test('automatic model discovery rejects incorrect hashes and respects an explici
 });
 
 test('secret power-level easter egg matches phrases, stays hidden from shown commands, and generates valid readings', () => {
-  for (const phrase of ['Hey Jarvis, detect power level', 'Detect power level.', 'check power level', 'scan power level', 'power level', 'detect powr level']) {
+  // 'detect power' and 'detect level' (Eugene, 2026-12-16) are short forms of 'detect power level'.
+  for (const phrase of ['Hey Jarvis, detect power level', 'Detect power level.', 'check power level', 'scan power level', 'power level',
+    'detect powr level', 'detect power', 'Detect power.', 'detect level', 'Hey Jarvis, detect level.', 'detect levle']) {
     assert.equal(matchWakeCommand(phrase), 'powerLevel', phrase);
+  }
+  for (const near of ['detect', 'Detect.', 'detect powers now', 'detect the level', 'protect power', 'detect lever now']) {
+    assert.equal(matchWakeCommand(near), undefined, near);
+  }
+  // No clash with a navigation command under the one-edit tolerance: each navigation alias still means itself.
+  for (const [command, aliases] of Object.entries(WAKE_COMMANDS)) {
+    for (const alias of aliases) assert.equal(matchWakeCommand(alias), command, alias);
   }
   assert.equal(wakeCommandLabel('powerLevel'), 'detect power level');
   assert.ok(!WAKE_COMMAND_PHRASES.includes('detect power level'), 'secret phrase stays out of shown command list');
   assert.equal(WAKE_SECRET_COMMANDS.powerLevel[0], 'detect power level');
-  for (const reject of ['what is his power level today', 'detect power', 'power level up now']) {
+  for (const reject of ['what is his power level today', 'power level up now']) {
     assert.equal(matchWakeCommand(reject), undefined, reject);
   }
-  // Multi-tier generator covers 0 .. 200,000,000, skewed so high readings (>= 9M) are rare (~15%) but possible.
-  let seenLow = false, seenMid = false, highCount = 0;
+  // Multi-tier generator covers 1 .. 200,000,000 (never 0); about 1 in 10 lands exactly on 200,000,000 (the explosion),
+  // and the rest keep the earlier skew, so high readings (>= 9M) stay rare (~15% of the rest).
+  let seenLow = false, seenMid = false, highCount = 0, maxCount = 0;
   const totalSamples = 400;
   let seq = 0;
   const deterministic = () => ((seq++ * 0.0371) % 1);
   for (let i = 0; i < totalSamples; i++) {
     const v = randomPowerLevel(deterministic);
-    assert.ok(Number.isInteger(v) && v >= 0 && v <= POWER_LEVEL_MAX, `in-range integer: ${v}`);
-    if (v <= 5_000) seenLow = true;
+    assert.ok(Number.isInteger(v) && v >= 1 && v <= POWER_LEVEL_MAX, `in-range integer: ${v}`);
+    if (v === POWER_LEVEL_MAX) maxCount++;
+    else if (v <= 5_000) seenLow = true;
     else if (v < POWER_LEVEL_OVERLOAD) seenMid = true;
     else highCount++;
   }
-  assert.ok(seenLow && seenMid && highCount > 0, 'covers low, mid, and overload tiers');
-  const highRate = highCount / totalSamples;
+  assert.ok(seenLow && seenMid && highCount > 0 && maxCount > 0, 'covers low, mid, overload and 200M');
+  const highRate = highCount / (totalSamples - maxCount);
   assert.ok(highRate >= 0.10 && highRate <= 0.22, `skewed high rate near ~15% (got ${(highRate * 100).toFixed(1)}%)`);
   assert.equal(POWER_LEVEL_OVERLOAD, 9_000_000);
   assert.equal(POWER_LEVEL_HOLD_MS, 3000);
-  assert.equal(randomPowerLevel(() => 0), 0, 'reaches exact lower bound 0');
-  assert.equal(randomPowerLevel(() => 1 - 1e-12), POWER_LEVEL_MAX, 'reaches exact upper bound 200,000,000');
+  const lowest = [0];
+  assert.equal(randomPowerLevel(() => lowest.length > 1 ? 0 : (lowest.push(0), 0.1)), 1, 'the lowest reading is 1, never 0');
+  assert.equal(randomPowerLevel(() => 0), POWER_LEVEL_MAX, 'a first draw under 0.1 reads exactly 200,000,000');
+  assert.equal(randomPowerLevel(() => 1 - 1e-12), POWER_LEVEL_MAX - 1, 'the overload tier stops one below 200,000,000');
   const jitter = powerLevelJitterSamples(8, deterministic);
   assert.equal(jitter.length, 8);
   assert.ok(jitter.every(v => Number.isInteger(v) && v >= 10 && v <= POWER_LEVEL_MAX));

@@ -2,7 +2,7 @@
 // Renders inside Settings > Messaging networks (#chat-chesly-host) and Settings > Email accounts (#mail-chesly-host),
 // using the shared saved-key pattern (phone-key-field.ts). One Chesly key on the phone powers both modules.
 import {
-  CHESLY_DISCOUNT_CODE, CHESLY_KEYS_URL, CHESLY_TERMS_URL,
+  CHESLY_DISCOUNT_CODE, CHESLY_KEYS_URL, CHESLY_PRIVACY_URL, CHESLY_TERMS_URL,
   type CheslyModuleSource, type CheslyStatus,
 } from './chesly';
 import { t as tr } from './i18n';
@@ -72,11 +72,13 @@ type PanelRefs = {
   cheslyLabel: HTMLSpanElement;
   panel: HTMLDivElement;
   keyLabel: HTMLLabelElement;
-  getKeyLink: HTMLAnchorElement;
+  getKeyLink: HTMLButtonElement;
   keyField: KeyFieldHandle;
   statusNote: HTMLParagraphElement;
   explainer: HTMLParagraphElement;
-  termsLink: HTMLAnchorElement;
+  termsLink: HTMLButtonElement;
+  privacyLink: HTMLButtonElement;
+  privacyNote: HTMLParagraphElement;
   discountNote: HTMLParagraphElement;
   repliesRow?: HTMLLabelElement;
   repliesInput?: HTMLInputElement;
@@ -118,10 +120,11 @@ export function createPhoneChesly(deps: PhoneCheslyDeps, doc: Document = documen
     const keyHead = el(doc, 'div', 'key-head');
     const keyLabel = el(doc, 'label');
     keyLabel.htmlFor = `chesly-key-${kind}`;
-    const getKeyLink = el(doc, 'a', 'key-get-link');
-    getKeyLink.href = CHESLY_KEYS_URL;
-    getKeyLink.target = '_blank';
-    getKeyLink.rel = 'noopener noreferrer';
+    // A button, not an anchor: the Even WebView has no external browser, so installExternalUrls() shows the address
+    // to copy (tests/phone-navigation.test.mjs forbids anchors). Not a money link: no affiliate in the address.
+    const getKeyLink = el(doc, 'button', 'key-get-link');
+    getKeyLink.type = 'button';
+    getKeyLink.dataset.externalUrl = CHESLY_KEYS_URL;
     keyHead.append(keyLabel, getKeyLink);
 
     const statusNote = el(doc, 'p', 'note chesly-status');
@@ -129,11 +132,15 @@ export function createPhoneChesly(deps: PhoneCheslyDeps, doc: Document = documen
 
     const explainer = el(doc, 'p', 'note chesly-explainer');
     const termsWrap = el(doc, 'p', 'note chesly-terms');
-    const termsLink = el(doc, 'a', 'key-get-link');
-    termsLink.href = CHESLY_TERMS_URL;
-    termsLink.target = '_blank';
-    termsLink.rel = 'noopener noreferrer';
-    termsWrap.append(termsLink);
+    const termsLink = el(doc, 'button', 'key-get-link');
+    termsLink.type = 'button';
+    termsLink.dataset.externalUrl = CHESLY_TERMS_URL;
+    const privacyLink = el(doc, 'button', 'key-get-link');
+    privacyLink.type = 'button';
+    privacyLink.dataset.externalUrl = CHESLY_PRIVACY_URL;
+    termsWrap.append(termsLink, ' ', privacyLink);
+    // Chesly keeps a readable copy of what is connected (Eugene's review of its privacy policy, 2026-12-17).
+    const privacyNote = el(doc, 'p', 'note chesly-privacy');
 
     const discountNote = el(doc, 'p', 'note chesly-discount');
     discountNote.hidden = true;
@@ -141,7 +148,7 @@ export function createPhoneChesly(deps: PhoneCheslyDeps, doc: Document = documen
     const refs: PanelRefs = {
       root, sourceBox, bridgeRadio, bridgeRow, bridgeLabel, cheslyRadio, cheslyRow, cheslyLabel,
       panel, keyLabel, getKeyLink, keyField: null as unknown as KeyFieldHandle,
-      statusNote, explainer, termsLink, discountNote, replacing: false,
+      statusNote, explainer, termsLink, privacyLink, privacyNote, discountNote, replacing: false,
     };
 
     const toggleReplace = (replacing: boolean) => {
@@ -174,7 +181,7 @@ export function createPhoneChesly(deps: PhoneCheslyDeps, doc: Document = documen
       onCancel: () => toggleReplace(false),
     });
 
-    panel.append(keyHead, refs.keyField.root, statusNote, explainer, discountNote, termsWrap);
+    panel.append(keyHead, refs.keyField.root, statusNote, explainer, privacyNote, discountNote, termsWrap);
 
     if (kind === 'chat') {
       const repliesRow = el(doc, 'label', 'check chesly-replies-row');
@@ -251,6 +258,8 @@ export function createPhoneChesly(deps: PhoneCheslyDeps, doc: Document = documen
     refs.keyLabel.textContent = tr('cheslyKeyLabel');
     refs.getKeyLink.textContent = tr('cheslyGetKey');
     refs.termsLink.textContent = tr('cheslyTermsLink');
+    refs.privacyLink.textContent = tr('cheslyPrivacyLink');
+    refs.privacyNote.textContent = tr('cheslyPrivacyNote');
     refs.explainer.textContent = tr(kind === 'chat' ? 'cheslyExplainer' : 'cheslyEmailExplainer');
 
     const code = discountCode();

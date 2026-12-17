@@ -1,12 +1,40 @@
 # Orca Glass TODOs
-Updated: 2026-12-15
+Updated: 2026-12-18
 
-Current beta: **1.0.364**. Public: **1.0.300** (published on Even Hub 2026-12-15; GitHub release
+Current beta: **1.0.418** (HUD Desk and HUD Desk+, bridge 1.0.418). Public: **1.0.300** (published on Even Hub 2026-12-15; GitHub release
 v1.0.300).
 Betas upload automatically after the tests and the build (release policy in CLAUDE.md, since 2026-11-10).
 Closed and superseded items, with the reason each closed: [history](docs/todo-history.md).
 
 ## Open work
+
+- [ ] **Coordinator handover, open items (2026-12-18 UTC).** Session ended for context size; facts in docs/worklog.md.
+  1. HUD Desk+ (com.eugene8080.huddeskplus, beta 1.0.418): PAYMENT MODEL DECIDED 2026-12-18 = option 3 "perpetual
+     fallback" (Eugene: "ok lets do option 3"): supporters pay monthly ($5/mo or $50/yr on Buy Me a Coffee) to keep getting
+     new builds and styles; when they stop they keep what they have. The 45-day build end date is CANCELLED (it enforced
+     subscription-only). Removed-tester test (second Even account re-invited 2026-12-17 16:57 UTC, status Invited) decides
+     the route: if a removed tester keeps the installed build, the beta route is option 3 as is (caveat: lost on reinstall
+     or new phone); if removal deletes it, later move premium to licence keys in the public app with an "updates until"
+     date (styles released before it stay unlocked).
+  2. Buy Me a Coffee: page live (buymeacoffee.com/quietsignal.apps, Stripe payouts connected 2026-12-18, Individual, HK;
+     tier "HUD Desk+ Supporter" $5/mo $50/yr being created; welcome note asks for the Even account email). Page URL -> BMC_URL (app/src/support-links.ts), BMC API token in Windows Credential
+     Manager for `npm run plus:testers` (dry run first). He forwards quietsignal mail to his personal Gmail himself.
+  3. Feedback form: Eugene makes a Google Form in the quietsignal account; set FEEDBACK_FORM_URL and map the prefill
+     parameters in docs/feedback.md to the form's entry ids.
+  4. Unmerged commit 550d6515 on eugene8080/share-analysis ("Fit compact Markets print type around chart bars", made
+     after the worker's last report) conflicts with the design-system print CSS (app/src/phone-company.ts,
+     bridge/analysis-layout.mjs): a worker reconciles it onto main. Worktree folders share-analysis, links-help,
+     plus-app, markets-store still on disk (Codex lock); remove empty folders later.
+  5. FMP affiliate link: when it arrives set FMP_SIGNUP_URL (opens in place since 1.0.415). Public Even Hub publishing
+     waits for it (Eugene 2026-12-18); betas continue.
+  6. Phone checks pending: share PDF/images/Markdown and the 2-tap flow, WhatsApp album, Gmail table alignment, colour
+     themes, Markets cache second-open speed, Hey Jarvis mishearing fix, HUD names/initials, phone extra pinch and bottom bar,
+     money links reopen on return. 2026-12-18 glasses would not take the first screen: the glasses battery was flat.
+  7. Open decisions he raised: Report a bug via GitHub copy vs form; the 'power level' public G2 easter egg may move to the
+     private repo (not asked yet); optional history purge of old 'power level' changelog text (needs his go).
+
+- [ ] **Glasses screen timeout wake sources (2026-12-16).** Consider opt-in wake for selected background events
+  such as Coding approvals or new messages. Head-tilt wake via the IMU is also open.
 
 ### High priority
 
@@ -20,7 +48,8 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
 
 - [ ] **Promo videos for public 1.0.300 (Eugene, 2026-12-15).** Tour (16:9) and Short (9:16) of HUD home and
   Markets, captured from tag v1.0.300 with Demo data; worker video-300g (Gemini). Then Eugene uploads to
-  YouTube. Goal: traffic for the Finance entry and FMP sign-ups.
+  YouTube. Goal: traffic for the Finance entry and FMP sign-ups. Tour PUBLISHED 2026-12-15 with description:
+  https://youtu.be/UrxNhBCVZ6w (not promoted yet). Short: open.
 
 - [ ] **Hey Even read-only pilot (2026-12-14).** After integration, check Custom Agent Save, summaries,
   a follow-up, revocation and switching back to Even Agent on the paired phone and G2. See docs/even-agent.md.
@@ -99,9 +128,10 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   (workspace) and switching mid-chat'). Open: merge and beta (coordinator), then Eugene's live check.
 
 - [ ] **Promo videos for 1.0.300 (2026-12-15).** Tour approved (synced, B-Normal); 4K in %OneDrive%\Documents
-  Personal\HUD Desk exports\Promo 1.0.300\ with youtube-description.txt. Open: Eugene uploads to YouTube; add the
-  link to the FMP draft and the description; FMP affiliate link into the description when FMP sends it; the Short
-  (re-render in B-Normal with synced cuts) when he asks.
+  Personal\HUD Desk exports\Promo 1.0.300\ with youtube-description.txt. DONE 2026-12-15: on YouTube with the
+  description (https://youtu.be/UrxNhBCVZ6w; affiliate placeholder line removed), link in the FMP draft (unsent).
+  Open: promotion (Reddit/Discord) when Eugene asks; FMP affiliate link into the description when FMP sends it;
+  thumbnail pick; the Short (re-render in B-Normal with synced cuts) when he asks.
 
 - [ ] **Windows temp-file races in tests (2026-12-11).** Under full parallel load with workers running suites:
   tests/markets.test.mjs fails cleanup with ENOTEMPTY (rmdir of a markets-cache temp folder while cache writes

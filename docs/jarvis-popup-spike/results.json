@@ -1,0 +1,269 @@
+{
+  "center": {
+    "xPosition": 150,
+    "yPosition": 96,
+    "width": 276,
+    "height": 96
+  },
+  "clearResult": "success",
+  "pixels": {
+    "center": {
+      "rect": {
+        "xPosition": 150,
+        "yPosition": 96,
+        "width": 276,
+        "height": 96
+      },
+      "tiles": [
+        0,
+        1,
+        2,
+        3
+      ],
+      "showMs": [
+        54.300000071525574,
+        48,
+        81.89999997615814,
+        54.799999952316284,
+        60.700000047683716,
+        55.09999990463257,
+        54.5,
+        58.299999952316284,
+        41.89999997615814,
+        70.89999997615814,
+        43.90000009536743,
+        43.10000002384186,
+        49.199999928474426,
+        49,
+        51.200000047683716
+      ],
+      "refreshMs": [
+        58.699999928474426,
+        52.89999997615814,
+        60.700000047683716,
+        54.60000002384186,
+        50.700000047683716,
+        71.70000004768372,
+        50.60000002384186,
+        64.80000007152557,
+        43.39999997615814,
+        46.299999952316284,
+        45.39999997615814,
+        48.5,
+        49.10000002384186,
+        73.39999997615814,
+        59.10000002384186
+      ],
+      "restoreMs": [
+        48.200000047683716,
+        48.60000002384186,
+        52.299999952316284,
+        52.89999997615814,
+        57.39999997615814,
+        54.799999952316284,
+        50.700000047683716,
+        50,
+        44.700000047683716,
+        41.39999997615814,
+        41.89999997615814,
+        39.5,
+        43,
+        43.799999952316284,
+        51.799999952316284
+      ],
+      "activeDiff": {
+        "outsideChanged": 0,
+        "insideChanged": 5014,
+        "insideLitBefore": 2725,
+        "insideLitAfter": 2536,
+        "insideLitUnchanged": 77
+      },
+      "restoredDiff": {
+        "outsideChanged": 0,
+        "insideChanged": 0,
+        "insideLitBefore": 2725,
+        "insideLitAfter": 2725,
+        "insideLitUnchanged": 2725
+      }
+    },
+    "one-tile": {
+      "rect": {
+        "xPosition": 6,
+        "yPosition": 40,
+        "width": 276,
+        "height": 96
+      },
+      "tiles": [
+        0
+      ],
+      "showMs": [
+        10.899999976158142,
+        12.100000023841858,
+        11.399999976158142,
+        11.100000023841858,
+        9.5,
+        11.5,
+        10.700000047683716,
+        9.799999952316284,
+        11.5,
+        10.199999928474426,
+        10.700000047683716,
+        10.800000071525574,
+        11.799999952316284,
+        11,
+        11.199999928474426
+      ],
+      "refreshMs": [
+        11,
+        10.699999928474426,
+        11.600000023841858,
+        10.399999976158142,
+        12,
+        10.599999904632568,
+        10.399999976158142,
+        10.899999976158142,
+        11.300000071525574,
+        11.700000047683716,
+        10.699999928474426,
+        10.099999904632568,
+        11.100000023841858,
+        11,
+        11
+      ],
+      "restoreMs": [
+        10,
+        9.5,
+        10.700000047683716,
+        9.899999976158142,
+        11.700000047683716,
+        10,
+        10.200000047683716,
+        10,
+        9.5,
+        10.899999976158142,
+        10,
+        9.900000095367432,
+        10,
+        10.100000023841858,
+        10.100000023841858
+      ],
+      "activeDiff": {
+        "outsideChanged": 0,
+        "insideChanged": 6248,
+        "insideLitBefore": 4011,
+        "insideLitAfter": 2536,
+        "insideLitUnchanged": 103
+      },
+      "restoredDiff": {
+        "outsideChanged": 0,
+        "insideChanged": 0,
+        "insideLitBefore": 4011,
+        "insideLitAfter": 4011,
+        "insideLitUnchanged": 4011
+      }
+    }
+  },
+  "totalPageBuilds": 5,
+  "native": {
+    "empty": {
+      "outsideChanged": 0,
+      "insideChanged": 1472,
+      "insideLitBefore": 1688,
+      "insideLitAfter": 3120,
+      "insideLitUnchanged": 1648
+    },
+    "emptyInterior": {
+      "outsideChanged": 1472,
+      "insideChanged": 0,
+      "insideLitBefore": 1648,
+      "insideLitAfter": 1648,
+      "insideLitUnchanged": 1648
+    },
+    "textUpdates": [
+      {
+        "outsideChanged": 0,
+        "insideChanged": 489,
+        "insideLitBefore": 3120,
+        "insideLitAfter": 3609,
+        "insideLitUnchanged": 3120
+      },
+      {
+        "outsideChanged": 0,
+        "insideChanged": 375,
+        "insideLitBefore": 3609,
+        "insideLitAfter": 3984,
+        "insideLitUnchanged": 3609
+      },
+      {
+        "outsideChanged": 0,
+        "insideChanged": 1615,
+        "insideLitBefore": 3984,
+        "insideLitAfter": 4379,
+        "insideLitUnchanged": 3374
+      },
+      {
+        "outsideChanged": 0,
+        "insideChanged": 1374,
+        "insideLitBefore": 4379,
+        "insideLitAfter": 3685,
+        "insideLitUnchanged": 3345
+      }
+    ],
+    "cleared": {
+      "outsideChanged": 0,
+      "insideChanged": 0,
+      "insideLitBefore": 3120,
+      "insideLitAfter": 3120,
+      "insideLitUnchanged": 3120
+    },
+    "imageUnwritten": {
+      "outsideChanged": 0,
+      "insideChanged": 0,
+      "insideLitBefore": 1688,
+      "insideLitAfter": 1688,
+      "insideLitUnchanged": 1688
+    },
+    "blackImage": {
+      "outsideChanged": 0,
+      "insideChanged": 1688,
+      "insideLitBefore": 1688,
+      "insideLitAfter": 0,
+      "insideLitUnchanged": 0
+    },
+    "imageText": {
+      "outsideChanged": 0,
+      "insideChanged": 1337,
+      "insideLitBefore": 1472,
+      "insideLitAfter": 2809,
+      "insideLitUnchanged": 1472
+    },
+    "imageResult": {
+      "outsideChanged": 0,
+      "insideChanged": 1459,
+      "insideLitBefore": 2809,
+      "insideLitAfter": 2066,
+      "insideLitUnchanged": 1708
+    },
+    "imageTextCleared": {
+      "outsideChanged": 0,
+      "insideChanged": 0,
+      "insideLitBefore": 1472,
+      "insideLitAfter": 1472,
+      "insideLitUnchanged": 1472
+    },
+    "imageClearAttempt": {
+      "outsideChanged": 0,
+      "insideChanged": 1688,
+      "insideLitBefore": 1688,
+      "insideLitAfter": 0,
+      "insideLitUnchanged": 0
+    },
+    "rebuilt": {
+      "outsideChanged": 0,
+      "insideChanged": 0,
+      "insideLitBefore": 1688,
+      "insideLitAfter": 1688,
+      "insideLitUnchanged": 1688
+    }
+  }
+}

@@ -14,6 +14,7 @@ import type {
   MarketsProviderInfo,
 } from './markets-contract';
 import { isMarketIndex } from './markets-intraday';
+import { assetClassOf, listedClass } from './markets-asset-class';
 import {
   TWELVE_DATA, TWELVE_DATA_DELAY, TWELVE_DATA_SOURCE, twelveDataSymbol,
   type createTwelveDataReader, type TwelveDataEarningsRow,
@@ -47,7 +48,9 @@ export const combinedProviderInfo = (): MarketsProviderInfo => ({
   intraday: true,
 });
 
-const isNonEquity = (symbol: string) => isMarketIndex(symbol) || /=| (Index|Curncy|Comdty|Corp|Govt|Mtge|Muni|Pfd|M-Mkt)$/i.test(symbol);
+// Not a listed security: no FMP company or consensus read for it. The class a provider reported for the symbol
+// (markets-asset-class.ts; FMP's BTCUSD is crypto), else its symbol form (^GSPC, EURUSD=X, a Bloomberg yellow key).
+const isNonEquity = (symbol: string) => isMarketIndex(symbol) || symbol.includes('=') || !listedClass(assetClassOf(symbol));
 const errCode = (error: unknown) => ((error as Error)?.message || String(error)).replace(/\s+/g, ' ').trim() || 'failed';
 
 function usableQuote(q: MarketQuote | undefined): q is MarketQuote & { last: number } {

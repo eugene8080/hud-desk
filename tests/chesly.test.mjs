@@ -624,7 +624,11 @@ test('Settings Chesly UI renders saved-key pattern, Get a key link, optional dis
   ui.render();
 
   const chatHost = document.getElementById('chat-chesly-host');
-  assert.ok(chatHost.querySelector(`a[href="${CHESLY_KEYS_URL}"]`), 'Get a key link points to web.chesly.app/api/keys');
+  // Copy behaviour (installExternalUrls), no anchors: the Even WebView has no external browser.
+  assert.ok(chatHost.querySelector(`button[data-external-url="${CHESLY_KEYS_URL}"]`), 'Get a key button points to web.chesly.app/api/keys');
+  assert.ok(chatHost.querySelector('button[data-external-url="https://chesly.app/privacy"]'), 'privacy policy button');
+  assert.match(chatHost.querySelector('.chesly-privacy').textContent, /not end-to-end encrypted/);
+  assert.equal(chatHost.querySelector('a'), null);
   assert.equal(chatHost.querySelector('.chesly-discount').hidden, true, 'discount line hidden when constant is empty');
   assert.equal(CHESLY_DISCOUNT_CODE, '', 'production discount constant starts empty');
   assert.ok(chatHost.querySelector('input[type="password"]'));
