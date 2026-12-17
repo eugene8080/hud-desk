@@ -8,7 +8,7 @@ This is Eugene's Windows/Android fork of [2ero20ne's Orca Glass](https://github.
 
 ## Availability
 
-As of 2026-12-15 the Even Hub **public build is 1.0.300** ( install it from [Even Hub](https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass)) and the **beta is 1.0.411**. Each public version is also on [GitHub Releases](https://github.com/eugene8080/hud-desk/releases) with its notes and the exact package Even Hub serves.
+As of 2026-12-15 the Even Hub **public build is 1.0.300** ( install it from [Even Hub](https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass)) and the **beta is 1.0.412**. Each public version is also on [GitHub Releases](https://github.com/eugene8080/hud-desk/releases) with its notes and the exact package Even Hub serves.
 
 **Newer builds:** betas come out often and go to Even Hub's Testing group. To join, email quietsignal.apps@gmail.com with the email address of your Even Realities account; the beta then appears in the Even app under Me > Beta tester. Even Hub's "Upload a build" adds versions to an app in your own developer account, so to run your own copy, build it from source under your own package ID.
 
@@ -19,6 +19,10 @@ See [current work](TODOS.md), [beta setup and release history](docs/beta-install
 ## What's new
 
 <!-- changelog:start -->
+### 1.0.412 (2026-12-17)
+
+- Markets share: the Images choice now sends page images, and text tables line up in email.
+
 ### 1.0.411 (2026-12-17)
 
 - Markets share: one PDF (or page images, or text) in one message, to any of your connected mailboxes or your WhatsApp.
@@ -27,10 +31,6 @@ See [current work](TODOS.md), [beta setup and release history](docs/beta-install
 ### 1.0.410 (2026-12-17)
 
 - The full changelog opens inside the app, and links that would leave the app show the address to copy instead.
-
-### 1.0.409 (2026-12-17)
-
-- HUD home: messages and Coding update within seconds instead of once a minute.
 
 Every version: [CHANGELOG.md](CHANGELOG.md) and the [changelog on the website](https://eugene8080.github.io/hud-desk/changelog.html).
 <!-- changelog:end -->

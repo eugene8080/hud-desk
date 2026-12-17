@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-18 UTC beta 1.0.412 (bridge 1.0.412): merged share-analysis fix (Codex, 45121e09): the Images format sends PNG pages (one email with every page; WhatsApp one stitched PNG document), PDF stays separate; Markdown email is multipart with aligned monospace HTML tables, plain text and the .md attachment; WhatsApp text in code fences. Merged overlay-flow follow-up 4 (private 72b9ab6; public worklog squashed as 470c12a2): pinch anywhere sizes only the globe (0.4x-3x), double tap resets, the saved image uses the same size. Built with the private library. Checked: tsc, full suite 2526 tests 2524 pass / 0 fail, private suite (same 3 Sodium Haze image failures). Bridge restarted. Open: Eugene's check of PNG and PDF in WhatsApp and table alignment in Gmail web and mobile.
+
 2026-12-17 UTC worker share-analysis format fix (Codex GPT-6, task `task_2d49d62ec934`): Beta 1.0.411 forwarded
 the selected format from phone and G2. The bridge had turned WhatsApp Images into PDF because the send API has one
 attachment. It now sends the complete A4 layout in one PNG document. Email still attaches the A4 pages individually

@@ -12,6 +12,15 @@ export const RECENT_CHANGELOG_COUNT = 10;
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "1.0.412",
+    "date": "2026-12-17",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "Markets share: the Images choice now sends page images, and text tables line up in email."
+    ]
+  },
+  {
     "version": "1.0.411",
     "date": "2026-12-17",
     "publicRelease": false,
