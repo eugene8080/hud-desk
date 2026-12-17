@@ -1724,10 +1724,9 @@ export function createPhone(deps: PhoneDeps) {
           ariaLabel: tr('aiKey'),
           labels: keyLabels,
         });
-        const link = el('a', 'key-get-link', tr('aiPhoneGetKey'));
-        link.href = PHONE_AI_KEY_URL;
-        link.target = '_blank';
-        link.rel = 'noopener noreferrer';
+        const link = el('button', 'key-get-link', tr('aiPhoneGetKey'));
+        link.type = 'button';
+        link.dataset.externalUrl = PHONE_AI_KEY_URL;
         const keyLine = el('div', 'ai-key-line');
         keyLine.append(keyLabel, keyField.root, link);
         controls.append(keyLine, el('p', 'note', tr('aiPhoneTools')));

@@ -4,6 +4,7 @@ import {
   type EvenAppBridge,
 } from '@evenrealities/even_hub_sdk';
 import { parseCode } from './pairing';
+import { installExternalUrls } from './external-url';
 import { requestTwelveDataDetail } from './markets-twelve-data';
 import type { MarketDetail, MarketEstimates, MarketQuote } from './markets-contract';
 
@@ -25,6 +26,7 @@ const keyInput = element<HTMLInputElement>('market-key');
 const pairForm = element<HTMLFormElement>('market-pair-form');
 const pairInput = element<HTMLInputElement>('market-pair');
 const allowedBridge = __MARKETS_BRIDGE_ORIGIN__;
+installExternalUrls(document);
 
 type Source = 'demo' | 'twelve-data' | 'bloomberg';
 type Provider = { label: string; detail(symbol: string): Promise<MarketDetail> };
@@ -165,10 +167,9 @@ function render() {
   }
   const provenance = paragraph(source === 'demo' ? label : `Source: ${label}`);
   if (source === 'twelve-data') {
-    const link = document.createElement('a');
-    link.href = 'https://twelvedata.com/';
-    link.target = '_blank';
-    link.rel = 'noreferrer';
+    const link = document.createElement('button');
+    link.type = 'button';
+    link.dataset.externalUrl = 'https://twelvedata.com/';
     link.textContent = 'Twelve Data';
     provenance.replaceChildren('Source: ', link);
   }

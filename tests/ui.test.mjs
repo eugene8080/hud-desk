@@ -487,6 +487,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './bridge-version': bridgeVersionExports,
     // What's new is DOM-only (tests/whats-new.test.mjs); the glasses tests see a no-op.
     './whats-new': { createWhatsNew: () => ({ render() {}, check: async () => false }) },
+    './external-url': { installExternalUrls() {} },
     './scene-assets': { sceneUrl: scene => scenes[scene].file ?? undefined },
     './pick-rows': pickRowsExports,
     './fine-text': fineExports,

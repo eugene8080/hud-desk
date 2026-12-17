@@ -59,6 +59,7 @@ import { filterAgents, agentFilterName, codingThreads, originLabel, originToggle
 import { createPhone, keepInPlace, type Connection, type GlassesList, type ListModule } from './phone';
 import { bridgeUpdateAvailable } from './bridge-version';
 import { createWhatsNew, type WhatsNew } from './whats-new';
+import { installExternalUrls } from './external-url';
 import { PHONE_CHAT_PAGE, sendToChatView } from './phone-chat';
 import { fitHeader, keyButtonClass, KEY_WARN_KEY, type KeyState } from './phone-header';
 import { AWAKE_TEXT, createAwakeVideo, createKeyAwake, KEY_AWAKE_KEY, type AwakeStatus, type WakeLockLike } from './key-awake';
@@ -14981,6 +14982,7 @@ function setPowerLevelSound(enabled: boolean) {
 }
 
 async function main() {
+  installExternalUrls(document);
   // A trusted tap can unlock Web Audio even when it lands outside the Jarvis settings.
   document.addEventListener('click', event => {
     // The switch's change handler sees the new value before deciding whether to unlock.
@@ -15708,8 +15710,12 @@ async function main() {
   // Capture the wake key ahead of both the glasses shortcuts and the phone's own controls.
   window.addEventListener('keydown', wakeOnKey, true);
   window.addEventListener('keyup', wakeOnKey, true);
+  // Leave Escape, Tab, and button activation to the phone dialogs while they have focus.
+  const inHelpDialog = (ev: KeyboardEvent) =>
+    (ev.target as Element | null)?.closest?.('#full-changelog[open], .external-url-sheet[open]');
   window.addEventListener('keyup', (ev: KeyboardEvent) => {
     keyArrived(); // a key reached the page: the phone button turns green and the screen stays on
+    if (inHelpDialog(ev)) return;
     const key = keyName(ev);
     // Space: short press pages (Reader); a hold that already started releases through LONG_PRESS_RELEASE.
     if (key === ' ' || key === 'Spacebar') {
@@ -15739,6 +15745,7 @@ async function main() {
   });
   window.addEventListener('keydown', (ev: KeyboardEvent) => {
     keyArrived();
+    if (inHelpDialog(ev)) return;
     const target = ev.target as HTMLElement | null;
     const arrow = keyName(ev);
     if (ARROWS.has(arrow)) { arrowsDown.add(arrow); diag(`Key: ${arrow} (${ev.key || '-'}/${ev.code || '-'}/${ev.keyCode ?? '-'})`); }

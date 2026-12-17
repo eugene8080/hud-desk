@@ -5,7 +5,7 @@
 //
 //   README.md                  the last README_COUNT versions between <!-- changelog:start --> and <!-- changelog:end -->
 //   site/changelog.html        every version, one anchor per version (#v1-0-394), in the website's style
-//   app/src/changelog-data.ts  the last APP_COUNT versions, bundled into the phone app (works offline)
+//   app/src/changelog-data.ts  every entry, bundled as offline text for the phone app
 //
 // Run `npm run changelog` after a hand edit of CHANGELOG.md; scripts/changelog-add.mjs runs it for a new version.
 //
@@ -225,24 +225,23 @@ ${foot}
 `;
 }
 
-/** The phone app's bundled copy: the newest APP_COUNT versions as data (the app escapes when it draws). */
+/** The phone app's bundled copy: all entries as data, with a limit for the Help preview. */
 export function renderAppData(entries) {
-  const data = entries.slice(0, APP_COUNT).map(entry => ({
-    version: versionLabel(entry), anchor: anchor(entry.version), date: entry.date,
+  const data = entries.map(entry => ({
+    version: versionLabel(entry), date: entry.date,
     publicRelease: entry.publicRelease, paragraphs: entry.paragraphs, items: entry.items,
   }));
   return `// Generated from ${SOURCE} by scripts/changelog.mjs. Do not edit by hand: edit ${SOURCE} and run npm run changelog.
 // Settings > Help > What's new draws these entries (app/src/whats-new.ts); the text stays English in every language.
 export type ChangelogEntry = {
   version: string;
-  anchor: string;
   date: string;
   publicRelease: boolean;
   paragraphs: string[];
   items: string[];
 };
 
-export const CHANGELOG_URL = ${JSON.stringify(SITE_URL)};
+export const RECENT_CHANGELOG_COUNT = ${APP_COUNT};
 
 export const CHANGELOG: readonly ChangelogEntry[] = ${JSON.stringify(data, null, 2)};
 `;
