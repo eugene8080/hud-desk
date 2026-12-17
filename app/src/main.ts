@@ -134,10 +134,9 @@ import {
 } from './hud-home/styles/jarvis-panel';
 import { mountPrivateHudMotionControls, privatePhoneExtras, privateHudStyle, privateHudStyles, type BandJarvisFrame, type HudImageTile } from './hud-home/styles/private-registry';
 import { ANR_PERIODS, chartLead, companyCandidate, companyPageSource, companyPages, companySource, companyTitle, isRefreshing, mayOfferCompany, readMarketSecurity, REFRESH_FOLLOW_MS, REFRESH_FOLLOW_TRIES, tickerLeadPages, withChartFirst, type CompanyPage } from './markets-company';
-import { addCompanyShare, COMPANY_SHARE_FORMAT_KEY, companyShareDestinations, companyShareFailure, companyShareFallback,
-  companyShareFormatLabel, companyShareFormats, companyShareLabel, companyShareReport, companyShareSent, companyShareUnavailable,
-  isCompanyShareUncertain, type CompanyShareDelivery, type CompanyShareDestination, type CompanyShareFormat,
-  type CompanyShareOptions, type CompanyShareReport, type ShareCompany } from './company-share';
+import { addCompanyShare, COMPANY_SHARE_FORMAT_KEY, companyShareAttempts, companyShareDestinations, companyShareFailure,
+  companyShareFormatLabel, companyShareFormats, companyShareLabel, companyShareReport, companyShareUnavailable,
+  type CompanyShareDelivery, type CompanyShareOptions, type ShareCompany } from './company-share';
 import { anrPeriodLabel, quotePicturePages, renderCompanyPage, tickerCompanyFooter } from './markets-company-glasses';
 import type { AnalystPeriod } from './markets-contract';
 import { deskAi, isPhoneAi, PHONE_AI, PhoneAi, PhoneAiError } from './ai-phone';
@@ -5851,7 +5850,10 @@ async function openMarketCompany(identity: CompanyRead, provider: string, first:
     { id: 1001, label: tr('refresh'), run: async up => { if (up) await show(screen); await refresh(); } },
     { id: MARKETS_COMPANY_SHARE_ID, label: tr('shareDoc'), run: async up => {
       const back = up ?? (() => showMarketTicker(screen, actions));
-      if (shareCompany) await openCompanyShare(shareCompany, provider, marketsAnrPeriod, back);
+      if (shareCompany) await openCompanyShare(shareCompany, provider, marketsAnrPeriod, back, async () => {
+        await showMarketTicker(screen, actions);
+        await companyShareTickerToast(screen);
+      });
       else await show({ kind: 'text', title: tr('shareDoc'), text: tr(reading ? 'loadingShort' : 'marketsShareImageFailed'), onBack: back, onClick: back });
     } },
     ...marketLookupActions(screen, symbol, lookupActive && provider),
@@ -5909,9 +5911,23 @@ function companyShareDelivery(): CompanyShareDelivery {
   };
 }
 
-async function openCompanyShare(company: ShareCompany, provider: string, period: AnalystPeriod, back: () => unknown) {
+let companyShareTickerToastTimer: ReturnType<typeof setTimeout> | undefined;
+async function companyShareTickerToast(screen: TextScreen) {
+  const mounted = glassesState.items;
+  const write = (content: string) => current === screen && glassesState.items === mounted
+    ? upgradeText(new TextContainerUpgrade({ ...MARKET_DRAW_STATUS, content })).catch(() => false)
+    : Promise.resolve(false);
+  clearTimeout(companyShareTickerToastTimer);
+  if (await write(tr('composeSent'))) {
+    companyShareTickerToastTimer = setTimeout(() => { void write(' '); }, 2300);
+  }
+}
+
+async function openCompanyShare(company: ShareCompany, provider: string, period: AnalystPeriod,
+  back: () => unknown, sent: () => Promise<void>) {
   const delivery = companyShareDelivery();
   const owner = current;
+  if (!owner) return;
   let options: CompanyShareOptions;
   try { options = await delivery.options(); }
   catch (error) {
@@ -5925,61 +5941,39 @@ async function openCompanyShare(company: ShareCompany, provider: string, period:
     return;
   }
   const formats = companyShareFormats(options.print);
-  const pickFormat = () => {
-    const selected = Math.max(0, formats.indexOf(delivery.format())) + 1;
-    return show({
-      kind: 'list', textPicker: true, title: ' ', items: [tr('shareDoc'), ...formats.map(companyShareFormatLabel)],
-      headings: [0], selected, paintedSelection: selected, onBack: back,
-      onPick: i => {
-        const format = formats[i - 1];
-        if (!format) return;
-        try { delivery.remember(format); } catch (error) {
-          void show({ kind: 'text', title: tr('shareDoc'), text: companyShareFailure(error), onBack: back, onClick: back });
-          return;
-        }
-        const pickDestination = () => show({
-          kind: 'list', textPicker: true, title: ' ',
-          items: [companyShareFormatLabel(format), ...destinations.map(companyShareLabel), ...companyShareUnavailable(options)],
-          headings: [0, ...companyShareUnavailable(options).map((_, i) => destinations.length + 1 + i)],
-          selected: 1, paintedSelection: 1, onBack: pickFormat,
-          onPick: row => {
-            const target = destinations[row - 1];
-            if (target) void reviewCompanyShare(company, provider, period, delivery, target, format, pickDestination);
-          },
-        });
-        void pickDestination();
-      },
-    });
+  let format = formats.includes(delivery.format()) ? delivery.format() : formats[0];
+  const attempts = companyShareAttempts(delivery, () => companyShareReport(document, company, provider, period));
+  const formatChoices = formats.length > 1 ? formats : [];
+  const firstDestination = formatChoices.length;
+  let sending = false;
+  const pickDestination = (selected = firstDestination, error?: string): Promise<void> => {
+    const heading = error ?? `${tr('shareDoc')} · ${companyShareFormatLabel(format)}`;
+    const labels = [...formatChoices.map(companyShareFormatLabel), ...destinations.map(companyShareLabel)];
+    return showTextPicker(owner, labels, selected, async i => {
+      if (sending) return;
+      if (i < firstDestination) {
+        try {
+          delivery.remember(formatChoices[i]);
+          format = formatChoices[i];
+          return pickDestination();
+        } catch (error) { return pickDestination(i, companyShareFailure(error)); }
+      }
+      const target = destinations[i - firstDestination];
+      if (!target || attempts.uncertain(target)) return;
+      sending = true;
+      const progress: TextScreen = { kind: 'text', title: tr('shareDoc'), text: companyShareLabel(target),
+        voice: true, voiceHint: tr('sending') };
+      try {
+        await show(progress);
+        await attempts.send(target, format);
+      } catch (error) {
+        if (current === progress) await pickDestination(i, companyShareFailure(error));
+        return;
+      } finally { sending = false; }
+      if (current === progress) await sent();
+    }, back, heading);
   };
-  await pickFormat();
-}
-
-async function reviewCompanyShare(company: ShareCompany, provider: string, period: AnalystPeriod,
-  delivery: CompanyShareDelivery, target: CompanyShareDestination, format: CompanyShareFormat, back: () => unknown) {
-  const body = [companyShareLabel(target), companyTitle(company.view), companyShareFormatLabel(format),
-    companyShareFallback(target, format), tr('marketsShareOwnUse')].filter(Boolean).join('\n\n');
-  const screen: TextScreen = {
-    kind: 'text', title: tr('shareDoc'), text: body, voice: true, voiceHint: tr('shareReviewHint'),
-  };
-  const id = newSendId();
-  let sending = false, confirmed = false;
-  let report: CompanyShareReport | undefined;
-  screen.onBack = () => { if (!sending) void back(); };
-  screen.onClick = async () => {
-    if (sending || confirmed || current !== screen) return;
-    sending = true;
-    await redrawSharePage(screen, body, tr('sharePreparing'));
-    try {
-      report ??= companyShareReport(document, company, provider, period);
-      await delivery.send(target, format, report, id);
-      confirmed = true;
-      await redrawSharePage(screen, companyShareSent(target), tr('shareBackHint'));
-    } catch (error) {
-      confirmed = isCompanyShareUncertain(error);
-      await redrawSharePage(screen, `${companyShareFailure(error)}\n\n${body}`, tr(confirmed ? 'shareBackHint' : 'shareRetryHint'));
-    } finally { sending = false; }
-  };
-  await show(screen);
+  await pickDestination();
 }
 
 function marketLookupActions(screen: TextScreen, symbol: string, provider?: string): NonNullable<TextScreen['menuActions']> {

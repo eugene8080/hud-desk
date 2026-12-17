@@ -958,16 +958,18 @@ The settings (chosen provider, watchlists) are in `.local/markets/settings.json`
 
 ## Share a company analysis
 
-Choose **Share** on the phone's company view or from the G2 company menu. Pick a
-format and one of your own destinations, then confirm. PDF is the default and the app
-remembers the last format across phone and glasses.
+Choose **Share** on the phone's company view or from the G2 company menu. Select
+**WhatsApp** or a mailbox address to send immediately. You can change the format before
+sending. PDF is the default and the app remembers the last format across phone and
+glasses. A successful send closes the picker and briefly displays a status message.
+After a refusal, select the same destination in the open picker to retry.
 
 - **PDF** sends one searchable A4 portrait document with vector charts.
 - **A4 images** attaches separate PNG pages to one email. WhatsApp receives each A4 page
   as an inline photo, in order, with a caption on the first photo. If a page is refused,
   the share stops. Retry from the same share screen within 10 minutes to continue from
   that page. If delivery is uncertain, check the chat before sharing again.
-- **Text (Markdown)** puts the tables and source in the email body with a Markdown
+- **Markdown** puts the tables and source in the email body with a Markdown
   attachment. The HTML email uses monospace tables that scroll sideways when needed.
   WhatsApp receives the tables in monospace code blocks. Longer reports go as one
   Markdown attachment. The text explains that the charts are omitted.

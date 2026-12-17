@@ -743,6 +743,11 @@
       }
       .icon-btn svg { width: 22px; height: 22px; }
       .icon-btn[aria-busy="true"] svg { opacity: .5; }
+      .company-share-picker .seg { flex: 0 1 100%; min-width: 0; }
+      .company-share-picker :is(.seg-item, .btns > button) { white-space: normal; overflow-wrap: anywhere; }
+      .company-share-toast { position: fixed; z-index: 16; inset-inline: var(--side); margin-inline: auto; width: fit-content;
+        bottom: calc(var(--bar-h) + env(safe-area-inset-bottom, 0px) + 8px); padding: 8px 12px; overflow-wrap: anywhere;
+        background: var(--surface-2); border: 1px solid var(--line); border-radius: var(--r-ctl); pointer-events: none; }
       .btns { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 8px; }
       .btns:not(:has(> :not([hidden]))) { display: none; }
       .btns > button { margin: 0; }

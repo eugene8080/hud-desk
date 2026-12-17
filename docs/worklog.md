@@ -16,7 +16,18 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-18 UTC beta 1.0.416 (bridge unchanged, 1.0.414): merged share-analysis (Codex, 9b564211): Markets share in 2 taps (Share, destination) or 3 with a format, no confirm or Close step, panel closes with a toast, round X, labels PDF / A4 images / Markdown and WhatsApp / bare addresses; G2 mirrored. Built with the private library; HUD Desk+ updated. Checked: tsc, full suite 2555 tests 2553 pass / 0 fail.
+
 2026-12-18 UTC beta 1.0.415 (bridge unchanged, 1.0.414): merged links-help (Claude, ae468b5e): money links (FMP and Twelve Data sign-up, premium buy, Buy Me a Coffee, feedback form) open in place through one helper with the line Opens here. Reopen HUD Desk to come back; other links keep Copy; the phone page and scroll are restored on relaunch; Settings > Help rows for Support, Send feedback (Google Form prefill, docs/feedback.md) and Report on GitHub, hidden while their URLs are empty (BMC_URL, FEEDBACK_FORM_URL, PREMIUM_BUY_URL all empty for now). Built with the private library; HUD Desk+ updated to the same version. Checked: tsc, full suite 2555 tests 2553 pass / 0 fail, private 129/132 (same 3 Sodium Haze image failures).
+
+2026-12-17 UTC worker Markets direct share (Codex GPT-6, task `task_1e166c6d637e`): on phone and G2, Share opens
+one picker with an optional format choice. Selecting WhatsApp or a mailbox sends immediately. The phone shows a
+44 px round close button and the tapped button shows progress. Both surfaces close the picker and show a transient
+success message. A definite failure stays in the picker and reuses the send ID on retry. An uncertain delivery
+holds that destination in the current picker. Updated the copy in all nine languages. Focused tests checked the
+two- and three-tap paths, progress guards, toast dismissal and retry IDs. Chromium Demo checks passed at 360 px
+and 412 px. The full development suite recorded 2,540 passes, two skips and zero failures. This is an app-only
+change. No bridge version change, release, or restart.
 
 2026-12-18 UTC HUD Desk+ created on Even Hub (Eugene: Buy Me a Coffee on the quietsignal Gmail, supporters as beta testers "is ok since that's what ocuclaw ... did", "everything else ... is a go"): `npm run plus:pack` built .local/plus/hud-desk-plus-1.0.414.ehpk (1,962,480 bytes); `evenhub create` for com.eugene8080.huddeskplus "HUD Desk+" (first try: fetch failed, nothing created per `evenhub ls`; retry created app and Private build 1.0.414); `evenhub promote 1.0.414 --to beta` -> beta 1.0.414. Testers: none yet. CLAUDE.md release policy now adds plus:update after each beta. Open: Eugene creates the BMC page (membership tier, question "Your Even Realities account email"), sends its URL (Settings > Help row) and stores the BMC API token in Windows Credential Manager for plus:testers.
 
