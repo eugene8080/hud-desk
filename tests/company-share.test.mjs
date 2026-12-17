@@ -69,6 +69,9 @@ test('Chromium prints searchable A4 PDF and the same PNG pages, with table conti
       assert.equal(texts.join(' ').match(/Fixture row \d+\b/g).length, 100);
       assert.ok(texts.filter(text => text.includes('Firm fixture')).length >= 2);
     } finally { await task.destroy(); }
+    const [imageSheet] = await printAnalysis(analysisLayout(report), 'image-sheet');
+    assert.equal(imageSheet.subarray(1, 4).toString(), 'PNG');
+    assert.ok(imageSheet.readUInt32BE(20) > images[0].readUInt32BE(20));
   });
 
 test('phone shows available mailboxes and formats, remembers format, and sends once after confirmation', async () => {
@@ -103,11 +106,20 @@ test('phone shows available mailboxes and formats, remembers format, and sends o
   await click('Share');
   assert.equal(panel.querySelector('[aria-pressed="true"]').textContent, 'A4 images');
   await click('Send to my WhatsApp');
-  assert.match(panel.querySelector('[role=status]').textContent, /sent as a PDF/);
+  assert.match(panel.querySelector('[role=status]').textContent, /one PNG file/);
   fail = true;
   await click('Send');
   assert.match(panel.querySelector('[role=status]').textContent, /fixture refusal/);
   await click('Close');
+  fail = false;
+  for (const [label, expected] of [['PDF', 'pdf'], ['Text (Markdown)', 'text']]) {
+    await click('Share');
+    await click(label);
+    await click('Email to me · owner@example.test');
+    await click('Send');
+    assert.equal(sends.at(-1)[1], expected);
+    await click('Close');
+  }
   options = { accounts: [], whatsapp: false, print: true };
   await click('Share');
   assert.match(panel.querySelector('[role=status]').textContent, /WhatsApp self-chat.*Connect a mailbox in Settings > Email/);
@@ -122,12 +134,12 @@ function bridge(t) {
     id, type, accountID: 'fixture', title: 'Message yourself', participants: { items, total: items.length, hasMore: false },
   });
   const state = { rows: [chatItem(otherChat, [self, notSelf]), chatItem(ownChat, [self, ownPhone])], profile: address };
-  const chatWrites = [], uploads = [], mailWrites = [], printed = [];
+  const chatWrites = [], uploads = [], mailWrites = [], rawMails = [], printed = [];
   const server = createBridge({
     token: 'fixture', privateHosts: ['device.example.test'], beeperConfig: {},
     analysisShareOptions: { hasPrinter: () => true, printer: async (_, format) => {
       printed.push(format);
-      return format === 'pdf' ? [fakePdf] : [png, png, png];
+      return format === 'pdf' ? [fakePdf] : format === 'image-sheet' ? [png] : [png, png, png];
     } },
     beeperOptions: { clientOptions: { readToken: async () => 'fixture', transport: async (url, { body }) => {
       if (url.pathname === '/v1/accounts') return Response.json([{ accountID: 'fixture', bridge: { type: 'whatsapp' }, user: { ...self, phoneNumber: ownPhone.phoneNumber } }]);
@@ -148,7 +160,9 @@ function bridge(t) {
         const { pathname } = new URL(url);
         if (pathname.endsWith('/profile')) return Response.json({ emailAddress: state.profile });
         assert.match(pathname, /\/messages\/send$/);
-        mailWrites.push(await simpleParser(Buffer.from(JSON.parse(body).raw, 'base64url')));
+        const raw = Buffer.from(JSON.parse(body).raw, 'base64url');
+        rawMails.push(raw.toString());
+        mailWrites.push(await simpleParser(raw));
         return Response.json({ id: 'fixture-email' });
       },
     } },
@@ -168,7 +182,7 @@ function bridge(t) {
   const send = (target, format = 'pdf', extra = {}, headers) => request({
     target, format, ...(target === 'email' && { account: 'first' }), report: demo(), sendId: 'fixture-001', ...extra,
   }, headers);
-  return { request, send, chatWrites, uploads, mailWrites, printed, state, ownChat, otherChat, address, chatItem, self, ownPhone, notSelf };
+  return { request, send, chatWrites, uploads, mailWrites, rawMails, printed, state, ownChat, otherChat, address, chatItem, self, ownPhone, notSelf };
 }
 
 test('three A4 PNGs arrive in one self-addressed Gmail message, and a repeated share is deduplicated', async t => {
@@ -190,27 +204,41 @@ test('three A4 PNGs arrive in one self-addressed Gmail message, and a repeated s
   assert.equal(mail.cc, undefined);
   assert.equal(mail.bcc, undefined);
   assert.deepEqual(mail.attachments.map(part => [part.contentType, part.content]), Array(3).fill(['image/png', png]));
+  assert.equal((await h.send('email', 'pdf', { sendId: 'fixture-pdf' })).status, 200);
+  assert.deepEqual(h.mailWrites[1].attachments.map(part => [part.contentType, part.content]), [['application/pdf', fakePdf]]);
 });
 
-test('WhatsApp A4 images use one PDF attachment and one message, even after a repeated request', async t => {
+test('WhatsApp sends Images as one full-size PNG document and PDF as one PDF, deduplicating repeats', async t => {
   const h = bridge(t);
   assert.equal((await h.send('whatsapp', 'images')).status, 200);
   assert.equal((await h.send('whatsapp', 'images')).status, 200);
-  assert.deepEqual(h.printed, ['pdf']);
+  assert.deepEqual(h.printed, ['image-sheet']);
   assert.equal(h.chatWrites.length, 1);
   assert.equal(h.chatWrites[0][0], `/v1/chats/${h.ownChat}/messages`);
-  assert.equal(h.chatWrites[0][1].attachment.mimeType, 'application/pdf');
-  assert.deepEqual(Buffer.from(h.uploads[0].content, 'base64'), fakePdf);
+  assert.equal(h.chatWrites[0][1].attachment.mimeType, 'image/png');
+  assert.equal(h.chatWrites[0][1].attachment.type, 'file');
+  assert.deepEqual(Buffer.from(h.uploads[0].content, 'base64'), png);
+  assert.equal((await h.send('whatsapp', 'pdf', { sendId: 'fixture-pdf' })).status, 200);
+  assert.deepEqual(h.printed, ['image-sheet', 'pdf']);
+  assert.equal(h.chatWrites.length, 2);
+  assert.equal(h.chatWrites[1][1].attachment.mimeType, 'application/pdf');
+  assert.deepEqual(Buffer.from(h.uploads[1].content, 'base64'), fakePdf);
 });
 
 test('Markdown appears in the email and attachment, or in one WhatsApp message with an attachment only if too long', async t => {
   const h = bridge(t);
   assert.equal((await h.send('email', 'text')).status, 200);
   assert.match(h.mailWrites[0].text, /Quarterly EPS/);
+  assert.match(h.rawMails[0], /Content-Type: multipart\/alternative/i);
+  assert.match(h.rawMails[0], /Content-Type: text\/plain/i);
+  assert.match(h.rawMails[0], /Content-Type: text\/html/i);
+  assert.match(h.mailWrites[0].html, /<pre style="font-family:Consolas,Menlo,'Courier New',monospace;[^"]*overflow:auto/);
+  assert.match(h.mailWrites[0].html, /<span style="white-space:nowrap">[^<]*&nbsp;[^<]*<\/span><br>/);
   assert.equal(h.mailWrites[0].attachments[0].contentType, 'text/markdown');
   assert.match(h.mailWrites[0].attachments[0].content.toString(), /Charts are omitted/);
   assert.equal((await h.send('whatsapp', 'text', { sendId: 'fixture-002' })).status, 200);
   assert.match(h.chatWrites[0][1].text, /Forward multiples/);
+  assert.match(h.chatWrites[0][1].text, /^\x60{3}\n[^\n]*\n[\s\S]+?^\x60{3}$/m);
   assert.equal(h.uploads.length, 0);
   h.state.rows[1].capabilities = { maxTextLength: 200 };
   assert.equal((await h.send('whatsapp', 'text', { sendId: 'fixture-003' })).status, 200);

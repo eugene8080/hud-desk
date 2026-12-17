@@ -1031,7 +1031,7 @@ export const ko: Record<Key, string> = {
   marketsShareImageFailed: "분석을 준비할 수 없습니다.",
   marketsShareImages: "A4 이미지",
   marketsShareMarkdown: "텍스트(Markdown)",
-  marketsShareWhatsAppPdf: "WhatsApp은 첨부 파일 하나를 지원합니다. A4 페이지는 PDF로 전송됩니다.",
+  marketsShareWhatsAppImage: "A4 페이지를 하나의 PNG 파일로 보냅니다.",
   marketsShareNoPrinter: "PDF나 이미지를 보내려면 Chrome 또는 Edge가 있는 브리지에 연결하세요.",
   marketsShareTooLarge: "분석 파일이 너무 커서 보낼 수 없습니다.",
   marketsShareChartsOmitted: "텍스트 버전에는 차트가 포함되지 않습니다.",

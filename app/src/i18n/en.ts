@@ -1049,7 +1049,7 @@ export const en = {
   marketsShareImageFailed: "Could not prepare the analysis.",
   marketsShareImages: "A4 images",
   marketsShareMarkdown: "Text (Markdown)",
-  marketsShareWhatsAppPdf: "WhatsApp accepts one attachment. The A4 pages will be sent as a PDF.",
+  marketsShareWhatsAppImage: "The A4 pages will be sent as one PNG file.",
   marketsShareNoPrinter: "Connect a bridge with Chrome or Edge to send PDF or images.",
   marketsShareTooLarge: "The analysis is too large to send.",
   marketsShareChartsOmitted: "Charts are omitted from this text version.",

@@ -1024,7 +1024,7 @@ export const ja: Record<Key, string> = {
   marketsShareImageFailed: "分析を作成できませんでした。",
   marketsShareImages: "A4画像",
   marketsShareMarkdown: "テキスト（Markdown）",
-  marketsShareWhatsAppPdf: "WhatsApp の添付は1件までです。A4ページはPDFで送信されます。",
+  marketsShareWhatsAppImage: "A4ページを1つのPNGファイルにまとめて送信します。",
   marketsShareNoPrinter: "PDFや画像を送るには Chrome または Edge のあるブリッジに接続してください。",
   marketsShareTooLarge: "分析が大きすぎて送信できません。",
   marketsShareChartsOmitted: "このテキスト版ではグラフを省略しています。",

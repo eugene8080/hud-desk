@@ -1030,7 +1030,7 @@ export const de: Record<Key, string> = {
   marketsShareImageFailed: "Die Analyse konnte nicht erstellt werden.",
   marketsShareImages: "A4-Bilder",
   marketsShareMarkdown: "Text (Markdown)",
-  marketsShareWhatsAppPdf: "WhatsApp akzeptiert einen Anhang. Die A4-Seiten werden als PDF gesendet.",
+  marketsShareWhatsAppImage: "Die A4-Seiten werden als eine PNG-Datei gesendet.",
   marketsShareNoPrinter: "Verbinde eine Bridge mit Chrome oder Edge, um PDF oder Bilder zu senden.",
   marketsShareTooLarge: "Die Analyse ist zu groß zum Senden.",
   marketsShareChartsOmitted: "Die Diagramme fehlen in dieser Textversion.",

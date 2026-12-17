@@ -1033,7 +1033,7 @@ export const zhHant: Record<Key, string> = {
   marketsShareImageFailed: "無法產生分析報告。",
   marketsShareImages: "A4 圖片",
   marketsShareMarkdown: "文字（Markdown）",
-  marketsShareWhatsAppPdf: "WhatsApp 只接受一個附件，A4 頁面會以 PDF 傳送。",
+  marketsShareWhatsAppImage: "所有 A4 頁面會合併為一個 PNG 檔案傳送。",
   marketsShareNoPrinter: "連接裝有 Chrome 或 Edge 的橋接裝置，即可傳送 PDF 或圖片。",
   marketsShareTooLarge: "分析報告過大，無法傳送。",
   marketsShareChartsOmitted: "此文字版本省略圖表。",
