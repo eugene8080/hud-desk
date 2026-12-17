@@ -12,6 +12,15 @@ export const RECENT_CHANGELOG_COUNT = 10;
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "1.0.417",
+    "date": "2026-12-17",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "New look: a cleaner, more compact design, and 8 colour themes to choose from in Settings > Appearance."
+    ]
+  },
+  {
     "version": "1.0.416",
     "date": "2026-12-17",
     "publicRelease": false,
