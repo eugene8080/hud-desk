@@ -25,7 +25,7 @@ const clone = value => JSON.parse(JSON.stringify(value));
 // ---- Colour maths for Up / Down on a colour: change OKLCH lightness, keep hue and chroma (clip chroma to sRGB) ----
 const toLin = c => c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4;
 const toGamma = c => c <= 0.0031308 ? 12.92 * c : 1.055 * c ** (1 / 2.4) - 0.055;
-function hexToOklch(hex) {
+export function hexToOklch(hex) {
   const n = Number.parseInt(hex.slice(1), 16);
   const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map(v => toLin(v / 255));
   const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
@@ -36,7 +36,7 @@ function hexToOklch(hex) {
   const B = 0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s;
   return [L, Math.hypot(A, B), Math.atan2(B, A)];
 }
-function oklchToHex(L, C, h) {
+export function oklchToHex(L, C, h) {
   for (let c = C; c >= 0; c -= 0.004) {
     const a = c * Math.cos(h), b = c * Math.sin(h);
     const l = (L + 0.3963377774 * a + 0.2158037573 * b) ** 3, m = (L - 0.1055613458 * a - 0.0638541728 * b) ** 3, s = (L - 0.0894841775 * a - 1.291485548 * b) ** 3;
@@ -63,14 +63,14 @@ export function presetList(tokens, options = []) {
 export function initialState(tokens, preset = 'current', options = []) {
   const option = options.find(o => o.id === preset);
   if (option) {
-    return { preset: option.id, base: option.basedOn, mode: 'dark', screen: 'company',
+    return { preset: option.id, base: option.basedOn, mode: 'dark', screen: 'company', colourTheme: 'custom',
       colours: clone(option.colours), system: tokens.normalizeSystem(clone(option.system)) };
   }
   const id = tokens.PALETTES[preset] ? preset : 'current';
   const pal = tokens.PALETTES[id];
   const system = clone(tokens.SYSTEM);
   system.chart.anr = pal.legacy ? 'grey' : 'series';
-  return { preset: id, base: id, mode: 'dark', screen: 'company', colours: { dark: { ...pal.dark }, light: { ...pal.light } }, system };
+  return { preset: id, base: id, mode: 'dark', screen: 'company', colourTheme: `palette-${id}`, colours: { dark: { ...pal.dark }, light: { ...pal.light } }, system };
 }
 /** A stored state if it is valid against the token schema, else null (a bad or old save is ignored, never trusted). */
 export function parseStored(tokens, text, options = []) {
@@ -83,7 +83,7 @@ export function parseStored(tokens, text, options = []) {
     const base = raw.base ?? raw.preset;
     if (!known || !tokens.PALETTES[base] || !['dark', 'light'].includes(raw.mode)) return null;
     return { preset: raw.preset, base, mode: raw.mode, screen: SCREENS.some(s => s.id === raw.screen) ? raw.screen : 'company',
-      colours: clone(raw.colours), system };
+      colourTheme: typeof raw.colourTheme === 'string' ? raw.colourTheme : 'custom', colours: clone(raw.colours), system };
   } catch { return null; }
 }
 /** The token set Eugene sends back: the schema app/src/design/tokens.mjs validateTokenSet checks. */
@@ -100,19 +100,27 @@ export function previewCss(tokens, state) {
 }
 
 // ---- Controls: one descriptor per editable token ----
-export function controlsFor(tokens, state, options = []) {
+export function controlsFor(tokens, state, options = [], themes = []) {
   const presets = presetList(tokens, options);
   const out = [
     { group: 'Theme', id: 'preset', label: 'Preset', choices: presets.map(p => p.id), names: Object.fromEntries(presets.map(p => [p.id, p.name])),
       // A preset brings its colours and its system (an option's own, or the shipped one for a palette).
-      get: () => state.preset, set: v => { const fresh = initialState(tokens, v, options); Object.assign(state, { preset: v, base: fresh.base, colours: fresh.colours, system: fresh.system }); } },
+      get: () => state.preset, set: v => { const fresh = initialState(tokens, v, options); Object.assign(state, { preset: v, base: fresh.base, colourTheme: fresh.colourTheme, colours: fresh.colours, system: fresh.system }); } },
     { group: 'Theme', id: 'mode', label: 'Dark or light', choices: ['dark', 'light'], get: () => state.mode, set: v => { state.mode = v; } },
     { group: 'Theme', id: 'screen', label: 'Preview screen', choices: SCREENS.map(s => s.id), names: Object.fromEntries(SCREENS.map(s => [s.id, s.label])),
       get: () => state.screen, set: v => { state.screen = v; } },
   ];
+  // The Colour menu's first control: a precomposed colour theme. It replaces the 22 colours (dark and light) and nothing
+  // else; editing any single colour afterwards shows 'Custom'.
+  if (themes.length) {
+    out.push({ group: 'Colour', id: 'colour-theme', label: 'Colour theme', choices: themes.map(th => th.id),
+      names: { custom: 'Custom (edited)', ...Object.fromEntries(themes.map(th => [th.id, th.name])) },
+      get: () => state.colourTheme ?? 'custom',
+      set: v => { const th = themes.find(x => x.id === v); if (!th) return; state.colours = clone(th.colours); state.colourTheme = v; } });
+  }
   for (const token of tokens.BASE_TOKENS) {
     out.push({ group: 'Colour', id: `colour-${token}`, label: token, colour: true,
-      get: () => state.colours[state.mode][token], set: v => { state.colours[state.mode][token] = v; } });
+      get: () => state.colours[state.mode][token], set: v => { state.colours[state.mode][token] = v; state.colourTheme = 'custom'; } });
   }
   for (const [group, key] of Object.entries(SYSTEM_GROUP)) {
     for (const [name, rule] of Object.entries(tokens.SYSTEM_SCHEMA[key])) {
@@ -159,6 +167,7 @@ const KEYS = [
 export function createPlayground(doc, host) {
   const { tokens } = host;
   const options = host.options ?? [];
+  const themes = host.colourThemes ?? [];
   const storage = host.storage ?? null;
   let state = (storage && parseStored(tokens, storage.getItem(STORAGE_KEY) ?? '', options)) || initialState(tokens, options[0]?.id ?? 'current', options);
   const el = (tag, attrs = {}, ...kids) => {
@@ -190,15 +199,17 @@ export function createPlayground(doc, host) {
     const value = row.querySelector('.pg-value');
     value.setAttribute('aria-valuetext', valueText(control));
     row.querySelector('.pg-text').textContent = valueText(control);
+    value.title = valueText(control); // the whole name when a long one is cut short
     const swatch = row.querySelector('.pg-swatch');
     if (swatch) swatch.style.background = control.get();
   }
   function change(control, next) {
     if (next === control.get()) return;
     control.set(next);
-    if (control.id === 'preset') rebuildColourRows(); // an option also changes every system value
+    if (control.id === 'preset' || control.id === 'colour-theme') rebuildColourRows(); // values shown in other rows change
     apply();
-    announce(`${control.label}: ${valueText(control)}`);
+    const extra = control.id === 'colour-theme' && host.describeColours ? ` · ${host.describeColours(state.colours)}` : '';
+    announce(`${control.label}: ${valueText(control)}${extra}`);
   }
 
   function buildRow(control) {
@@ -272,7 +283,7 @@ export function createPlayground(doc, host) {
     body.hidden = !next;
   }
   function fillMenus() {
-    controls = controlsFor(tokens, state, options);
+    controls = controlsFor(tokens, state, options, themes);
     rows.clear();
     for (const group of GROUPS) menus.get(group).body.replaceChildren();
     for (const control of controls) menus.get(control.group).body.append(buildRow(control));

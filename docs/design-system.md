@@ -565,6 +565,20 @@ Presets: the saved options come first (`docs/design-system/options/*.json`, one 
 palettes. To add an option: save an export there (add a `name`), run `npm run playground`. An export made before a
 token existed is completed with the shipped value (`normalizeSystem`).
 
+Colour themes (the Colour menu's first control, `scripts/playground/colour-themes.mjs`; Eugene, 2026-12-18: "a color
+themes drop down just for the colors section"): a theme replaces the 22 colours in dark and light and leaves type,
+buttons, cards, spacing and charts as they are; editing one colour shows "Custom (edited)". 32 themes: the four
+design-system palettes; from his claude-usage-widget repo the watch-face themes (Claude, IV-22 VFD teal, GitHub Dark,
+One Dark, Dracula, Monokai, Nord, Tokyo Night, Solarized, Synthwave, Night Owl) and the widget themes (Neon halo,
+Cyberpunk, Tron grid, Midnight blueprint, Arctic glass, Ember, Amber terminal); and Blade Runner 2049 (sodium haze),
+Blade Runner (spinner lights), Blade Runner (Tyrell gold), Cyberpunk 2077 (Night City), Cyberpunk (netrunner magenta),
+VS Code Dark+, Dark Modern and High Contrast, Bloomberg Terminal (amber) and Bloomberg Launchpad (navy). Each is written
+as ground, text, labels, accent, the three states and six series colours; the rest is derived, and any colour under the
+readability limits (text 4.5:1, marks 3:1) is moved in lightness, hue kept, until it passes. The colour-blind band and
+gain/loss measures are reported in the status line when a theme is picked, not forced: only the four palettes are tuned
+to them (most editor themes measure 1-7 dE on the analyst bands; Bloomberg analyst colours, Option 1's choice, do not
+use the theme colours).
+
 The mouse works too (menu titles, the − / + beside each value, a click on a choice or colour). Choices are saved in the
 browser (localStorage) for the next visit. Export (E or the button) downloads `hud-desk-tokens-<preset>.json` and
 shows it to copy: `{ palette, basedOn, exported, colours: { dark, light }, system }`, valid against

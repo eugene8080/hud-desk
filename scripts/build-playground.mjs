@@ -121,9 +121,10 @@ const SHELL_CSS = `
     border: 1px solid var(--pg-line); border-radius: 8px; padding: 12px; margin-top: 8px; cursor: pointer; }
   .pg-menu::after { content: "+"; float: right; color: var(--pg-muted); } .pg-menu[aria-expanded="true"]::after { content: "−"; }
   .pg-body { padding: 4px 0 4px 6px; }
-  .pg-row { display: grid; grid-template-columns: 1fr 28px minmax(118px, auto) 28px; gap: 4px; align-items: center; min-height: 34px; }
+  .pg-row { display: grid; grid-template-columns: minmax(80px, 1fr) 28px minmax(118px, 160px) 28px; gap: 4px; align-items: center; min-height: 34px; }
   .pg-label { font-size: 13px; color: var(--pg-muted); overflow-wrap: anywhere; }
-  .pg-value { display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 4px 8px; border: 1px solid var(--pg-line); border-radius: 6px; background: #111; cursor: pointer; font-variant-numeric: tabular-nums; }
+  .pg-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pg-value { min-width: 0; display: flex; align-items: center; gap: 6px; min-height: 30px; padding: 4px 8px; border: 1px solid var(--pg-line); border-radius: 6px; background: #111; cursor: pointer; font-variant-numeric: tabular-nums; }
   .pg-swatch { width: 16px; height: 16px; border-radius: 3px; border: 1px solid #555; flex: none; }
   .pg-step { min-height: 28px; padding: 0; border: 1px solid var(--pg-line); border-radius: 6px; background: #222; color: var(--pg-ink); cursor: pointer; }
   .pg-hex { width: 118px; font: 14px ui-monospace, monospace; padding: 4px 6px; background: #000; color: #fff; border: 1px solid var(--pg-focus); border-radius: 6px; }

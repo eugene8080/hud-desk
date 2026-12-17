@@ -219,3 +219,58 @@ test('saved options: each export in docs/design-system/options is a preset, list
   // The preview CSS draws the analyst chart from the Bloomberg colours.
   assert.ok(previewCss(tokens, api.state).includes('--cv-anr-buy: var(--fixed-bbg-buy);'));
 });
+
+test('colour themes: every one is valid and readable, and choosing one changes the colours only', async () => {
+  const { colourThemes, COLOUR_THEME_DEFS, themeChecks } = await import('../scripts/playground/colour-themes.mjs');
+  const { contrast } = await import('../scripts/design-options.mjs');
+  const themes = colourThemes(tokens);
+  assert.ok(themes.length >= 30);
+  // The families asked for: his claude-usage-widget themes, Blade Runner, Cyberpunk, VS Code, Bloomberg Terminal.
+  for (const id of ['claude', 'iv22', 'github-dark', 'one-dark', 'dracula', 'monokai', 'nord', 'tokyo-night', 'solarized', 'synthwave',
+    'night-owl', 'neon-halo', 'cyberpunk-widget', 'tron', 'blueprint', 'arctic-glass', 'ember', 'amber-terminal']) {
+    assert.equal(COLOUR_THEME_DEFS.find(d => d.id === id)?.source, 'widget', id);
+  }
+  for (const word of ['Blade Runner', 'Cyberpunk', 'VS Code', 'Bloomberg']) assert.ok(themes.filter(t => t.name.includes(word)).length >= 2, word);
+  for (const th of themes) {
+    assert.deepEqual(tokens.validateTokenSet({ palette: th.name, colours: th.colours, system: tokens.SYSTEM }), [], th.id);
+    if (th.source === 'palette') continue;
+    for (const mode of ['dark', 'light']) {
+      const c = th.colours[mode];
+      for (const token of ['text', 'muted', 'accent', 'positiveText', 'negativeText', 'warnText']) {
+        for (const on of ['ground', 'surface', 'surface2']) assert.ok(contrast(c[token], c[on]) >= 4.5, `${th.id}/${mode} ${token} on ${on}`);
+      }
+      for (const token of ['series1', 'series2', 'series3', 'series4', 'series5', 'series6', 'positive', 'negative', 'ruleStrong']) {
+        assert.ok(contrast(c[token], c.surface) >= 3, `${th.id}/${mode} ${token} mark`);
+      }
+      assert.ok(contrast(c.accentInk, c.accent) >= 4.5, `${th.id}/${mode} label on the accent`);
+    }
+    assert.match(themeChecks(th.colours), /rating bands \d+\.\d dE/);
+  }
+  // In the page: a colour theme replaces the colours (both modes) and leaves every system token alone.
+  const { document, api, key } = setup(null);
+  // (setup builds without themes; build one with them)
+  const page = parseHTML('<!doctype html><html><body><div id="pg-panel"></div><p id="pg-status"></p></body></html>');
+  const store = new Map();
+  const pg = createPlayground(page.document, { tokens, colourThemes: themes, describeColours: themeChecks,
+    storage: { getItem: k => store.get(k) ?? null, setItem: (k, v) => store.set(k, v) }, frames: { render() {} } });
+  pg.openAll();
+  const system = JSON.stringify(pg.state.system);
+  const themeControl = page.document.querySelector('[data-control="colour-theme"]');
+  assert.ok(themeControl, 'the Colour menu has a Colour theme control');
+  assert.equal(themeControl.closest('.pg-body').id, 'pg-menu-colour');
+  const event = (target, k) => { const e = new page.window.Event('keydown', { bubbles: true, cancelable: true }); Object.assign(e, { key: k, shiftKey: false }); target.dispatchEvent(e); };
+  event(themeControl, 'ArrowDown');
+  event(themeControl, 'ArrowDown');
+  const chosen = themes.find(t => t.id === pg.state.colourTheme);
+  assert.ok(chosen && chosen.source !== 'palette', `a derived theme is chosen (${pg.state.colourTheme})`);
+  assert.deepEqual(pg.state.colours, chosen.colours);
+  assert.equal(JSON.stringify(pg.state.system), system, 'type, buttons, cards, spacing and charts unchanged');
+  assert.match(page.document.getElementById('pg-status').textContent, /colour-blind/);
+  // Editing one colour makes the theme Custom; the export still validates.
+  event(page.document.querySelector('[data-control="colour-accent"]'), 'ArrowUp');
+  assert.equal(pg.state.colourTheme, 'custom');
+  // (choosing a theme rebuilt the rows, so look the control up again)
+  assert.equal(page.document.querySelector('[data-control="colour-theme"]').getAttribute('aria-valuetext'), 'Custom (edited)');
+  assert.deepEqual(tokens.validateTokenSet(pg.exportSet()), []);
+  void document; void api; void key;
+});

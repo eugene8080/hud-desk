@@ -177,6 +177,7 @@ export function report(key) {
   ].join('\n');
 }
 
-if (import.meta.url === `file:///${process.argv[1]?.replace(/\\/g, '/')}` || process.argv[1]?.endsWith('design-options.mjs')) {
+// Run as a script (node scripts/design-options.mjs); never when bundled into the playground (no process there).
+if (typeof process !== 'undefined' && process.argv?.[1]?.endsWith('design-options.mjs')) {
   for (const key of Object.keys(OPTIONS)) console.log(report(key) + '\n');
 }

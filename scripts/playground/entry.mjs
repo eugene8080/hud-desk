@@ -5,6 +5,7 @@
 // (app/src/phone-company.ts) with Demo data, again on every change, so the chart geometry tokens take effect.
 import * as tokens from '../../app/src/design/tokens.mjs';
 import { createPlayground, SCREENS } from './ui.mjs';
+import { colourThemes, themeChecks } from './colour-themes.mjs';
 import { renderCompanyPanel } from '../../app/src/phone-company.ts';
 import { parseCompanyView } from '../../app/src/markets-company.ts';
 import { demoCompany, demoIntraday } from '../../app/src/markets-demo.ts';
@@ -79,6 +80,8 @@ const presetName = id => DATA.options.find(o => o.id === id)?.name ?? tokens.PAL
 createPlayground(document, {
   tokens,
   options: DATA.options,
+  colourThemes: colourThemes(tokens),
+  describeColours: themeChecks,
   storage: (() => { try { return globalThis.localStorage; } catch { return null; } })(),
   frames: {
     render(state, css) {

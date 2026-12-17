@@ -16,6 +16,16 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-18 UTC design-system playground: Colour theme menu (Claude Opus 5.5, direct request from Eugene; branch eugene8080/design-system,
+not released, no push). Eugene: "a color themes drop down just for the colors section ... include my color themes from my
+claude-usage-widget repo. add some blade runner, cyberpunk, vscode, bloomberg terminal themes". Done: `scripts/playground/colour-themes.mjs`
+with 32 themes (4 design-system palettes; 11 watch-face themes from claude-usage-widget garmin/faces/grid/editor/claude-grid-editor.html;
+7 widget themes from docs/widget-editor/usage-grid-editor.html; 3 Blade Runner, 2 Cyberpunk, 3 VS Code, 2 Bloomberg), derived to the 22
+tokens for dark and light with readability lifted to 4.5:1 text and 3:1 marks; the Colour menu's first control changes only the colours.
+Fixed: `scripts/design-options.mjs`'s command-line guard read `process` and would have thrown in the browser bundle. Checked in Chrome by
+keys (theme stepped, preset / font / buttons unchanged, status line with the colour-blind measures). Tests: design-playground 8 (new
+colour-theme test). Not done: the derived themes are not tuned for the colour-blind band limits (reported per theme); app unchanged.
+
 2026-12-18 UTC design-system playground: Option 1 and Bloomberg analyst colours (Claude Opus 5.5, direct request from Eugene in the
 worker terminal; branch eugene8080/design-system, not released, no push). Eugene sent his export ("set this as a new option 1 in the html,
 i might try more options") and a Bloomberg ANR screenshot ("follow bloomberg colors ... right now yours is all greyed out"). Done: saved
