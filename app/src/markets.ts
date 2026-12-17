@@ -38,6 +38,9 @@ export type MarketsSource = {
   company?(symbol: string, provider?: string, options?: MarketReadOptions): Promise<CompanyRead>;
   intraday?(symbol: string, provider?: string, options?: MarketReadOptions): Promise<IntradayView>;
   daily?(symbol: string, provider?: string, options?: MarketReadOptions): Promise<DailySeriesView>;
+  // The PC bridge's Markets cache (bridge/markets-watchlist-cache.mjs; docs/markets.md 'Markets cache'): bridge source only.
+  cacheStats?(): Promise<{ ok: boolean; securities: number; bytes: number }>;
+  clearCache?(): Promise<{ ok: boolean; securities: number; bytes: number }>;
 };
 
 export type MarketWatchlist = { answer?: MarketQuotes; error?: string; reading?: boolean; failed?: boolean };

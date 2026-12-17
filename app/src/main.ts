@@ -134,7 +134,7 @@ import {
   hudJarvisRect, hudJarvisSupportsPower, type HudJarvisState,
 } from './hud-home/styles/jarvis-panel';
 import { mountPrivateHudMotionControls, privatePhoneExtras, privateHudStyle, privateHudStyles, type BandJarvisFrame, type HudImageTile } from './hud-home/styles/private-registry';
-import { ANR_PERIODS, chartLead, companyCandidate, companyPageSource, companyPages, companySource, companyTitle, mayOfferCompany, readMarketSecurity, tickerLeadPages, withChartFirst, type CompanyPage } from './markets-company';
+import { ANR_PERIODS, chartLead, companyCandidate, companyPageSource, companyPages, companySource, companyTitle, isRefreshing, mayOfferCompany, readMarketSecurity, REFRESH_FOLLOW_MS, REFRESH_FOLLOW_TRIES, tickerLeadPages, withChartFirst, type CompanyPage } from './markets-company';
 import { addCompanyShare, COMPANY_SHARE_FORMAT_KEY, companyShareAttempts, companyShareDestinations, companyShareFailure,
   companyShareFormatLabel, companyShareFormats, companyShareLabel, companyShareReport, companyShareUnavailable,
   type CompanyShareDelivery, type CompanyShareOptions, type ShareCompany } from './company-share';
@@ -5812,6 +5812,7 @@ async function openMarketCompany(identity: CompanyRead, provider: string, first:
   marketCompanyScreen = screen;
   let shareCompany = hasSaved ? saved : undefined;
   let reading = true;
+  let followUps = 0; // reads after a refreshing answer (docs/markets.md 'Markets cache')
   const apply = async (request: Promise<MarketSecurity>, opening = false, savedMs: number | null = null, t0 = startedAt) => {
     try {
       const next = await request;
@@ -5829,6 +5830,15 @@ async function openMarketCompany(identity: CompanyRead, provider: string, first:
       if (opening && startOverview) screen.offset = overview(company);
       await repaintTicker(screen);
       if (opening && current === screen) opened(next);
+      // The bridge answered its stored view and reads the changed blocks in the background: ask again shortly.
+      if (isRefreshing(next) && followUps < REFRESH_FOLLOW_TRIES) {
+        followUps++;
+        setTimeout(() => {
+          if (current !== screen || reading || revision !== marketsRevision) return;
+          reading = true;
+          void apply(load(true, undefined, true, false), false, null, Date.now());
+        }, REFRESH_FOLLOW_MS);
+      }
     } finally { reading = false; }
   };
   const refresh = () => {
@@ -15560,6 +15570,16 @@ async function main() {
     marketsSetThreshold: setMarketThreshold,
     marketsSeenOnPhone: recordMarketOpen,
     marketsChoiceSource: () => deskMarkets.source,
+    // Settings > Markets 'Cached on your PC / phone' (docs/markets.md 'Markets cache'): the bridge's cache for a PC
+    // source, this phone's IndexedDB cache for Twelve Data and FMP.
+    marketsCacheStats: async where => where === 'phone' ? marketsCache.stats() : api.markets.cacheStats(),
+    marketsClearCache: async where => {
+      if (where !== 'phone') return api.markets.clearCache();
+      marketsCache.clearAll();
+      marketSecurities.clear();
+      await marketsCache.flush();
+      return marketsCache.stats();
+    },
     marketsOpenOnGlasses: (symbol, request) => openMarketFromPhone(symbol, request),
     openLibraryFile: openLibraryFromPhone,
     readerFilesOffered: () => readerDocs.files && modules.includes('reader'),

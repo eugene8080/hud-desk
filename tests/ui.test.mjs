@@ -15,6 +15,7 @@ import { appLoader } from './app-loader.mjs';
 import { largeCompany } from './fixtures/markets-large-company.mjs';
 import { createMarkets } from '../bridge/markets.mjs';
 import * as synthetic from '../app/src/markets-synthetic.mjs';
+import * as cachePolicy from '../app/src/markets-cache-policy.mjs';
 // The shared web-article text module (2026-12-02): chat-share.ts imports it, as the bridge does.
 import * as chatArticle from '../app/src/chat-article.mjs';
 // Find and Search (2026-12-02): the match rule shared with the bridge, and the list's find logic.
@@ -48,6 +49,7 @@ const marketModules = Object.create(null);
 marketModules['./markets-lookup'] = appLoader()('markets-lookup');
 marketModules['./markets-voice-directory'] = appLoader()('markets-voice-directory');
 marketModules['./markets-synthetic.mjs'] = synthetic;
+marketModules['./markets-cache-policy.mjs'] = cachePolicy;
 for (const name of ['markets-asset-class', 'coding-read', 'phone-key-field', 'markets-cache', 'markets-read', 'markets-chart-axes', 'markets-intraday', 'markets-twelve-data', 'markets-fmp', 'markets-combined', 'markets-desk', 'markets']) {
   const exports = {};
   const source = ts.transpileModule(readFileSync(new URL(`../app/src/${name}.ts`, import.meta.url), 'utf8'), {

@@ -3,6 +3,7 @@
 // opens the document on the glasses, Refresh reads at once, and the card reads again every 20 s
 // (3 s while one converts). Synthetic documents; the bridge and the glasses are stubbed deps.
 import test from 'node:test';
+import * as cachePolicy from '../app/src/markets-cache-policy.mjs';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
@@ -30,7 +31,7 @@ function phoneModule(document, timers, fakeApi = {}, navigator = {}) {
   const sort = load('sort.ts', { require: () => i18n });
   const chat = load('chat.ts', { require: name => ({ './i18n': i18n, './mail': mail, './api': api, './session-list': list, './sort': sort, './chat-lang.mjs': chatLang })[name] });
   const modules = {
-    './api': api, './i18n': i18n, './session-list': list, './mail': mail, './chat': chat, './sort': sort,
+    './markets-cache-policy.mjs': cachePolicy, './api': api, './i18n': i18n, './session-list': list, './mail': mail, './chat': chat, './sort': sort,
     './filters': load('filters.ts', { require: () => i18n }),
     './usage-reset': load('usage-reset.ts', { require: () => i18n }),
     './reader-module': load('reader-module.ts', { TextEncoder, require: name => ({ './i18n': i18n, './api': api, './chat': chat, './session-list': list })[name] }),

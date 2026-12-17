@@ -10,9 +10,10 @@ import test from 'node:test';
 import vm from 'node:vm';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { loadI18n } from './load-i18n.mjs';
+import * as cachePolicy from '../app/src/markets-cache-policy.mjs';
 import { createMarkets, MarketsError } from '../bridge/markets.mjs';
 import { createBloombergProvider } from '../bridge/markets-bloomberg.mjs';
-import { createBridgeMarketsCache } from '../bridge/markets-cache.mjs';
+import { CACHE_SCHEMA, createBridgeMarketsCache } from '../bridge/markets-cache.mjs';
 import { BRIDGE_VERSION } from '../bridge/version.mjs';
 
 const { parseHTML } = createRequire(import.meta.url)('linkedom');
@@ -22,7 +23,7 @@ const transpile = name => ts.transpileModule(readFileSync(new URL(`../app/src/${
 }).outputText;
 
 const { exports: i18n } = loadI18n();
-const imports = { './i18n': i18n };
+const imports = { './i18n': i18n, './markets-cache-policy.mjs': cachePolicy };
 const load = (name, extra = {}) => {
   const exports = {};
   vm.runInNewContext(transpile(name), {
@@ -105,8 +106,8 @@ function makeMemoryStorage() {
   };
 }
 
-// ---- 1. Phone IndexedDB cache: persistence, size cap, LRU eviction, fallback ----
-test('phone IndexedDB MarketsCache persists across reloads, enforces size cap with LRU eviction, and falls back cleanly', async () => {
+// ---- 1. Phone IndexedDB cache: persistence, the quota guard (no eviction of watchlist data), fallback ----
+test('phone IndexedDB MarketsCache persists watchlist data across reloads; over the quota guard a write stays in memory', async () => {
   const idb = fakeIndexedDB();
   let clock = Date.UTC(2026, 11, 11, 15, 0, 0);
   const backend1 = await cacheMod.selectMarketsCacheBackend({ indexedDB: idb.factory });
@@ -114,19 +115,17 @@ test('phone IndexedDB MarketsCache persists across reloads, enforces size cap wi
 
   const cache1 = new cacheMod.MarketsCache(backend1, { limitBytes: 600, now: () => clock });
   await cache1.init();
+  cache1.setWatchlists({ fmp: ['NWTQ', 'FBKM', 'RLCD'] });
   cache1.setJson('fmp:quote:NWTQ', { symbol: 'NWTQ', last: 42.5, pad: 'a'.repeat(180) });
   clock += 1000;
   cache1.setJson('fmp:quote:FBKM', { symbol: 'FBKM', last: 131.4, pad: 'b'.repeat(180) });
   clock += 1000;
-  // Touch NWTQ so FBKM becomes the least-recently-used entry.
-  assert.equal(cache1.getJson('fmp:quote:NWTQ').last, 42.5);
-  clock += 1000;
-  // Adding a 3rd ~240-byte entry exceeds 600 bytes -> evicts FBKM (LRU), keeps NWTQ.
+  // A 3rd ~240-byte entry would pass the 600-byte guard: it is kept for this session only; no watchlist entry goes.
   cache1.setJson('fmp:quote:RLCD', { symbol: 'RLCD', last: 24.6, pad: 'c'.repeat(180) });
   assert.ok(cache1.usedBytes <= 600, `usedBytes ${cache1.usedBytes} <= 600`);
-  assert.equal(cache1.getJson('fmp:quote:FBKM'), undefined, 'LRU entry evicted');
-  assert.equal(cache1.getJson('fmp:quote:NWTQ')?.last, 42.5, 'recently accessed entry kept');
-  assert.equal(cache1.getJson('fmp:quote:RLCD')?.last, 24.6, 'new entry stored');
+  assert.equal(cache1.getJson('fmp:quote:FBKM')?.last, 131.4, 'watchlist data is never evicted');
+  assert.equal(cache1.getJson('fmp:quote:NWTQ')?.last, 42.5);
+  assert.equal(cache1.getJson('fmp:quote:RLCD')?.last, 24.6, 'the new entry answers from memory');
   await cache1.flush();
 
   // Simulate full app reload against the same IndexedDB backing map.
@@ -134,8 +133,9 @@ test('phone IndexedDB MarketsCache persists across reloads, enforces size cap wi
   const cache2 = new cacheMod.MarketsCache(backend2, { limitBytes: 600, now: () => clock });
   await cache2.init();
   assert.equal(cache2.getJson('fmp:quote:NWTQ')?.last, 42.5, 'persisted across reload');
-  assert.equal(cache2.getJson('fmp:quote:RLCD')?.last, 24.6, 'persisted across reload');
-  assert.equal(cache2.getJson('fmp:quote:FBKM'), undefined, 'evicted entry stayed gone');
+  assert.equal(cache2.getJson('fmp:quote:FBKM')?.last, 131.4, 'persisted across reload');
+  assert.equal(cache2.getJson('fmp:quote:RLCD'), undefined, 'the entry over the guard was not written');
+  cache2.setWatchlists({ fmp: ['NWTQ', 'FBKM'] });
 
   // clearPrefix removes only the targeted provider's entries.
   cache2.setJson('twelve:quote:NWTQ', { symbol: 'NWTQ', last: 42.6 });
@@ -158,6 +158,7 @@ test('an older phone WebView can reopen a saved Markets quote without Object.has
   const quote = { symbol: 'NWTQ', last: 42.5 };
   const writer = new MarketsCache(backend);
   await writer.init();
+  writer.setWatchlists({ fmp: ['NWTQ'] });
   writer.setJson(key, quote);
   await writer.flush();
 
@@ -166,12 +167,13 @@ test('an older phone WebView can reopen a saved Markets quote without Object.has
   assert.equal(reader.getJson(key)?.last, quote.last);
 });
 
-test('phone IndexedDB ignores other app versions and unversioned entries before saved-first rendering', async () => {
+test('phone IndexedDB ignores view snapshots of other app versions and unversioned entries; provider data survives a release', async () => {
   const { factory, data } = fakeIndexedDB();
   const backend = await cacheMod.createMarketsIndexedDbBackend(factory);
   const previous = load('markets-cache.ts', { __APP_VERSION__: '0.0.0' });
   const oldCache = new previous.MarketsCache(backend);
   await oldCache.init();
+  oldCache.setWatchlists({ fmp: ['NWTQ'] });
   const symbol = 'NWTQ';
   const provider = 'fmp';
   const oldView = { view: { symbol, asOf: '2026-12-11T15:00:00Z' } };
@@ -179,15 +181,19 @@ test('phone IndexedDB ignores other app versions and unversioned entries before 
   const quoteKey = `fmp:quote:${symbol}`;
   oldCache.setSecurity(provider, 'company', symbol, oldView);
   oldCache.setJson(quoteKey, quote);
+  oldCache.setJson('fmp:profile:NWTQ', { companyName: 'Northwind' });
   await oldCache.flush();
   data.set(quoteKey, JSON.stringify(quote)); // The pre-versioning record shape.
 
   const cache = new cacheMod.MarketsCache(backend);
   await cache.init();
+  cache.setWatchlists({ fmp: ['NWTQ'] });
   assert.equal(cache.getSecurity(provider, 'company', symbol), undefined);
+  // Provider data carries the cache schema, not the app version: an app release keeps it (no repeat API calls).
+  assert.equal(cache.getJson('fmp:profile:NWTQ')?.companyName, 'Northwind');
   assert.equal(cache.isCompanySavedToday(provider, symbol, Date.parse(oldView.view.asOf)), false);
   assert.deepEqual(plain(cache.entriesWithPrefix('fmp:quote:')), []);
-  assert.equal(cache.usedBytes, 0);
+  assert.ok(cache.usedBytes > 0);
 
   const fresh = { view: { ...oldView.view, asOf: '2026-12-11T15:05:00Z' } };
   cache.setSecurity(provider, 'company', symbol, fresh);
@@ -253,6 +259,7 @@ test('FMP persists quotes, profiles, fundamentals, daily and incremental intrada
   // Session 1: cold loads populate IndexedDB.
   const cache1 = new cacheMod.MarketsCache(await cacheMod.selectMarketsCacheBackend({ indexedDB: idb.factory }), { now: () => clock });
   await cache1.init();
+  cache1.setWatchlists({ fmp: ['NWTQ', '^INX1'] });
   const r1 = fmpMod.createFmpReader(fakeFetch, () => clock, rateStorage, cache1);
   const co1 = await r1.company('NWTQ', 'invented-fmp');
   assert.equal(co1.valuation.price, 120.5);
@@ -368,6 +375,7 @@ test('Twelve Data persists across reload, fetches incremental intraday with star
   // Session 1
   const cache1 = new cacheMod.MarketsCache(await cacheMod.selectMarketsCacheBackend({ indexedDB: idb.factory }), { now: () => clock });
   await cache1.init();
+  cache1.setWatchlists({ fmp: ['NWTQ', '^INX1'] });
   const td1 = twelveMod.createTwelveDataReader(fakeFetch, () => clock, rateStorage, cache1);
   const [q1] = await td1.quotes(['NWTQ'], 'invented-td');
   assert.equal(q1.last, 50);
@@ -436,6 +444,8 @@ test('bridge disk cache survives restarts, caches company/detail for UTC day, ap
   const dir = await mkdtemp(join(tmpdir(), 'markets-bridge-cache-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const cacheDir = join(dir, 'markets-cache');
+  // Only watchlist securities reach the disk (docs/markets.md 'Markets cache').
+  await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, provider: 'bloomberg', watchlists: { bloomberg: ['NWTQ US EQUITY'] } }));
   const logs = [];
   let clock = Date.UTC(2026, 11, 10, 15, 0, 0); // 10:00 EST
 
@@ -511,7 +521,8 @@ test('bridge disk cache survives restarts, caches company/detail for UTC day, ap
 
   // Verify flat hashed files inside cacheDir only (no raw symbols in filenames, no market prices in logs).
   const files = await readdir(cacheDir);
-  assert.ok(files.length >= 3, 'cache files written under cacheDir');
+  // Detail and intraday: the company view lives in the Markets cache since 2026-12-18 (tests/markets-watchlist-cache.test.mjs).
+  assert.ok(files.length >= 2, 'cache files written under cacheDir');
   for (const name of files) assert.match(name, /^[a-f0-9]{64}\.json$/, 'hashed filenames prevent path traversal');
   assert.ok(logs.every(line => !line.includes('10000') && !line.includes('101.5')), 'no market values logged');
 
@@ -571,6 +582,7 @@ test('bridge disk cache survives restarts, caches company/detail for UTC day, ap
   const cStale = await m3.routes['GET /api/markets/company'](new URLSearchParams({ symbol: 'NWTQ US EQUITY' }));
   assert.deepEqual(cStale.stale, { error: 'terminal-offline' });
   assert.equal(cStale.company.valuation.sharesM, 100);
+  await m3.flushCache();
   m3.close();
 
   // Direct bridge cache safety: rejects oversized entry cleanly.
@@ -578,50 +590,29 @@ test('bridge disk cache survives restarts, caches company/detail for UTC day, ap
   assert.equal(await tiny.set('k', { big: 'x'.repeat(100) }), false);
 });
 
-test('bridge ignores and rewrites other bridge versions and unversioned disk records', async t => {
+test('bridge cache entries carry the cache schema, survive a bridge release, and ignore older schemas', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'markets-bridge-version-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const disk = createBridgeMarketsCache({ dir });
-  const symbol = 'NWTQ US EQUITY';
-  const key = `company:bloomberg|${symbol}`;
-  const clock = Date.UTC(2026, 11, 11, 15);
-  const asOf = new Date(clock).toISOString();
-  const oldEntry = { at: clock, value: { symbol, currency: 'USD', asOf } };
-  assert.equal(await disk.set(key, oldEntry), true);
+  const key = 'detail:bloomberg|NWTQ US EQUITY';
+  const entry = { at: Date.UTC(2026, 11, 11, 15), value: { symbol: 'NWTQ US EQUITY', currency: 'USD' } };
+  assert.equal(await disk.set(key, entry), true);
   const [name] = await readdir(dir);
   const file = join(dir, name);
-  const { bridgeVersion, ...unversioned } = JSON.parse(readFileSync(file, 'utf8'));
-  assert.equal(bridgeVersion, BRIDGE_VERSION);
-
-  let companyCalls = 0;
-  const provider = {
-    id: 'bloomberg',
-    normalize: symbol => symbol,
-    quote: async () => [{ symbol, currency: 'USD', last: 42.5, asOf }],
-    company: async () => {
-      companyCalls++;
-      return { ...oldEntry.value, forward: [{ label: 'NTM', analysts: 3 }] };
-    },
-  };
-  const startBridge = () => createMarkets({ dir, cacheDir: dir, providers: [provider], now: () => clock });
-  const query = new URLSearchParams({ symbol });
-  for (const [index, invalid] of [{ ...unversioned, bridgeVersion: '0.0.0' }, unversioned].entries()) {
+  const record = JSON.parse(readFileSync(file, 'utf8'));
+  assert.equal(record.schema, CACHE_SCHEMA);
+  assert.equal(record.bridgeVersion, undefined, 'no bridge version: a release keeps saved bars and details');
+  assert.deepEqual(await disk.get(key), entry);
+  const { schema, ...unversioned } = record;
+  for (const invalid of [{ ...record, schema: schema - 1 }, { ...unversioned, bridgeVersion: BRIDGE_VERSION }, unversioned]) {
     await writeFile(file, JSON.stringify(invalid));
     assert.equal(await disk.get(key), null);
-    const bridge = startBridge();
-    const result = await bridge.routes['GET /api/markets/company'](query);
-    assert.equal(companyCalls, index + 1);
-    assert.equal(result.company.forward[0].analysts, 3);
-    await bridge.flushCache();
-    bridge.close();
-    assert.equal(JSON.parse(readFileSync(file, 'utf8')).bridgeVersion, BRIDGE_VERSION);
-    assert.equal((await disk.get(key)).value.forward[0].analysts, 3);
   }
-
-  const reloaded = startBridge();
-  assert.equal((await reloaded.routes['GET /api/markets/company'](query)).company.forward[0].analysts, 3);
-  assert.equal(companyCalls, 2);
-  reloaded.close();
+  assert.equal(await disk.set(key, entry), true);
+  assert.ok((await disk.bytes()) > 0);
+  await disk.clear();
+  assert.equal(await disk.bytes(), 0);
+  assert.equal(await disk.get(key), null);
 });
 
 // ---- 5. Bloomberg provider incremental intraday sends start = last saved bar & skips redundant BDP on same day ----
@@ -1211,4 +1202,146 @@ test('call savings: same-day FMP company reopen costs 0 FMP calls; combined radi
   const fallbackList = await dm.source.quotes();
   assert.equal(fallbackList.items[0].last, 120.5, 'falls back to FMP quote when Twelve Data fails');
   assert.ok(fmpCalls.includes('/stable/quote'), 'FMP quote called only after Twelve Data failed');
+});
+
+// ---- 7. The shared Markets cache policy on the phone (FMP, Twelve Data; docs/markets.md 'Markets cache') ----
+test('phone cache: a non-watchlist security never reaches IndexedDB; removal deletes; lists not yet known wait in memory', async () => {
+  const { factory, data } = fakeIndexedDB();
+  const backend = await cacheMod.createMarketsIndexedDbBackend(factory);
+  const cache = new cacheMod.MarketsCache(backend, { now: () => Date.UTC(2026, 11, 18) });
+  await cache.init();
+  // Before the desk passes the watchlists, security data waits in memory.
+  cache.setJson('fmp:quote:NWTQ', { symbol: 'NWTQ', last: 1 });
+  await cache.flush();
+  assert.equal(data.has('fmp:quote:NWTQ'), false);
+  assert.equal(cache.getJson('fmp:quote:NWTQ')?.last, 1);
+  cache.setWatchlists({ fmp: ['NWTQ'], 'twelve-data': ['NWTQ'], bloomberg: ['CTSO HK Equity'] });
+  await cache.flush();
+  assert.equal(data.has('fmp:quote:NWTQ'), true, 'written once its symbol is listed');
+  // Not on any list: memory only, never IndexedDB.
+  cache.setJson('fmp:ep:inc-a:OTHR', { data: [{ date: '2026-09-30', revenue: 1 }], asOf: 1 });
+  cache.setSecurity('fmp', 'company', 'OTHR', { view: { symbol: 'OTHR', asOf: '2026-12-18T00:00:00Z' } });
+  await cache.flush();
+  assert.deepEqual([...data.keys()].filter(key => key.includes('OTHR')), []);
+  assert.equal(cache.getJson('fmp:ep:inc-a:OTHR')?.data.length, 1, 'answered from memory for the session');
+  // A bridge provider's snapshot follows that provider's own list.
+  cache.setSecurity('bloomberg', 'company', 'CTSO HK Equity', { view: { symbol: 'CTSO HK Equity', asOf: '2026-12-18T00:00:00Z' } });
+  await cache.flush();
+  assert.equal(data.has('view:sec:bloomberg:company:CTSO HK Equity'), true);
+  assert.deepEqual(plain(cache.stats()), { securities: 2, bytes: cache.usedBytes });
+  // Removal from the watchlist deletes its stored entries at once.
+  cache.setWatchlists({ fmp: [], 'twelve-data': [], bloomberg: ['CTSO HK Equity'] });
+  await cache.flush();
+  assert.equal(data.has('fmp:quote:NWTQ'), false);
+  assert.equal(cache.getJson('fmp:quote:NWTQ'), undefined);
+  // A provider whose list is unknown (bridge offline) keeps its snapshots untouched.
+  cache.setWatchlists({ fmp: [] });
+  await cache.flush();
+  assert.equal(data.has('view:sec:bloomberg:company:CTSO HK Equity'), true);
+  // Clear deletes the whole cache.
+  cache.clearAll();
+  await cache.flush();
+  assert.deepEqual([...data.keys()].filter(key => key !== '__index__'), []);
+  assert.deepEqual(plain(cache.stats()), { securities: 0, bytes: 0 });
+});
+
+test('phone cache: dated rows older than five years are dropped on write and at open', async () => {
+  const { factory, data } = fakeIndexedDB();
+  const backend = await cacheMod.createMarketsIndexedDbBackend(factory);
+  let clock = Date.UTC(2026, 11, 18);
+  const cache = new cacheMod.MarketsCache(backend, { now: () => clock });
+  await cache.init();
+  cache.setWatchlists({ fmp: ['NWTQ'] });
+  const rows = [{ date: '2021-12-17', eps: 1 }, { date: '2021-12-18', eps: 2 }, { date: '2026-09-30', eps: 3 }];
+  cache.setJson('fmp:ep:inc-a:NWTQ', { data: rows, asOf: clock });
+  assert.deepEqual(plain(cache.getJson('fmp:ep:inc-a:NWTQ').data.map(row => row.eps)), [2, 3]);
+  cache.setJson('fmp:ep:est-a:NWTQ', { data: [{ epsAvg: 4 }], asOf: clock });
+  await cache.flush();
+  // A year later the next open rewrites the entry without the rows that left the window.
+  clock = Date.UTC(2027, 11, 19);
+  const reopened = new cacheMod.MarketsCache(backend, { now: () => clock });
+  await reopened.init();
+  await reopened.flush();
+  await settle();
+  assert.deepEqual(plain(reopened.getJson('fmp:ep:inc-a:NWTQ').data.map(row => row.eps)), [3]);
+  assert.deepEqual(JSON.parse(data.get('fmp:ep:inc-a:NWTQ')).value.data.map(row => row.eps), [3]);
+  assert.deepEqual(plain(reopened.getJson('fmp:ep:est-a:NWTQ').data), [{ epsAvg: 4 }], 'undated current values are kept');
+});
+
+test('FMP: the next day reads only current values; statements and segments wait for an earnings date', async () => {
+  let clock = Date.UTC(2026, 11, 10, 15);
+  let earnings = [{ date: '2026-10-29', epsActual: 3.15, epsEstimated: 3.05 }, { date: '2027-01-28', epsEstimated: 3.3 }];
+  const calls = [];
+  const fakeFetch = async url => {
+    calls.push(url.pathname + (url.searchParams.get('period') ? `:${url.searchParams.get('period')}` : ''));
+    const path = url.pathname;
+    if (path === '/stable/quote') return Response.json([{ symbol: 'NWTQ', name: 'Northwind Devices', price: 120, previousClose: 118, exchange: 'NASDAQ', timestamp: Math.floor(clock / 1000) }]);
+    if (path === '/stable/profile') return Response.json([{ symbol: 'NWTQ', companyName: 'Northwind Devices', currency: 'USD', exchange: 'NASDAQ', marketCap: 120e9, price: 120 }]);
+    if (path === '/stable/income-statement') return Response.json([{ date: '2026-09-26', reportedCurrency: 'USD', fiscalYear: '2026', revenue: 47e9, operatingIncome: 14e9, epsDiluted: 11, weightedAverageShsOutDil: 1e9 }]);
+    if (path === '/stable/balance-sheet-statement') return Response.json([{ date: '2026-09-26', reportedCurrency: 'USD', netDebt: -5e9 }]);
+    if (path === '/stable/analyst-estimates') return Response.json([{ date: '2027-09-25', revenueAvg: 52e9, epsAvg: 12.5, numAnalystsEps: 20 }]);
+    if (path === '/stable/earnings') return Response.json(earnings);
+    if (path === '/stable/revenue-product-segmentation') return Response.json([{ date: '2026-09-26', fiscalYear: 2026, data: { Hardware: 30e9 } }]);
+    return Response.json([]);
+  };
+  const rate = { load: async () => '', save: async () => {} };
+  const cache = new cacheMod.MarketsCache(cacheMod.createMemoryMarketsCacheBackend(), { now: () => clock });
+  await cache.init();
+  cache.setWatchlists({ fmp: ['NWTQ'] });
+  const reader = fmpMod.createFmpReader(fakeFetch, () => clock, rate, cache);
+  await reader.company('NWTQ', 'invented-fmp');
+  const closed = ['/stable/income-statement:annual', '/stable/income-statement:quarter', '/stable/balance-sheet-statement:quarter',
+    '/stable/revenue-product-segmentation:annual'];
+  for (const call of closed) assert.ok(calls.includes(call), call);
+  // Next day: quote, estimates, earnings, targets and grades again; no statement or segment call.
+  clock += 86_400_000;
+  calls.length = 0;
+  await reader.company('NWTQ', 'invented-fmp');
+  assert.deepEqual(calls.filter(call => closed.includes(call)), []);
+  assert.ok(calls.includes('/stable/analyst-estimates:annual') && calls.includes('/stable/earnings'));
+  // Within 12 hours of that read nothing but the quote is asked again.
+  clock += 6 * 3_600_000;
+  calls.length = 0;
+  await reader.company('NWTQ', 'invented-fmp');
+  assert.deepEqual(calls.filter(call => call !== '/stable/quote'), []);
+  // The next earnings date passes: statements are read once more after it, then kept again.
+  clock = Date.UTC(2027, 0, 30, 15);
+  earnings = [{ date: '2027-01-28', epsActual: 3.4, epsEstimated: 3.3 }, ...earnings];
+  calls.length = 0;
+  await reader.company('NWTQ', 'invented-fmp');
+  await reader.company('NWTQ', 'invented-fmp');
+  assert.equal(calls.filter(call => call === '/stable/income-statement:annual').length, 1, calls.join(', '));
+  clock += 3 * 86_400_000;
+  calls.length = 0;
+  await reader.company('NWTQ', 'invented-fmp');
+  assert.deepEqual(calls.filter(call => closed.includes(call)), []);
+});
+
+test('phone cache size: 30 watchlist securities with five years of daily data and fundamentals fit far below the guard', async () => {
+  const cache = new cacheMod.MarketsCache(cacheMod.createMemoryMarketsCacheBackend(), { now: () => Date.UTC(2026, 11, 18) });
+  await cache.init();
+  const symbols = Array.from({ length: 30 }, (_, i) => `INV${String(i).padStart(2, '0')}`);
+  cache.setWatchlists({ fmp: symbols });
+  const statement = (date, i) => Object.fromEntries([['date', date], ['symbol', 'INV00'], ['reportedCurrency', 'USD'], ['fiscalYear', '2026'],
+    ...Array.from({ length: 36 }, (_, f) => [`field${f}`, 1e9 + f * 1234567.89 + i])]);
+  const days = Array.from({ length: 1260 }, (_, i) => ({ date: new Date(Date.UTC(2026, 11, 18) - i * 86_400_000 * 1.45).toISOString().slice(0, 10),
+    price: 100 + i / 7, volume: 1_000_000 + i }));
+  for (const symbol of symbols) {
+    cache.setJson(`fmp:quote:${symbol}`, { symbol, last: 120.5, change: 1.2, changePct: 1.01, currency: 'USD', asOf: '2026-12-18T15:00:00Z' });
+    cache.setJson(`fmp:profile:${symbol}`, { symbol, companyName: 'Invented Company Incorporated', currency: 'USD', exchange: 'NASDAQ', description: 'x'.repeat(1500) });
+    cache.setJson(`fmp:ep:inc-a:${symbol}`, { data: Array.from({ length: 5 }, (_, i) => statement(`${2025 - i}-09-30`, i)), asOf: 1 });
+    cache.setJson(`fmp:ep:inc-q:${symbol}`, { data: Array.from({ length: 4 }, (_, i) => statement(`2026-0${i + 3}-30`, i)), asOf: 1 });
+    cache.setJson(`fmp:ep:bs-q:${symbol}`, { data: [statement('2026-09-30', 0)], asOf: 1 });
+    cache.setJson(`fmp:ep:est-a:${symbol}`, { data: Array.from({ length: 10 }, (_, i) => ({ date: `${2027 + i}-09-30`, revenueAvg: 5e10, epsAvg: 12.5, numAnalystsEps: 20, ebitAvg: 1.6e10 })), asOf: 1 });
+    cache.setJson(`fmp:ep:earn:${symbol}`, { data: Array.from({ length: 12 }, (_, i) => ({ date: `2026-${String(12 - i).padStart(2, '0')}-01`, epsActual: 3.1, epsEstimated: 3 })), asOf: 1 });
+    cache.setJson(`fmp:ep:seg-p:${symbol}`, { data: Array.from({ length: 5 }, (_, i) => ({ date: `${2025 - i}-09-30`, data: { Hardware: 3e10, Cloud: 1.7e10, Services: 9e9 } })), asOf: 1 });
+    cache.setJson(`fmp:daily:${symbol}`, { day: '2026-12-18', view: { symbol, points: days } });
+    cache.setSecurity('fmp', 'company', symbol, { view: { symbol, asOf: '2026-12-18T15:00:00Z', annual: Array.from({ length: 10 }, (_, i) => ({ label: `FY${2021 + i}`, revenueM: 47000, ebitM: 14000, eps: 11 })),
+      analysts: { history: Array.from({ length: 130 }, (_, i) => ({ date: `2026-01-${String(1 + (i % 28)).padStart(2, '0')}`, buy: 9, hold: 5, sell: 1, target: 50, price: 40 })) } } });
+  }
+  const { securities, bytes } = cache.stats();
+  console.log(`[measure] phone cache, 30 watchlist securities, 5 years daily + fundamentals: ${(bytes / 1024 / 1024).toFixed(2)} MB`);
+  assert.equal(securities, 30);
+  assert.ok(bytes < cacheMod.MARKETS_CACHE_LIMIT_BYTES / 4, `${bytes} bytes`);
+  for (const symbol of symbols) assert.ok(cache.getJson(`fmp:daily:${symbol}`), 'nothing was moved to memory by the guard');
 });
