@@ -19,6 +19,8 @@
 // minor units, and price / EPS would miss BEST_PE_RATIO. BEST_SALES and BEST_EBITDA are millions of that currency;
 // this provider multiplies them to currency units, so every amount in the shapes is in plain currency units.
 import { spawn as nodeSpawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { CACHE_HISTORY_YEARS, historyCutoff } from './markets-watchlist-cache.mjs';
 import { existsSync } from 'node:fs';
 import { createConnection } from 'node:net';
 import { delimiter, join } from 'node:path';
@@ -353,6 +355,65 @@ function historyPointDaysBack(points, daysBack, toleranceDays, pred) {
     }
   }
   return best;
+}
+
+// ---- Cached company series (bridge/markets-watchlist-cache.mjs; docs/markets.md 'Markets cache') ----
+// Each series names the fields it was read with. A code change that asks Bloomberg for other fields changes the
+// version, so that series alone is read again once; a bridge release on its own keeps every cached series.
+const seriesVersion = (...parts) => createHash('sha256').update(JSON.stringify(parts)).digest('hex').slice(0, 12);
+export const CACHE_FIELDS = Object.freeze({
+  header: seriesVersion('header', COMPANY_HEADER_FIELDS, 'Q'),
+  events: seriesVersion('events', 1),
+  years: seriesVersion('years', COMPANY_HISTORY_FIELDS, 'MR'),
+  quarters: seriesVersion('quarters', COMPANY_HISTORY_FIELDS, COMPANY_ACTUAL_EPS, 'MR'),
+  forward: seriesVersion('forward', COMPANY_FORWARD_FIELDS),
+  fiscal: seriesVersion('fiscal', COMPANY_ESTIMATE_FIELDS),
+  'quarter-consensus': seriesVersion('quarter-consensus', ['BEST_EPS', 'BEST_FISCAL_PERIOD_DT']),
+  segments: seriesVersion('segments', COMPANY_SEGMENT_FIELDS, 'P'),
+  analyst: seriesVersion('analyst', COMPANY_ANALYST_FIELDS),
+  brokers: seriesVersion('brokers', COMPANY_ANALYST_BULK_FIELD, MAX_BROKERS),
+  'anr-weekly': seriesVersion('anr-weekly', COMPANY_ANR_HISTORY_FIELDS, 'ACTUAL'),
+  'anr-monthly': seriesVersion('anr-monthly', COMPANY_ANR_HISTORY_FIELDS, 'ACTUAL'),
+  'anr-tail': seriesVersion('anr-tail', COMPANY_ANR_HISTORY_FIELDS, 'DAILY'),
+});
+// Forward consensus, the analyst summary and today's ANR point are read again after this long.
+export const CACHE_VOLATILE_TTL_MS = 12 * 60 * 60_000;
+// After an earnings date, blocks read before it or within this window are read once more when it ends.
+export const EARNINGS_SETTLE_MS = 36 * 60 * 60_000;
+// Today's ANR point comes from the last ANR_TAIL_DAYS of daily values (a holiday week still has one).
+export const ANR_TAIL_DAYS = 10;
+
+// The newest grid anchor after `last` that is not after `today`: last + 7k days (WEEKLY) or last + k months
+// (MONTHLY, the day clamped to the month's length), or null when no anchor has passed yet.
+export function lastAnchor(last, today, period) {
+  const lastMs = Date.parse(`${last}T00:00:00Z`), todayMs = Date.parse(`${today}T00:00:00Z`);
+  if (!Number.isFinite(lastMs) || !Number.isFinite(todayMs) || todayMs <= lastMs) return null;
+  if (period === 'WEEKLY') {
+    const weeks = Math.floor((todayMs - lastMs) / (7 * 86_400_000));
+    return weeks >= 1 ? new Date(lastMs + weeks * 7 * 86_400_000).toISOString().slice(0, 10) : null;
+  }
+  const base = new Date(lastMs);
+  let found = null;
+  for (let months = 1; months <= 120; months++) {
+    const year = base.getUTCFullYear(), month = base.getUTCMonth() + months;
+    const length = new Date(Date.UTC(year, month + 1, 0)).getUTCDate();
+    const candidate = Date.UTC(year, month, Math.min(base.getUTCDate(), length));
+    if (candidate > todayMs) break;
+    found = new Date(candidate).toISOString().slice(0, 10);
+  }
+  return found;
+}
+
+// The latest value of each field across dated rows (a field can be blank on the last day): { date, ...fields }.
+export function latestValues(rows) {
+  if (!Array.isArray(rows)) return null;
+  const sorted = rows.filter(row => row && typeof row === 'object' && day(row.date)).sort((a, b) => a.date.localeCompare(b.date));
+  if (!sorted.length) return null;
+  const out = { date: sorted.at(-1).date };
+  for (const row of sorted) {
+    for (const [field, value] of Object.entries(row)) if (field !== 'date' && value !== null && value !== undefined) out[field] = value;
+  }
+  return out;
 }
 
 export function parseAnalystBrokers(rows, max = MAX_BROKERS) {
@@ -757,24 +818,117 @@ export function createBloombergProvider({
   async function historical(securities, fields, options) {
     return (await run({ op: 'bdh', securities, fields, ...options })).data ?? {};
   }
-  async function company(symbol, quote) {
+  // company(symbol, quote, options): the company view. options.cache (bridge/markets-watchlist-cache.mjs security handle,
+  // watchlist securities only) keeps each block between opens; options.force (the user's Refresh) reads every block again. Without a cache every block
+  // is read, as before 2026-12-18. What is read again, and when (docs/markets.md 'Markets cache'):
+  // - closed periods (fiscal years, reported quarters and their consensus, segments of a closed year, ANR weekly and
+  //   monthly points before today): never, except the last two periods once after a new report or earnings date
+  //   (restatements);
+  // - forward consensus, open-quarter consensus, the analyst summary, the broker list, the header (shares, net debt,
+  //   next earnings) and today's ANR point: after volatileTtlMs (12 h), and once after an earnings date;
+  // - the price is the route's quote, never stored here.
+  async function company(symbol, quote, options = {}) {
+    const cache = options?.cache && typeof options.cache.read === 'function' ? options.cache : null;
+    const force = options?.force === true;
+    const volatileTtlMs = Number.isFinite(options?.volatileTtlMs) && options.volatileTtlMs > 0 ? options.volatileTtlMs : CACHE_VOLATILE_TTL_MS;
+    // The cache's history window (markets.cacheYears, default 5): with a cache, dated rows before it are not kept or
+    // shown, so the first view and every later one show the same years.
+    const historyYears = !cache ? null
+      : Number.isInteger(options?.historyYears) && options.historyYears > 0 ? options.historyYears : CACHE_HISTORY_YEARS;
     if (!quote) {
       const { data, utc } = await bdp([symbol], QUOTE_FIELDS);
       quote = toQuote(symbol, data[symbol], utc, nowIso());
     }
     if (quote.error === 'unknown symbol') throw new MarketsError('unknown symbol', 404);
+    const at = now();
+    const today = new Date(at).toISOString().slice(0, 10);
     const quoteCurrency = estimateCurrency(quote.currency);
     const currencyOverride = quoteCurrency ? { EQY_FUND_CRNCY: quoteCurrency } : {};
     const ref = async (fields, overrides = {}) => (await bdp([symbol], fields, { ...currencyOverride, ...overrides })).data[symbol];
-    const header = await ref(COMPANY_HEADER_FIELDS, { FUND_PER: 'Q' });
+
+    // ---- The cache: one series per block, each tagged with its field version and the currency it was read in ----
+    const currencyKey = quoteCurrency ?? '';
+    let oldestVolatile = at; // the view's asOf: the oldest still-changing block on it
+    const stored = async name => {
+      if (!cache || force) return null;
+      const kept = await cache.read(name).catch(() => null);
+      return kept && kept.meta?.version === CACHE_FIELDS[name] && kept.meta?.currency === currencyKey
+        && Number.isFinite(kept.meta?.fetchedAt) && kept.meta.fetchedAt <= at ? kept : null;
+    };
+    const save = (name, data, meta = {}) => {
+      if (cache) void cache.write(name, data, { ...meta, version: CACHE_FIELDS[name], currency: currencyKey, fetchedAt: at });
+    };
+    // Earnings: the latest expected report date already reached. The header moves on to the next date after a report,
+    // so the passed one is kept in its own small series.
+    const events = await stored('events');
+    const previousHeader = await stored('header');
+    let recentEarnings = [events?.data?.recentEarnings, day(previousHeader?.data?.EXPECTED_REPORT_DT)]
+      .filter(date => typeof date === 'string' && date <= today).sort().at(-1);
+    const earningsMs = () => (recentEarnings ? Date.parse(`${recentEarnings}T00:00:00Z`) : NaN);
+    // A block read before the earnings date, or in the 36 h after it (the report and the estimate revisions land
+    // across time zones), is read once more after that window.
+    const afterEarnings = fetchedAt => {
+      const ms = earningsMs();
+      if (!Number.isFinite(ms) || at < ms) return false;
+      return fetchedAt < ms || (fetchedAt < ms + EARNINGS_SETTLE_MS && at >= ms + EARNINGS_SETTLE_MS);
+    };
+    const fresh = kept => !!kept && at - kept.meta.fetchedAt < volatileTtlMs && !afterEarnings(kept.meta.fetchedAt);
+    const volatile = async (name, read, valid = () => true) => {
+      const kept = await stored(name);
+      if (fresh(kept) && valid(kept.meta)) {
+        oldestVolatile = Math.min(oldestVolatile, kept.meta.fetchedAt);
+        return kept.data;
+      }
+      const value = await read();
+      return value;
+    };
+
+    const headerKept = await stored('header');
+    let header;
+    if (fresh(headerKept)) {
+      header = headerKept.data;
+      oldestVolatile = Math.min(oldestVolatile, headerKept.meta.fetchedAt);
+    } else {
+      header = await ref(COMPANY_HEADER_FIELDS, { FUND_PER: 'Q' });
+      if (header?._error) throw new MarketsError('unknown symbol', 404);
+      save('header', header ?? null);
+    }
     if (header?._error) throw new MarketsError('unknown symbol', 404);
+    const passed = day(header?.EXPECTED_REPORT_DT);
+    if (passed && passed <= today && (!recentEarnings || passed > recentEarnings)) recentEarnings = passed;
+    if (cache && recentEarnings && recentEarnings !== events?.data?.recentEarnings) save('events', { recentEarnings });
+
     const currency = quoteCurrency ?? estimateCurrency(header?.EQY_FUND_CRNCY);
     const fiscalYearEndMonth = fiscalMonth(header?.EQY_FISCAL_YR_END);
     const lastReportedPeriod = day(header?.LATEST_PERIOD_END_DT_FULL_RECORD);
-    const end = lastReportedPeriod ?? nowIso().slice(0, 10);
-    const readHistory = async (period, fields) => historyRows(
-      (await historical([symbol], fields, fiscalHistoryRequest(period, end, currency)))[symbol], end);
-    const years = await readHistory('YEARLY', COMPANY_HISTORY_FIELDS);
+    const end = lastReportedPeriod ?? today;
+    const keepFrom = historyYears ? historyCutoff(at, historyYears) : '0000-00-00';
+
+    // Fiscal history (closed periods). Stored rows stay until a newer period is reported; then the last two stored
+    // periods and everything after them are read again (one short request) and replace the stored ones.
+    const readHistory = async (name, period, fields) => {
+      const request = fiscalHistoryRequest(period, end, currency);
+      const requested = `${request.start.slice(0, 4)}-${request.start.slice(4, 6)}-${request.start.slice(6, 8)}`;
+      const windowStart = requested > keepFrom ? requested : keepFrom;
+      const kept = await stored(name);
+      const rows = kept && Array.isArray(kept.data) ? kept.data : null;
+      const settled = rows && (lastReportedPeriod
+        ? kept.meta.checkedPeriod === lastReportedPeriod
+        : at - kept.meta.fetchedAt < volatileTtlMs);
+      if (settled && !afterEarnings(kept.meta.fetchedAt)) return historyRows(rows, end);
+      let merged;
+      if (rows && rows.length >= 2) {
+        const from = rows.at(-2).date;
+        const fetched = historyRows((await historical([symbol], fields, { ...request, start: from.replaceAll('-', '') }))[symbol], end);
+        merged = [...rows.filter(row => row.date < from), ...fetched];
+      } else {
+        merged = historyRows((await historical([symbol], fields, request))[symbol], end);
+      }
+      merged = merged.filter(row => row.date >= windowStart);
+      save(name, merged, { checkedPeriod: lastReportedPeriod ?? null, lastDate: merged.at(-1)?.date ?? null });
+      return merged;
+    };
+    const years = await readHistory('years', 'YEARLY', COMPANY_HISTORY_FIELDS);
     if (!years.length && !fiscalYearEndMonth && !lastReportedPeriod) throw new MarketsError('not-supported', 404);
 
     const consensus = (period, fields) => ref(fields, { BEST_FPERIOD_OVERRIDE: period });
@@ -786,70 +940,123 @@ export function createBloombergProvider({
       : actualMonth);
     const lastFiscalYear = firstYear ? Math.floor(endMonth / 12) : undefined;
     const periods = ['1BF', ...Array.from({ length: 6 }, (_, i) => `${i + 1}CY`)];
-    const calendarYear = new Date(now()).getUTCFullYear();
+    const calendarYear = new Date(at).getUTCFullYear();
     // The worker already runs one request at a time. Queue one company read at a time so a watchlist
     // refresh can run between reads and a Terminal failure stops the rest of this company's requests.
-    const forward = [];
-    for (const [i, period] of periods.entries()) {
-      const row = await consensus(period, COMPANY_FORWARD_FIELDS);
-      forward.push({ label: i === 0 ? 'NTM' : `CY${calendarYear + i - 1}`, period,
-        eps: num(row?.BEST_EPS), analysts: count(row?.BEST_EPS_NUMEST) });
-    }
-    const recent = await readHistory('QUARTERLY', [...COMPANY_HISTORY_FIELDS, COMPANY_ACTUAL_EPS]);
+    const forwardRows = await volatile('forward', async () => {
+      const rows = [];
+      for (const period of periods) {
+        const row = await consensus(period, COMPANY_FORWARD_FIELDS);
+        rows.push({ period, eps: num(row?.BEST_EPS), analysts: count(row?.BEST_EPS_NUMEST) });
+      }
+      save('forward', rows, { calendarYear });
+      return rows;
+    }, meta => meta.calendarYear === calendarYear);
+    const forward = periods.map((period, i) => {
+      const row = Array.isArray(forwardRows) ? forwardRows.find(each => each?.period === period) : undefined;
+      return { label: i === 0 ? 'NTM' : `CY${calendarYear + i - 1}`, period, eps: num(row?.eps), analysts: count(row?.analysts) };
+    });
+    const recent = await readHistory('quarters', 'QUARTERLY', [...COMPANY_HISTORY_FIELDS, COMPANY_ACTUAL_EPS]);
     const quarterlyHistory = firstYear ? new Map(recent.map(row => [Math.round((monthIndex(row.date) - endMonth) / 3), row])) : null;
     const quarters = firstYear ? [] : undefined;
     const forecasts = new Map();
     const fiscalCounts = [];
     let segments;
-    if (firstYear) {
-      for (let i = 1; i <= 5; i++) {
-        const row = await consensus(`${i}FY`, COMPANY_ESTIMATE_FIELDS);
-        const period = fiscalPeriod(row?.BEST_FISCAL_PERIOD_DT);
-        if (period) {
-          forecasts.set(Number(period.slice(0, 4)), row);
-          const analysts = count(row?.BEST_EPS_NUMEST);
-          if (analysts !== undefined) fiscalCounts.push({ period, analysts });
-        }
+    // Fiscal-year consensus 1FY..6FY (relative periods: they shift when a new fiscal year is reported).
+    const fiscalMode = firstYear ? 'full' : 'counts';
+    const fiscalRows = await volatile('fiscal', async () => {
+      const rows = [];
+      for (let i = 1; i <= 6; i++) {
+        const fields = firstYear && i <= 5 ? COMPANY_ESTIMATE_FIELDS : ['BEST_EPS_NUMEST', 'BEST_FISCAL_PERIOD_DT'];
+        rows.push((await consensus(`${i}FY`, fields)) ?? null);
       }
+      save('fiscal', rows, { lastFiscalYear: lastFiscalYear ?? null, mode: fiscalMode });
+      return rows;
+    }, meta => meta.lastFiscalYear === (lastFiscalYear ?? null) && meta.mode === fiscalMode);
+    for (const [i, row] of (Array.isArray(fiscalRows) ? fiscalRows : []).entries()) {
+      const period = fiscalPeriod(row?.BEST_FISCAL_PERIOD_DT);
+      const analysts = count(row?.BEST_EPS_NUMEST);
+      if (firstYear && i < 5 && period) forecasts.set(Number(period.slice(0, 4)), row);
       // One extra request for 6FY so CY2031 (6th calendar year) also gets its fiscal-year analyst count.
-      const fy6 = await consensus('6FY', ['BEST_EPS_NUMEST', 'BEST_FISCAL_PERIOD_DT']);
-      const fy6Period = fiscalPeriod(fy6?.BEST_FISCAL_PERIOD_DT);
-      const fy6Count = count(fy6?.BEST_EPS_NUMEST);
-      if (fy6Period && fy6Count !== undefined) fiscalCounts.push({ period: fy6Period, analysts: fy6Count });
+      if (period && analysts !== undefined) fiscalCounts.push({ period, analysts });
+    }
+    if (firstYear) {
+      // Quarter consensus: a reported quarter's consensus is final and kept; an open quarter's is volatile.
+      const reportedMonth = lastReportedPeriod ? monthIndex(lastReportedPeriod) : -Infinity;
+      const keptQuarters = await stored('quarter-consensus');
+      const keptRows = keptQuarters?.data && typeof keptQuarters.data === 'object' ? keptQuarters.data : {};
+      const nextRows = {};
+      let readAny = false;
       for (let i = 0; i < 8; i++) {
         const label = `${lastFiscalYear + Math.floor(i / 4)}Q${i % 4 + 1}`;
-        const row = await consensus(label, ['BEST_EPS', 'BEST_FISCAL_PERIOD_DT']);
-        quarters.push(companyQuarter(label, endMonth + (i - 3) * 3, quarterlyHistory.get(i - 3), row));
+        const expectedMonth = endMonth + (i - 3) * 3;
+        const closed = expectedMonth <= reportedMonth + 1;
+        const kept = keptRows[label];
+        let row;
+        if (kept && Number.isFinite(kept.at) && kept.at <= at
+            && (closed || (at - kept.at < volatileTtlMs && !afterEarnings(kept.at)))) {
+          row = kept.row;
+          nextRows[label] = kept;
+          if (!closed) oldestVolatile = Math.min(oldestVolatile, kept.at);
+        } else {
+          row = await consensus(label, ['BEST_EPS', 'BEST_FISCAL_PERIOD_DT']);
+          nextRows[label] = { at, row: row ?? null };
+          readAny = true;
+        }
+        quarters.push(companyQuarter(label, expectedMonth, quarterlyHistory.get(i - 3), row));
       }
-      const bulk = await run({ op: 'bds', securities: [symbol], fields: COMPANY_SEGMENT_FIELDS,
-        overrides: { ...currencyOverride, FUND_PER: 'Y', PRODUCT_GEO_OVERRIDE: 'P', EQY_FUND_YEAR: String(lastFiscalYear) } });
-      segments = bulk?.data?.[symbol];
-    } else {
-      for (let i = 1; i <= 6; i++) {
-        const row = await consensus(`${i}FY`, ['BEST_EPS_NUMEST', 'BEST_FISCAL_PERIOD_DT']);
-        const period = fiscalPeriod(row?.BEST_FISCAL_PERIOD_DT);
-        const analysts = count(row?.BEST_EPS_NUMEST);
-        if (period && analysts !== undefined) fiscalCounts.push({ period, analysts });
+      if (readAny || Object.keys(keptRows).length !== Object.keys(nextRows).length) save('quarter-consensus', nextRows);
+      // Segments of the last closed fiscal year: kept until a newer year is reported (or once after earnings).
+      const keptSegments = await stored('segments');
+      if (keptSegments && keptSegments.meta.fiscalYear === lastFiscalYear && !afterEarnings(keptSegments.meta.fetchedAt)) {
+        segments = keptSegments.data ?? undefined;
+      } else {
+        const bulk = await run({ op: 'bds', securities: [symbol], fields: COMPANY_SEGMENT_FIELDS,
+          overrides: { ...currencyOverride, FUND_PER: 'Y', PRODUCT_GEO_OVERRIDE: 'P', EQY_FUND_YEAR: String(lastFiscalYear) } });
+        segments = bulk?.data?.[symbol];
+        save('segments', segments ?? null, { fiscalYear: lastFiscalYear });
       }
     }
-    const forwardWithCounts = mapFiscalAnalystCounts(forward, fiscalCounts, now());
-    const analystRow = await ref(COMPANY_ANALYST_FIELDS);
+    const forwardWithCounts = mapFiscalAnalystCounts(forward, fiscalCounts, at);
+    const analystRow = await volatile('analyst', async () => {
+      const row = await ref(COMPANY_ANALYST_FIELDS);
+      save('analyst', row ?? null);
+      return row;
+    });
     const currentPrice = quoteCurrency && currency === quoteCurrency ? num(quote?.last) : undefined;
-    const analystSummary = parseAnalystSummary(analystRow, currentPrice);
-    let brokerData;
-    try {
-      const bulkAnalysts = await run({ op: 'bds', securities: [symbol], fields: [COMPANY_ANALYST_BULK_FIELD] });
-      brokerData = parseAnalystBrokers(bulkAnalysts?.data?.[symbol]?.[COMPANY_ANALYST_BULK_FIELD]);
-    } catch (error) {
-      if (error?.code !== 'not-entitled' && error?.code !== 'bad-request') throw error;
-    }
-    const todayStr = nowIso().slice(0, 10);
+    const analystSummary = parseAnalystSummary(analystRow ?? undefined, currentPrice);
+    const brokerStored = await volatile('brokers', async () => {
+      let value = null;
+      try {
+        const bulkAnalysts = await run({ op: 'bds', securities: [symbol], fields: [COMPANY_ANALYST_BULK_FIELD] });
+        value = parseAnalystBrokers(bulkAnalysts?.data?.[symbol]?.[COMPANY_ANALYST_BULK_FIELD]) ?? null;
+      } catch (error) {
+        if (error?.code !== 'not-entitled' && error?.code !== 'bad-request') throw error;
+      }
+      // A refusal is kept too (as null), so a security without broker rights is not asked again on every open.
+      save('brokers', value);
+      return value;
+    });
+    const brokerData = brokerStored ?? undefined;
     let anrWeekly, anrMonthly;
     try {
-      const weeklyRaw = await historical([symbol], COMPANY_ANR_HISTORY_FIELDS, anrHistoryRequest('WEEKLY', todayStr, currency));
-      anrWeekly = parseAnrHistory(weeklyRaw?.[symbol], MAX_ANR_WEEKLY);
-      const monthlyRaw = await historical([symbol], COMPANY_ANR_HISTORY_FIELDS, anrHistoryRequest('MONTHLY', todayStr, currency));
-      anrMonthly = parseAnrHistory(monthlyRaw?.[symbol], MAX_ANR_MONTHLY);
+      const weeklyRows = await anrGrid('anr-weekly', 'WEEKLY');
+      const monthlyRows = await anrGrid('anr-monthly', 'MONTHLY');
+      // Today's point: a grid that does not end today gets the latest daily values appended (not stored in the grid).
+      let tail;
+      if ((weeklyRows?.length && weeklyRows.at(-1).date < today) || (monthlyRows?.length && monthlyRows.at(-1).date < today)) {
+        tail = await volatile('anr-tail', async () => {
+          const start = new Date(at - ANR_TAIL_DAYS * 86_400_000).toISOString().slice(0, 10);
+          const rows = (await historical([symbol], COMPANY_ANR_HISTORY_FIELDS,
+            { ...anrHistoryRequest('DAILY', today, currency), start: start.replaceAll('-', '') }))?.[symbol];
+          const value = latestValues(rows);
+          save('anr-tail', value);
+          return value;
+        });
+      }
+      const withTail = rows => (rows?.length && tail?.date && tail.date > rows.at(-1).date ? [...rows, tail] : rows);
+      anrWeekly = parseAnrHistory(withTail(weeklyRows), MAX_ANR_WEEKLY);
+      anrMonthly = parseAnrHistory(withTail(monthlyRows), MAX_ANR_MONTHLY);
     } catch (error) {
       if (error?.code !== 'not-entitled' && error?.code !== 'bad-request') throw error;
     }
@@ -897,16 +1104,59 @@ export function createBloombergProvider({
     } : undefined;
     const revenue = segmentSeries(segments?.PG_REVENUE, lastFiscalYear);
     const ebit = segmentSeries(segments?.PG_OPERATING_INCOME, lastFiscalYear);
-    return priceCompany({ symbol, name: text(header?.NAME) ?? quote.name, source: 'Bloomberg', asOf: nowIso(), delayNote: BLOOMBERG_DELAY_NOTE,
+    return priceCompany({ symbol, name: text(header?.NAME) ?? quote.name, source: 'Bloomberg', asOf: new Date(oldestVolatile).toISOString(),
+      delayNote: BLOOMBERG_DELAY_NOTE,
       currency, units: 'millions', fiscalYearEndMonth, lastFiscalYear, lastReportedPeriod, nextEarnings: day(header?.EXPECTED_REPORT_DT),
       valuation: { sharesM: num(header?.BS_SH_OUT), netDebtM: num(header?.NET_DEBT) }, forward: forwardWithCounts, quarters, annual, ltm,
       segments: revenue || ebit ? { revenue, ebit } : undefined,
       ...(analysts && { analysts }) }, quote);
+
+    // ANR weekly / monthly grid. Bloomberg's ACTUAL periodicity anchors its points on the request's end date, so a
+    // grid read once keeps its anchor: later reads ask only for the anchor dates that have passed since the last
+    // stored point (none on most days) and append them. The first read covers the whole window ending today.
+    async function anrGrid(name, period) {
+      const request = anrHistoryRequest(period, today, currency);
+      const requested = `${request.start.slice(0, 4)}-${request.start.slice(4, 6)}-${request.start.slice(6, 8)}`;
+      const windowStart = requested > keepFrom ? requested : keepFrom;
+      const kept = await stored(name);
+      const rows = kept && Array.isArray(kept.data) ? kept.data.filter(row => day(row?.date)) : null;
+      if (kept && kept.data === null && kept.meta.denied && fresh(kept)) return undefined;
+      let merged;
+      if (rows?.length) {
+        const last = rows.at(-1).date;
+        const anchor = lastAnchor(last, today, period);
+        if (!anchor) return rows.filter(row => row.date >= windowStart);
+        const startDay = new Date(Date.parse(`${last}T00:00:00Z`) + 86_400_000).toISOString().slice(0, 10);
+        const fetched = await historical([symbol], COMPANY_ANR_HISTORY_FIELDS,
+          { ...request, start: startDay.replaceAll('-', ''), end: anchor.replaceAll('-', '') }).catch(error => {
+          if (error?.code === 'not-entitled' || error?.code === 'bad-request') save(name, null, { denied: true });
+          throw error;
+        });
+        const added = (Array.isArray(fetched?.[symbol]) ? fetched[symbol] : [])
+          .filter(row => day(row?.date) && row.date > last && row.date <= anchor).sort((a, b) => a.date.localeCompare(b.date));
+        merged = [...rows, ...added];
+      } else {
+        let fetched;
+        try { fetched = await historical([symbol], COMPANY_ANR_HISTORY_FIELDS, request); }
+        catch (error) {
+          if (error?.code === 'not-entitled' || error?.code === 'bad-request') save(name, null, { denied: true });
+          throw error;
+        }
+        merged = (Array.isArray(fetched?.[symbol]) ? fetched[symbol] : [])
+          .filter(row => day(row?.date) && row.date <= today).sort((a, b) => a.date.localeCompare(b.date));
+      }
+      merged = merged.filter(row => row.date >= windowStart);
+      save(name, merged, { lastDate: merged.at(-1)?.date ?? null });
+      return merged;
+    }
   }
   const nowIso = () => new Date(now()).toISOString();
   return {
     id: 'bloomberg', name: 'Bloomberg', source: 'Bloomberg', delayNote: BLOOMBERG_DELAY_NOTE, where: 'bridge',
     normalize: bloombergSecurity,
+    // The watchlist warm-up (bridge/markets.mjs) keeps company views for equities only: indices, currencies and
+    // commodities have no fundamentals.
+    companyCandidate: symbol => / Equity$/.test(symbol),
     // Usable on this PC at all: a Python with blpapi exists (the Terminal may still be closed).
     available: async () => !!await locate(),
     async lookup(query) {

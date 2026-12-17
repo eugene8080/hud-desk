@@ -1532,6 +1532,8 @@ export const ja: Record<Key, string> = {
   marketsAddPlaceholder: "例: IBM US Equity",
   marketsTickerNote: "ティッカーは Bloomberg Terminal と同じ形で書きます: IBM US Equity、700 HK Equity、SPX Index。イエローキーがなければ Equity を付けます。",
   marketsProviderLabel: "データソース",
+  marketsCacheRow: "PCにキャッシュ: {0}銘柄、{1}",
+  marketsCacheClear: "消去",
   marketsSaved: "保存しました",
   marketsUp: "{0} を上へ",
   marketsDown: "{0} を下へ",

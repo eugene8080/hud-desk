@@ -12,7 +12,7 @@ import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { loadI18n } from './load-i18n.mjs';
 import { createMarkets, MarketsError } from '../bridge/markets.mjs';
 import { createBloombergProvider } from '../bridge/markets-bloomberg.mjs';
-import { createBridgeMarketsCache } from '../bridge/markets-cache.mjs';
+import { CACHE_SCHEMA, createBridgeMarketsCache } from '../bridge/markets-cache.mjs';
 import { BRIDGE_VERSION } from '../bridge/version.mjs';
 
 const { parseHTML } = createRequire(import.meta.url)('linkedom');
@@ -436,6 +436,8 @@ test('bridge disk cache survives restarts, caches company/detail for UTC day, ap
   const dir = await mkdtemp(join(tmpdir(), 'markets-bridge-cache-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const cacheDir = join(dir, 'markets-cache');
+  // Only watchlist securities reach the disk (docs/markets.md 'Markets cache').
+  await writeFile(join(dir, 'settings.json'), JSON.stringify({ version: 1, provider: 'bloomberg', watchlists: { bloomberg: ['NWTQ US EQUITY'] } }));
   const logs = [];
   let clock = Date.UTC(2026, 11, 10, 15, 0, 0); // 10:00 EST
 
@@ -511,7 +513,8 @@ test('bridge disk cache survives restarts, caches company/detail for UTC day, ap
 
   // Verify flat hashed files inside cacheDir only (no raw symbols in filenames, no market prices in logs).
   const files = await readdir(cacheDir);
-  assert.ok(files.length >= 3, 'cache files written under cacheDir');
+  // Detail and intraday: the company view lives in the Markets cache since 2026-12-18 (tests/markets-watchlist-cache.test.mjs).
+  assert.ok(files.length >= 2, 'cache files written under cacheDir');
   for (const name of files) assert.match(name, /^[a-f0-9]{64}\.json$/, 'hashed filenames prevent path traversal');
   assert.ok(logs.every(line => !line.includes('10000') && !line.includes('101.5')), 'no market values logged');
 
@@ -571,6 +574,7 @@ test('bridge disk cache survives restarts, caches company/detail for UTC day, ap
   const cStale = await m3.routes['GET /api/markets/company'](new URLSearchParams({ symbol: 'NWTQ US EQUITY' }));
   assert.deepEqual(cStale.stale, { error: 'terminal-offline' });
   assert.equal(cStale.company.valuation.sharesM, 100);
+  await m3.flushCache();
   m3.close();
 
   // Direct bridge cache safety: rejects oversized entry cleanly.
@@ -578,50 +582,29 @@ test('bridge disk cache survives restarts, caches company/detail for UTC day, ap
   assert.equal(await tiny.set('k', { big: 'x'.repeat(100) }), false);
 });
 
-test('bridge ignores and rewrites other bridge versions and unversioned disk records', async t => {
+test('bridge cache entries carry the cache schema, survive a bridge release, and ignore older schemas', async t => {
   const dir = await mkdtemp(join(tmpdir(), 'markets-bridge-version-'));
   t.after(() => rm(dir, { recursive: true, force: true }));
   const disk = createBridgeMarketsCache({ dir });
-  const symbol = 'NWTQ US EQUITY';
-  const key = `company:bloomberg|${symbol}`;
-  const clock = Date.UTC(2026, 11, 11, 15);
-  const asOf = new Date(clock).toISOString();
-  const oldEntry = { at: clock, value: { symbol, currency: 'USD', asOf } };
-  assert.equal(await disk.set(key, oldEntry), true);
+  const key = 'detail:bloomberg|NWTQ US EQUITY';
+  const entry = { at: Date.UTC(2026, 11, 11, 15), value: { symbol: 'NWTQ US EQUITY', currency: 'USD' } };
+  assert.equal(await disk.set(key, entry), true);
   const [name] = await readdir(dir);
   const file = join(dir, name);
-  const { bridgeVersion, ...unversioned } = JSON.parse(readFileSync(file, 'utf8'));
-  assert.equal(bridgeVersion, BRIDGE_VERSION);
-
-  let companyCalls = 0;
-  const provider = {
-    id: 'bloomberg',
-    normalize: symbol => symbol,
-    quote: async () => [{ symbol, currency: 'USD', last: 42.5, asOf }],
-    company: async () => {
-      companyCalls++;
-      return { ...oldEntry.value, forward: [{ label: 'NTM', analysts: 3 }] };
-    },
-  };
-  const startBridge = () => createMarkets({ dir, cacheDir: dir, providers: [provider], now: () => clock });
-  const query = new URLSearchParams({ symbol });
-  for (const [index, invalid] of [{ ...unversioned, bridgeVersion: '0.0.0' }, unversioned].entries()) {
+  const record = JSON.parse(readFileSync(file, 'utf8'));
+  assert.equal(record.schema, CACHE_SCHEMA);
+  assert.equal(record.bridgeVersion, undefined, 'no bridge version: a release keeps saved bars and details');
+  assert.deepEqual(await disk.get(key), entry);
+  const { schema, ...unversioned } = record;
+  for (const invalid of [{ ...record, schema: schema - 1 }, { ...unversioned, bridgeVersion: BRIDGE_VERSION }, unversioned]) {
     await writeFile(file, JSON.stringify(invalid));
     assert.equal(await disk.get(key), null);
-    const bridge = startBridge();
-    const result = await bridge.routes['GET /api/markets/company'](query);
-    assert.equal(companyCalls, index + 1);
-    assert.equal(result.company.forward[0].analysts, 3);
-    await bridge.flushCache();
-    bridge.close();
-    assert.equal(JSON.parse(readFileSync(file, 'utf8')).bridgeVersion, BRIDGE_VERSION);
-    assert.equal((await disk.get(key)).value.forward[0].analysts, 3);
   }
-
-  const reloaded = startBridge();
-  assert.equal((await reloaded.routes['GET /api/markets/company'](query)).company.forward[0].analysts, 3);
-  assert.equal(companyCalls, 2);
-  reloaded.close();
+  assert.equal(await disk.set(key, entry), true);
+  assert.ok((await disk.bytes()) > 0);
+  await disk.clear();
+  assert.equal(await disk.bytes(), 0);
+  assert.equal(await disk.get(key), null);
 });
 
 // ---- 5. Bloomberg provider incremental intraday sends start = last saved bar & skips redundant BDP on same day ----

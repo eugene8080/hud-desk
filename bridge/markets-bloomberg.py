@@ -11,7 +11,7 @@ Requests (the bridge validates them first; this script checks them again):
   {"id": 3, "op": "ping"}                                  -> starts the session, answers {"session": "ready"}
   {"id": 4, "op": "bds", "securities": [...], "fields": [...], "overrides": {...}} -> named bulk rows
   {"id": 5, "op": "bdh", "securities": [...], "fields": [...], "start": "YYYYMMDD", "end": "YYYYMMDD",
-   "period": "YEARLY" | "QUARTERLY" | "WEEKLY" | "MONTHLY", "adjustment"?: "FISCAL" | "ACTUAL", "currency"?: "USD", "overrides"?: {...}} -> dated rows
+   "period": "YEARLY" | "QUARTERLY" | "WEEKLY" | "MONTHLY" | "DAILY", "adjustment"?: "FISCAL" | "ACTUAL", "currency"?: "USD", "overrides"?: {...}} -> dated rows
   {"id": 6, "op": "intraday", "security": "IBM US Equity", "interval": 5,
    "start": "YYYY-MM-DDTHH:MM:SSZ", "end": "YYYY-MM-DDTHH:MM:SSZ"}
    -> one IntradayBarRequest (then BID / BEST_BID if TRADE has no bars). Bars are
@@ -635,11 +635,11 @@ def handle(bloomberg: Bloomberg, request: dict) -> dict:
         overrides = overrides_of(request.get("overrides"))
         if op == "bdh":
             period, currency = request.get("period"), request.get("currency")
-            if period not in ("YEARLY", "QUARTERLY", "WEEKLY", "MONTHLY"):
+            if period not in ("YEARLY", "QUARTERLY", "WEEKLY", "MONTHLY", "DAILY"):
                 raise WorkerError("bad-request", "bad period")
             adjustment = request.get("adjustment")
             if adjustment is None:
-                adjustment = "ACTUAL" if period in ("WEEKLY", "MONTHLY") else "FISCAL"
+                adjustment = "ACTUAL" if period in ("WEEKLY", "MONTHLY", "DAILY") else "FISCAL"
             elif adjustment not in ("FISCAL", "ACTUAL"):
                 raise WorkerError("bad-request", "bad adjustment")
             if currency is not None and (not isinstance(currency, str) or not re.fullmatch(r"[A-Za-z]{3}", currency)):

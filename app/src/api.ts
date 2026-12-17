@@ -467,6 +467,9 @@ export const api = {
   },
   markets: {
     settings: () => call<MarketsSettings>('GET', '/api/markets/settings', undefined, 15_000),
+    // Settings > Markets 'Cached on your PC' (2026-12-18; bridge/markets-watchlist-cache.mjs). Absent on an older bridge (404).
+    cacheStats: () => call<{ ok: boolean; securities: number; bytes: number }>('GET', '/api/markets/cache', undefined, 15_000),
+    clearCache: () => call<{ ok: boolean; securities: number; bytes: number }>('POST', '/api/markets/cache/clear', {}, 30_000),
     saveSettings: (change: MarketsChange) => call<MarketsSettings>('POST', '/api/markets/settings', change, 15_000),
     quotes: (provider?: string, options?: { refresh?: boolean }) => {
       const q = new URLSearchParams({ ...(provider ? { provider } : {}), ...(options?.refresh ? { refresh: '1' } : {}) }).toString();

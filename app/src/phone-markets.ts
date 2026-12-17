@@ -10,7 +10,7 @@
 import { getLang, t as tr } from './i18n';
 import { dailyLimitText, detailLines, marketChoiceLabel, marketQuotaLine, marketSourceChoices, displaySymbol, fixed, formatPct, instrumentPrice, intradayMissingLine, marketQuoteStatus, marketReadError, marketsErrorText, quoteTimeText, sourceLine, standInHeader,
   type MarketQuotaInfo, type MarketQuote, type MarketQuotes, type MarketSecurity, type MarketWatchlist, type MarketsChange, type MarketsSettings, type MarketsSource } from './markets';
-import { companyCandidate, mayOfferCompany, readMarketSecurity } from './markets-company';
+import { companyCandidate, isRefreshing, mayOfferCompany, readMarketSecurity, REFRESH_FOLLOW_MS, REFRESH_FOLLOW_TRIES } from './markets-company';
 import { TWELVE_DATA, TWELVE_DATA_SIGNUP_URL, TWELVE_DATA_SOURCE } from './markets-twelve-data';
 import { FMP, FMP_HOME_URL, FMP_SIGNUP_URL, FMP_SOURCE, FMP_TERMS_URL } from './markets-fmp';
 import { COMBINED, COMBINED_NAME, COMBINED_SOURCE } from './markets-combined';
@@ -20,6 +20,15 @@ import { DEFAULT_MARKET_THRESHOLD, MARKET_THRESHOLDS, marketMarker, type MarketT
 import { createKeyField, type KeyFieldHandle } from './phone-key-field';
 import { matchFacts, parseMarketLookup, resolveMarketLookup, type MarketMatch } from './markets-lookup';
 import { rememberAssetClass } from './markets-asset-class';
+
+// The cache size for Settings > Markets: KB below 1 MB, one decimal below 100 MB (as Settings > Reader > Offline).
+function formatBytes(bytes: number): string {
+  if (!Number.isFinite(bytes) || bytes < 0) return '-';
+  const mb = 1024 * 1024;
+  if (bytes >= 1024 * mb) return `${(bytes / (1024 * mb)).toFixed(1)} GB`;
+  if (bytes >= mb) return `${(bytes / mb).toFixed(bytes >= 100 * mb ? 0 : 1)} MB`;
+  return `${Math.max(0, Math.round(bytes / 1024))} KB`;
+}
 
 // Twelve Data's terms (Eugene, 2026-12-10): the key is the user's own account, under the provider's terms.
 export const TWELVE_DATA_TERMS = 'https://twelvedata.com/terms';
@@ -54,6 +63,10 @@ export type MarketsDeps = {
   mountShare?(panel: HTMLElement, company: ShareCompany, provider: string): void;
   // Opens Settings > Markets (phone.ts revealSetting), the same path as the News status line.
   reveal?(id: string): void;
+  // Settings > Markets 'Cached on your PC: N securities, X MB' with Clear: the PC bridge's Markets cache
+  // (bridge/markets-watchlist-cache.mjs). Shown only for a bridge source and a bridge that answers the route.
+  cacheStats?(): Promise<{ securities: number; bytes: number }>;
+  clearCache?(): Promise<{ securities: number; bytes: number }>;
 };
 // The last result stays on screen while a refresh is in flight.
 type CompanyState = { result?: MarketSecurity; request?: Promise<MarketSecurity> };
@@ -79,6 +92,32 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
   const $ = <T extends HTMLElement = HTMLElement>(id: string) => doc.getElementById(id) as T;
   const card = $('markets-card'), list = $('markets-list'), source = $('markets-source'), status = $('markets-status');
   const settingsCard = $('markets-settings-card'), settingsStatus = $('markets-settings-status');
+  const cacheRow = $('markets-cache-row'), cacheText = $('markets-cache-text'), cacheClear = $<HTMLButtonElement>('markets-cache-clear');
+  let cacheShown: { securities: number; bytes: number } | null = null, cacheBusy = false;
+  // Reads the bridge's cache size for the Settings row. Hidden when the source is on the phone or the bridge is older.
+  async function readCache() {
+    const bridgeSource = settings?.providers.find(item => item.id === settings?.provider)?.where === 'bridge';
+    if (!deps.cacheStats || !bridgeSource) { cacheShown = null; drawCache(); return; }
+    try { cacheShown = await deps.cacheStats(); }
+    catch { cacheShown = null; }
+    drawCache();
+  }
+  function drawCache() {
+    cacheRow.hidden = !settingsOn || !cacheShown;
+    if (!cacheShown) return;
+    cacheText.textContent = tr('marketsCacheRow', cacheShown.securities, formatBytes(cacheShown.bytes));
+    cacheClear.textContent = tr('marketsCacheClear');
+    cacheClear.disabled = cacheBusy || (!cacheShown.securities && !cacheShown.bytes);
+  }
+  cacheClear.addEventListener('click', async () => {
+    if (!deps.clearCache || cacheBusy) return;
+    cacheBusy = true;
+    drawCache();
+    try { cacheShown = await deps.clearCache(); }
+    catch { /* keep the last numbers; the next Settings open reads them again */ }
+    cacheBusy = false;
+    drawCache();
+  });
   const form = $<HTMLFormElement>('markets-form'), input = $<HTMLInputElement>('markets-input'), add = $<HTMLButtonElement>('markets-add');
   const providerBox = $('markets-provider-box'), providersList = $('markets-providers');
   const refresh = $<HTMLButtonElement>('markets-refresh');
@@ -174,6 +213,7 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
   let loadError = '', busy = false, moduleOn = false, settingsOn = false, generation = 0, watchlistLoad = 0;
   // The ticker whose sections are open under its row (one at a time), and each ticker's company view as last read.
   let openSymbol: string | null = null;
+  const followUps = new Map<string, number>(); // symbol -> follow-up reads after a refreshing answer
   const companies = new Map<string, CompanyState>();
   // Keep the chart and its open tables when only the watchlist redraws.
   const panels = new Map<string, { key: string; result: MarketSecurity; node: HTMLElement }>();
@@ -205,7 +245,9 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
     try {
       const next = await choiceApi().settings();
       if (current !== watchlistLoad) return;
+      const sourceChanged = settings?.provider !== next.provider;
       settings = next;
+      if (settingsOn && (sourceChanged || !cacheShown)) void readCache();
       if (!readQuotes) { draw(); return; }
       let hasSaved = !!shownQuotes()?.items.some(item => typeof item.last === 'number');
       if (!hasSaved) {
@@ -322,6 +364,15 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
         deps.seenOnPhone?.(provider, symbol, result);
       }
       draw();
+      // The bridge answered its stored view and is reading the changed blocks: ask again shortly, while this view
+      // is still the one shown (docs/markets.md 'Markets cache').
+      const tries = followUps.get(symbol) ?? 0;
+      if (isRefreshing(result) && tries < REFRESH_FOLLOW_TRIES) {
+        followUps.set(symbol, tries + 1);
+        setTimeout(() => {
+          if (moduleOn && openSymbol === symbol && companies.get(symbol)?.result === result) void loadCompany(symbol);
+        }, REFRESH_FOLLOW_MS);
+      } else followUps.delete(symbol);
     });
     return request;
   }
@@ -601,6 +652,7 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
       keyNeededButton.disabled = busy;
     }
 
+    drawCache();
     if (!settingsOn) return;
     providerBox.hidden = choices.length < 2;
     const radioNodes: HTMLElement[] = [];
@@ -734,6 +786,7 @@ export function createPhoneMarkets(deps: MarketsDeps, doc: Document = document) 
       // Settings only needs the saved source and keys. A redraw of the page already open does not read again.
       const hasBlankRows = !shownQuotes() || shownQuotes()!.items.some(item =>
         typeof item.last !== 'number' && !item.error && !item.dailyLimitReset && item.retrySeconds === undefined);
+      if (settingsVisible && !wasSettings && settings) void readCache();
       if (!settings) void load(moduleVisible && !deps.readWatchlist);
       else if (moduleVisible && !wasModule && (!deps.readWatchlist || (!reading && hasBlankRows))) void load(true);
       else draw();

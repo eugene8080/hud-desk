@@ -346,13 +346,20 @@ export function parseCompanyView(raw: unknown): CompanyView {
   }
   return view;
 }
-// GET /api/markets/company's answer: { company: CompanyView, stale? }. A kept view (the provider failed just now) keeps
-// its stale code, so its pages say the data is old and why.
+// GET /api/markets/company's answer: { company: CompanyView, stale?, refreshing? }. A kept view (the provider failed just
+// now) keeps its stale code, so its pages say the data is old and why. refreshing: a stored view while the bridge
+// reads the changed blocks; the phone asks again (app/src/phone-markets.ts loadCompany).
+// A refreshing answer is asked for again every REFRESH_FOLLOW_MS, at most REFRESH_FOLLOW_TRIES times (45 s: an
+// incremental Bloomberg read takes about 10 s, a cold one about 25 s).
+export const REFRESH_FOLLOW_MS = 3_000, REFRESH_FOLLOW_TRIES = 15;
+export const isRefreshing = (result: unknown): boolean =>
+  !!result && typeof result === 'object' && 'view' in result && (result as { view?: CompanyRead }).view?.refreshing === true;
 export function parseCompanyAnswer(raw: unknown): CompanyRead {
   const answer = obj(raw);
   const view: CompanyRead = parseCompanyView(answer?.company);
   const error = cleanText(obj(answer?.stale)?.error, 60);
   if (error) view.stale = { error };
+  else if (answer?.refreshing === true) view.refreshing = true;
   return view;
 }
 

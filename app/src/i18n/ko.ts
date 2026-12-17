@@ -1539,6 +1539,8 @@ export const ko: Record<Key, string> = {
   marketsAddPlaceholder: "예: IBM US Equity",
   marketsTickerNote: "티커는 Bloomberg Terminal과 같이 씁니다: IBM US Equity, 700 HK Equity, SPX Index. 옐로 키가 없으면 Equity를 붙입니다.",
   marketsProviderLabel: "데이터 소스",
+  marketsCacheRow: "PC에 캐시됨: 종목 {0}개, {1}",
+  marketsCacheClear: "지우기",
   marketsSaved: "저장됨",
   marketsUp: "{0} 위로",
   marketsDown: "{0} 아래로",
