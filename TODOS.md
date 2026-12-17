@@ -1,12 +1,34 @@
 # Orca Glass TODOs
-Updated: 2026-12-15
+Updated: 2026-12-18
 
-Current beta: **1.0.364**. Public: **1.0.300** (published on Even Hub 2026-12-15; GitHub release
+Current beta: **1.0.418** (HUD Desk and HUD Desk+, bridge 1.0.418). Public: **1.0.300** (published on Even Hub 2026-12-15; GitHub release
 v1.0.300).
 Betas upload automatically after the tests and the build (release policy in CLAUDE.md, since 2026-11-10).
 Closed and superseded items, with the reason each closed: [history](docs/todo-history.md).
 
 ## Open work
+
+- [ ] **Coordinator handover, open items (2026-12-18 UTC).** Session ended for context size; facts in docs/worklog.md.
+  1. HUD Desk+ (com.eugene8080.huddeskplus, beta 1.0.418, 0 testers): Eugene to decide the build end date (proposal:
+     premium locks 45 days after the build date, adjustable; needs a HUD Desk+ upload at least monthly). Removed-tester
+     test still to run: Eugene makes a second Even account on the quietsignal Gmail, coordinator `evenhub testers add`,
+     he installs, coordinator `testers rm`, he checks the app now / after an Even app restart / next day.
+  2. Buy Me a Coffee on the quietsignal Gmail (Eugene creates it): membership tier, required question "Your Even
+     Realities account email", page URL -> BMC_URL (app/src/support-links.ts), BMC API token in Windows Credential
+     Manager for `npm run plus:testers` (dry run first). He forwards quietsignal mail to his personal Gmail himself.
+  3. Feedback form: Eugene makes a Google Form in the quietsignal account; set FEEDBACK_FORM_URL and map the prefill
+     parameters in docs/feedback.md to the form's entry ids.
+  4. Unmerged commit 550d6515 on eugene8080/share-analysis ("Fit compact Markets print type around chart bars", made
+     after the worker's last report) conflicts with the design-system print CSS (app/src/phone-company.ts,
+     bridge/analysis-layout.mjs): a worker reconciles it onto main. Worktree folders share-analysis, links-help,
+     plus-app, markets-store still on disk (Codex lock); remove empty folders later.
+  5. FMP affiliate link: when it arrives set FMP_SIGNUP_URL (opens in place since 1.0.415). Public Even Hub publishing
+     waits for it (Eugene 2026-12-18); betas continue.
+  6. Phone checks pending: share PDF/images/Markdown and the 2-tap flow, WhatsApp album, Gmail table alignment, colour
+     themes, Markets cache second-open speed, Hey Jarvis mishearing fix, HUD names/initials, Scouter pinch and bottom bar,
+     money links reopen on return. 2026-12-18 glasses would not take the first screen: the glasses battery was flat.
+  7. Open decisions he raised: Report a bug via GitHub copy vs form; the 'power level' public G2 easter egg may move to the
+     private repo (not asked yet); optional history purge of old 'power level' changelog text (needs his go).
 
 - [ ] **Glasses screen timeout wake sources (2026-12-16).** Consider opt-in wake for selected background events
   such as Coding approvals or new messages. Head-tilt wake via the IMU is also open.
