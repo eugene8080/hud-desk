@@ -15,6 +15,9 @@ import { readFileSync, writeFileSync, existsSync, mkdirSync, readdirSync } from 
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import { FONTS, normalizeSystem, validateTokenSet } from '../app/src/design/tokens.mjs';
+// The bridge's A4 pagination, embedded as source and run inside the share preview frame, as bridge/analysis-print.mjs
+// runs it in the print browser: the preview shows the same columns and page breaks as a printed share.
+import { paginateAnalysis } from '../bridge/analysis-layout.mjs';
 
 const ROOT = new URL('..', import.meta.url);
 const OUT = new URL('docs/design-system/playground.html', ROOT);
@@ -179,7 +182,7 @@ async function bundle() {
 
 export async function buildPlayground() {
   const assets = [];
-  const data = { fontCss: fontCss(), appCss: appCss(), frameCss: FRAME_CSS, snapshots: snapshots(assets), assets, components: COMPONENTS, type: TYPE, options: options() };
+  const data = { fontCss: fontCss(), appCss: appCss(), frameCss: FRAME_CSS, snapshots: snapshots(assets), assets, components: COMPONENTS, type: TYPE, options: options(), paginate: paginateAnalysis.toString() };
   return shell(data, await bundle());
 }
 

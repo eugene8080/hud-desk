@@ -84,6 +84,7 @@ export function paginateAnalysis() {
   const template = document.querySelector('#sheet');
   const content = document.querySelector('#content').content.firstElementChild;
   const sheets = [];
+  const tableParts = new WeakMap();
   let main;
   function newSheet() {
     const sheet = template.content.firstElementChild.cloneNode(true);
@@ -92,7 +93,10 @@ export function paginateAnalysis() {
     document.body.append(sheet);
     main = sheet.querySelector('main');
   }
-  const fits = () => main.scrollHeight <= main.clientHeight;
+  const fits = (page = main) => page.scrollHeight <= page.clientHeight;
+  const fill = page => page.lastElementChild
+    ? (page.lastElementChild.getBoundingClientRect().bottom - page.getBoundingClientRect().top) / page.clientHeight
+    : 0;
   function block(section) {
     const wrapper = document.createElement('div');
     wrapper.className = 'print-block';
@@ -101,36 +105,119 @@ export function paginateAnalysis() {
     return wrapper;
   }
   newSheet();
-  for (const section of Array.from(content?.children ?? [])) {
+  const sections = Array.from(content?.children ?? []);
+  const intraday = sections.find(node => node.matches('.cv-intraday'));
+  const pair = sections.find(node => node.matches('.cv-pair'));
+  const valuation = pair?.querySelector('.cv-sum')?.closest('section');
+  const forward = Array.from(pair?.children ?? []).find(node => node !== valuation);
+  const quarters = sections.find(node => node.querySelector('.cv-quarters')) ??
+    sections.find(node => node.matches('section.cv-block') && node.querySelector(':scope > .cv-table thead tr')?.children.length === 4);
+  const years = sections.find(node => node.querySelector('.cv-years')) ??
+    sections.find(node => node.matches('section.cv-block') && node.querySelector(':scope > .cv-table thead tr')?.children.length === 5);
+  const charts = sections.filter(node => node.matches('.cv-chart:not(.cv-intraday)'));
+  const analysts = sections.find(node => node.matches('.cv-anr'));
+  const notes = sections.filter(node => node.matches('p'));
+  if (valuation) valuation.append(...notes);
+  const numbers = charts.flatMap(chart => {
+    const table = chart.querySelector('.cv-numbers');
+    if (!table) return [];
+    table.querySelector(':scope > .note')?.remove();
+    table.prepend(chart.querySelector('h5').cloneNode(true));
+    table.remove();
+    return [table];
+  });
+
+  function row(items) {
+    const nodes = items.filter(Boolean);
+    if (nodes.length < 2) return nodes;
+    const grid = document.createElement('div');
+    grid.className = nodes.length === 3 ? 'print-row print-row-three' : 'print-row';
+    grid.append(...nodes);
+    main.append(grid);
+    const fitsRow = grid.offsetHeight <= main.clientHeight && nodes.every(node => node.scrollWidth <= node.clientWidth + 1);
+    grid.remove();
+    if (fitsRow) return [grid];
+    return nodes.length === 3 ? [...row(nodes.slice(0, 2)), nodes[2]] : nodes;
+  }
+
+  if (analysts?.querySelector('.cv-anr-chart svg')) {
+    analysts.classList.add('print-anr');
+    main.append(analysts);
+    if (analysts.scrollWidth > analysts.clientWidth + 1 || analysts.offsetHeight > main.clientHeight) {
+      analysts.classList.remove('print-anr');
+    }
+    analysts.remove();
+  }
+  const used = new Set([intraday, pair, quarters, years, ...charts, analysts]);
+  const arranged = [
+    ...row([intraday, valuation]),
+    ...(valuation ? [] : notes),
+    ...row([forward, quarters, years]),
+    ...row(charts.filter(node => !node.querySelector('.cv-legend-rows'))),
+    ...row(charts.filter(node => node.querySelector('.cv-legend-rows'))),
+    ...numbers,
+    ...(analysts ? [analysts] : []),
+    ...sections.filter(node => !used.has(node) && !node.matches('p')),
+  ];
+  for (const section of arranged) {
     const element = block(section);
     if (fits()) continue;
-    if (main.children.length > 1) {
-      newSheet();
-      main.append(element);
-      if (fits()) continue;
-    }
-    element.remove();
     const table = section.querySelector('table');
     const tbody = table?.querySelector('tbody');
-    if (!tbody || section.querySelector('svg') || section.querySelectorAll('table').length !== 1) throw new Error('analysis-page-limit');
+    if (!tbody || section.querySelector('svg') || section.querySelectorAll('table').length !== 1) {
+      newSheet();
+      main.append(element);
+      if (!fits()) throw new Error('analysis-page-limit');
+      continue;
+    }
+    element.remove();
     const rows = Array.from(tbody.rows);
-    // Clone the table and its headers for each continuation. A row moves whole to the next sheet.
+    // Use the remaining space before starting a continuation, repeating the heading and column labels.
     const continuation = () => {
       const part = section.cloneNode(true);
       const body = part.querySelector('tbody');
       body.replaceChildren();
-      block(part);
-      return body;
+      const wrapper = block(part);
+      const result = { wrapper, body, section };
+      tableParts.set(wrapper, result);
+      return result;
     };
-    let body = continuation();
+    let part = continuation();
     for (const row of rows) {
-      body.append(row);
+      part.body.append(row);
       if (fits()) continue;
-      if (body.rows.length === 1) throw new Error('analysis-page-limit');
+      row.remove();
+      const placed = Array.from(part.body.rows);
+      const hasEarlierContent = main.children.length > 1;
+      if (placed.length < 3 && hasEarlierContent) part.wrapper.remove();
+      else if (!placed.length) throw new Error('analysis-page-limit');
       newSheet();
-      body = continuation();
-      body.append(row);
+      part = continuation();
+      if (placed.length < 3 && hasEarlierContent) part.body.append(...placed);
+      part.body.append(row);
       if (!fits()) throw new Error('analysis-page-limit');
+    }
+  }
+  // If the report ends in a few table rows, move whole rows from the preceding continuation.
+  // For a separate section, move the preceding block when both sheets still fit.
+  const lastPageTarget = 0.32;
+  if (sheets.length > 1 && fill(main) < lastPageTarget) {
+    const previous = sheets.at(-2).querySelector('main');
+    const tail = previous.lastElementChild;
+    const from = tableParts.get(tail);
+    const to = tableParts.get(main.firstElementChild);
+    if (from && to && from.section === to.section) {
+      while (fill(main) < lastPageTarget && from.body.rows.length > 3) {
+        const row = from.body.lastElementChild;
+        to.body.prepend(row);
+        if (!fits() || fill(previous) < 0.30) {
+          from.body.append(row);
+          break;
+        }
+      }
+    } else if (tail && previous.children.length > 1) {
+      main.prepend(tail);
+      if (!fits() || fill(previous) < 0.30) previous.append(tail);
     }
   }
   return sheets.map((sheet, i) => {

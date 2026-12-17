@@ -93,6 +93,9 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown, tim
     const error = new Error(data.error || res.statusText);
     if (path.startsWith('/api/wake-intent')) Object.assign(error, { reason: 'http', status: res.status });
     if (typeof data.folderIssue === 'string') Object.assign(error, { folderIssue: data.folderIssue });
+    if (path === '/api/markets/share' && Number.isInteger(data.shareProgress?.sent) && Number.isInteger(data.shareProgress?.total)) {
+      Object.assign(error, { shareProgress: data.shareProgress });
+    }
     throw error;
   }
   return data as T;

@@ -10,6 +10,7 @@ import { chartRulesFrom, shareCss } from '../../app/src/design/share-css.mjs';
 import { renderCompanyPanel } from '../../app/src/phone-company.ts';
 import { parseCompanyView } from '../../app/src/markets-company.ts';
 import { demoCompany, demoIntraday } from '../../app/src/markets-demo.ts';
+import { companyShareReport } from '../../app/src/company-share.ts';
 
 const DATA = globalThis.__PG_DATA__;
 const SYMBOL = 'FBKM US Equity';
@@ -20,13 +21,40 @@ function companyBody() {
   return '<main class="page"><section class="card"><header class="card-h"><h4 class="card-t">FBKM US · Fabrikam Instruments</h4></header>'
     + '<div id="cv-host"></div></section></main>';
 }
-// The share page: the stylesheet the bridge prints PDFs and images with (app/src/design/share-css.mjs), the same Demo
-// company view inside it, shown as one continuous page at 45 % (an A4 sheet is 794 px wide).
+// The share page, built the way the bridge prints it: the phone's share report (app/src/company-share.ts
+// companyShareReport, Demo data), the share stylesheet (app/src/design/share-css.mjs), and the bridge's own A4
+// pagination (bridge/analysis-layout.mjs paginateAnalysis, embedded as source by the build) run inside the frame, so
+// the preview shows the printed columns and page breaks. Sheets are shown at 45 % (an A4 sheet is 794 px wide).
+// Not reproduced: the bridge's attribute filter (analysisLayout's inert copy), which keeps only classes and geometry.
+const SHARE_FRAME_CSS = 'html { zoom: 0.45; } body { padding: 4mm 0; } '
+  + '.sheet { margin: 0 auto 6mm; outline: 1px solid var(--ctl-line); }';
 function shareBody() {
-  return '<article class="sheet"><header><h1>FBKM US · Fabrikam Instruments</h1><p>131.40 USD · 17 Dec 2026</p></header>'
-    + '<main class="cv" id="cv-host"></main><footer><span>Source Demo data · Invented sample prices for the demo, not market data.</span><span>1 / 1</span></footer></article>';
+  return '<template id="sheet"><article class="sheet"><header><h1></h1><p></p></header><main class="cv"></main>'
+    + '<footer><span></span><span>1 / 1</span></footer></article></template><template id="content"></template>';
 }
-const SHARE_FRAME_CSS = 'html { zoom: 0.45; } .sheet { height: auto; min-height: 297mm; }';
+function drawShare(doc, win) {
+  const template = doc.getElementById('sheet');
+  if (!template || typeof win?.Function !== 'function') return;
+  const view = parseCompanyView(JSON.parse(JSON.stringify(demoCompany(SYMBOL))));
+  const report = companyShareReport(doc, { view, intraday: demoIntraday(SYMBOL) }, 'demo', '2Y', Date.now());
+  const sheet = template.content.firstElementChild;
+  sheet.querySelector('h1').textContent = report.title;
+  sheet.querySelector('header p').textContent = report.subtitle;
+  sheet.querySelector('footer span').textContent = report.source;
+  for (const old of doc.querySelectorAll('body > .sheet')) old.remove();
+  doc.getElementById('content').innerHTML = report.content;
+  try {
+    // The frame's own Function, so the bridge's code sees the frame's document, as in the print browser.
+    new win.Function(`return (${DATA.paginate})()`)();
+  } catch (error) {
+    // A page-limit error in the print path fails the share; here the preview says so instead of going blank.
+    const note = doc.createElement('p');
+    note.className = 'note';
+    note.textContent = `Share layout failed: ${error?.message ?? error}`;
+    doc.body.append(note);
+  }
+  for (const node of doc.querySelectorAll('a, button, input, select, textarea, summary, [tabindex]')) node.tabIndex = -1;
+}
 const shareTheme = state => state.system.share?.theme ?? 'light';
 const sharePalette = state => ({ legacy: !!tokens.PALETTES[state.base]?.legacy, dark: state.colours.dark, light: state.colours.light });
 function body(screen) {
@@ -55,7 +83,7 @@ function makeFrame(frame) {
       // The share page's own tokens: the palette in the share theme (one :root block, as the bridge prints it).
       doc.getElementById('pg-tokens').textContent = `:root { color-scheme: ${shareTheme(state)}; ${tokens.shareDeclarations(sharePalette(state), state.system).join(' ')} }`;
       doc.documentElement.setAttribute('data-theme', shareTheme(state));
-      drawCompany(doc, 680);
+      drawShare(doc, frame.contentWindow);
       return;
     }
     doc.getElementById('pg-tokens').textContent = css;

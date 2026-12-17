@@ -28,7 +28,7 @@ export function shareCss({ declarations, theme, chartRules, fontFaces = '' }) {
   html, body { margin: 0; background: var(--surface); color: var(--text); font: var(--w-body) var(--s2)/1.36 var(--font-body);
     -webkit-print-color-adjust: exact; print-color-adjust: exact; }
   ${chartRules}
-  .sheet { width: 210mm; height: calc(297mm - 1px); padding: 12mm 13mm; display: flex;
+  .sheet { width: 210mm; height: calc(297mm - 1px); padding: 9mm 10mm; display: flex;
     flex-direction: column; break-after: page; overflow: hidden; background: var(--surface); }
   .sheet:last-child { break-after: auto; }
   header { flex: none; border-bottom: 1px solid var(--ctl-line); padding-bottom: 7px; margin-bottom: 10px; }
@@ -40,11 +40,35 @@ export function shareCss({ declarations, theme, chartRules, fontFaces = '' }) {
     border-top: 1px solid var(--ctl-line); padding-top: 6px; margin-top: 8px; overflow-wrap: anywhere; }
   footer span:last-child { white-space: nowrap; }
   .print-block { display: flow-root; margin-bottom: 9px; }
-  .cv h5 { margin-top: 4px; font: var(--head-weight) var(--s2)/1.3 var(--font-head); }
-  .cv-table :is(th, td) { white-space: normal; overflow-wrap: anywhere; vertical-align: top; }
-  .cv-table .num { white-space: nowrap; }
+  /* A4 columns (bridge paginateAnalysis, Eugene 2026-12-17): the intraday chart beside valuation; forward multiples,
+     quarterly EPS and fiscal years in one row; the charts two by two; the analysts' table beside their chart, as
+     Bloomberg's ANR page does. The script falls back to one column when a row does not fit. */
+  .print-row { display: grid; grid-template-columns: repeat(var(--columns, 2), minmax(0, 1fr)); gap: 16px; align-items: start; }
+  .print-row-three { --columns: 3; }
+  .print-row-three .cv-table { font-size: var(--s2); }
+  .print-row > *, .print-anr > * { min-width: 0; }
+  .print-row .cv-table + p { margin-top: 8px; }
+  .print-anr { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 6fr); gap: 4px 16px; align-items: start; }
+  .print-anr > :is(h5, p) { grid-column: 1 / -1; }
+  .print-anr .cv-anr-chart { margin-top: 0; }
+  /* Print text sizes: the system's type steps (s4 for section titles and keys, s3 for tables, s1 for chart ticks). Cells in a
+     column row never break inside a word: an overflowing cell makes paginateAnalysis's fit check fail, and the row falls
+     back to fewer columns, instead of '2026Q1' printing as '202 / 6Q / 1'. */
+  .cv h5, .cv-intraday figcaption { margin-top: 4px; font: var(--head-weight) var(--s4)/1.3 var(--font-head); }
+  .cv-table { font-family: var(--font-head); font-size: var(--s3); line-height: 1.14; }
+  .cv-table :is(th, td) { padding-block: 1px; white-space: normal; overflow-wrap: anywhere; vertical-align: top; }
+  .print-row .cv-table td.num, .print-anr .cv-table td.num { white-space: nowrap; }
+  .print-row .cv-table :is(th, td), .print-anr .cv-table :is(th, td) { overflow-wrap: normal; }
+  .cv-brokers-table :is(th, td) { overflow-wrap: break-word; }
+  .cv-brokers-table td:nth-child(4) { white-space: normal; }
+  .cv-brokers-table tbody tr:nth-child(even) { background: color-mix(in srgb, var(--text) 5%, var(--surface)); }
   .cv-scroll, .cv-brokers-scroll { max-height: none; overflow: visible; }
   figcaption { font-weight: var(--w-strong); }
+  .cv-svg { max-height: 290px; }
+  .cv-svg text { font-size: var(--s1); }
+  .cv-svg .cv-val { font-family: var(--font-head); font-size: 15px; }
+  .cv-anr-svg { max-height: 360px; }
+  .cv .cv-legend { font-size: var(--s4); font-weight: var(--w-body); }
   .cv .cv-legend.cv-legend-rows { display: flex; gap: 3px 12px; align-items: baseline; }
   .cv .cv-legend-rows li { display: flex; gap: 4px; }
   .cv-key { display: inline-block; margin-right: 3px; }

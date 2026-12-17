@@ -16,6 +16,38 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-18 UTC design-system: main merged (1.0.414 A4 columns, b0977e36 by the share-analysis worker) into the share stylesheet (Claude Opus 5.5, Eugene re-sent the column request: "the chart and valuation table can be in one row ... these 4 charts can fit into 2 rows, 2 columns ... the buy hold table and buy hold chart can go in one row"). Fact: all three were already done on main and in beta 1.0.414; this branch predated them. Resolved: app/src/phone-company.ts keeps main's height/labelScale parameters plus chartStyle(doc); bridge/analysis-layout.mjs keeps shareCss, main's .print-row/.print-anr rules moved into app/src/design/share-css.mjs with tokens (sheet padding 9mm 10mm; 21.5px = --s4, 12px = --s1; brokers' even rows color-mix of --text 5% in --surface instead of #f3f4f5). Playground share screen now runs the phone's companyShareReport and the bridge's paginateAnalysis (source embedded by scripts/build-playground.mjs; not moved, to keep out of the share-analysis worker's file), so it shows the A4 columns and page breaks. Not reproduced in the preview: the bridge's attribute filter (inert). Not done: no set applied, no beta, no push.
+
+2026-12-18 UTC HUD Desk+ created on Even Hub (Eugene: Buy Me a Coffee on the quietsignal Gmail, supporters as beta testers "is ok since that's what ocuclaw ... did", "everything else ... is a go"): `npm run plus:pack` built .local/plus/hud-desk-plus-1.0.414.ehpk (1,962,480 bytes); `evenhub create` for com.eugene8080.huddeskplus "HUD Desk+" (first try: fetch failed, nothing created per `evenhub ls`; retry created app and Private build 1.0.414); `evenhub promote 1.0.414 --to beta` -> beta 1.0.414. Testers: none yet. CLAUDE.md release policy now adds plus:update after each beta. Open: Eugene creates the BMC page (membership tier, question "Your Even Realities account email"), sends its URL (Settings > Help row) and stores the BMC API token in Windows Credential Manager for plus:testers.
+
+2026-12-18 UTC beta 1.0.414 (bridge 1.0.414): merged plus-app (Codex, b1900af3): HUD Desk+ build variant (com.eugene8080.huddeskplus, premium unlocked at build time), plus:pack/create/update, masked BMC tester sync (dry run default); the HUD Desk+ app is NOT created yet (waits for Even's answer on supporter betas and the BMC page). Merged share-analysis (Codex, b0977e36): A4 print layout in two-column rows, 2x2 charts, analysts summary beside the ANR chart (Demo 5 -> 4 pages). Built with the private library. Checked: tsc, full suite 2542 tests 2540 pass / 0 fail, private 129/132 (same 3 Sodium Haze image failures). Bridge restarted.
+
+2026-12-17 UTC worker Markets A4 print layout (Codex GPT-6, task `task_4dd8aa96ca0b`): bridge 1.0.414 gives PDF
+and A4 images the same column layout. Intraday and Valuation are paired. Forward multiples and Quarterly EPS are
+paired, with Fiscal years below when three tables cannot fit. EPS, GAAP EBIT, segment revenue and segment EBIT
+form a two-by-two grid. The analyst summary sits beside the target, price and spread plots, and the broker table
+uses the full width. Segment data tables, source and page numbers are retained. Fabrikam, the NVDA Demo stand-in,
+went from five to four A4 pages. Sampled table cells, legend text and chart values measured about 22 px of visible
+ink in 1,131 × 1,600 PNGs. All four previews reached Telegram. The full development suite recorded 2,532 passes
+and two skips with no failures. After merging main, the app build, 61 focused tests and G2/SMTP share checks
+passed. PDF text stayed inside the page bounds for all six Demo equities in English, German and Italian.
+The print uses the current palette while the design-system token work is on its own branch. No release or restart.
+
+2026-12-18 UTC beta 1.0.413 (bridge 1.0.413): merged share-analysis (Codex, 6afda8b3): WhatsApp Images sends one inline photo per A4 page in order (caption on page 1 only, resumable without duplicates), email keeps one message with all page PNGs, last page rebalanced (>= 30 % fill). Worker: 22 px table ink after downscaling to 1600 px; PNG 1.47 MB vs JPEG 3.38 MB, so PNG. Checked: tsc, full suite 2533 tests 2531 pass / 0 fail. Bridge restarted. Open: album grouping and WhatsApp recompression on the phone.
+
+2026-12-17 UTC worker plus-app (Codex GPT-6, task `task_a33d77884d86`): added the HUD Desk+ build and release commands, a separate generated Even Hub manifest, and supporter tester sync with a dry run, masked addresses, and local invitation ownership. Packed 1.0.412 with the private library and verified the package ID and phone heading. TypeScript, the normal app build, both local packs and focused Plus tests passed. The full suite ran 2,540 tests with 2,538 passes, zero failures and two skips. The workspace doctor reported missing local Whisper files. The BMC API documents membership messages. A pilot must confirm a private membership message or an API-backed question field before automated invitations. Even's approval of the unpublished supporter use remains open. The coordinator owns creation, upload, beta promotion, live tester sync and push. See `docs/supporters.md`.
+
+2026-12-17 UTC worker WhatsApp company analysis photos (Codex GPT-6, task `task_87a1f87ba21c`): bridge 1.0.413
+sends one inline PNG per A4 page in order, with a caption on page one. After a refusal, the same share resumes at
+the failed page within the bridge's ten-minute send window. An uncertain delivery stops the share and asks the
+user to check WhatsApp. Email Images still sends one message with all PNGs. PDF and PNG share larger table text
+and move whole broker rows to fill short final pages. At 1,131 × 1,600 px, sampled broker lettering measured 22 px
+of visible ink in a downscaled render. The seven 48-broker Demo pages were 115–304 kB each, 1.47 MB as PNG versus
+3.38 MB as quality-92 JPEG. The 38-broker regression filled at least 30% of the last page. All seven Demo previews
+were sent to Telegram. Beeper Desktop's live API 5.0.0 schema confirmed the outbound attachment type `image`.
+The app build and G2/SMTP checks passed. The full suite during development passed 2,526 tests with two skips.
+The final focused company-share and Beeper run passed 62 tests, and the updated phone retry test passed.
+WhatsApp album display and phone-side compression await an on-device beta check. No release or restart.
 2026-12-18 UTC design-system: shares in the system, colour theme dropdown, chips, estimate outline (Claude Opus 5.5, direct requests from
 Eugene; branch eugene8080/design-system, main merged at 27c86a84 (1.0.412 share PDF/images/Markdown); not released, no push). Eugene: the
 green chips not in the theme; thinner estimate outlines with a weight selector; the colour themes as a dropdown that still changes live

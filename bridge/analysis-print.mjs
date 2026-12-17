@@ -82,7 +82,9 @@ export async function printAnalysis(layout, format) {
     const send = commands(socket);
     await send('Network.enable');
     await send('Network.setBlockedURLs', { urls: ['*'] });
-    await send('Emulation.setDeviceMetricsOverride', { width: 794, height: 1123, mobile: false, deviceScaleFactor: 2 });
+    // Size photos for a 1,600 px long side to preserve the print typography at that scale.
+    const scale = format === 'whatsapp-images' ? 1600 / (297 / 25.4 * 96) : 2;
+    await send('Emulation.setDeviceMetricsOverride', { width: 794, height: 1123, mobile: false, deviceScaleFactor: scale });
     const { frameTree } = await send('Page.getFrameTree');
     await send('Page.setDocumentContent', { frameId: frameTree.frame.id, html: analysisHtml(layout) });
     const measured = await send('Runtime.evaluate', {
@@ -93,29 +95,6 @@ export async function printAnalysis(layout, format) {
     if (format === 'pdf') {
       const { data } = await send('Page.printToPDF', { preferCSSPageSize: true, printBackground: true, displayHeaderFooter: false });
       const bytes = Buffer.from(data, 'base64');
-      if (bytes.length > PRINT_ATTACHMENT_LIMIT) throw new MarketsError('analysis-size', 413);
-      return [bytes];
-    }
-    if (format === 'image-sheet') {
-      // Beeper accepts one attachment. Preserve the A4 page boundaries in a single PNG, using
-      // additional columns for long reports so the capture stays within Chromium's texture bounds.
-      const { result } = await send('Runtime.evaluate', { returnByValue: true, expression: `(() => {
-        const sheets = Array.from(document.querySelectorAll('.sheet'));
-        const columns = Math.ceil(sheets.length / 6);
-        document.body.style.display = 'grid';
-        document.body.style.gridTemplateColumns = 'repeat(' + columns + ', 210mm)';
-        const { width, height } = sheets[0].getBoundingClientRect();
-        return { x: 0, y: 0, width: width * columns, height: height * Math.ceil(sheets.length / columns) };
-      })()` });
-      const clip = result.value;
-      const capture = async scale => {
-        const { data } = await send('Page.captureScreenshot', {
-          format: 'png', clip: { ...clip, scale }, captureBeyondViewport: true,
-        });
-        return Buffer.from(data, 'base64');
-      };
-      let bytes = await capture(pages.length <= 6 ? 1 : 0.5);
-      if (bytes.length > PRINT_ATTACHMENT_LIMIT && pages.length <= 6) bytes = await capture(0.5);
       if (bytes.length > PRINT_ATTACHMENT_LIMIT) throw new MarketsError('analysis-size', 413);
       return [bytes];
     }

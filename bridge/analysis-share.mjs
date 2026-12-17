@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { MarketsError } from './markets.mjs';
 import { exportFileName } from './reader-export.mjs';
 import { analysisLayout } from './analysis-layout.mjs';
@@ -8,14 +9,42 @@ const SEND_WINDOW = 10 * 60_000;
 const mime = { pdf: 'application/pdf', png: 'image/png', md: 'text/markdown' };
 const fields = { name: 120, title: 300, subtitle: 250, source: 1200, omitted: 300, attached: 300, content: ANALYSIS_INPUT_LIMIT };
 const badRequest = () => new MarketsError('bad request', 400);
+const uncertain = code => ['delivery uncertain', 'send-uncertain', 'analysis-album-uncertain'].includes(code);
+const digest = value => createHash('sha256').update(value).digest('hex');
 
 export function analysisShareRoutes({ chat, mail, printer = printAnalysis, hasPrinter = analysisBrowser }) {
   const ownChat = async () => await chat?.selfWhatsApp().catch(() => null);
   const mailboxes = () => mail?.selfMailboxes() ?? [];
   const sends = new Map();
+  let albumSending = false;
   const file = (name, ext, bytes) => ({ name: exportFileName(name, ext), mimeType: mime[ext], bytes });
 
-  async function deliver(input) {
+  async function deliverAlbum(selected, report, files, sendId, entry) {
+    const total = files.length;
+    const album = entry.album ??= { chatId: selected.id, total, sent: 0 };
+    if (album.chatId !== selected.id || album.total !== total) throw new MarketsError('send id already used', 409);
+    const caption = report.caption?.replace('{pages}', String(total)) ??
+      `${report.name}, ${report.subtitle.split(' · ').at(-1)}, ${total} pages`;
+    const id = `analysis-${digest(sendId).slice(0, 40)}`;
+    const captionText = Buffer.byteLength(caption) <= selected.limits.caption ? caption : '';
+    for (; album.sent < total; album.sent++) {
+      const index = album.sent;
+      try {
+        await chat.share({
+          chatId: selected.id, sendId: `${id}-${index + 1}`, text: index === 0 ? captionText : '',
+          verifiedLimits: selected.limits, file: async () => ({ ...files[index], asImage: true }),
+        });
+      } catch (cause) {
+        const code = uncertain(cause.code) ? 'analysis-album-uncertain' : 'analysis-album-failed';
+        const error = new MarketsError(code, cause.status ?? 500);
+        error.shareProgress = { sent: album.sent, total };
+        throw error;
+      }
+    }
+    return { ok: true };
+  }
+
+  async function deliver(input, entry) {
     const { target, account, format, report, sendId } = input;
     const selectedChat = target === 'whatsapp' ? await ownChat() : null;
     if (target === 'whatsapp' && !selectedChat) throw new MarketsError('no-self-whatsapp', 409);
@@ -33,14 +62,14 @@ export function analysisShareRoutes({ chat, mail, printer = printAnalysis, hasPr
         else text = Buffer.byteLength(report.attached) <= selectedChat.limits.caption ? report.attached : '';
       }
     } else {
-      const actual = format === 'images' && selectedChat ? 'image-sheet' : format;
+      const actual = format === 'images' && selectedChat ? 'whatsapp-images' : format;
       const printed = await printer(layout, actual);
       if (!printed.length || printed.reduce((sum, bytes) => sum + bytes.length, 0) > PRINT_ATTACHMENT_LIMIT) {
         throw new MarketsError('analysis-size', 413);
       }
-      files = printed.map((bytes, i) => file(actual === 'images' ? `${report.name} ${i + 1}-of-${printed.length}` : report.name,
-        actual === 'pdf' ? 'pdf' : 'png', bytes));
-      if (actual === 'image-sheet') files[0].asDocument = true;
+      files = printed.map((bytes, i) => file(format === 'images' ? `${report.name} ${i + 1}-of-${printed.length}` : report.name,
+        format === 'pdf' ? 'pdf' : 'png', bytes));
+      if (actual === 'whatsapp-images') return deliverAlbum(selectedChat, report, files, sendId, entry);
     }
     const id = `analysis-${sendId}`;
     try {
@@ -68,26 +97,37 @@ export function analysisShareRoutes({ chat, mail, printer = printAnalysis, hasPr
           !['email', 'whatsapp'].includes(target) || !['pdf', 'images', 'text'].includes(format) ||
           (target === 'email' && (typeof account !== 'string' || !/^[A-Za-z0-9_-]{1,128}$/.test(account))) ||
           typeof sendId !== 'string' || !/^[A-Za-z0-9-]{8,54}$/.test(sendId) ||
-          !report || Object.keys(report).length !== Object.keys(fields).length ||
+          !report || Object.keys(report).length !== Object.keys(fields).length + Number(Object.hasOwn(report, 'caption')) ||
+          (Object.hasOwn(report, 'caption') && (typeof report.caption !== 'string' || report.caption.length > 300 ||
+            !report.caption.isWellFormed() || !report.caption.includes('{pages}'))) ||
           Object.entries(fields).some(([key, max]) => typeof report[key] !== 'string' || !report[key].trim() || report[key].length > max)) {
         throw badRequest();
       }
       for (const [id, entry] of sends) if (entry.finished && Date.now() - entry.finished >= SEND_WINDOW) sends.delete(id);
-      const destination = JSON.stringify([target, account, format]);
+      const album = target === 'whatsapp' && format === 'images';
+      const destination = JSON.stringify([target, account, format, album ? digest(JSON.stringify(report)) : null]);
       const previous = sends.get(sendId);
       if (previous) {
         if (previous.destination !== destination) throw new MarketsError('send id already used', 409);
-        return previous.result;
+        if (previous.result) return previous.result;
       }
-      if (sends.size >= 128) throw new MarketsError('analysis-print-busy', 503);
-      const entry = { destination };
-      entry.result = deliver(input).then(result => {
+      if ((album && albumSending) || (!previous && sends.size >= 128)) throw new MarketsError('analysis-print-busy', 503);
+      const entry = previous ?? { destination };
+      entry.finished = undefined;
+      if (album) albumSending = true;
+      entry.result = deliver(input, entry).then(result => {
         entry.finished = Date.now();
         return result;
       }, error => {
-        if (['delivery uncertain', 'send-uncertain'].includes(error.code)) entry.finished = Date.now();
+        if (uncertain(error.code)) entry.finished = Date.now();
+        else if (entry.album) {
+          entry.finished = Date.now();
+          entry.result = undefined;
+        }
         else sends.delete(sendId);
         throw error;
+      }).finally(() => {
+        if (album) albumSending = false;
       });
       sends.set(sendId, entry);
       return entry.result;
