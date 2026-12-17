@@ -60,6 +60,8 @@ import { createPhone, keepInPlace, type Connection, type GlassesList, type ListM
 import { bridgeUpdateAvailable } from './bridge-version';
 import { createWhatsNew, type WhatsNew } from './whats-new';
 import { installExternalUrls } from './external-url';
+import { createHelpLinks, phoneOsFromUserAgent } from './help-links';
+import { createLastPage, type LastPageController } from './last-page';
 import { PHONE_CHAT_PAGE, sendToChatView } from './phone-chat';
 import { fitHeader, keyButtonClass, KEY_WARN_KEY, type KeyState } from './phone-header';
 import { AWAKE_TEXT, createAwakeVideo, createKeyAwake, KEY_AWAKE_KEY, type AwakeStatus, type WakeLockLike } from './key-awake';
@@ -132,10 +134,9 @@ import {
 } from './hud-home/styles/jarvis-panel';
 import { mountPrivateHudMotionControls, privatePhoneExtras, privateHudStyle, privateHudStyles, type BandJarvisFrame, type HudImageTile } from './hud-home/styles/private-registry';
 import { ANR_PERIODS, chartLead, companyCandidate, companyPageSource, companyPages, companySource, companyTitle, mayOfferCompany, readMarketSecurity, tickerLeadPages, withChartFirst, type CompanyPage } from './markets-company';
-import { addCompanyShare, COMPANY_SHARE_FORMAT_KEY, companyShareDestinations, companyShareFailure, companyShareFallback,
-  companyShareFormatLabel, companyShareFormats, companyShareLabel, companyShareReport, companyShareSent, companyShareUnavailable,
-  isCompanyShareUncertain, type CompanyShareDelivery, type CompanyShareDestination, type CompanyShareFormat,
-  type CompanyShareOptions, type CompanyShareReport, type ShareCompany } from './company-share';
+import { addCompanyShare, COMPANY_SHARE_FORMAT_KEY, companyShareAttempts, companyShareDestinations, companyShareFailure,
+  companyShareFormatLabel, companyShareFormats, companyShareLabel, companyShareReport, companyShareUnavailable,
+  type CompanyShareDelivery, type CompanyShareOptions, type ShareCompany } from './company-share';
 import { anrPeriodLabel, quotePicturePages, renderCompanyPage, tickerCompanyFooter } from './markets-company-glasses';
 import type { AnalystPeriod } from './markets-contract';
 import { deskAi, isPhoneAi, PHONE_AI, PhoneAi, PhoneAiError } from './ai-phone';
@@ -564,6 +565,9 @@ function reconcileSessionFilters(threads: Thread[], catalog?: Workspace[]) {
 let phone: ReturnType<typeof createPhone> | null = null;
 // Settings > Help > What's new and the one-time 'Updated to ...' note (whats-new.ts).
 let whatsNew: WhatsNew | null = null;
+let helpLinks: ReturnType<typeof createHelpLinks> | null = null;
+let lastPage: LastPageController | null = null;
+let bridgeVersionSeen = ''; // the connected bridge's version for the feedback links ('' = none)
 // The phone page's Appearance: Light, Dark or System (app/src/theme.ts), set up once the bridge is up.
 let theme: ReturnType<typeof createTheme> | null = null;
 declare const __APP_VERSION__: string;
@@ -797,6 +801,7 @@ let searchModules = new Set<GlassModule>();
 let slashAgentsOffered: SlashAgent[] = [];
 function applyCapabilities(capabilities: { bridgeVersion?: unknown; ai?: AiEngineId[]; aiCalendar?: boolean; aiMail?: boolean; aiChatEngine?: boolean; chatFeatures?: ChatFeatures; chatTranslateTargets?: unknown; readerEngines?: unknown; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: unknown; readerExport?: boolean; readerLibrary?: boolean; readerNews?: unknown; chatShare?: boolean; chatSort?: unknown; codingSort?: unknown; codingBoard?: boolean; slashCommands?: unknown; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; search?: unknown; localCloudAi?: boolean; evenAgent?: boolean } | null) {
 
+  bridgeVersionSeen = capabilities && typeof capabilities.bridgeVersion === 'string' && !demoConnection ? capabilities.bridgeVersion : '';
   phone?.setBridgeUpdate(bridgeUpdateAvailable(capabilities, demoConnection));
   if (capabilities) applyAiEngines(capabilities.ai);
   if (capabilities) evenAgentOffered = capabilities.evenAgent === true;
@@ -5835,7 +5840,10 @@ async function openMarketCompany(identity: CompanyRead, provider: string, first:
     { id: 1001, label: tr('refresh'), run: async up => { if (up) await show(screen); await refresh(); } },
     { id: MARKETS_COMPANY_SHARE_ID, label: tr('shareDoc'), run: async up => {
       const back = up ?? (() => showMarketTicker(screen, actions));
-      if (shareCompany) await openCompanyShare(shareCompany, provider, marketsAnrPeriod, back);
+      if (shareCompany) await openCompanyShare(shareCompany, provider, marketsAnrPeriod, back, async () => {
+        await showMarketTicker(screen, actions);
+        await companyShareTickerToast(screen);
+      });
       else await show({ kind: 'text', title: tr('shareDoc'), text: tr(reading ? 'loadingShort' : 'marketsShareImageFailed'), onBack: back, onClick: back });
     } },
     ...marketLookupActions(screen, symbol, lookupActive && provider),
@@ -5893,9 +5901,23 @@ function companyShareDelivery(): CompanyShareDelivery {
   };
 }
 
-async function openCompanyShare(company: ShareCompany, provider: string, period: AnalystPeriod, back: () => unknown) {
+let companyShareTickerToastTimer: ReturnType<typeof setTimeout> | undefined;
+async function companyShareTickerToast(screen: TextScreen) {
+  const mounted = glassesState.items;
+  const write = (content: string) => current === screen && glassesState.items === mounted
+    ? upgradeText(new TextContainerUpgrade({ ...MARKET_DRAW_STATUS, content })).catch(() => false)
+    : Promise.resolve(false);
+  clearTimeout(companyShareTickerToastTimer);
+  if (await write(tr('composeSent'))) {
+    companyShareTickerToastTimer = setTimeout(() => { void write(' '); }, 2300);
+  }
+}
+
+async function openCompanyShare(company: ShareCompany, provider: string, period: AnalystPeriod,
+  back: () => unknown, sent: () => Promise<void>) {
   const delivery = companyShareDelivery();
   const owner = current;
+  if (!owner) return;
   let options: CompanyShareOptions;
   try { options = await delivery.options(); }
   catch (error) {
@@ -5909,61 +5931,39 @@ async function openCompanyShare(company: ShareCompany, provider: string, period:
     return;
   }
   const formats = companyShareFormats(options.print);
-  const pickFormat = () => {
-    const selected = Math.max(0, formats.indexOf(delivery.format())) + 1;
-    return show({
-      kind: 'list', textPicker: true, title: ' ', items: [tr('shareDoc'), ...formats.map(companyShareFormatLabel)],
-      headings: [0], selected, paintedSelection: selected, onBack: back,
-      onPick: i => {
-        const format = formats[i - 1];
-        if (!format) return;
-        try { delivery.remember(format); } catch (error) {
-          void show({ kind: 'text', title: tr('shareDoc'), text: companyShareFailure(error), onBack: back, onClick: back });
-          return;
-        }
-        const pickDestination = () => show({
-          kind: 'list', textPicker: true, title: ' ',
-          items: [companyShareFormatLabel(format), ...destinations.map(companyShareLabel), ...companyShareUnavailable(options)],
-          headings: [0, ...companyShareUnavailable(options).map((_, i) => destinations.length + 1 + i)],
-          selected: 1, paintedSelection: 1, onBack: pickFormat,
-          onPick: row => {
-            const target = destinations[row - 1];
-            if (target) void reviewCompanyShare(company, provider, period, delivery, target, format, pickDestination);
-          },
-        });
-        void pickDestination();
-      },
-    });
+  let format = formats.includes(delivery.format()) ? delivery.format() : formats[0];
+  const attempts = companyShareAttempts(delivery, () => companyShareReport(document, company, provider, period));
+  const formatChoices = formats.length > 1 ? formats : [];
+  const firstDestination = formatChoices.length;
+  let sending = false;
+  const pickDestination = (selected = firstDestination, error?: string): Promise<void> => {
+    const heading = error ?? `${tr('shareDoc')} · ${companyShareFormatLabel(format)}`;
+    const labels = [...formatChoices.map(companyShareFormatLabel), ...destinations.map(companyShareLabel)];
+    return showTextPicker(owner, labels, selected, async i => {
+      if (sending) return;
+      if (i < firstDestination) {
+        try {
+          delivery.remember(formatChoices[i]);
+          format = formatChoices[i];
+          return pickDestination();
+        } catch (error) { return pickDestination(i, companyShareFailure(error)); }
+      }
+      const target = destinations[i - firstDestination];
+      if (!target || attempts.uncertain(target)) return;
+      sending = true;
+      const progress: TextScreen = { kind: 'text', title: tr('shareDoc'), text: companyShareLabel(target),
+        voice: true, voiceHint: tr('sending') };
+      try {
+        await show(progress);
+        await attempts.send(target, format);
+      } catch (error) {
+        if (current === progress) await pickDestination(i, companyShareFailure(error));
+        return;
+      } finally { sending = false; }
+      if (current === progress) await sent();
+    }, back, heading);
   };
-  await pickFormat();
-}
-
-async function reviewCompanyShare(company: ShareCompany, provider: string, period: AnalystPeriod,
-  delivery: CompanyShareDelivery, target: CompanyShareDestination, format: CompanyShareFormat, back: () => unknown) {
-  const body = [companyShareLabel(target), companyTitle(company.view), companyShareFormatLabel(format),
-    companyShareFallback(target, format), tr('marketsShareOwnUse')].filter(Boolean).join('\n\n');
-  const screen: TextScreen = {
-    kind: 'text', title: tr('shareDoc'), text: body, voice: true, voiceHint: tr('shareReviewHint'),
-  };
-  const id = newSendId();
-  let sending = false, confirmed = false;
-  let report: CompanyShareReport | undefined;
-  screen.onBack = () => { if (!sending) void back(); };
-  screen.onClick = async () => {
-    if (sending || confirmed || current !== screen) return;
-    sending = true;
-    await redrawSharePage(screen, body, tr('sharePreparing'));
-    try {
-      report ??= companyShareReport(document, company, provider, period);
-      await delivery.send(target, format, report, id);
-      confirmed = true;
-      await redrawSharePage(screen, companyShareSent(target), tr('shareBackHint'));
-    } catch (error) {
-      confirmed = isCompanyShareUncertain(error);
-      await redrawSharePage(screen, `${companyShareFailure(error)}\n\n${body}`, tr(confirmed ? 'shareBackHint' : 'shareRetryHint'));
-    } finally { sending = false; }
-  };
-  await show(screen);
+  await pickDestination();
 }
 
 function marketLookupActions(screen: TextScreen, symbol: string, provider?: string): NonNullable<TextScreen['menuActions']> {
@@ -14819,6 +14819,7 @@ async function openSavedOrHome(connection: Connection, screen: ConnectionScreen,
   if (!active()) return;
   phone?.connection(connection);
   if (coldOpen && screen === 'hud') phone?.showSettingsWithPreview?.();
+  if (coldOpen) await lastPage?.restore(); // after the HUD preview page: the saved place wins
   hudBridgeUp = connection.state === 'connected';
   hudAgendaOffered = capabilities?.hudAgenda === true;
   hudCodingMessagesOffered = capabilities?.hudCodingMessages === true;
@@ -14873,6 +14874,7 @@ function useLang(saved: string | null | undefined) {
   showKeyFocus(); // its aria-label, title and hint are not data-i18n texts
   showKeyAwake(); // Settings > Bluetooth keyboard's status line
   whatsNew?.render(); // the note's text and the 'listed in English' line
+  helpLinks?.render(); // the Help rows' note line
   theme?.render(); // the Appearance card's "Following your phone: ..." line
   strip?.render(); // its caption and the canvas's description
   phoneHud?.render(); // Settings > HUD home's translated selects and slot labels
@@ -15026,7 +15028,8 @@ function setPowerLevelSound(enabled: boolean) {
 }
 
 async function main() {
-  installExternalUrls(document);
+  // An in-place link (support, feedback, key sign-ups, premium) leaves the WebView: save the page first (last-page.ts).
+  installExternalUrls(document, () => lastPage?.save());
   // A trusted tap can unlock Web Audio even when it lands outside the Jarvis settings.
   document.addEventListener('click', event => {
     // The switch's change handler sees the new value before deciding whether to unlock.
@@ -15618,6 +15621,27 @@ async function main() {
     open: () => phone?.revealSetting('whats-new') ?? false,
   });
   void whatsNew.check();
+  helpLinks = createHelpLinks({
+    doc: document,
+    context: () => ({
+      appVersion: typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '',
+      bridgeVersion: bridgeVersionSeen,
+      phoneOs: phoneOsFromUserAgent(typeof navigator === 'object' ? navigator.userAgent ?? '' : ''),
+      evenApp: '', // the Even app does not report its version to the page
+      module: activeModule,
+      language: getLang(),
+    }),
+  });
+  helpLinks.render();
+  // Return to where the user left (last-page.ts): the phone page and scroll; the glasses module is the 'module' pref.
+  lastPage = createLastPage({
+    doc: document,
+    win: window,
+    store: pairingStore,
+    now: () => Date.now(),
+    page: () => phone?.page?.(),
+    showPage: page => { if (page === 'settings') phone?.showSettings?.(); else phone?.showModulePage?.(); },
+  });
   const versionStatus = document.getElementById('help-version-status');
   if (versionStatus) {
     let clearVersionStatus: ReturnType<typeof setTimeout> | undefined;
@@ -16026,6 +16050,7 @@ async function main() {
   // way Workout Glass's countdown keeps ticking. Clearing the polls here made
   // chats stop until the phone was opened again. A real exit still stops them.
   await connect('open');
+  void lastPage?.restore(); // no-op when the open already restored it; covers an open without a bridge
 }
 
 main();

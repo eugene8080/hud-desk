@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-17. Current beta: **1.0.414**. Finance publication uses the approved 1.0.300 build and its `store/screenshots/portal-1298/` set. The copy below describes the seven released styles.
+Updated: 2026-12-17. Current beta: **1.0.416**. Finance publication uses the approved 1.0.300 build and its `store/screenshots/portal-1298/` set. The copy below describes the seven released styles.
 
 Open this file when you update a release in Even Hub:
 
@@ -829,5 +829,5 @@ Novedades desde 1.0.233: la pantalla HUD ofrece siete estilos y muestra la hora,
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.414: Markets share: a tighter page layout, with tables and charts side by side.
+1.0.416: Markets share in two taps: pick where to send and it goes.
 <!-- whatsnew:end -->
