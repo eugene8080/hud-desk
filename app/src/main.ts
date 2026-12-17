@@ -5505,8 +5505,8 @@ function quoteTicker(symbol: string, result: MarketSecurity): TickerScreen {
     const text = marketsErrorText('error' in result ? result.error : 'failed');
     return { heading: displaySymbol(symbol), pages: [], footer: '', quoteText: text, leadPages };
   }
-  const detail = result.detail, footer = sourceLine(detail);
-  const [heading, ...lines] = detailLines(detail);
+  const detail = result.detail, footer = sourceLine(detail, Date.now(), true);
+  const [heading, ...lines] = detailLines(detail, Date.now(), true);
   if (lines.at(-1) === footer) lines.pop();
   return { heading, pages: [], footer, quoteText: lines.join('\n'), leadPages };
 }
@@ -5649,7 +5649,7 @@ function companyScreenOf(view: CompanyRead, provider: string, result?: MarketSec
   const lead = result ? tickerLeadPages(result, provider) : undefined;
   const pages = companyPages(view).map(page =>
     view.sectionSources ? { ...page, footer: companyPageSource(view, page, provider) } : page);
-  return { heading: companyTitle(view), pages: withChartFirst(pages, lead), footer: companySource(view, provider) };
+  return { heading: companyTitle(view), pages: withChartFirst(pages, lead), footer: companySource(view, provider, Date.now(), true) };
 }
 // The font the pages start from: the list's pixel font, else the reader's (pages are always pictures).
 const companyFont = (): FineFont => listText !== 'native' ? listText : smallFont;

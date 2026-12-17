@@ -294,7 +294,7 @@ test('combined routing (free keys on both): Twelve Data quotes & intraday, FMP c
     assert.match(companyMod.companySource(sec.view, 'twelve-fmp', NOW), /^Source: Twelve Data, FMP · /);
     const pages = companyMod.companyPages(sec.view);
     const years = pages.find(p => p.kind === 'table' && p.section === 'years');
-    assert.match(companyMod.companyPageSource(sec.view, years, 'twelve-fmp', NOW), /^Source: FMP · .*delay depends on your FMP plan$/);
+    assert.match(companyMod.companyPageSource(sec.view, years, 'twelve-fmp', NOW), /^Data powered by FMP · .*delay depends on your FMP plan$/);
     assert.match(pages[0].facts.join(' · '), /Quarterly EPS: Not in your FMP plan/);
   });
   // Twelve Data probed /earnings once (1 credit) and cached earningsPlanBlocked; second ticker spends 0 TD credits on /earnings.
@@ -398,9 +398,9 @@ test('quarterly EPS beats: FMP Starter+ skips Twelve Data /earnings; Twelve Data
       const overview = pages.find(p => p.kind === 'overview');
       const quarters = pages.find(p => p.kind === 'table' && p.section === 'quarters');
       const years = pages.find(p => p.kind === 'table' && p.section === 'years');
-      assert.match(companyMod.companyPageSource(view, overview, 'twelve-fmp', NOW), /^Source: Twelve Data, FMP/);
+      assert.match(companyMod.companyPageSource(view, overview, 'twelve-fmp', NOW), /^Data: Twelve Data, FMP/);
       assert.match(companyMod.companyPageSource(view, quarters, 'twelve-fmp', NOW), /^Source: Twelve Data/);
-      assert.match(companyMod.companyPageSource(view, years, 'twelve-fmp', NOW), /^Source: FMP/);
+      assert.match(companyMod.companyPageSource(view, years, 'twelve-fmp', NOW), /^Data powered by FMP/);
       assert.match(companyMod.companySource(view, 'twelve-fmp', NOW), /^Source: Twelve Data, FMP/);
     });
   }
