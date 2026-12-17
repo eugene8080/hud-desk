@@ -412,8 +412,43 @@ export function selfChatName(row, owner) {
   return ownTitle ? owner.fullName || owner.displayText || title || undefined : undefined;
 }
 
+// These are Beeper's account and participant identities, never the chat's editable title.
+function verifiedWhatsAppSelf(item, owner) {
+  if (!owner || item.isReadOnly === true || !validId(item.id)) return false;
+  const people = selfFacts(item);
+  if (item.participants?.hasMore !== false || !people || item.participants.total !== people.length) return false;
+  const matchesOwner = p => (!!owner.id && p.id === owner.id) || (!!owner.phone && p.phone === owner.phone);
+  // Beeper can show the sender and its network identity as two participants in a single self-chat.
+  return people.length <= 2 && people.some(p => p.self) && people.some(matchesOwner) &&
+    people.every(p => p.self || matchesOwner(p));
+}
+
 export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech = createChatSpeech(config.speech), ollamaTransport, imaging } = {}) {
   const request = createBeeperClient(config.tokenFile, clientOptions);
+  async function selfWhatsApp() {
+    const connected = await request('GET', '/v1/accounts');
+    if (!Array.isArray(connected)) return null;
+    const owners = new Map(connected.filter(row => row.bridge?.type === 'whatsapp' ||
+      (!row.bridge?.type && text(row.network).toLowerCase() === 'whatsapp'))
+      .map(row => [row.accountID, accountOwner(row.user)]));
+    if (!owners.size) return null;
+    const ids = new Set();
+    const cursors = new Set();
+    let cursor;
+    for (let i = 0; i < 16; i++) {
+      const page = await request('GET', '/v1/chats', { query: { cursor } });
+      if (!Array.isArray(page?.items)) return null;
+      for (const item of page.items) {
+        if (verifiedWhatsAppSelf(item, owners.get(item.accountID))) ids.add(item.id);
+      }
+      if (ids.size > 1) return null;
+      if (page.hasMore === false) return ids.values().next().value ?? null;
+      cursor = text(page.oldestCursor);
+      if (!cursor || cursors.has(cursor)) return null;
+      cursors.add(cursor);
+    }
+    return null;
+  }
   const transcripts = new Map(), transcribing = new Map(), translations = new Map(), translating = new Map();
   // Chats whose last message batch, as the bridge last read it (opening the chat), held a PDF.
   const pdfChats = new Map();
@@ -867,7 +902,7 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
     catch (error) { throw error instanceof BeeperError ? error : new BeeperError('pdf-unavailable', 502); }
     return { name: row.message.pdfs[file].name, bytes };
   }
-  return { routes, features, pdf, pdfKey, share, sorts: CHAT_SORTS, translateTargets: CHAT_TRANSLATE_TARGETS, search: true, cachedChat: id => chats.read({ items: new Map() }).items.get(id),
+  return { routes, features, pdf, pdfKey, share, selfWhatsApp, sorts: CHAT_SORTS, translateTargets: CHAT_TRANSLATE_TARGETS, search: true, cachedChat: id => chats.read({ items: new Map() }).items.get(id),
     watchSpeech: speech,
     async watchReply(chatId, messageId, message) {
       if (!validId(chatId) || !validId(messageId) || !text(message)) throw badRequest();

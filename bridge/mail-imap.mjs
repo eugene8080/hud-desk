@@ -2,7 +2,7 @@ import { createHash, randomUUID } from 'node:crypto';
 import { readFile, realpath } from 'node:fs/promises';
 import { isAbsolute, relative, sep } from 'node:path';
 import { MailError } from './gmail.mjs';
-import { outgoing, readDraft, replyFields } from './mail-compose.mjs';
+import { outgoing, readDraft, replyFields, selfImageMail } from './mail-compose.mjs';
 import { bodyHtml, bodyText, htmlImages, parseFrom } from './mail-text.mjs';
 import { MAX_RESULTS, resultCache } from './search.mjs';
 
@@ -546,7 +546,7 @@ export function createImapAccount(account, shared, {
     });
   }
 
-  function send(input) {
+  function send(input, image) {
     const draft = readDraft(input);
     prune(sends);
     if (sends.has(draft.sendId)) return sends.get(draft.sendId).result;
@@ -555,9 +555,8 @@ export function createImapAccount(account, shared, {
       const id = `<${randomUUID()}@${account.address.split('@').at(-1)}>`;
       const sentAt = new Date();
       const build = origin => outgoing(draft, input.threadId, origin, { sender: { address: account.address }, sentAt, id });
-      const encoded = draft.mode === 'new' ? await build() :
-        await withClient((client, gmail) => build(thread => latest(client, gmail, thread)));
-      const raw = Buffer.from(encoded, 'base64url');
+      const raw = image ? await selfImageMail(account.address, image) : Buffer.from(
+        draft.mode === 'new' ? await build() : await withClient((client, gmail) => build(thread => latest(client, gmail, thread))), 'base64url');
       const options = mailConnectionOptions(account, 'smtp', await credentials());
       let transport;
       try {
@@ -648,5 +647,9 @@ export function createImapAccount(account, shared, {
     order: project('order'), unread: project('unread'), labelIndex, selections, recentlyRead, summary,
     sortDate: thread => summary(thread).value?.date ?? 0, open, mark: thread => act(thread, 'read'),
     act, compose, send, image, pdf, search: searchThreads,
+    ...((account.smtp.username ?? account.address).toLowerCase() === account.address.toLowerCase() &&
+      (account.imap.username ?? account.address).toLowerCase() === account.address.toLowerCase() && {
+        selfImage: (file, sendId) => send({ mode: 'new', to: account.address, cc: '', sendId }, file),
+      }),
   };
 }

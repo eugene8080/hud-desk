@@ -16,6 +16,17 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-17 UTC worker share-analysis (Codex GPT-6, task `task_7569eeac6fe2`): Phone and G2 Markets Share
+render the company view to numbered PNGs with source and timestamps. The revised brief removes the stamp and
+limits delivery to the verified WhatsApp self-chat or the first configured Email mailbox. The private bridge
+route accepts neither a chat ID nor an email address. Gmail verifies the connected profile, SMTP checks the
+mailbox against the configured login names, and unverified or ambiguous WhatsApp chats are unavailable.
+Demo simulates delivery. Orca Chromium rendered seven parts for the invented company and fourteen parts with
+forty long synthetic broker rows, all below the 4 MiB relay cap. Sent the unbranded Demo preview to Telegram.
+TypeScript and the app build passed. Full suite passed with 2,500 tests, 0 failures and 2 skipped.
+Bridge version 1.0.407 is set for the next app release. No beta, push or bridge restart. Delivery to real
+accounts and rendering in the Even Android WebView await the phone and G2 check.
+
 2026-12-18 UTC beta 1.0.406 (bridge unchanged, 1.0.397): merged overlay-flow follow-up (Claude Sonnet 5.5, ef220500, squashed as b3f46d9c so no private name enters public history; private 9f40964): the phone extra scan runs on the glasses' power-level plan (same frames, pace, sound, explosion; about 10 s, 20 s with the maximum). Built with the private library. Checked: tsc, full suite 2493 tests 2491 pass / 0 fail / 2 skipped, private 116/119 (same 3 Sodium Haze image failures as before the merge). Changelog: Fixes and polish.
 
 2026-12-18 UTC worker overlay-flow, follow-up 2 (Claude Sonnet 5.5, task `task_ad79d28ba05f`; same branch, main merged, not released,
