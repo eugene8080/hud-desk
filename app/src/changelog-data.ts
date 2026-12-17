@@ -12,6 +12,15 @@ export const RECENT_CHANGELOG_COUNT = 10;
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "1.0.415",
+    "date": "2026-12-17",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "Sign-up links open with one tap, and HUD Desk reopens where you left it."
+    ]
+  },
+  {
     "version": "1.0.414",
     "date": "2026-12-17",
     "publicRelease": false,
