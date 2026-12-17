@@ -22,9 +22,10 @@ paired, with Fiscal years below when three tables cannot fit. EPS, GAAP EBIT, se
 form a two-by-two grid. The analyst summary sits beside the target, price and spread plots, and the broker table
 uses the full width. Segment data tables, source and page numbers are retained. Fabrikam, the NVDA Demo stand-in,
 went from five to four A4 pages. Sampled table cells, legend text and chart values measured about 22 px of visible
-ink in 1,131 × 1,600 PNGs. All four previews reached Telegram. The app build and 61 focused tests passed,
-including both financial-table arrangements and PDF text bounds. The print uses the current palette while the
-design-system token work is on its own branch. No release or restart.
+ink in 1,131 × 1,600 PNGs. All four previews reached Telegram. The full development suite recorded 2,532 passes
+and two skips with no failures. After merging main, the app build, 61 focused tests and G2/SMTP share checks
+passed. PDF text stayed inside the page bounds for all six Demo equities in English, German and Italian.
+The print uses the current palette while the design-system token work is on its own branch. No release or restart.
 
 2026-12-18 UTC beta 1.0.413 (bridge 1.0.413): merged share-analysis (Codex, 6afda8b3): WhatsApp Images sends one inline photo per A4 page in order (caption on page 1 only, resumable without duplicates), email keeps one message with all page PNGs, last page rebalanced (>= 30 % fill). Worker: 22 px table ink after downscaling to 1600 px; PNG 1.47 MB vs JPEG 3.38 MB, so PNG. Checked: tsc, full suite 2533 tests 2531 pass / 0 fail. Bridge restarted. Open: album grouping and WhatsApp recompression on the phone.
 
