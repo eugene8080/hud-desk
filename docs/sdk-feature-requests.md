@@ -107,6 +107,7 @@ Draft message for Eugene to post (Even Realities developer Discord, even-hub-hel
 >   come back. It looks like `onShowFileChooser` drops the camera intent's result.
 > - `navigator.share({ files: [png] })` opens no share sheet. Could the WebView support the Web Share API with files,
 >   or could the SDK offer a "share / save image" call?
+> - A download link (`<a download>` with a blob URL) does nothing: no file lands in the phone's Downloads folder.
 >
 > Use case: HUD Desk shows the phone's rear camera behind a HUD that mirrors the glasses, and lets the user take a
 > photo of it to share. The camera starts only after a tap and stops when the page hides; nothing is recorded or
