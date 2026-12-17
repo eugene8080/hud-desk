@@ -72,7 +72,7 @@ import { createGlassesTransport } from './glasses-transport';
 import { createScreenTimeout } from './screen-timeout';
 import type { GlassesPoint, PreviewAnswer, PreviewGesture, SwipeDirection } from './preview-gestures';
 import { createGlassesStrip, type Scene } from './glasses-strip';
-import { createPhoneExtras, type PhoneExtras } from './phone-extras';
+import { createPhoneExtras, type PhoneExtras, type PhoneImage } from './phone-extras';
 import { sceneUrl } from './scene-assets';
 import { canvasPng, drawGlassesShot, shotName, type ShotCanvas } from './glasses-shot';
 import { sharePictureNote, SHARE_FOOTER_KEY } from './share';
@@ -200,6 +200,15 @@ type Screen = (
       twinBandOrder?: HudBandOrder; twinJarvisOpen?: boolean; twinJarvisState?: HudJarvisState; twinJarvisBeat?: number; twinWakeNumbered?: boolean; }) & { onDelete?: () => unknown; previewSwipeDelete?: (screen: SessionMenuScreen) => unknown };
 
 let bridge: EvenAppBridge;
+// One photo through the Even app's own camera or album UI, for a phone extra (phone-extras.ts PhoneImage). A bridge
+// without the call (an older SDK host, a browser preview with a stub bridge) throws, so the caller can use a file input.
+async function phoneImage(call: 'captureImageFromCamera' | 'pickImageFromAlbum'): Promise<PhoneImage | null> {
+  const method = (bridge as Partial<Pick<EvenAppBridge, typeof call>> | undefined)?.[call];
+  if (typeof method !== 'function') throw Object.assign(new Error(`${call} unavailable`), { name: 'NotSupportedError' });
+  const asset = await method.call(bridge);
+  if (!asset || typeof asset.base64 !== 'string' || !asset.base64) return null;
+  return { name: String(asset.name ?? ''), mimeType: String(asset.mimeType ?? ''), size: Number(asset.size) || 0, base64: asset.base64 };
+}
 let glassesTransport: ReturnType<typeof createGlassesTransport>;
 let current: Screen | null = null;
 let started = false;
@@ -15076,6 +15085,12 @@ async function main() {
         },
         exportOffered: () => readerExport && !demoConnection,
         exportImage: (name, png) => api.reader.exportImage(name, png),
+        // One photo through the Even app's camera or album UI (SDK 0.0.16; permissions 'camera' / 'album' in
+        // app.json). A host without the call (browser preview) throws, and the extra falls back to a file input.
+        photos: {
+          camera: () => phoneImage('captureImageFromCamera'),
+          album: () => phoneImage('pickImageFromAlbum'),
+        },
         // The glasses' modules in the phone bar's order, the active one marked.
         modules: () => ({ labels: modules.map(moduleShortLabel), active: modules.indexOf(activeModule) }),
         // The power level sound for an extra's own short run (only while the power level sound is on).

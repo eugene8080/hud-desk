@@ -18,7 +18,15 @@ import type { PowerLevelFrame } from './wake-word';
 
 export type PowerPhase = 'buildup' | 'explosion' | 'end';
 
+// One photo from the Even app's own camera or album UI (Even Hub SDK captureImageFromCamera / pickImageFromAlbum,
+// 2026-12-17): base64 is the file's bytes (usually JPEG), without a data: prefix.
+export type PhoneImage = { name: string; mimeType: string; size: number; base64: string };
+
 export type PhoneExtraHost = {
+  // The phone's camera and album through the Even app (app.json permissions 'camera' and 'album'). Each call opens the
+  // Even app's UI for one photo and must follow a user tap. null: the user cancelled or refused the permission. Throws
+  // where the host has no such call (a browser preview, an older Even app); the extra then uses a file input instead.
+  photos?: { camera(): Promise<PhoneImage | null>; album(): Promise<PhoneImage | null> };
   load(key: string): Promise<string>;
   save(key: string, value: string): Promise<unknown>;
   log(line: string): void;

@@ -17,6 +17,14 @@
       "desc": "Weather on the HUD home: only when you pick a weather complication, your phone's location, rounded to about 1 km, is sent to Open-Meteo for the forecast. You can type a place in Settings instead."
     },
     {
+      "name": "camera",
+      "desc": "Only when you tap the shutter: takes one photo to place a HUD over it. Photos stay on the phone unless you save them."
+    },
+    {
+      "name": "album",
+      "desc": "Only when you tap Gallery: picks one photo to place a HUD over it."
+    },
+    {
       "name": "g2-microphone",
       "desc": "Records voice while you hold. The bridge can transcribe a reply for review. OpenRouter (phone) sends audio on release. Optional Hey Jarvis streams the glasses mic to your PC bridge while listening."
     }

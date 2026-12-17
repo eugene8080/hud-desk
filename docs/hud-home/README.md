@@ -648,6 +648,13 @@ hides all of it when switched off, and receives the power level hooks (`powerSta
 `powerFrame`, `powerPhase`, `powerEnd`) only while on. Each call is guarded, so a failing
 extra logs one line and the app goes on. `HUD_PRIVATE_STYLES=0` removes this glob too.
 
+The host also offers `photos.camera()` and `photos.album()` (2026-12-17): one photo through
+the Even app's own camera or album UI (SDK `captureImageFromCamera` / `pickImageFromAlbum`),
+as base64, or null when the user cancels or refuses. Call them only from a user tap. They
+throw where the host has no such call (a browser preview), so an extra keeps a file input
+as its fallback. `app/app.json` declares the `camera` and `album` permissions for them, in
+public builds too (one manifest for both builds); their descriptions name no extra.
+
 `npm run beta:update -- "What changed"` uses the installed style library by default.
 For a store package from a checkout with the library linked, set
 `HUD_PRIVATE_STYLES=0`. For example, in PowerShell:
