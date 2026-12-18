@@ -1178,6 +1178,7 @@ export const zhHant: Record<Key, string> = {
   hudStyleLabel: 'HUD 風格',
   hudStyleMenu: 'HUD 風格：{0}',
   hudNamesLabel: '聊天／程式開發名稱',
+  hudNamesMenu: '名稱：{0}',
   hudNamesFull: '全名',
   hudNamesInitials: '首字母',
   hudCodeLabel: '程式開發標籤',

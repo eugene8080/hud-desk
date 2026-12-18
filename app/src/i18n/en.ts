@@ -1199,6 +1199,7 @@ export const en = {
   hudStyleLabel: 'HUD style',
   hudStyleMenu: 'HUD style: {0}',
   hudNamesLabel: 'Chat/Code names',
+  hudNamesMenu: 'Names: {0}',
   hudNamesFull: 'Full',
   hudNamesInitials: 'Initials',
   hudCodeLabel: 'Code label',

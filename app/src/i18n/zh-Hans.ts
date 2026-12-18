@@ -1177,6 +1177,7 @@ export const zhHans: Record<Key, string> = {
   hudStyleLabel: 'HUD 风格',
   hudStyleMenu: 'HUD 风格：{0}',
   hudNamesLabel: '聊天／编程名称',
+  hudNamesMenu: '名称：{0}',
   hudNamesFull: '全名',
   hudNamesInitials: '首字母',
   hudCodeLabel: '编程标签',
