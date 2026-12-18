@@ -1,3 +1,5 @@
+import type { JarvisAnswer } from './jarvis-answers';
+
 export type WakeAction = 'start' | 'score' | 'capture' | 'follow' | 'stop';
 export type WakePhase = 'idle' | 'starting' | 'listening' | 'command' | 'followup' | 'transcribing' | 'unavailable';
 // noSpeech (bridge 2026-12-16): the wake heard no speech onset within 1.5 s; endBytes is 0 and nothing is transcribed.
@@ -515,7 +517,10 @@ export type WakeCommandName = keyof typeof WAKE_COMMANDS;
 export type WakeSecretCommandName = keyof typeof WAKE_SECRET_COMMANDS;
 // 'ack': the transcript was only the wake word again ("Hey Jarvis" said while Jarvis already listens). The app answers
 // with an acknowledgement (wakeAcks) and opens a fresh command window; never Understanding (Eugene, 2026-12-16).
-export type WakeCommand = WakeCommandName | WakeSecretCommandName | 'ack' | { select: number } | { page: number } | { percent: number };
+// { answer }: a personal answer (jarvis-answers.ts, 2026-12-18): usage, catch me up, email from / latest from a name.
+// matchWakeCommand never returns it; main.ts runWakeCommand matches it after the navigation grammar missed.
+export type WakeCommand = WakeCommandName | WakeSecretCommandName | 'ack' | { select: number } | { page: number } | { percent: number }
+  | { answer: JarvisAnswer };
 export const POWER_LEVEL_MAX = 200_000_000;
 export const POWER_LEVEL_OVERLOAD = 9_000_000;
 export const POWER_LEVEL_BUILD_FRAMES = 50;
@@ -771,6 +776,8 @@ export function wakeCommandLabel(command: WakeCommand): string {
   }
   if ('select' in command) return `select ${command.select}`;
   if ('page' in command) return `page ${command.page}`;
+  // The kind only: the timing line goes to the bridge log, which holds no names.
+  if ('answer' in command) return ({ usage: 'answer usage', catchUp: 'answer catch up', mailFrom: 'answer email from', latestFrom: 'answer latest from' } as const)[command.answer.kind];
   return `${command.percent}%`;
 }
 

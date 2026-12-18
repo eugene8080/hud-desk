@@ -34,6 +34,7 @@ const FINE_TILES_FOR_TEST = appLoader()('fine-text').FINE_TILES;
 const voiceCommandsExports = appLoader({ stubs: { i18n: i18nExports } })('voice-commands');
 const voiceIntentExports = appLoader({ stubs: { i18n: i18nExports } })('voice-intent');
 const voiceFunnelExports = appLoader()('voice-funnel');
+const jarvisAnswersExports = appLoader({ stubs: { i18n: i18nExports } })('jarvis-answers');
 const voiceMishearingsExports = appLoader()('voice-mishearings');
 const glassesTransport = appLoader()('glasses-transport');
 const bootJarvisExports = appLoader()('boot-jarvis');
@@ -435,6 +436,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './voice-commands': voiceCommandsExports,
     './voice-intent': voiceIntentExports,
     './voice-funnel': voiceFunnelExports,
+    './jarvis-answers': jarvisAnswersExports,
     './voice-mishearings': voiceMishearingsExports,
     './ai-chat': aiExports,
     './chesly': cheslyExports,
@@ -7162,6 +7164,134 @@ async function sayWake(h, text, restartListener = true) {
   await h.flush();
 }
 
+// ---- Hey Jarvis personal answers (Eugene, 2026-12-18: "Yes add", NO AI and NO tokens; app/src/jarvis-answers.ts) ----
+const answerChats = () => {
+  const fixture = chatFixture();
+  const titles = ['Veronika Kern', 'Veronica chat', 'Ben Hall', 'Aiden Cole', 'Eiden Ross', 'Dana Fox', 'Jon Park', 'John Reyes', 'Book club', 'Harbour crew'];
+  fixture.rows.forEach((row, i) => { row.title = titles[i]; row.readOnly = false; });
+  fixture.chat.list = async (picks, page, size = 8) => {
+    const n = Math.min(size, 8);
+    fixture.lists.push({ picks: [...picks], page });
+    const matches = fixture.rows.filter(row => !picks.length || picks.includes(row.network));
+    return { items: matches.slice(page * n, page * n + n), hasMore: matches.length > (page + 1) * n, unread: matches.filter(row => row.unread).length, size: n };
+  };
+  return fixture;
+};
+const answerSettle = async h => { for (let i = 0; i < 40; i++) await h.flush(); };
+async function answerHarness(extra = {}) {
+  const chats = answerChats();
+  const mail = mailFixture();
+  const searches = [];
+  const h = await harness(5, true, 'tap', '', 0, false, '', '', '', {
+    ...wakePaging, capabilities: { wakeWord: true, modules: ['coding', 'chat', 'email'] },
+    chat: chats.chat, mail: mail.fixture,
+    search: { mail: async (account, q, page, size) => { searches.push(q); return { items: [], hasMore: false, total: 0 }; } },
+    ...extra,
+  });
+  return { h, chats, mail, searches };
+}
+const answerBody = h => container(h, 'body').content.split('\n').map(row => row.trim()).filter(Boolean);
+const answerHead = h => container(h, 'head').content.trim();
+
+test('Jarvis answers: catch me up lists unread chats and email; a row opens its chat (marked read only then); back returns to the answer, then to the page', async () => {
+  const { h, chats } = await answerHarness();
+  const before = container(h, 'body').content;
+  await sayWake(h, 'Catch me up.');
+  await answerSettle(h);
+  const rows = answerBody(h);
+  assert.equal(answerHead(h), 'JARVIS', 'row 0 beside the Jarvis slot');
+  assert.equal(rows[0], 'Catch up');
+  assert.equal(rows[1], 'Chats · 5 unread');
+  assert.match(rows[2], /^Veronika Kern: Synthetic latest message\./);
+  assert.match(rows[3], /^Ben Hall: /);
+  assert.match(rows[4], /^Eiden Ross: /);
+  assert.equal(rows[5], 'Email · 3 unread');
+  assert.match(rows[6], /^Test Desk: Field survey/);
+  assert.equal(rows.length, 9, 'one row per item: the whole answer on one page');
+  assert.deepEqual(chats.marked, [], 'reading for the answer marks nothing read');
+  // The cursor is on the first chat: a tap opens it, and opening marks it read.
+  await h.tap(); await answerSettle(h);
+  assert.deepEqual(chats.marked, ['fixture-0']);
+  assert.match(JSON.stringify(h.pages.at(-1)), /Synthetic latest message/);
+  await h.back(); await answerSettle(h);
+  assert.equal(answerBody(h)[0], 'Catch up', 'back from the chat returns to the answer');
+  await h.back(); await answerSettle(h);
+  assert.equal(container(h, 'body').content, before, 'back from the answer returns to the page Jarvis was called from');
+});
+
+test('Jarvis answers: latest from a sound-alike name offers a numbered choice; the number key picks; spelled letters go straight to the chat', async () => {
+  const { h, chats } = await answerHarness();
+  await sayWake(h, 'Latest from Veronica.');
+  await answerSettle(h);
+  let rows = answerBody(h);
+  assert.deepEqual(rows.slice(0, 4), ['Latest from Veronica', 'Which one? Tap or say its number', '1. Veronica chat', '2. Veronika Kern']);
+  await h.key('2'); await answerSettle(h);
+  rows = answerBody(h);
+  assert.equal(rows[0], 'Latest from Veronika Kern');
+  assert.equal(rows[1], 'Fixture sender');
+  assert.equal(rows[2].startsWith('Synthetic latest message. Sample line 1.'), true, rows[2]);
+  assert.match(container(h, 'menu-right').content, /25\/11\/2026/, 'when it was said');
+  assert.deepEqual(chats.marked, [], 'the answer does not mark the chat read');
+  // Saying the number while Jarvis listens picks the same way (the page's rows are numbered as on every list).
+  await sayWake(h, 'Latest from Veronica.');
+  await answerSettle(h);
+  await sayWake(h, 'Number one.');
+  await answerSettle(h);
+  assert.equal(answerBody(h)[0], 'Latest from Veronica chat');
+  await sayWake(h, 'Latest from Eiden spelled E I D E N.');
+  await answerSettle(h);
+  assert.equal(answerBody(h)[0], 'Latest from Eiden Ross');
+  await sayWake(h, 'Latest from Zork Quux.');
+  await answerSettle(h);
+  assert.deepEqual(answerBody(h).slice(0, 2), ['Latest from Zork Quux', 'No chat matches Zork Quux']);
+});
+
+test('Jarvis answers: email from a sender shows the newest three subjects and opens one; the search gets only the spoken name', async () => {
+  const { h, searches } = await answerHarness();
+  await sayWake(h, 'Email from Test Desk.');
+  await answerSettle(h);
+  const rows = answerBody(h);
+  assert.equal(rows[0], 'Email from Test Desk');
+  assert.deepEqual(rows.slice(1), ['Field survey', 'Field survey', 'Field survey']);
+  assert.deepEqual(searches, ['test desk']);
+  await h.tap(); await answerSettle(h);
+  assert.match(JSON.stringify(h.pages.at(-1)), /Survey line 1\./);
+});
+
+test('Jarvis answers: Claude usage from the dials data; with no Messaging or Email set up the answer says so', async () => {
+  const { h } = await answerHarness();
+  h.api.usage = async () => ({ claude: { provider: 'claude', status: 'ok', session: { usedPercent: 12, resetDescription: '', computerResetDescription: '3:00 PM' },
+    weekly: { usedPercent: 39, resetDescription: '', computerResetDescription: 'Thu 9:00 AM' } },
+  codex: { provider: 'codex', status: 'ok', weekly: { usedPercent: 25, resetDescription: '' } } });
+  await sayWake(h, 'Claude usage.');
+  await answerSettle(h);
+  assert.deepEqual(answerBody(h).slice(0, 3), ['Claude', '5h 12% used · resets 3:00 PM', 'week 39% used · resets Thu 9:00 AM']);
+  assert.ok(!answerBody(h).includes('Codex'), 'only the provider asked for');
+  await sayWake(h, 'How much usage left?');
+  await answerSettle(h);
+  assert.ok(answerBody(h).includes('week 75% left'), answerBody(h).join(' | '));
+  // The PC bridge stops answering: the last read of this session, marked with its time.
+  h.api.usage = async () => { throw new Error('bridge unreachable'); };
+  await sayWake(h, 'Codex usage.');
+  await answerSettle(h);
+  assert.match(answerBody(h).join(' | '), /Saved \S+ · PC not connected \| Codex \| week 25% used/);
+  const bare = await harness(5, true, 'tap', '', 0, false, '', '', '', { ...wakePaging, capabilities: { wakeWord: true } });
+  await sayWake(bare, 'Catch me up.');
+  await answerSettle(bare);
+  assert.deepEqual(answerBody(bare), ['Catch up', 'Messaging is not connected', 'Email is not connected']);
+});
+// An older bridge has no email search (api.search missing): email from still answers from the Inbox's senders, also when
+// asked on another answer page (found on the G2 simulator fixture, 2026-12-18: it said "Could not run command").
+test('Jarvis answers: email from works without an email search and from another answer page', async () => {
+  const { h } = await answerHarness({ search: undefined });
+  h.api.usage = async () => ({ claude: { provider: 'claude', status: 'ok', weekly: { usedPercent: 39, resetDescription: '' } } });
+  await sayWake(h, 'Claude usage.');
+  await answerSettle(h);
+  assert.deepEqual(answerBody(h), ['Claude', 'week 39% used']);
+  await sayWake(h, 'Email from Test Desk.');
+  await answerSettle(h);
+  assert.deepEqual(answerBody(h), ['Email from Test Desk', 'Field survey', 'Field survey', 'Field survey']);
+});
 test('Jarvis home fits a native line on native lists/text, omits native overlays on pixel pages, and keeps long captions on one line', async () => {
   const h = await harness(5, true, 'tap', '', 0, false, '', '', '', {
     ...wakePaging, capabilities: { wakeWord: true },

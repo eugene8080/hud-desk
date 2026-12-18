@@ -10,6 +10,7 @@
 // Both recognisers are English only (the wake word matcher reads English words; the Even agent's patterns are
 // English), so the spoken phrases stay English in every language.
 import { WAKE_COMMANDS, WAKE_NUMBER_PHRASES, type WakeCommandName } from './wake-word';
+import { JARVIS_ANSWER_ORDER, JARVIS_ANSWER_PHRASES } from './jarvis-answers';
 import { t } from './i18n';
 
 export type VoiceJarvisId = WakeCommandName | keyof typeof WAKE_NUMBER_PHRASES;
@@ -56,6 +57,12 @@ export function voiceCommandRows(even: boolean): string[] {
     throw new Error(`voiceJarvisRows has ${labels.length} lines; the page needs ${VOICE_JARVIS_ORDER.length}.`);
   }
   const rows = ['# Hey Jarvis', ...VOICE_JARVIS_ORDER.map((id, i) => `${labels[i]}\t${jarvisPhrase(id)}`)];
+  // The personal answers (jarvis-answers.ts, 2026-12-18): fixed phrases, no AI. Labels translated, phrases English.
+  const answers = t('voiceAnswerRows').split('\n');
+  if (answers.length !== JARVIS_ANSWER_ORDER.length) {
+    throw new Error(`voiceAnswerRows has ${answers.length} lines; the page needs ${JARVIS_ANSWER_ORDER.length}.`);
+  }
+  rows.push(`# ${t('voiceAnswersHeading')}`, ...JARVIS_ANSWER_ORDER.map((kind, i) => `${answers[i]}\t${JARVIS_ANSWER_PHRASES[kind]}`));
   if (even) rows.push('# Hey Even', ...EVEN_PHRASES);
   return rows;
 }
