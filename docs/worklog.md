@@ -18,6 +18,26 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 2026-12-18 UTC worker usage-providers (Codex GPT-6). Coding Usage reports Cursor plan and model-pool monthly usage with the Orca resets, plus Antigravity five-hour and weekly percentages left and the separate Argon weekly bucket when available. The bridge reads `agy usage --json` with an eight-second timeout and a five-minute in-memory cache. Missing or invalid CLI data omits Antigravity independently of the Orca providers. The existing HUD dials use the same source and retain percent used and their existing slots. Jarvis handles Cursor, Gemini and Antigravity usage and lists every provider with quota data for “my usage”. Direct xAI/Grok API metering is outside the feature. TypeScript, app build and the worker guard passed. The full public Node suite ran 2,741 tests with 2,739 passes, two skips and zero failures. Verification used fixtures, including the glasses render harness. No live account, phone or glasses checks, beta, push or version changes.
 
+2026-12-16 UTC worker reader-video-2 (Claude Opus 5.5, task `task_70e238388a1d`), branch `eugene8080/reader-video-2`,
+docs and scripts only, not rendered, no beta, push or bridge restart. Eugene's choice: The Wealth of Nations (Adam Smith,
+1776) replaces the Sherlock Holmes book, and the Board's Monetary Policy Report, July 2026 replaces the invented Contoso
+Optics report. New `scripts/video-reader-sources.mjs` (replaces `scripts/video-reader-report.py`, removed) fetches
+https://www.gutenberg.org/cache/epub/3300/pg3300.txt and
+https://www.federalreserve.gov/monetarypolicy/files/20260710_mprfullreport.pdf through curl, checks pinned SHA-256s,
+and writes `.local/video-reader/library/` (gitignored): the book as Markdown with 64 Contents headings (5 books, 32
+chapters), the Gutenberg licence, name and producer credit stripped and asserted absent (Gutenberg trademark terms);
+the PDF unchanged. Rights checked: the Board's site terms say its information is public domain unless marked otherwise
+(federalreserve.gov/disclaimer.htm); the Board, not a Reserve Bank, publishes the report; the storyboard shows text pages
+only (some charts credit third-party data) and keeps a footnote naming blog authors (PDF page 13) off screen.
+`scripts/video-reader-ask.mjs` now asks three questions on the local Ollama model `qwen4-35b-a3b-ctx128k` through the
+bridge's AI Chat code: joint-stock companies (74 s, long-document path; both Smith quotes word for word), invisible hand
+(34 s, alternative; its caveat "one of only two occurrences" is wrong, the phrase occurs once), and the report's
+inflation (Default 10 s: PCE 4.1 %, core 3.4 %, rate held 3½-3¾ %, pages 1, 3-5 cited correctly; one quote adds a word;
+Off 56 s, same figures). The report fits the window (70,686 of 126,220 tokens), so Effort Off is no longer needed on
+camera. Storyboard R09-R11, R14-R16, the Short S4-S6, the AI output, the shot plan and the open questions rewritten;
+R01-R08, R12-R13, R17 and the 2:35 / 52 s timings unchanged. Narration R09-R11 rewritten (39 words in 18 s at most; the
+R11 line speaks only figures in the shown answer). Open for Eugene: joint-stock or invisible-hand question, narrated or
+music only, Short 9:16 or 16:9.
 2026-12-18 UTC beta 1.0.437 (bridge unchanged, 1.0.433): merged worker jarvis-answers (Claude Opus 5.5, e55bcba5 + 1a2623d6): app/src/jarvis-answers.ts, jarvis-ask-ai.ts; phrases listed in docs/voice-commands.md; Understanding gets answer_usage and answer_catch_up only. Checked: tsc, public suite 2739 tests 2737 pass / 0 fail; private suite 132 tests 129 pass / 3 fail (3 known).
 2026-12-18 UTC worker bug-hunt (Codex GPT-6). Added the `hud-bug-hunt` skill, usage planner, eight-unit checklist, and report-only worker brief. The plan skips providers below 10% remaining, caps each at four hunt units, waits for Eugene's go, and requires a different provider to reproduce each candidate. Two official simulator instances ran concurrently in separate Orca tabs with independent ports and WebView profiles. The launcher also supports a mock phone fixture and the skill documents a native queue. The Messaging smoke covered keyboard search, return to the filtered list, phone field sync and a fake unread receipt with zero sends. Findings and coverage are in `docs/bug-hunt/2026-12-18-messaging-smoke.md`. The full swarm and Telegram delivery were outside this build and smoke task. No product code, version, beta or push.
 
