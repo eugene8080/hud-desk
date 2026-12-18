@@ -21,6 +21,25 @@ const moduleDelay = Number(process.env.ORCA_GLASS_SIM_MODULE_DELAY || 0);
 const timingLog = process.env.ORCA_GLASS_SIM_TIMING === '1';
 const wakeScenario = process.env.ORCA_GLASS_SIM_SCENARIO === 'wake-word';
 const hunt = process.env.ORCA_GLASS_SIM_HUNT === '1';
+// ORCA_GLASS_SIM_AI=1 (2026-12-18, ask-ai): AI Chat through the bridge's own routes (bridge/ai-chat.mjs createAi) with a
+// fake provider and a temporary chat folder: invented answers, nothing leaves the PC. Engines: Ollama, Claude, Codex.
+// scripts/check-ask-ai-simulator.mjs uses it for the engine picker, a module-menu Ask AI and the Markets Ask AI.
+const aiFixture = process.env.ORCA_GLASS_SIM_AI === '1' ? await (async () => {
+  const { createAi } = await import('../bridge/ai-chat.mjs');
+  const { mkdtemp } = await import('node:fs/promises');
+  const { tmpdir } = await import('node:os');
+  const dir = await mkdtemp(join(tmpdir(), 'hud-sim-ai-'));
+  return createAi({ dir, keyDir: dir, workspaceEnv: {}, context: async () => ({ title: 'Fixture source', text: 'Fixture source text.' }),
+    provider: {
+      engines: async () => [
+        { id: 'local', model: 'qwen3.8:27b', models: ['qwen3.8:27b'], available: true },
+        { id: 'claude-workspace', model: 'sonnet', models: ['sonnet', 'opus', 'haiku'], available: true, folderReady: true,
+          efforts: { opus: ['low', 'medium', 'high', 'xhigh', 'max'] } },
+        { id: 'codex-workspace', model: 'auto', models: ['auto'], available: true, folderReady: true },
+      ],
+      answer: async turn => `Fixture answer from ${turn.id}. The page text had ${String(turn.source ?? '').split('\n').length} lines.`,
+    } });
+})() : null;
 let wakeNext = false;
 let wakeText = 'Open Coding.', captureLength = 0, captureEnd = 5120;
 let wakePreview;
@@ -70,6 +89,19 @@ export const api={
   activity:async(handle)=>{const r=await fetch('/__fixture/activity?handle='+encodeURIComponent(handle));return r.json();},
   health:async()=>({ok:true}),capabilities:()=>privateRequest('/api/capabilities', Object.fromEntries(
     [...new URLSearchParams(location.search)].filter(([key])=>key==='legacyModules'||key==='followUp'||key==='voiceIntent'))),
+  // ORCA_GLASS_SIM_AI=1: the bridge's AI Chat routes in the fixture server (aiFixture above).
+  ai:{
+   engines:()=>privateRequest('/api/ai/engines'),settings:()=>privateRequest('/api/ai/settings'),
+   setSettings:patch=>privateRequest('/api/ai/settings',null,patch),
+   chats:(page=0,item,size)=>privateRequest('/api/ai/chats',{page,...(item?{item:JSON.stringify(item)}:{}),...(size===undefined?{}:{size})}),
+   create:(engine,item,title,model,effort,source,tools)=>privateRequest('/api/ai/chats',null,{engine,item,title,model,effort,...(item?{calendar:false}:{}),
+     ...(item&&item.kind==='page'&&source!==undefined?{source}:{}),...(tools?{tools}:{})}),
+   chatEngine:(id,{engine,model,effort})=>privateRequest('/api/ai/chats/'+id+'/engine',null,{engine,model,effort}),
+   chatTools:(id,tools)=>privateRequest('/api/ai/chats/'+id+'/tools',null,tools),
+   detail:id=>privateRequest('/api/ai/chats/'+id),delete:id=>privateRequest('/api/ai/chats/'+id+'/delete',null,{}),
+   read:(id,upTo)=>privateRequest('/api/ai/chats/'+id+'/read',null,upTo===undefined?{}:{upTo}),
+   chatMail:(id,on)=>privateRequest('/api/ai/chats/'+id+'/mail',null,{on}),chatCalendar:(id,on)=>privateRequest('/api/ai/chats/'+id+'/calendar',null,{on}),
+  },
   diagPage:async()=>({ok:true}),
   chat:{
    networks:()=>privateRequest('/api/chat/networks'),
@@ -116,7 +148,7 @@ export const api={
     console.log('Jarvis fixture transcript '+JSON.stringify({at:performance.now(), ...result})); return result;
   })` : '{text:(await request()).transcript}'},
   choice:async(handle,menuId,value)=>{const r=await fetch('/__fixture/choice',{method:'POST',body:JSON.stringify({handle,menuId,value})});const data=await r.json();if(!r.ok)throw new Error(data.error);return data;},
-  say:async(handle,text)=>{const r=await fetch('/__fixture/send',{method:'POST',body:JSON.stringify({handle,text})});const data=await r.json();if(!r.ok)throw new Error(data.error);return {sent:text};}
+  say:async(handle,text)=>{if(handle.startsWith('ai:')&&${aiFixture?'true':'false'})return privateRequest('/api/ai/chats/'+handle.slice(3)+'/messages',null,{text});const r=await fetch('/__fixture/send',{method:'POST',body:JSON.stringify({handle,text})});const data=await r.json();if(!r.ok)throw new Error(data.error);return {sent:text};}
 };`;
 const shim = `<script>
 let wakeAudio, wakeSwitched=false;
@@ -222,6 +254,11 @@ const server = await createServer({
                   result.previewBytes = 29440;
                 }
               }
+            } else if (aiFixture && url.pathname.startsWith('/api/ai/')) {
+              const route = aiFixture.routeFor(req.method, url.pathname);
+              if (!route) { res.writeHead(404); res.end(); return; }
+              try { result = await route(url.searchParams, body); }
+              catch (error) { res.writeHead(error.status || 500, { 'content-type': 'application/json' }); res.end(JSON.stringify({ ok: false, error: error.message })); return; }
             } else if (url.pathname.startsWith('/api/chat/')) {
               const route = beeper.routes[`${req.method} ${url.pathname}`];
               if (!route) { res.writeHead(404); res.end(); return; }
@@ -231,6 +268,8 @@ const server = await createServer({
               result = url.pathname === '/api/capabilities' && url.searchParams.has('legacyModules') ? { voice: true } : demoCall('en', req.method, req.url, body);
               if (wakeScenario && url.pathname === '/api/capabilities') result = { ...result, voice: true, wakeWord: true,
                 wakeFollowUp: url.searchParams.has('followUp'), wakeIntent: url.searchParams.has('voiceIntent') };
+              if (aiFixture && url.pathname === '/api/capabilities') result = { ...result, ai: await aiFixture.available(),
+                aiChatEngine: true, aiPage: true, aiTools: true, modules: [...new Set([...(result.modules ?? []), 'ai'])] };
             }
             res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(result)); return;
           }

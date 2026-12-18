@@ -12,8 +12,6 @@ const NATIVE = 'native';
 // A known violation that is not fixed yet: { scene, font?, check, why }. A listed entry is still run; the test then
 // asserts that the violation still happens, so a fix that makes it disappear must delete the entry (never silent).
 export const KNOWN_FAILURES = [
-  { scene: 'ai-new-chat', check: 'side-effects',
-    why: 'AI Chat: tapping New chat creates the chat record (api.ai.create) before anything is sent, so cancelling leaves an empty chat. Owner: the ask-ai worker (Ask AI / AI Chat rework, 2026-12-18).' },
 ];
 
 export function registerGuards(ctx) {
@@ -344,6 +342,20 @@ export function registerGuards(ctx) {
     open: async h => { await h.pickRow(1); await settle(h); } });
   flow({ id: 'email-filter', area: 'Email: Filter opened and cancelled', make: dataModule('email'),
     open: async h => { await h.pickRow(1); await settle(h); } });
+  // Ask AI (2026-12-18, ask-ai worker): a new chat is a draft until its first question (app/src/ai-draft.ts), so each
+  // way into Ask AI, opened and left, creates nothing. The bridge capability aiPage offers it on lists and company pages.
+  const askAiModule = module => dataModule(module, { capabilities: { modules: ['coding', 'email', 'chat', 'markets', 'ai', 'reader'],
+    ai: ['local'], markets: { providers: [fixtures.marketModules['./markets-demo'].DEMO_MARKETS_PROVIDER] }, voice: true, aiPage: true } });
+  flow({ id: 'ask-ai-messaging-menu', area: 'Ask AI from the Messaging list menu, opened and left', make: askAiModule('chat'),
+    open: async h => { await h.menu(1122); await settle(h); } });
+  flow({ id: 'ask-ai-email-ctrl-i', area: 'Ctrl+I (Ask AI) on the Email list, opened and left', make: askAiModule('email'),
+    open: async h => { await h.key('i', { ctrlKey: true }); await settle(h); } });
+  flow({ id: 'ask-ai-chat-page', area: 'Ask AI from a Messaging chat page, opened and left', make: askAiModule('chat'),
+    open: async h => { await h.pickRow(2); await settle(h); await h.menu(1120); await settle(h); } });
+  // The company page is opened before the baseline: opening it records the prices seen (markets-seen-prices), not Ask AI.
+  flow({ id: 'ask-ai-markets-company', area: 'Ask AI on a Markets company page, opened and left',
+    make: async font => { const h = await askAiModule('markets')(font); await h.pickRow(4); await settle(h); return h; },
+    open: async h => { await h.menu(1122); await settle(h); } });
   flow({ id: 'font-page', area: 'Compare fonts opened and left', open: async h => { await h.key('F', { ctrlKey: true, shiftKey: true }); await settle(h); } });
   flow({ id: 'command-palette', area: 'Command palette opened and left', open: async h => { await h.key('p', { ctrlKey: true, shiftKey: true }); await settle(h); } });
   flow({ id: 'action-menu', area: 'Action menu opened and left', open: async h => { await h.key(',', { ctrlKey: true }); await settle(h); } });
