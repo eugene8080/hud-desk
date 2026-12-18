@@ -34,6 +34,14 @@ export function executable(name, context, { native = false } = {}) {
   return null;
 }
 
+export function antigravityExecutable(context) {
+  const ctx = ctxOf(context);
+  const { platform, env, exists, path } = ctx;
+  const installed = platform === 'win32' && env.LOCALAPPDATA
+    ? path.join(env.LOCALAPPDATA, 'agy', 'bin', 'agy.exe') : null;
+  return executable('agy', ctx, { native: true }) || (installed && exists(installed) ? installed : null);
+}
+
 // macOS launchd agents start with PATH=/usr/bin:/bin:/usr/sbin:/sbin, so Homebrew
 // (Apple silicon /opt/homebrew, Intel /usr/local) is searched explicitly as well.
 const MAC_TOOL_DIRS = ['/opt/homebrew/bin', '/usr/local/bin'];

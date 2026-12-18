@@ -4,7 +4,7 @@
 // textContent, never innerHTML.
 import { api, currentBase, type ReaderCloudProxy, type ReaderConvertEngine, type ReaderEngine, type ReaderFileAdded, type ReaderItem, type ReaderList, type ReaderPdfSetting, type Thread, type Usage, type Workspace } from './api';
 import { filterAgents, agentFilterName, matchesAgent, originThreads, originLabel, SESSION_ORIGINS, workspaceScopes, workspaceSections, toggleWorkspace, workspaceSummary, type SessionOrigin, type WorkspaceScope, type WorkspaceSelections } from './filters';
-import { formatReset, RESET_MODES, usageProviders, usageSections, type ResetMode } from './usage-reset';
+import { formatReset, RESET_MODES, usageProviders, usageSectionLabel, usageSections, type ResetMode } from './usage-reset';
 import { CHAT_SORTS, CODING_SORTS, sortLabel, type ChatSort, type CodingSort } from './sort';
 import { extraDimmingLabel, intlLocale, LANG_NAMES, t as tr, type Key, type Lang } from './i18n';
 import { accountName, mailLabelName, mailLabelUnread, matchesMailLabel, type AccountLabels } from './mail';
@@ -3353,11 +3353,13 @@ export function createPhone(deps: PhoneDeps) {
       const block = el('div', 'provider');
       block.append(el('div', 'provider-name', deps.agentName(v.provider || name)));
       if (v.status !== 'ok') { block.append(el('p', 'muted', tr('usageStatusUnavailable'))); return block; }
-      for (const { label: section, rows } of usageSections(v, 'phone')) {
-        if (section) block.append(el('div', 'provider-group', section));
+      for (const section of usageSections(v, 'phone')) {
+        const { rows } = section;
+        const heading = usageSectionLabel(section);
+        if (heading) block.append(el('div', 'provider-group', heading));
         if (!rows.length) block.append(el('p', 'muted', tr('usageNone')));
         for (const { label, limit } of rows) {
-          const percent = Math.max(0, Math.min(100, Math.round(limit.usedPercent * 10) / 10));
+          const percent = Math.max(0, Math.min(100, Math.round((limit.remainingPercent ?? limit.usedPercent) * 10) / 10));
           const line = el('div', 'limit');
           line.append(el('span', 'pct', `${percent}%`), el('span', 'meter-l', label));
           const reset = formatReset(limit, mode);

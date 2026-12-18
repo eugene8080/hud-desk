@@ -87,24 +87,31 @@ beside a preview box; modelled from the code), Orca passing ESC and CR through `
 (documented: 'control bytes pass through'). Permission prompts in Claude Code can have text-input rows too ('Yes, and
 tell Claude what to do next'); they still receive a digit as before (outside this task).
 
-## Usage — 2026-12-11 UTC
+## Usage
 
 Coding Usage shows Claude's Fable weekly allowance after its five-hour and
-weekly rows. Cursor shows Cursor models and Other models alongside its
-31-day total. Antigravity shows five-hour and weekly usage for Gemini and
-Claude + GPT when Orca supplies both model pools. On the glasses and phone,
-the reset selector shows PC time, phone time or time left. A window with no
-reset information still shows its usage bar and percentage, with a blank reset.
+weekly rows. Codex shows its weekly window and a five-hour window when
+reported. Cursor shows monthly usage and reset from Orca's account rate
+limits, with Cursor models and Other models alongside the plan total when
+available. Cursor's meter follows the Cursor plan across models, including
+Grok when used through Cursor. Direct xAI/Grok API usage is outside this feature.
 
-`GET /api/usage` adds `claude.fable` for Orca's `fableWeekly` window (10,080
-minutes) and `cursor.groups.cursorModels.monthly` and
-`cursor.groups.otherModels.monthly` for the two named Cursor buckets (44,640
-minutes). Cursor's `monthly` total and Claude's regular windows stay at the
-provider's top level for older apps. Older Orca versions omit the new rows.
-Antigravity keeps the Gemini windows in `session` and `weekly` and supplies
-`groups.gemini` and `groups.claudeGpt` when the second pool is available.
-Model windows carry a usage percentage and allowlisted reset fields. The bridge
-omits account details, raw errors and free-form descriptions from model buckets.
+Antigravity shows the percentage left in each reported five-hour and weekly
+bucket for Gemini and Claude + GPT, plus a separate weekly Gemini 4 Argon
+bucket where available. These are quotas for the Antigravity CLI account.
+The bridge reads [`agy usage --json`](https://antigravity.google/docs/cli/commands/usage/#checking-usage-from-your-shell)
+on demand, shares a read across concurrent requests, waits at most eight
+seconds for the command, and caches each result for five minutes. Antigravity
+is omitted when the CLI is missing or returns no usable quota. On glasses
+and phone, the reset selector shows PC time, phone time or time left. A
+window with no reset time still shows its bar and percentage.
+
+`GET /api/usage` keeps Cursor `monthly` and Gemini `session` and `weekly`
+at their provider's top level for older clients. Available Antigravity pools
+are also under `antigravity.groups` (`gemini`, `claudeGpt`, `argon`).
+Antigravity windows carry both `remainingPercent` for the Usage page and
+`usedPercent` for the existing HUD dials. The bridge publishes quota numbers
+and reset fields and keeps account metadata and raw CLI output local.
 
 ## Book-style paging — 2026-11-04
 
