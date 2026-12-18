@@ -15,6 +15,13 @@ import { loadCompanyModules } from './markets-company-load.mjs';
 const { parseHTML } = createRequire(import.meta.url)('linkedom');
 const built = readFileSync(new URL('../docs/design-system/playground.html', import.meta.url), 'utf8');
 
+test('the generated playground uses the new labels in its menus, ideas and phone snapshots', () => {
+  assert.deepEqual(built.match(/Cyberpunk|Blade Runner|Tron grid|GitHub Dark|Claude \(watch face\)|VS Code|Editor Dark|Helvetica|MS Sans Serif|\bSony\b/g) ?? [], []);
+  for (const label of ['Neon City', 'Sodium Haze', 'Sodium Neon', 'Grid Line', 'Code Dark+', 'Code High Contrast',
+    'Repo Dark', 'Coral Watch', 'Neon Widget', 'Code Dark Modern', 'Dracula', 'One Dark', 'Solarized Dark', 'Monokai',
+    'Helv 14', 'Helv 17', 'Sans Serif 20', 'Pony 8x16']) assert.ok(built.includes(label), label);
+});
+
 test('the playground is one offline file: no external script, style, font or picture', () => {
   assert.match(built, /^<!doctype html>/);
   assert.doesNotMatch(built, /<script[^>]+src=/i, 'no external script');
@@ -240,7 +247,7 @@ test('colour themes: every one is valid and readable, and choosing one changes t
     ['bloomberg-launchpad', 'Terminal Navy'],
     ['blade-runner-tyrell', 'Noir Gold'],
     ['cyberpunk-netrunner', 'Neon Magenta'],
-    ['vscode-dark-modern', 'Editor Dark'],
+    ['vscode-dark-modern', 'Code Dark Modern'],
   ];
   for (const [id, name] of renamed) {
     assert.equal(themes.find(theme => theme.id === `palette-${id}`)?.name, `${name} (app)`);

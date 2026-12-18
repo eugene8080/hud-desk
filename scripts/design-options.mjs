@@ -27,7 +27,7 @@ export const OPTIONS = {
   },
   'sodium-street': {
     name: 'Sodium Street',
-    idea: 'Blade Runner 2049: sodium-lamp orange in warm haze over teal. Warm near-black ground, warm white text, '
+    idea: 'Sodium-lamp orange in warm haze over teal. Warm near-black ground, warm white text, '
       + 'sodium accent, teal for gains, rose for losses.',
     tokens: {
       ground: '#0a0806', surface: '#17110c', surface2: '#261c13', rule: '#3a2b1e', ruleStrong: '#85705a',
@@ -41,7 +41,7 @@ export const OPTIONS = {
   },
   'neon-rain': {
     name: 'Neon Rain',
-    idea: 'Blade Runner 1982 at night: cyan and magenta neon on blue-black rain, amber kept for the target. '
+    idea: 'Cyan and magenta neon against blue-black rain, with amber for the target. '
       + 'The most "HUD" of the four; Bloomberg shows only in the amber target and the series order.',
     tokens: {
       ground: '#04060c', surface: '#0b1020', surface2: '#151b31', rule: '#222a46', ruleStrong: '#5e6a92',

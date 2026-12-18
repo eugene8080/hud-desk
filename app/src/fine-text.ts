@@ -57,12 +57,12 @@ export const unitOf = (font: FineFont) => isProportional(font) ? 1 : (TABLES[fon
 const NAMES: Record<FineFont, string> = {
   scientifica: 'Scientifica', gohu: 'GohuFont', terminus: 'Terminus', fixed: 'Misc Fixed', departure: 'Departure',
   fixed14: 'Misc Fixed', ttyp15: 'UW ttyp0',
-  // Proportional fonts: the family and its pixel size ('Helvetica 17' is the review page's
+  // Proportional fonts: the family and its pixel size ('Helv 17' is the review page's
   // 'Helvetica 17px'; Galmuri's sizes are in its names). The monospace ones on this path take their
-  // cell like the cell fonts ('Sony 8x16'; Roboto Mono and IBM Plex Mono drop 'Mono' as Departure
+  // cell like the cell fonts ('Pony 8x16'; Roboto Mono and IBM Plex Mono drop 'Mono' as Departure
   // Mono does: 'Roboto 8x19 mono', 'Blex 8x19 mono' in Compare fonts).
-  blex14: 'Blex', helv14: 'Helvetica 14', galmuri11: 'Galmuri11', ark16: 'Ark Pixel 16', roboto14: 'Roboto',
-  cronyx17: 'Cronyx 17', mssans20: 'MS Sans Serif 20', helv17: 'Helvetica 17', sony16: 'Sony',
+  blex14: 'Blex', helv14: 'Helv 14', galmuri11: 'Galmuri11', ark16: 'Ark Pixel 16', roboto14: 'Roboto',
+  cronyx17: 'Cronyx 17', mssans20: 'Sans Serif 20', helv17: 'Helv 17', sony16: 'Pony',
   galmuri14: 'Galmuri14',
 };
 // Monospace: a cell font, or a table on the proportional path whose printable ASCII all share one
