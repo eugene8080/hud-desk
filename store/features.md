@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-18. Current beta: **1.0.438**. Finance publication uses the approved 1.0.300 build and its `store/screenshots/portal-1298/` set. The copy below describes the seven released styles.
+Updated: 2026-12-18. Current beta: **1.0.439**. Finance publication uses the approved 1.0.300 build and its `store/screenshots/portal-1298/` set. The copy below describes the seven released styles.
 
 Open this file when you update a release in Even Hub:
 
@@ -831,5 +831,5 @@ Novedades desde 1.0.233: la pantalla HUD ofrece siete estilos y muestra la hora,
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.438: Usage now includes Cursor and Gemini (Antigravity), on the Coding Usage page and in Hey Jarvis.
+1.0.439: Fixes: the Jarvis status no longer cuts off in larger fonts, Coding status lines shorten cleanly, number keys pick Claude's questions, and Coding replies no longer show Markdown symbols.
 <!-- whatsnew:end -->
