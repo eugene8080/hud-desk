@@ -168,6 +168,36 @@ test('Fabrikam fits the A4 column layout in fewer pages with text inside the pag
   } finally { await task.destroy(); }
 });
 
+test('A4 chart labels stay inside the plot and above neighbouring bars', { skip: !analysisBrowser() }, async () => {
+  const content = `<div class="cv"><figure class="cv-chart"><figcaption>Chart fit</figcaption>
+    <svg class="cv-svg" viewBox="0 0 240 150">
+      <path d="M60 120V103H80V120Z" class="cv-bar"/>
+      <path d="M85 120V76H115V120Z" class="cv-bar"/>
+      <text x="75" y="99" text-anchor="middle" class="cv-val">160,298</text>
+      <text x="233" y="50" text-anchor="middle" class="cv-val">900,562</text>
+      <line x1="40" x2="40" y1="20" y2="120" class="cv-axis"/>
+      <line x1="40" x2="237" y1="120" y2="120" class="cv-axis"/>
+      <line x1="40" x2="237" y1="120" y2="120" class="cv-zero"/>
+      <text x="15" y="76">Bar top</text><text x="237" y="22" text-anchor="end">Right edge</text>
+    </svg></figure></div>`;
+  const [pdf] = await printAnalysis(analysisLayout({ ...demo(), content }), 'pdf');
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const task = getDocument({ data: new Uint8Array(pdf), verbosity: 0 });
+  const doc = await task.promise;
+  try {
+    const { items } = await (await doc.getPage(1)).getTextContent();
+    const find = label => {
+      const item = items.find(item => item.str === label);
+      assert.ok(item, label);
+      return item;
+    };
+    const first = find('160,298'), barTop = find('Bar top');
+    assert.ok(first.transform[5] > barTop.transform[5], 'the value clears the taller bar');
+    const last = find('900,562'), edge = find('Right edge');
+    assert.ok(last.transform[4] + last.width < edge.transform[4] + edge.width, 'the value fits inside the right axis limit');
+  } finally { await task.destroy(); }
+});
+
 test('compact financial tables use all three columns when their values fit', { skip: !analysisBrowser() }, async () => {
   const table = (title, type) => `<section class="cv-block"><h5>${title}</h5>
     <table class="cv-table ${type}"><tbody><tr><th>FY26</th><td class="num">123.45</td></tr></tbody></table></section>`;

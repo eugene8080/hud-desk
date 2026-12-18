@@ -45,30 +45,32 @@ export function shareCss({ declarations, theme, chartRules, fontFaces = '' }) {
      Bloomberg's ANR page does. The script falls back to one column when a row does not fit. */
   .print-row { display: grid; grid-template-columns: repeat(var(--columns, 2), minmax(0, 1fr)); gap: 16px; align-items: start; }
   .print-row-three { --columns: 3; }
-  .print-row-three .cv-table { font-size: var(--s2); }
+  .print-row-three .cv-table { font-family: var(--font-head); font-size: var(--s2); line-height: 1.14; }
+  .print-row-three .cv-table :is(th, td) { padding-inline-end: 0; }
   .print-row > *, .print-anr > * { min-width: 0; }
   .print-row .cv-table + p { margin-top: 8px; }
   .print-anr { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 6fr); gap: 4px 16px; align-items: start; }
   .print-anr > :is(h5, p) { grid-column: 1 / -1; }
   .print-anr .cv-anr-chart { margin-top: 0; }
-  /* Print text sizes: the system's type steps (s4 for section titles and keys, s3 for tables, s1 for chart ticks). Cells in a
+  /* Print text sizes: s3 for section titles, tables and keys, s1 for chart ticks and values. Cells in a
      column row never break inside a word: an overflowing cell makes paginateAnalysis's fit check fail, and the row falls
      back to fewer columns, instead of '2026Q1' printing as '202 / 6Q / 1'. */
-  .cv h5, .cv-intraday figcaption { margin-top: 4px; font: var(--head-weight) var(--s4)/1.3 var(--font-head); }
-  .cv-table { font-family: var(--font-head); font-size: var(--s3); line-height: 1.14; }
-  .cv-table :is(th, td) { padding-block: 1px; white-space: normal; overflow-wrap: anywhere; vertical-align: top; }
+  .cv h5, .cv-intraday figcaption { margin-top: 4px; font: var(--head-weight) var(--s3)/1.3 var(--font-head); }
+  .cv-table { font-size: var(--s3); line-height: 1.18; }
+  .cv-table :is(th, td) { padding-block: 1px; padding-inline-end: 3px; white-space: normal; overflow-wrap: anywhere; vertical-align: top; }
+  .cv-table :is(th, td):last-child { padding-inline-end: 0; }
   .print-row .cv-table td.num, .print-anr .cv-table td.num { white-space: nowrap; }
   .print-row .cv-table :is(th, td), .print-anr .cv-table :is(th, td) { overflow-wrap: normal; }
-  .cv-brokers-table :is(th, td) { overflow-wrap: break-word; }
-  .cv-brokers-table td:nth-child(4) { white-space: normal; }
+  .cv-brokers-table { font-family: var(--font-head); }
+  .cv-brokers-table :is(th, td):is(:nth-child(3), :nth-child(4)), .cv-brokers-table th:last-child { white-space: nowrap; }
   .cv-brokers-table tbody tr:nth-child(even) { background: color-mix(in srgb, var(--text) 5%, var(--surface)); }
   .cv-scroll, .cv-brokers-scroll { max-height: none; overflow: visible; }
   figcaption { font-weight: var(--w-strong); }
   .cv-svg { max-height: 290px; }
   .cv-svg text { font-size: var(--s1); }
-  .cv-svg .cv-val { font-family: var(--font-head); font-size: 15px; }
+  .cv-svg .cv-val { paint-order: stroke; stroke: var(--surface); stroke-width: 1.5px; stroke-linejoin: round; }
   .cv-anr-svg { max-height: 360px; }
-  .cv .cv-legend { font-size: var(--s4); font-weight: var(--w-body); }
+  .cv .cv-legend { font-size: var(--s3); font-weight: var(--w-body); }
   .cv .cv-legend.cv-legend-rows { display: flex; gap: 3px 12px; align-items: baseline; }
   .cv .cv-legend-rows li { display: flex; gap: 4px; }
   .cv-key { display: inline-block; margin-right: 3px; }
