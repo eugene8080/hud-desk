@@ -12,6 +12,15 @@ export const RECENT_CHANGELOG_COUNT = 10;
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "1.0.426",
+    "date": "2026-12-18",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "Chesly: reply all to emails from the glasses, unread counts and messages on the HUD home, and tidier Chesly settings that show which source each module uses."
+    ]
+  },
+  {
     "version": "1.0.425",
     "date": "2026-12-18",
     "publicRelease": false,
