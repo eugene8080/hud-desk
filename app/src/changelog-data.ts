@@ -12,6 +12,15 @@ export const RECENT_CHANGELOG_COUNT = 10;
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "1.0.432",
+    "date": "2026-12-18",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "HUD home menu: switch names between full names and initials."
+    ]
+  },
+  {
     "version": "1.0.431",
     "date": "2026-12-18",
     "publicRelease": false,
