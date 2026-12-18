@@ -11,6 +11,10 @@ export const CreateStartUpPageContainer = Property, ListContainerProperty = Prop
   RebuildPageContainer = Property, TextContainerProperty = Property, TextContainerUpgrade = Property;
 export const ImageRawDataUpdateResult = { success: 'success' };
 export const AudioInputSource = { Glasses: 0 };
+// IMU report paces (Settings > head-motion test) and the start-up page result (the Markets app), as the real SDK's enums.
+export const ImuReportPace = { P100: 100, P200: 200, P300: 300, P400: 400, P500: 500, P600: 600, P700: 700, P800: 800, P900: 900, P1000: 1000 } as const;
+export type ImuReportPace = (typeof ImuReportPace)[keyof typeof ImuReportPace];
+export const StartUpPageCreateResult = { success: 0, invalid: 1, oversize: 2 } as const;
 export const DeviceConnectType = { None: 'none', Connecting: 'connecting', Connected: 'connected', Disconnected: 'disconnected', ConnectionFailed: 'connectionFailed' };
 export const DeviceModel = { G1: 'g1', G2: 'g2', Ring1: 'ring1' };
 export class DeviceStatus {

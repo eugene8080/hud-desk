@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { realpathSync } from 'node:fs';
 import { mkdtemp, mkdir, rm, symlink, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { basename, dirname, join } from 'node:path';
@@ -81,7 +82,7 @@ test('Antigravity transcript requires the exact local Orca session binding and e
     { source: 'MODEL', type: 'PLANNER_RESPONSE', status: 'DONE', content: 'The sample is ready.' },
   ];
   await writeFile(file, records.map(row => JSON.stringify(row)).join('\n') + '\n{');
-  assert.equal(await antigravityTranscriptFile(binding, home), file);
+  assert.equal(await antigravityTranscriptFile(binding, home), realpathSync.native(file));
   assert.equal(await antigravityTranscriptFile({ ...binding, path: file.replace(id, 'another-session') }, home), null);
   const result = await readAntigravityTranscript(file);
   assert.equal(result.source, 'antigravity-transcript');
@@ -175,7 +176,7 @@ test('Grok chat history uses the known session ID and excludes synthetic prompts
     { type: 'tool_result', content: 'private tool output' },
     { type: 'assistant', content: 'The sample is ready.', model_id: 'grok-4.7', reasoning_effort: 'high' },
   ].map(row => JSON.stringify(row)).join('\n'));
-  assert.equal(await grokTranscriptFile({ id, cwd }, home), path);
+  assert.equal(await grokTranscriptFile({ id, cwd }, home), realpathSync.native(path));
   assert.equal(await grokTranscriptFile({ id, cwd: join(home, 'Other project'), path }, home), null);
   assert.equal(await grokTranscriptFile({ id: 'other', cwd, path }, home), null);
   const result = await readGrokTranscript(path);

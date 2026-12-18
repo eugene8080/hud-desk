@@ -1,5 +1,5 @@
 # Orca Glass fork
-Updated: 2026-12-15
+Updated: 2026-12-18
 
 Read the machine-level instructions first. This fork targets Windows desktop
 Orca, the Even Realities Android app, and G2 glasses.
@@ -40,6 +40,7 @@ phases and monitor the usage limit. but stop using gemini for all other coding t
 and UI-design rules below for anything that is code (HUD styles, phone UI): those go to Claude, Codex or Cursor.
 Gemini workers run media work in phases (stills, then capture/render) and check `agy usage` between phases, stopping
 when the weekly Gemini bucket is low. Claude writes storyboards and narration.
+Gemini app for art when the CLI bucket is low (Eugene, 2026-12-16: "my Gemini app usage is separate from Gemini code cli ... in the future you can ask me to generate art there as long as you provide me prompts. in fact that's how we made our first lifestyle video"): his Gemini app (Ultra) has its own limits, separate from the Antigravity CLI's Gemini bucket. When `agy usage` is low, or for one-off stills, write ready-to-paste prompts (size, background, what must NOT be in the image, e.g. no text or scene for overlay layers) and ask Eugene to run them in the Gemini app and drop the results in the exports folder (real path in CLAUDE.local.md); a worker then picks them up.
 Video production also goes to Gemini (Eugene, 2026-12-15: "video goes to gemini"). Graphics go to Gemini (Eugene, 2026-12-11, after an A/B of two Rain Archive HUD builds: "Keep the gemini one, discard the
 opus one. And use Gemini for graphics from now on, it's much much better"): visual and art work (HUD styles, concept
 art, screenshots, rendering) goes to Antigravity on Gemini 4 Neon (`worker-start --agent antigravity --model
@@ -85,19 +86,43 @@ workspace/worktree. This applies to every agent working here.
 
 ## Release policy (supersedes the 2026-11-03 visual review hold)
 
-Eugene, 2026-11-10: "please just upload beta automatically from now on". After a
-change passes `npm test` and the app build, bump `app/app.json`, run
-`npm run beta:update -- "<changelog>"`, verify the beta channel, restore the
-prototype build, then commit and push. Run `npm test` again AFTER the release edits and before the
-upload: tests read app/app.json and store/ (2026-11-30: 1.0.118 changed supported_languages after the
-test run and main c6a1205 failed tests/session-list.test.mjs until 3b99616). In the same release commit update `store/features.md`
-(feature list, "Paste: what's new" starting with the version, and the description block plus
-`store/description.txt` when a listed feature changed; `tests/store-features.test.mjs` checks
-them). Eugene pastes from that file into Even Hub (2026-11-26). Do not wait for preview approval. This covers
+Eugene, 2026-11-10: "please just upload beta automatically from now on". Do not wait for preview approval. This covers
 the BETA channel only: public Even Hub publication still needs his explicit request.
-When bridge/ changed, set BRIDGE_VERSION in bridge/version.mjs and LATEST_BRIDGE_VERSION in
-app/src/bridge-version.ts to the release's app version (2026-12-04: self-hosters see 'Bridge update
-available' from it; update-beta.mjs refuses otherwise; `--bridge-unchanged` only for an edit they can skip).
+
+One command does the release (Eugene, 2026-12-18, scripts/release.mjs):
+
+    npm run release -- "<user changelog text>" --agent "<provider model>" [--worklog "<technical entry>"] [--no-plus] [--dry-run]
+
+It bumps the next patch version (app/app.json, README), writes CHANGELOG.md and what it generates (README block,
+site, the app's What's new, store/features.md), sets BRIDGE_VERSION and LATEST_BRIDGE_VERSION only when `bridge/` changed since
+the last release (tag `beta-<version>`), runs the control-character gate, tsc, the public suite (0 failures) and the private
+suite (only failures not listed in `.local/private-known-failures.txt`; write that baseline with
+`npm run release -- --record-known-failures`), adds the worklog entry, uploads HUD Desk and then HUD Desk+ (check `evenhub ls`
+before any retry, at most 3 attempts), commits explicit paths with the trailers, tags `beta-<version>`, pushes the branch, the
+tag and the private repo, runs `npm run bridge:restart` when the bridge changed, and prints a summary. A failure before the
+first upload restores the edited files and uploads nothing. After an upload it stops and says how to finish with `--resume`.
+Trailers: `--agent` or RELEASE_AGENT (required), RELEASE_CO_AUTHOR and RELEASE_CLAUDE_SESSION for the other two lines; none is
+hard-coded. A dirty tree aborts; pass `--include <path>` for each uncommitted file that belongs to the release. Run `--dry-run`
+first when unsure: it writes nothing. The user changelog is for users: plain words, no internal detail. `store/features.md`
+descriptions (the listing blocks and `store/description.txt`) still need a hand edit when a listed feature changes.
+
+Workers never edit release version numbers (Eugene, 2026-12-18): not `app/app.json` "version", `bridge/version.mjs`,
+`app/src/bridge-version.ts`, README "beta is", nor `CHANGELOG.md` entries. Only the release command on main sets them.
+`scripts/worker-check.mjs` (CI step on every non-main branch, `npm run worker:check` locally) fails a branch that changes the
+three version values; CI was chosen over a convention alone because a worker that forgets cannot be caught by reading.
+Add worklog entries at the top of `docs/worklog.md`: `.gitattributes` merges it with `merge=union`, so two branches that
+each add an entry do not conflict (check the merged file once: both entries stay, order is arbitrary).
+
+Private-name guard (Eugene, 2026-12-18): run `npm run hooks:install` once in each clone (the hooks work in every worktree of
+it). The tracked `.githooks/` pre-commit and commit-msg hooks refuse a commit whose staged lines, file names or message
+contain a private feature name; CI runs the same guard on each push. The names are base64 in `scripts/private-name-guard.mjs`
+plus `<git-common-dir>/private-names.txt`; never write one in a tracked file.
+
+HUD Desk+ supporters' beta (Eugene, 2026-12-18: Buy Me a Coffee on the quietsignal Gmail, supporters invited as
+beta testers of the never-published app com.eugene8080.huddeskplus, "everything else ... is a go"): after every
+HUD Desk beta upload the HUD Desk+ upload follows (`npm run release` does it; `--no-plus` skips; by hand: `npm run plus:update -- "<changelog>"`, same version, premium unlocked, then check
+`evenhub ls com.eugene8080.huddeskplus`). Tester sync: `npm run plus:testers` (dry run; `-- --apply` after the dry run
+matches); supporter emails never go into tracked files or chat. docs/supporters.md has the flow.
 Bridge restarts no longer need his approval (Eugene, 2026-12-04: "you don't need to ask me about restarting
 the bridge in the future"): after a release whose bridge part should go live, run `npm run bridge:restart`
 (it checks ownership and health), check `/api/capabilities` bridgeVersion, and report it. Simulator or

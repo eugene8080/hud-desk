@@ -10,6 +10,7 @@ import { parseIntradayAnswer } from './markets-intraday';
 import type { WakeAction, WakePacket } from './wake-word';
 import { marketSearchTerm } from './markets-lookup';
 import type { IntentRequest } from './voice-intent';
+import type { CompanyShareOptions, CompanyShareRequest } from './company-share';
 let token = '';
 let base = '';
 
@@ -43,7 +44,7 @@ export function setConnection(c: ({ base: string } &
 
 export const currentBase = () => base;
 
-async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown, timeoutMs = method === 'GET' ? 8000 : 0, keepalive = false, requestLang = lang): Promise<T> {
+async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown, timeoutMs = method === 'GET' ? 8000 : 0, keepalive = false, requestLang = lang, cancel?: AbortSignal): Promise<T> {
   if (demo) return demoCall(lang, method, path, body) as T;
   if (!base) throw new Error('Bridge is not connected');
   const binary = body instanceof Uint8Array;
@@ -56,6 +57,7 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown, tim
     if (relayRequest) return relayRequest(method, urlPath,
       binary ? body : body ? new TextEncoder().encode(JSON.stringify(body)) : undefined, contentType, timeoutMs, keepalive);
     const timeout = timeoutMs && typeof AbortSignal?.timeout === 'function' ? AbortSignal.timeout(timeoutMs) : undefined;
+    const signals = [cancel, timeout, connectionSignal].filter((signal): signal is AbortSignal => !!signal);
     return fetch(`${base}${urlPath}`, {
       method,
       keepalive,
@@ -65,14 +67,14 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown, tim
       },
       body: binary ? (body as BodyInit) : body ? JSON.stringify(body) : undefined,
       // A read stalled by the phone radio must not pin the glasses poll until the screen is on.
-      signal: timeout && connectionSignal && typeof AbortSignal.any === 'function'
-        ? AbortSignal.any([timeout, connectionSignal]) : timeout ?? connectionSignal,
+      signal: signals.length > 1 && typeof AbortSignal.any === 'function' ? AbortSignal.any(signals) : signals[0],
     });
   };
   let res: Response;
   try {
     res = await req();
   } catch (e) {
+    cancel?.throwIfAborted();
     if (path.startsWith('/api/wake-intent') && e instanceof Error && e.name === 'TimeoutError') throw e;
     // A disconnected POST may already have delivered input. Never replay it.
     if (method === 'POST') throw new Error('Delivery uncertain. Reopen the thread before sending again.');
@@ -85,11 +87,15 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown, tim
     res = await req();
   }
   const data = await res.json();
+  cancel?.throwIfAborted();
   connectionSignal?.throwIfAborted();
   if (!res.ok) {
-    const error = new Error(data.error || res.statusText);
+    const error = new Error(data.code === 'claude-panel-open' ? dictionaryFor(requestLang).closeClaudePanel : data.error || res.statusText);
     if (path.startsWith('/api/wake-intent')) Object.assign(error, { reason: 'http', status: res.status });
     if (typeof data.folderIssue === 'string') Object.assign(error, { folderIssue: data.folderIssue });
+    if (path === '/api/markets/share' && Number.isInteger(data.shareProgress?.sent) && Number.isInteger(data.shareProgress?.total)) {
+      Object.assign(error, { shareProgress: data.shareProgress });
+    }
     throw error;
   }
   return data as T;
@@ -100,7 +106,7 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown, tim
 // workspace picker's name ('orca-glass / phone-lists').
 // needsYouAt / finishedAt (2026-12-02, Agent activity; bridge/activity.mjs agentAttention): on an Orca row whose
 // agent waits for you (blocked or waiting) or finished a turn at most 30 min ago, the PC-clock time that began.
-export type Thread = { handle: string; title: string; agent: string; state: 'idle' | 'busy' | 'unknown'; workspaceId?: string; workspaceName?: string; worktreeName?: string; workspaceLabel?: string; lastOutputAt?: number; unread?: boolean; activityAt?: number; hermesGroup?: 'bot' | 'session' | 'job'; readOnly?: boolean; model?: string; needsYouAt?: number; finishedAt?: number };
+export type Thread = { handle: string; title: string; agent: string; state: 'idle' | 'busy' | 'unknown'; workspaceId?: string; workspaceName?: string; worktreeName?: string; workspaceLabel?: string; lastOutputAt?: number; unread?: boolean; activityAt?: number; hermesGroup?: 'bot' | 'session' | 'job'; readOnly?: boolean; model?: string; needsYouAt?: number; finishedAt?: number; source?: 'ide'; panelReplyBlocked?: boolean };
 export type BoardCard = {
   id: string; selector: string; project: string; name: string; branch: string; status: string;
   pinned: boolean; unread: boolean; lastActivityAt: number | null; agentState: 'none' | 'idle' | 'working' | 'waiting';
@@ -203,8 +209,8 @@ export type ProviderUsage = UsageWindows & {
 };
 export type Usage = Record<string, ProviderUsage>;
 // address: the mailbox address (bridges before 1.0.62 send only the short letter).
-// provider (2026-12-01): 'gmail' or 'imap'; bridges before then do not send it.
-export type MailAccount = { id: string; short: string; address?: string; ok: boolean; error?: string; provider?: 'gmail' | 'imap' };
+// provider (2026-12-01): 'gmail' or 'imap'; 'chesly' (2026-12-15) for phone-side Chesly email.
+export type MailAccount = { id: string; short: string; address?: string; ok: boolean; error?: string; provider?: 'gmail' | 'imap' | 'chesly' };
 export type MailLabel = { id: string; name: string; unread: number; unreadExact?: boolean; unreadPending?: boolean };
 // hasPdf (2026-11-30): the thread has a PDF attachment (Gmail's filename:pdf list; IMAP body structures).
 export type MailThread = { account: string; id: string; from: string; subject: string; date: number; unread: boolean; count: number; starred?: boolean; hasPdf?: boolean };
@@ -257,7 +263,7 @@ export type ChatFeatures = { transcribe: boolean; translate: boolean };
 export type ChatShareLimit = { text: number; caption: number };
 // selfName (2026-12-02, bridges after beta 1.0.156): the owner's own chat (WhatsApp's 'Message yourself'), titled by
 // Beeper with the owner's phone number: the owner's name, shown with ' (You)' (chat.ts chatSelfTitle).
-export type ChatItem = { id: string; title: string; date: number; unread: boolean; readOnly?: boolean; network?: string; unreadCount?: number; hasPdf?: boolean; shareLimit?: ChatShareLimit;
+export type ChatItem = { id: string; title: string; date: number; unread: boolean; last?: string; readOnly?: boolean; network?: string; unreadCount?: number; hasPdf?: boolean; shareLimit?: ChatShareLimit;
   selfName?: string };
 // Bridges from beta 1.0.113 until their next restart also send timeZone (the PC's zone); the app
 // ignores it: the time labels use the phone's zone (Eugene, 2026-11-29).
@@ -452,11 +458,18 @@ export const api = {
   // A page the glasses rejected: one line of sizes, no text (bridge logs '[app] page rejected ...'). Older bridges answer 404.
   diagPage: (line: string) => call<{ ok: boolean }>('POST', '/api/diag/page', { line }, 5000),
   // search: the modules this bridge searches (capabilities.search); an older bridge omits it.
-  capabilities: () => call<{ voice: boolean; wakeWord?: boolean; wakeFollowUp?: boolean; wakeIntent?: boolean; wakeJev?: boolean; hudAgenda?: boolean; hudCodingMessages?: boolean; bridgeVersion?: string; modules?: string[]; search?: string[]; ai?: AiEngineId[]; aiCalendar?: boolean; aiChatEngine?: boolean; chatFeatures?: ChatFeatures; chatTranslateTargets?: string[]; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: ReaderPdfSetting[]; readerCloudProxy?: ReaderCloudProxy; readerExport?: boolean; readerLibrary?: boolean; readerNews?: number; chatShare?: boolean; chatSort?: string[]; codingSort?: string[]; codingBoard?: boolean; slashCommands?: string[]; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }>; widget?: boolean; localCloudAi?: boolean; markets?: { providers: MarketsProviderInfo[] } }>('GET', '/api/capabilities'),
+  capabilities: () => call<{ voice: boolean; wakeWord?: boolean; wakeFollowUp?: boolean; wakeWait?: boolean; wakeIntent?: boolean; wakeJev?: boolean; hudAgenda?: boolean; hudCodingMessages?: boolean; hudChanges?: boolean; bridgeVersion?: string; modules?: string[]; search?: string[]; ai?: AiEngineId[]; aiCalendar?: boolean; aiChatEngine?: boolean; chatFeatures?: ChatFeatures; chatTranslateTargets?: string[]; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: ReaderPdfSetting[]; readerCloudProxy?: ReaderCloudProxy; readerExport?: boolean; readerLibrary?: boolean; readerNews?: number; chatShare?: boolean; chatSort?: string[]; codingSort?: string[]; codingBoard?: boolean; slashCommands?: string[]; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }>; widget?: boolean; localCloudAi?: boolean; markets?: { providers: MarketsProviderInfo[] } }>('GET', '/api/capabilities'),
   // Markets (2026-12-10; capabilities.markets, bridge/markets.mjs, docs/markets.md): the bridge's MarketsSource. A failure's
   // message is the bridge's code ('terminal-offline', 'bad symbol', ...): app/src/markets.ts marketsErrorText names it.
+  analysisShare: {
+    options: () => call<CompanyShareOptions>('GET', '/api/markets/share', undefined, 30000),
+    send: (input: CompanyShareRequest) => call<{ ok: boolean }>('POST', '/api/markets/share', input, 180000),
+  },
   markets: {
     settings: () => call<MarketsSettings>('GET', '/api/markets/settings', undefined, 15_000),
+    // Settings > Markets 'Cached on your PC' (2026-12-18; bridge/markets-watchlist-cache.mjs). Absent on an older bridge (404).
+    cacheStats: () => call<{ ok: boolean; securities: number; bytes: number }>('GET', '/api/markets/cache', undefined, 15_000),
+    clearCache: () => call<{ ok: boolean; securities: number; bytes: number }>('POST', '/api/markets/cache/clear', {}, 30_000),
     saveSettings: (change: MarketsChange) => call<MarketsSettings>('POST', '/api/markets/settings', change, 15_000),
     quotes: (provider?: string, options?: { refresh?: boolean }) => {
       const q = new URLSearchParams({ ...(provider ? { provider } : {}), ...(options?.refresh ? { refresh: '1' } : {}) }).toString();
@@ -486,8 +499,12 @@ export const api = {
   // The HUD home (2026-12-11; capabilities.hudAgenda, bridge/hud.mjs): today's next timed events in the phone's zone,
   // title and times only. A calendar that cannot be read answers no events with a short reason.
   hud: {
-    codingMessages: () => call<{ ok: true; items: { from: string; text: string }[] } | { ok: false; error: string }>(
-      'GET', '/api/hud/coding-messages', undefined, 12_000),
+    direct: () => !relay,
+    changes: (revisions: Partial<Record<'messages' | 'mail' | 'coding', string>>, signal: AbortSignal) =>
+      call<{ ok: true; revisions: typeof revisions }>('GET', `/api/hud/changes?${new URLSearchParams(revisions)}`,
+        undefined, 65_000, false, lang, signal),
+    codingMessages: (live = false) => call<{ ok: true; items: { from: string; workspace?: string; session?: string; text: string }[] } | { ok: false; error: string }>(
+      'GET', `/api/hud/coding-messages?labels=1${live ? '&live=1' : ''}`, undefined, 12_000),
     agenda: (zone: string, count = 4) => call<{ ok: boolean; zone: string; events: { title: string; startAt: number; endAt?: number }[]; error?: string }>(
       'GET', `/api/hud/agenda?${new URLSearchParams({ zone, count: String(count) })}`, undefined, 20_000),
   },
@@ -605,7 +622,7 @@ export const api = {
     networks: () => call<string[]>('GET', '/api/chat/networks'),
     // sort (2026-12-02): 'unread' asks a bridge that offers it (capabilities.chatSort) for the unread chats
     // first; 'recent' sends no ?sort=, the request an older bridge has always had.
-    list: (networks: string[], page: number, size?: number, sort: ChatSort = 'recent') => call<ChatPage>('GET', `/api/chat/list?${new URLSearchParams({ networks: networks.join(','), page: String(page), ...(size === undefined ? {} : { size: String(size) }), ...(sort === 'recent' ? {} : { sort }) })}`),
+    list: (networks: string[], page: number, size?: number, sort: ChatSort = 'recent', freshHud = false) => call<ChatPage>('GET', `/api/chat/list?${new URLSearchParams({ networks: networks.join(','), page: String(page), ...(size === undefined ? {} : { size: String(size) }), ...(sort === 'recent' ? {} : { sort }), ...(freshHud && { hud: '1' }) })}`),
     messages: (id: string) => call<ChatConversation>('GET', `/api/chat/messages?${new URLSearchParams({ id })}`),
     transcribe: (chatId: string, messageId: string) =>
       call<{ text: string; language: string }>('POST', '/api/chat/transcribe', { chatId, messageId }, 360000),
@@ -668,7 +685,7 @@ export const api = {
   // The '/' picker (2026-12-03; capabilities.slashCommands): a Coding session's slash commands, names and short
   // descriptions (app/src/slash.ts readCommands checks the answer).
   commands: (handle: string) => call<unknown>('GET', `/api/commands?${new URLSearchParams({ handle })}`, undefined, 15000),
-  activity: (handle: string) => call<{ state: Activity; elapsedSeconds?: number | null; readOnly?: boolean }>('GET', `/api/activity?handle=${encodeURIComponent(handle)}`),
+  activity: (handle: string) => call<{ state: Activity; elapsedSeconds?: number | null; readOnly?: boolean; panelReplyBlocked?: boolean }>('GET', `/api/activity?handle=${encodeURIComponent(handle)}`),
   // The picture viewer closed: the bridge stops reading the chart in the background (bridges before
   // 1.0.98 answer 404; the call is fire and forget).
   imageIdle: () => call<{ ok: boolean }>('POST', '/api/image/idle', {}),
@@ -680,14 +697,17 @@ export const api = {
   choice: (handle: string, menuId: string, value: string, text?: string) => call<{ sent: string }>('POST', '/api/choice', text === undefined ? { handle, menuId, value } : { handle, menuId, value, text }),
   replies: () => call<string[]>('GET', '/api/replies'),
   reply: (handle: string, index: number) => call<{ sent: string }>('POST', '/api/reply', { handle, index }),
-  wakeWord: (id: string, action: WakeAction, pcm: Uint8Array) =>
-    call<WakePacket>('POST', `/api/wake-word?id=${encodeURIComponent(id)}&action=${action}`,
+  // options.wait: a paced wake capture's no-onset deadline in bytes (bridges after 1.0.394, capabilities.wakeWait).
+  wakeWord: (id: string, action: WakeAction, pcm: Uint8Array, options?: { wait?: number }) =>
+    call<WakePacket>('POST', `/api/wake-word?id=${encodeURIComponent(id)}&action=${action}${options?.wait !== undefined ? `&wait=${options.wait}` : ''}`,
       pcm, action === 'start' ? 7500 : 2500, action === 'stop'),
   // Hey Jarvis Understanding on the bridge's local Ollama: a choice over the navigation commands (voice-intent.ts).
   wakeIntent: (messages: { role: string; content: string }[], ids: string[]) =>
     call<unknown>('POST', '/api/wake-intent', { messages, ids }, 16_000),
   wakeJev: (request: IntentRequest) =>
     call<{ result: unknown; calls: number; reason?: string; status?: number }>('POST', '/api/wake-intent/jev', request, 10_000),
+  // The speech-error funnel's local log (voice-mishearings.ts): a command that missed and what the user then did.
+  voiceMishearing: (pair: { heard: string; meant: string; via: string }) => call<{ recorded: boolean }>('POST', '/api/voice-mishearing', pair, 3000),
   wakeJevKey: (key?: string | null) => call<{ saved?: boolean; calls?: number; error?: string }>(
     key === undefined ? 'GET' : 'POST', '/api/wake-intent/jev/key', key === undefined ? undefined : { key }, 5000),
   transcribe: (pcm: Uint8Array, inputLang = lang, timeout = 0, prompt?: string) =>

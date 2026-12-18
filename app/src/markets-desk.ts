@@ -126,6 +126,8 @@ export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridg
         try { await storage.set(PHONE_LIST, JSON.stringify(phoneList)); } catch { /* Migrate again next launch. */ }
       }
     }
+    // The phone sources' watchlist is known now; a bridge source's list arrives with the first settings() read.
+    cache?.setWatchlists({ [TWELVE_DATA]: [...phoneList], [FMP]: [...phoneList], [COMBINED]: [...phoneList] });
   }
 
   async function write(name: string, value: string, target = provider) {
@@ -146,9 +148,12 @@ export function createDeskMarkets(storage: Storage, bridge: MarketsSource, bridg
     const selected = selectedProvider();
     const watchlist = selected === 'demo' && sample ? sample.watchlist() : isPhoneMarketsProvider(selected) ? [...phoneList]
       : remote?.watchlists?.[selected] ?? (remote?.provider === selected ? remote.watchlist : []);
+    const watchlists = { ...remote?.watchlists, [TWELVE_DATA]: [...phoneList], [FMP]: [...phoneList], [COMBINED]: [...phoneList] };
+    // The phone's Markets cache keeps watchlist securities only (docs/markets.md 'Markets cache').
+    cache?.setWatchlists(watchlists);
     return {
       ok: true, provider: selected, watchlist,
-      watchlists: { ...remote?.watchlists, [TWELVE_DATA]: [...phoneList], [FMP]: [...phoneList], [COMBINED]: [...phoneList] },
+      watchlists,
       providers: [...offered, twelveInfo, fmpInfo],
       max: isPhoneMarketsProvider(selected) ? COMBINED_MAX : active ? remote?.max ?? 0 : 0,
     };

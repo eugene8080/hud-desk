@@ -1,5 +1,5 @@
 # Even SDK feature requests
-Updated: 2026-11-03
+Updated: 2026-12-16
 
 ## Submitted requests
 
@@ -51,6 +51,53 @@ Read-only search of user's logged-in Even Realities Discord on2026-11-03:
 - Recommended route: separate forum posts for the two requests; GitHub issues for
   durable tracking, cross-linked in Discord. This is a recommendation based on the
   observed precedent, not an official submission rule. No message/issue was sent.
+
+## Save or share an image from a plugin (drafted 2026-12-16, rewritten 2026-12-17, not submitted)
+
+The camera part of this request is moot for HUD Desk (2026-12-17). The SDK HUD Desk ships (0.0.16) already has
+`captureImageFromCamera()` and `pickImageFromAlbum()`, and Even staff confirmed on the everything-evenhub issue tracker
+(#62) that the camera call opens the phone's camera UI under the `camera` permission, while WebView `getUserMedia`
+stays unsupported. HUD Desk's camera overlay feature now uses those two calls (app.json declares `camera` and `album`)
+and no longer needs `getUserMedia` or a `capture` file input. History, kept for the record: on 2026-12-16 (Android,
+Even app with the camera permission granted) `getUserMedia` rejected at once with `NotAllowedError` and no prompt
+(betas 1.0.400-1.0.401), and a file input with `capture="environment"` opened the camera but returned no photo
+(1.0.402 and 1.0.403); the same input without `capture` worked.
+
+Still open, and what the request now asks for:
+
+1. **Save an image to the phone.** A plugin cannot put a picture it made into the phone's gallery or Downloads.
+   Observed 2026-12-16 and 2026-12-17 (Android, betas 1.0.402 and 1.0.403): `<a download>` on a blob URL does nothing
+   in the Even WebView (no file, no prompt), and the SDK has no call to save an image or to open a URL in the system
+   browser, where a download would work. HUD Desk removed its Download button and saves through its PC bridge only.
+2. **Share an image.** `navigator.share({ files: [png] })` opens no share sheet (1.0.402: every share fell back).
+3. **The back gesture (to confirm).** In 1.0.403 the Android back gesture inside a full-screen plugin view showed the
+   Even app's "Do you wish to exit? This action will stop the current feature." dialog. HUD Desk now keeps a history
+   entry while such a view is open and closes the view on `popstate`; if the Even app still shows its dialog, it does
+   not pass back to the WebView's history, and a plugin needs an SDK back event (or `canGoBack` honoured) instead.
+   Not yet checked on the phone with the new build.
+4. **One-tap capture (2026-12-18).** `captureImageFromCamera()` takes no options. On Android it opens a camera
+   screen that, after the shutter, shows a review step (check mark / X) before the photo returns to the plugin, so every
+   capture costs two taps. A plugin cannot skip it. Ask for an option such as `captureImageFromCamera({ review: false })`
+   that returns the photo straight after the shutter.
+
+Draft message for Eugene to post (Even Realities developer Discord, even-hub-help forum, or support). Not posted:
+
+> **Saving and sharing an image from an Even Hub plugin**
+>
+> Thanks for `captureImageFromCamera` and `pickImageFromAlbum`; they cover our camera use. Three gaps remain on Android:
+>
+> - A plugin cannot save a picture it made to the phone: `<a download>` on a blob URL does nothing in the Even
+>   WebView, and there is no SDK call to save an image to the gallery or to open a URL in the system browser. Could the
+>   SDK offer `saveImageToAlbum(base64, name)` (or an open-in-browser call)?
+> - `captureImageFromCamera()` always shows a review step (check mark) after the shutter. Could it take an option
+>   to return the photo straight after the shutter, e.g. `captureImageFromCamera({ review: false })`?
+> - `navigator.share({ files: [png] })` opens no share sheet. Could the WebView support Web Share with files, or the
+>   SDK offer a share call?
+>
+> Use case: HUD Desk lets the user compose one photo with a HUD over it and keep or share it. Today we can only save it
+> to the user's PC through our own bridge.
+>
+> Thanks!
 
 ## Earlier ideas
 

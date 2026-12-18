@@ -3,6 +3,7 @@
 // app/src/phone-markets.ts, app/src/share.ts, docs/markets.md).
 // Invented tickers, companies and prices only (no real market data or live API calls).
 import assert from 'node:assert/strict';
+import * as cachePolicy from '../app/src/markets-cache-policy.mjs';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -32,8 +33,8 @@ const list = load('session-list.ts', { __APP_VERSION__: '1.0.263', TextEncoder, 
 
 const axes = load('markets-chart-axes.ts', { require: name => (name === './i18n' ? i18n : undefined) });
 const intraday = load('markets-intraday.ts', { require: () => axes });
-const twelve = load('markets-twelve-data.ts', { require: () => intraday });
-const fmp = load('markets-fmp.ts', { require: () => intraday });
+const twelve = load('markets-twelve-data.ts', { require: name => (name === './markets-cache-policy.mjs' ? cachePolicy : intraday) });
+const fmp = load('markets-fmp.ts', { require: name => (name === './markets-cache-policy.mjs' ? cachePolicy : intraday) });
 const imports = {
   './markets-asset-class': load('markets-asset-class.ts', {}), './i18n': i18n, './markets-chart-axes': axes, './markets-intraday': intraday,
   './markets-twelve-data': twelve, './markets-fmp': fmp,
@@ -47,6 +48,7 @@ const desk = load('markets-desk.ts', { require: name => imports[name] });
 const companyMod = imports['./markets-company'] = load('markets-company.ts', { require: name => imports[name] });
 imports['./phone-company'] = load('phone-company.ts', { require: name => imports[name] });
 const share = load('share.ts', { require: name => (name === './i18n' ? i18n : {}) });
+imports['./share'] = share;
 
 const LANGS = ['en', 'zh-Hans', 'zh-Hant', 'fr', 'de', 'it', 'ja', 'ko', 'es'];
 const inLang = (lang, fn) => { const before = i18n.getLang(); i18n.setLang(lang); try { return fn(); } finally { i18n.setLang(before); } };
@@ -292,7 +294,7 @@ test('combined routing (free keys on both): Twelve Data quotes & intraday, FMP c
     assert.match(companyMod.companySource(sec.view, 'twelve-fmp', NOW), /^Source: Twelve Data, FMP · /);
     const pages = companyMod.companyPages(sec.view);
     const years = pages.find(p => p.kind === 'table' && p.section === 'years');
-    assert.match(companyMod.companyPageSource(sec.view, years, 'twelve-fmp', NOW), /^Source: FMP · .*delay depends on your FMP plan$/);
+    assert.match(companyMod.companyPageSource(sec.view, years, 'twelve-fmp', NOW), /^Data powered by FMP · .*delay depends on your FMP plan$/);
     assert.match(pages[0].facts.join(' · '), /Quarterly EPS: Not in your FMP plan/);
   });
   // Twelve Data probed /earnings once (1 credit) and cached earningsPlanBlocked; second ticker spends 0 TD credits on /earnings.
@@ -396,9 +398,9 @@ test('quarterly EPS beats: FMP Starter+ skips Twelve Data /earnings; Twelve Data
       const overview = pages.find(p => p.kind === 'overview');
       const quarters = pages.find(p => p.kind === 'table' && p.section === 'quarters');
       const years = pages.find(p => p.kind === 'table' && p.section === 'years');
-      assert.match(companyMod.companyPageSource(view, overview, 'twelve-fmp', NOW), /^Source: Twelve Data, FMP/);
+      assert.match(companyMod.companyPageSource(view, overview, 'twelve-fmp', NOW), /^Data: Twelve Data, FMP/);
       assert.match(companyMod.companyPageSource(view, quarters, 'twelve-fmp', NOW), /^Source: Twelve Data/);
-      assert.match(companyMod.companyPageSource(view, years, 'twelve-fmp', NOW), /^Source: FMP/);
+      assert.match(companyMod.companyPageSource(view, years, 'twelve-fmp', NOW), /^Data powered by FMP/);
       assert.match(companyMod.companySource(view, 'twelve-fmp', NOW), /^Source: Twelve Data, FMP/);
     });
   }
@@ -461,7 +463,7 @@ test('source radios: one choice, keys for that choice, a missing key stays on th
     assert.equal(document.querySelector('#markets-twelve-form .note').textContent, 'No key saved yet');
     assert.equal(document.querySelector('#markets-fmp-form .note').textContent, 'No key saved yet');
     // 'Get a free key' sits under each field, one sign-up constant per provider.
-    assert.deepEqual([...document.querySelectorAll('.mkt-key-links a')].map(a => [a.textContent, a.getAttribute('href')]),
+    assert.deepEqual([...document.querySelectorAll('.mkt-key-links button')].map(button => [button.textContent, button.dataset.externalUrl]),
       [['Get a free key', twelve.TWELVE_DATA_SIGNUP_URL], ['Get a free key', fmp.FMP_SIGNUP_URL]]);
     assert.equal(document.getElementById('markets-credits'), null);
     assert.equal(document.getElementById('markets-fmp-credits'), null);
@@ -490,9 +492,9 @@ test('source radios: one choice, keys for that choice, a missing key stays on th
     await dm.source.saveSettings({ watchlist: ['NWTQ', '^INX1'] });
     document.getElementById('markets-refresh').dispatchEvent(new document.defaultView.Event('click'));
     await settle();
-    const sourceLinks = [...document.querySelectorAll('#markets-source a')];
+    const sourceLinks = [...document.querySelectorAll('#markets-source button[data-external-url]')];
     assert.deepEqual(sourceLinks.map(a => a.textContent), ['Twelve Data', 'FMP']);
-    assert.deepEqual(sourceLinks.map(a => a.href), ['https://twelvedata.com/', fmp.FMP_HOME_URL]);
+    assert.deepEqual(sourceLinks.map(button => button.dataset.externalUrl), ['https://twelvedata.com/', fmp.FMP_HOME_URL]);
 
     // Removing the FMP key leaves the combined radio selected and names the missing key.
     const removeFmp = [...document.querySelectorAll('#markets-fmp-form button')].find(b => b.textContent === 'Remove key');

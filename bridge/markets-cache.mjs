@@ -8,15 +8,19 @@
 // - Never logs market values, prices, or payload contents (only terse error codes on unreadable files).
 // - Atomic writes via `<file>.tmp` + renameRetry (Windows antivirus/indexer safe), 0o700 dir / 0o600 files.
 // - Size cap (default 20 MB): oldest entries by `savedAt` are pruned when over budget.
+// - Entries carry CACHE_SCHEMA, not the bridge version (2026-12-18): a release no longer discards saved intraday bars
+//   and details. Bump CACHE_SCHEMA when a cached shape changes. Company views of watchlist securities moved to bridge/markets-watchlist-cache.mjs; only watchlist
+//   securities are written here, and there is no size-based eviction (limitBytes 0 from bridge/markets.mjs).
 import { createHash } from 'node:crypto';
 import { mkdir, readdir, readFile, rename, stat, unlink, writeFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { BRIDGE_VERSION } from './version.mjs';
 
 export const DEFAULT_MARKETS_CACHE_DIR = fileURLToPath(new URL('../.local/markets-cache/', import.meta.url));
 export const DEFAULT_BRIDGE_CACHE_LIMIT_BYTES = 20 * 1024 * 1024;
 const CACHE_VERSION = 1;
+// The shape of the detail and intraday entries. 2: the first schema stamp (entries before it carried bridgeVersion).
+export const CACHE_SCHEMA = 2;
 
 const keyFileName = (key) => `${createHash('sha256').update(key).digest('hex')}.json`;
 
@@ -95,7 +99,7 @@ export function createBridgeMarketsCache({
       try {
         const raw = await readFile(target, 'utf8');
         const parsed = JSON.parse(raw);
-        if (!parsed || parsed.v !== CACHE_VERSION || parsed.bridgeVersion !== BRIDGE_VERSION
+        if (!parsed || parsed.v !== CACHE_VERSION || parsed.schema !== CACHE_SCHEMA
             || parsed.key !== key || !parsed.entry || typeof parsed.entry !== 'object') {
           return null;
         }
@@ -110,7 +114,7 @@ export function createBridgeMarketsCache({
       return serialize(name, async () => {
         try {
           await ensureDir();
-          const body = JSON.stringify({ v: CACHE_VERSION, bridgeVersion: BRIDGE_VERSION, key, entry });
+          const body = JSON.stringify({ v: CACHE_VERSION, schema: CACHE_SCHEMA, key, entry });
           const bytes = Buffer.byteLength(body, 'utf8');
           if (limitBytes > 0 && bytes > limitBytes) return false;
           const tmp = `${target}.${process.pid}.${++writeSeq}.tmp`;
@@ -132,6 +136,42 @@ export function createBridgeMarketsCache({
     },
     async prune() {
       await prune();
+    },
+    // Total bytes of the cache files (Settings > Markets 'Stored on your PC').
+    async bytes() {
+      let total = 0;
+      let names;
+      try { names = await readdir(root); } catch { return 0; }
+      for (const name of names) {
+        if (!name.endsWith('.json')) continue;
+        try { total += (await stat(join(root, name))).size; } catch { /* removed meanwhile */ }
+      }
+      return total;
+    },
+    // Keeps only entries whose key passes `keep(key)` (bridge start: securities still on a watchlist). The key is read
+    // from inside each file, since file names are hashes.
+    async retain(keep) {
+      await Promise.all([...writes.values()].map(p => p.catch(() => {})));
+      let names;
+      try { names = await readdir(root); } catch { return 0; }
+      let removed = 0;
+      for (const name of names) {
+        if (!name.endsWith('.json')) continue;
+        const full = join(root, name);
+        let key = null;
+        try { key = JSON.parse(await readFile(full, 'utf8'))?.key; } catch { /* unreadable: removed below */ }
+        if (typeof key === 'string' && keep(key)) continue;
+        await unlink(full).catch(() => {});
+        removed++;
+      }
+      return removed;
+    },
+    // Removes every cache file (Settings > Markets > Clear).
+    async clear() {
+      await Promise.all([...writes.values()].map(p => p.catch(() => {})));
+      let names;
+      try { names = await readdir(root); } catch { return; }
+      for (const name of names) if (name.endsWith('.json') || name.endsWith('.tmp')) await unlink(join(root, name)).catch(() => {});
     },
     async flush() {
       await Promise.all([...writes.values()].map(p => p.catch(() => {})));

@@ -9,7 +9,7 @@ import { getLang, intlLocale, t as tr, type Key } from '../i18n';
 import type { ImuHudDebug, ImuHudStatus } from '../imu';
 import type { LicenceErrorCode, LicenceResult } from '../licence';
 import type { HudDesign, HudRenderer, HudSlot } from './hud-pure.mjs';
-import { checkOverride, DEFAULT_HUD_NIGHT_MODE, DEFAULT_HUD_TEXT_SIZE, fieldsForSlot, HUD_NIGHT_MODES, HUD_TEXT_SIZES, indexSymbol, INDICES, isTickerField, parseHudNightMode, parseHudTextSize, slotGroupOf, slotNumbers, slotOverrideOf, slotPosition, slotRows, textPerspectiveOf, tickerName, withTextPerspective, type HudNightMode, type HudOverrides, type HudTextSize, type SlotOverride, type SlotPosition, type TextPerspective } from './hud-catalog';
+import { checkOverride, DEFAULT_HUD_NIGHT_MODE, DEFAULT_HUD_TEXT_SIZE, fieldsForSlot, HUD_NIGHT_MODES, HUD_TEXT_SIZES, indexSymbol, INDICES, isTickerField, parseHudCodeLabel, parseHudNames, parseHudNightMode, parseHudTextSize, slotGroupOf, slotNumbers, slotOverrideOf, slotPosition, slotRows, textPerspectiveOf, tickerName, withTextPerspective, type HudCodeLabel, type HudNames, type HudNightMode, type HudOverrides, type HudTextSize, type SlotOverride, type SlotPosition, type TextPerspective } from './hud-catalog';
 import { EXCHANGES, EXCHANGE_IDS, type ExchangeId } from './exchanges';
 import type { HudWeatherSource, WeatherUnit } from './hud-weather';
 import { privateHudStyle, privateHudStyles, privateHudText } from './styles/private-registry';
@@ -59,6 +59,10 @@ export type PhoneHudDeps = {
   setStyle(id: string): Promise<void>; // the same shared save-and-redraw path as the glasses picker
   textSize?(): HudTextSize;
   setTextSize?(size: HudTextSize): Promise<void>; // shared phone-wide HUD small-text size path
+  names?(): HudNames;
+  setNames?(value: HudNames): Promise<void>;
+  codeLabel?(): HudCodeLabel;
+  setCodeLabel?(value: HudCodeLabel): Promise<void>;
   nightMode?(): HudNightMode;
   setNightMode?(mode: HudNightMode): Promise<void>; // shared phone-wide HUD night mode path
   headMotion?(): boolean;
@@ -307,11 +311,10 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
     }
   }
 
-  function makeBuyLink(href: string): HTMLAnchorElement {
-    const link = el('a', 'btn-link sec', tr('hudLicenceBuy'));
-    link.href = href;
-    link.target = '_blank';
-    link.rel = 'noopener noreferrer';
+  function makeBuyLink(href: string): HTMLButtonElement {
+    const link = el('button', 'btn-link sec', tr('hudLicenceBuy'));
+    link.type = 'button';
+    link.dataset.externalUrl = href;
     return link;
   }
 
@@ -376,7 +379,7 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
       actions.append(enter);
     }
     const buyHref = safeBuyHref(licence?.buyUrl);
-    if (buyHref) actions.append(makeBuyLink(buyHref));
+    if (buyHref) actions.append(makeBuyLink(buyHref), el('p', 'note in-place-note', tr('inPlaceNote')));
     box.append(actions);
     return box;
   }
@@ -565,7 +568,7 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
       }
 
       const buyHref = safeBuyHref(licence.buyUrl);
-      if (buyHref) actions.append(makeBuyLink(buyHref));
+      if (buyHref) actions.append(makeBuyLink(buyHref), el('p', 'note in-place-note', tr('inPlaceNote')));
       parts.push(actions);
     }
 
@@ -730,6 +733,12 @@ export function createPhoneHud(doc: Document, deps: PhoneHudDeps) {
         })), nightMode, next => {
           void deps.setNightMode?.(parseHudNightMode(next));
         }),
+        select(tr('hudNamesLabel'), [
+          { value: 'full', text: tr('hudNamesFull') }, { value: 'initials', text: tr('hudNamesInitials') },
+        ], deps.names?.() ?? 'full', next => { void deps.setNames?.(parseHudNames(next)); }),
+        select(tr('hudCodeLabel'), [
+          { value: 'workspace', text: tr('hudCodeWorkspace') }, { value: 'session', text: tr('hudCodeSession') },
+        ], deps.codeLabel?.() ?? 'workspace', next => { void deps.setCodeLabel?.(parseHudCodeLabel(next)); }),
       ];
       if (pickerStyles.length > 1) {
         const premiumLabel = tr('hudStylePremium');

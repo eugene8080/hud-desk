@@ -12,7 +12,7 @@ import { appLoader } from './app-loader.mjs';
 
 const load = appLoader();
 const i18n = load('i18n.ts');
-const { WAKE_COMMANDS, WAKE_NUMBER_PHRASES, matchWakeCommand } = load('wake-word');
+const { WAKE_COMMANDS, WAKE_NUMBER_PHRASES, WAKE_SECRET_COMMANDS, matchWakeCommand } = load('wake-word');
 const { VOICE_JARVIS_ORDER, EVEN_PHRASES, jarvisPhrase, voiceCommandRows } = load('voice-commands');
 const fine = load('fine-text');
 
@@ -21,6 +21,16 @@ function inLang(lang, fn) {
   i18n.setLang(lang);
   try { return fn(i18n.dictionaryFor(lang)); } finally { i18n.setLang(before); }
 }
+
+test('both glasses help pages omit the power level shortcuts', () => {
+  for (const lang of i18n.LANGS) inLang(lang, dict => {
+    const rows = voiceCommandRows(true).join('\n');
+    for (const alias of Object.values(WAKE_SECRET_COMMANDS).flat()) {
+      assert.ok(!rows.includes(alias), `${lang}: ${alias}`);
+    }
+    assert.doesNotMatch(dict.keysAll, /Ctrl\s*\+\s*(?:Shift\s*\+\s*)?9\b/i, lang);
+  });
+});
 
 test('every Hey Jarvis command has exactly one row, and its phrase matches back to it', () => {
   const ids = [...Object.keys(WAKE_COMMANDS), ...Object.keys(WAKE_NUMBER_PHRASES)].sort();
@@ -120,7 +130,9 @@ test('the labels have one line per Hey Jarvis row in every language, and keys pa
 test('the Hey Jarvis rows are navigation only, and Not a navigation command fits the list home in every language', () => {
   const rows = voiceCommandRows(true).join('\n');
   assert.doesNotMatch(rows, /stock|archive|star this|new chat|ticker|Bloomberg/i);
-  assert.ok(!voiceCommandRows(false).some(row => /^# /.test(row) && row !== '# Hey Jarvis'), 'one section without Hey Even');
+  // Two sections without Hey Even: the navigation commands and the personal answers (2026-12-18, jarvis-answers.ts).
+  const answersHeading = `# ${i18n.dictionaryFor(i18n.getLang()).voiceAnswersHeading}`;
+  assert.deepEqual(JSON.parse(JSON.stringify(voiceCommandRows(false).filter(row => /^# /.test(row)))), ['# Hey Jarvis', answersHeading]);
   const textExports = load('text');
   const { WAKE_HOME_LIST_NATIVE } = load('wake-targets');
   for (const lang of i18n.LANGS) {

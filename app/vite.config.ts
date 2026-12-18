@@ -1,6 +1,7 @@
 import { defineConfig } from 'vite';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
+import { assertPlusLibrary, PLUS_NAME } from '../scripts/plus-release.mjs';
 const manifest = JSON.parse(readFileSync(new URL('./app.json', import.meta.url), 'utf8'));
 const relayOrigin = process.env.ORCA_GLASS_RELAY_ORIGIN || '';
 if (relayOrigin) {
@@ -22,7 +23,8 @@ export default defineConfig(({ mode }) => ({
       if (process.env.HUD_PRIVATE_STYLES !== '0') return;
       // Remove the glob before Vite expands its eager imports so the private files are never loaded.
       if (id.endsWith('/hud-home/styles/private-registry.ts')) {
-        return code.replace(/import\.meta\.glob<PrivateHudStyle>\([^\n]+\)/, '{} as Record<string, PrivateHudStyle>');
+        // Every private glob (styles *.style.ts, phone extras *.extra.ts) becomes an empty record of its own type.
+        return code.replace(/import\.meta\.glob<(\w+)>\([^\n]+\)/g, (_, type: string) => `{} as Record<string, ${type}>`);
       }
       // Strip premium licence verifier, public keys and pricing config from public-only builds.
       if (id.endsWith('/src/licence.ts')) {
@@ -46,6 +48,14 @@ export default defineConfig(({ mode }) => ({
       }
     },
   }, {
+    name: 'plus-app-name',
+    apply: (_config, { mode }) => mode === 'plus',
+    configResolved() {
+      assertPlusLibrary(fileURLToPath(new URL('./', import.meta.url)));
+    },
+    transformIndexHtml: html => html.replace('<title>HUD Desk</title>', `<title>${PLUS_NAME}</title>`)
+      .replace('id="app-heading">HUD Desk</h3>', `id="app-heading">${PLUS_NAME}</h3>`),
+  }, {
     name: 'include-upstream-license',
     // The distributable must retain the upstream copyright and MIT terms, not
     // only link back to a repository that might later move or disappear.
@@ -63,7 +73,12 @@ export default defineConfig(({ mode }) => ({
           + 'Used under the MIT License; see LICENSE.txt.\n'
           + 'Shared CJK glyphs: Fusion Pixel Font by TakWolf, with Shinonome fallbacks.\n'
           + 'Phone page font: HD Mono, a subset of IBM Plex Mono (SIL Open Font License 1.1).\n'
-          + 'See FONT-LICENSES.txt for the font notices.\n',
+          + 'See FONT-LICENSES.txt for the font notices.\n'
+          + 'See THEME-LICENSES.md for the colour theme notices.\n',
+      });
+      this.emitFile({
+        type: 'asset', fileName: 'THEME-LICENSES.md',
+        source: readFileSync(new URL('../docs/third-party-themes.md', import.meta.url), 'utf8'),
       });
       // Small-text reader fonts and the phone page's font ship with their licences (OFL-1.1 requires
       // the notice to travel with the font; the others are kept for attribution).
@@ -106,5 +121,7 @@ export default defineConfig(({ mode }) => ({
     __APP_VERSION__: JSON.stringify(manifest.version),
     __MARKETS_BRIDGE_ORIGIN__: JSON.stringify(mode === 'markets' ? process.env.HUD_MARKETS_BRIDGE_ORIGIN || '' : ''),
     __PUBLIC_ONLY_BUILD__: JSON.stringify(process.env.HUD_PRIVATE_STYLES === '0'),
+    __PLUS_BUILD__: JSON.stringify(mode === 'plus'),
+    __PHONE_APP_NAME__: JSON.stringify(mode === 'plus' ? PLUS_NAME : manifest.name),
   },
 }));

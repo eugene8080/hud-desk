@@ -1,6 +1,6 @@
 # Hey Jarvis: navigation only (design, 2026-12-16)
 
-Updated: 2026-12-16
+Updated: 2026-12-16 (phase 3)
 
 This replaces the earlier direction in [voice-commands.md](voice-commands.md) where Jarvis also looked up stocks,
 answered price questions, acted on mail and handed sentences to AI Chat. Those parts are removed by this design.
@@ -40,7 +40,7 @@ carries every question, evaluated in parallel.
 | Screen | refresh page |
 | Menus | open menu, recent, voice commands |
 | Control | stop listening |
-| Hidden | power level; also detect power level, detect power, detect level (local easter egg; not on the voice commands page) |
+| Hidden | power level; also detect power level, detect power, detect level (local easter egg; not on the voice commands page; 200,000,000 explodes, [power-explosion.md](power-explosion.md)) |
 
 Removed besides the lookup, price, mail and AI paths: **new chat** (it starts work in AI Chat rather than
 moving between screens; open AI Chat and start a chat there).
@@ -55,6 +55,9 @@ A wake followed by no speech goes back to standby with nothing shown.
 ## Recognition path
 
 1. **Exact grammar on the phone** (`app/src/wake-word.ts` WAKE_COMMANDS). Most commands end here.
+   Since 2026-12-18 the personal answers come next (usage, catch me up, email from / latest from a name; fixed phrases,
+   no AI: [voice-commands.md](voice-commands.md#personal-answers-2026-12-18)). Jarvis is navigation and personal
+   answers, with no AI.
 2. **On a miss, one Understanding request** with the fan-out shape: a Choice over the navigation commands that apply on
    this screen plus `NOT_NAVIGATION`, with scores. Run only above the existing score and margin thresholds; otherwise
    **Not a navigation command**. Providers: TypeSafe Jev (through the PC, or Jev Router on OpenRouter) or local Ollama.
@@ -66,7 +69,8 @@ A wake followed by no speech goes back to standby with nothing shown.
 - Commands are 1 to 3 words: maximum capture about 2.5 s, end on 400-500 ms of silence, no hold for unfinished phrases
   (the 1.2 s hold and 7 s cap of 1.0.388 were for long lookups and go away). Phase 2 set 2.5 s and 440 ms.
   In 1.0.389 the 440 ms end never fired on the G2 (the noise estimate could not learn a room level of 90 RMS or more);
-  since task jarvis-capture the floor follows the room and a wake with no speech ends at 1.5 s
+  since task jarvis-capture the floor follows the room. After 1.0.394 the wait for a command is a setting (3, 5, 10 or
+  15 s from the cue, 5 s default) and the 2.5 s cap counts from the speech onset
   ([voice-commands.md](voice-commands.md), "Capture since 2026-12-16").
 - Constrained recognition, compared by measurement: Whisper with an initial prompt of the command phrases, against a
   grammar-only recogniser (for example Vosk with a phrase list), on the 816-clip set
@@ -75,8 +79,8 @@ A wake followed by no speech goes back to standby with nothing shown.
 
 ## One display on every surface
 
-- Jarvis draws only in one reserved line on each surface (HUD, module lists, Reader list, open article, long-press
-  menus, Markets, Coding, AI Chat), never over content.
+- Superseded by the Display decision below (2026-12-16): a centred popup on every surface except the HUD, and the
+  HUD's own panel. The small slot of each surface keeps the standby label and the follow-up countdown only.
 - States: `Jarvis ...` while listening; the live words heard, updated while speaking; then the result or
   **Not a navigation command**.
 - Labels (Eugene, 2026-12-16: an idle label that read like "Jarvis listening" made people say a navigation word
@@ -113,6 +117,32 @@ A wake followed by no speech goes back to standby with nothing shown.
 | --- | --- | --- |
 | 1 | Audit every surface in the simulator: what Jarvis shows, where it overlaps; screenshots | dispatched 2026-12-16 |
 | 2 | Strip Jarvis to navigation; remove lookup, price, mail and AI paths; Not a navigation command; voice commands page and docs | done 2026-12-16 (branch jarvis-strip, commit 7c676f4c; docs/worklog.md) |
-| 3 | Centred popup on all surfaces except the HUD; reworked HUD panel in place; golden images (after 2) | open |
+| 3 | Centred popup on all surfaces except the HUD; reworked HUD panel in place; golden images (after 2) | done 2026-12-16 (branch jarvis-display; see Phase 3 result) |
 | 4 | Speed: short capture, constrained recognition, measured | open |
 | 5 | Jev fan-out for paraphrases ("take me to my emails") over the navigation list | open |
+
+## Phase 3 result (2026-12-16, branch jarvis-display)
+
+- Code: one state formatter and one popup renderer in `app/src/jarvis-display.ts` (`JarvisView`, `jarvisPopupLines`,
+  `paintJarvisPopupTiles`, `jarvisPopupBacking`, `hudJarvisStateOf`); `showWakeCaption` and `clearWakeCaption` in
+  `app/src/main.ts` route every frame; the HUD rows in `app/src/hud-home/styles/jarvis-panel.ts`.
+- Popup: 276 x 96 at (150, 96). Line 1 (JARVIS and the state) sits above the tile seam at y 144 and the words below it,
+  so a transcript update rewrites the two bottom tiles only; frames are coalesced (a newer frame replaces a queued one).
+  A state too long for line 1 in the native font (French "Dites une commande") moves to line 2.
+- Native pages mount the popup (image `jarvis-pop-bg` ID 10, text `jarvis-pop` ID 11) with the standby slot when the
+  page has room for three more containers; otherwise the slot alone, which then shows one line. A pixel popup over
+  numbered rows is rebased to the clean rows when the numbers close.
+- Results: a command that opens another page shows no result (the new page replaces the popup); a command that stays
+  on the page closes the popup, unless it returns a note (`Page 5 (last page)`). The HUD still shows every result.
+- Tests: `tests/jarvis-display.test.mjs` (formatter, nine-language fit in the popup and every HUD panel, goldens per
+  HUD style x 9 states and popup goldens on a pixel list, pixel reader, Markets detail and the ? page in
+  `tests/golden/jarvis/`); native popups in `tests/ui.test.mjs`.
+- Simulator (`scripts/check-jarvis-display-simulator.mjs`): the popup on 10 surfaces and the panel on 7 HUD styles,
+  [screenshots](jarvis-display/). Mean difference between the capture before the wake and after the popup closed:
+  0.00 on the native Coding, Email, Reader and Markets lists, the native reader page, the ? page, Markets detail and
+  the Terminus list; 0.13 to 0.18 on the Coding readers (only the animated footer activity text differs; the body and
+  page counter are identical after the rebuild); 0.03 to 0.09 on the HUD styles (the iris animation).
+- Open: G2 hardware latency of the four-tile popup and of the native rebuild on close (the simulator cannot measure
+  either; earlier G2 diagnostics measured about 150 ms per tile write); the Prism dock holds only the last two or three
+  words of a long sentence; private two-band styles receive `status` and `keepEnd` but their renderers are not in
+  the public repo and were not checked.

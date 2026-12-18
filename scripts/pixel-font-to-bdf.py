@@ -536,6 +536,9 @@ def main() -> None:
         font.set_variation_by_axes([args.weight if a.axisTag == "wght" else a.defaultValue for a in axes])
         location = {"wght": args.weight}
     ascent, descent = font.getmetrics()
+    # Dogica's hhea and OS/2 tables store the descent as +100 instead of -100 (2026-12-18): FreeType then reports -1. A
+    # descent below the baseline is never negative in a BDF, so take its size.
+    descent = abs(descent)
     pad = args.ppem  # room for ink outside the advance (negative side bearings, descenders)
     records: list[str] = []
     fractional = []

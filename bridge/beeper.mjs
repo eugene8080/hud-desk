@@ -1,4 +1,5 @@
 import { readFile } from 'node:fs/promises';
+import WebSocket from 'ws';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 import { setTimeout as delay } from 'node:timers/promises';
 import { fileURLToPath } from 'node:url';
@@ -25,6 +26,19 @@ export const CHAT_SORTS = Object.freeze(['recent', 'unread']);
 // Newest first; 'unread' puts every unread chat before every read one. Array.prototype.sort is stable,
 // so two chats with the same time keep Beeper's order (the order of its pages).
 const byRecent = (a, b) => b.date - a.date;
+// Read marks (2026-12-18, read-state; Eugene: "sometimes it takes 1 or 2 times after I read a message before the
+// message goes from unread to read"). The chat list is a snapshot that a load replaces whole. POST /api/chat/read
+// patched the old row only, so a load that started before the mark (it pages Beeper for several requests), or Beeper
+// answering the next list while it still applies the receipt, brought the chat back as unread. A mark now outlives
+// the patch: a chat marked read stays read in every row built from a load that began before the mark, and for
+// READ_MARK_GRACE_MS after it, unless the chat has a message newer than the mark (row.date is its last activity).
+export const READ_MARK_GRACE_MS = 30_000;
+export function applyReadMark(row, mark, startedAt, now = Date.now()) {
+  if (!mark || !row.unread) return row;
+  if (row.date > mark) return row; // a message arrived after the mark: it is unread for real
+  if (startedAt < mark || now - mark < READ_MARK_GRACE_MS) { row.unread = false; row.unreadCount = 0; }
+  return row;
+}
 const byUnread = (a, b) => Number(b.unread) - Number(a.unread) || b.date - a.date;
 const text = value => typeof value === 'string' ? value.trim() : '';
 const date = value => Date.parse(value) || 0;
@@ -79,7 +93,7 @@ const assetURL = value => typeof value === 'string' && value.length <= 4096 &&
 // .../resources/messages/methods/send; added in Desktop API v4.2.499, 2026-01-23): a file is uploaded
 // first, POST /v1/assets/upload/base64 { content, fileName, mimeType } -> { uploadID, ..., error? }, then
 // sent with the message, POST /v1/chats/{chatID}/messages { text?, attachment: { uploadID, fileName,
-// mimeType } } -> { chatID, pendingMessageID }. One attachment per message. The bridge uploads
+// mimeType, type? } } -> { chatID, pendingMessageID }. Outgoing photos use type 'image'. The bridge uploads
 // only the types below. text/plain (2026-12-02,
 // task share-article-text): a web article too long for one message goes as a .txt file, which a phone
 // opens with its own text viewer (a .md needs a Markdown app on Android).
@@ -167,9 +181,12 @@ function permitted(method, path, body, query) {
       if (method === 'POST' && (sameKeys(body, ['attachment']) ||
           (sameKeys(body, ['text', 'attachment']) && text(body.text) && utf8Length(body.text) <= MAX_SHARE_TEXT_BYTES))) {
         const { attachment } = body;
-        if (sameKeys(attachment, ['uploadID', 'fileName', 'mimeType']) && uploadId(attachment.uploadID) &&
+        const image = sameKeys(attachment, ['uploadID', 'fileName', 'mimeType', 'type']) &&
+          attachment.type === 'image' && attachment.mimeType === 'image/png';
+        if ((sameKeys(attachment, ['uploadID', 'fileName', 'mimeType']) || image) && uploadId(attachment.uploadID) &&
             shareFileName(attachment.fileName) && SHARE_TYPES.has(attachment.mimeType)) {
-          const file = { uploadID: attachment.uploadID, fileName: attachment.fileName, mimeType: attachment.mimeType };
+          const file = { uploadID: attachment.uploadID, fileName: attachment.fileName, mimeType: attachment.mimeType,
+            ...(image && { type: 'image' }) };
           return JSON.stringify(Object.hasOwn(body, 'text') ? { text: body.text, attachment: file } : { attachment: file });
         }
       }
@@ -232,7 +249,7 @@ export function createBeeperClient(tokenFile, {
         await sleep(Math.min(3000, wait));
         continue;
       }
-      if (response.status >= 500 && (body?.replyToMessageID || body?.reactionKey)) {
+      if (response.status >= 500 && (body?.replyToMessageID || body?.reactionKey || body?.attachment?.type === 'image')) {
         throw new BeeperError('send-uncertain', 502);
       }
       throw new BeeperError(response.status === 401 || response.status === 403 ? 'beeper-auth' : 'beeper-request', 502);
@@ -412,8 +429,46 @@ export function selfChatName(row, owner) {
   return ownTitle ? owner.fullName || owner.displayText || title || undefined : undefined;
 }
 
-export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech = createChatSpeech(config.speech), ollamaTransport, imaging } = {}) {
+// These are Beeper's account and participant identities, never the chat's editable title.
+function verifiedWhatsAppSelf(item, owner) {
+  if (!owner || item.isReadOnly === true || !validId(item.id)) return false;
+  const people = selfFacts(item);
+  if (item.participants?.hasMore !== false || !people || item.participants.total !== people.length) return false;
+  const matchesOwner = p => (!!owner.id && p.id === owner.id) || (!!owner.phone && p.phone === owner.phone);
+  // Beeper can show the sender and its network identity as two participants in a single self-chat.
+  return people.length <= 2 && people.some(p => p.self) && people.some(matchesOwner) &&
+    people.every(p => p.self || matchesOwner(p));
+}
+
+export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech = createChatSpeech(config.speech), ollamaTransport, imaging,
+  openHudSocket = options => new WebSocket(ORIGIN.replace('http:', 'ws:') + '/v1/ws', options), hudNow = Date.now } = {}) {
   const request = createBeeperClient(config.tokenFile, clientOptions);
+  async function selfWhatsApp() {
+    const connected = await request('GET', '/v1/accounts');
+    if (!Array.isArray(connected)) return null;
+    const owners = new Map(connected.filter(row => row.bridge?.type === 'whatsapp' ||
+      (!row.bridge?.type && text(row.network).toLowerCase() === 'whatsapp'))
+      .map(row => [row.accountID, accountOwner(row.user)]));
+    if (!owners.size) return null;
+    const ids = new Map();
+    const cursors = new Set();
+    let cursor;
+    for (let i = 0; i < 16; i++) {
+      const page = await request('GET', '/v1/chats', { query: { cursor } });
+      if (!Array.isArray(page?.items)) return null;
+      for (const item of page.items) {
+        if (verifiedWhatsAppSelf(item, owners.get(item.accountID))) ids.set(item.id, {
+          id: item.id, limits: shareLimits({ network: 'WhatsApp', capabilities: shareCapabilities(item.capabilities) }),
+        });
+      }
+      if (ids.size > 1) return null;
+      if (page.hasMore === false) return ids.values().next().value ?? null;
+      cursor = text(page.oldestCursor);
+      if (!cursor || cursors.has(cursor)) return null;
+      cursors.add(cursor);
+    }
+    return null;
+  }
   const transcripts = new Map(), transcribing = new Map(), translations = new Map(), translating = new Map();
   // Chats whose last message batch, as the bridge last read it (opening the chat), held a PDF.
   const pdfChats = new Map();
@@ -435,7 +490,9 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
     return new Map(rows.map(row => [row.accountID, text(row.network) || text(row.bridge?.type) || 'Beeper']));
   }, refreshMs);
   let closed = false;
+  const readMarks = new Map();
   const chats = snapshot(async publish => {
+    const startedAt = Date.now();
     const rows = new Map();
     const cursors = new Set();
     let cursor;
@@ -445,7 +502,7 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
       for (const item of page.items) {
         if (!validId(item.id)) continue;
         const previewPdf = previewHasPdf(item.preview);
-        rows.set(item.id, {
+        rows.set(item.id, applyReadMark({
           id: item.id, title: text(item.title), date: date(item.lastActivity) || date(item.preview?.timestamp),
           unread: Number(item.unreadCount) > 0 || item.isMarkedUnread === true, unreadCount: unreadCount(item.unreadCount),
           pinned: item.isPinned === true,
@@ -453,7 +510,7 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
           previewPdf, capabilities: shareCapabilities(item.capabilities),
           previewText: text(item.preview?.text), previewType: text(item.preview?.type),
           people: selfFacts(item),
-        });
+        }, readMarks.get(item.id), startedAt));
       }
       if (!page.hasMore || closed) break;
       cursor = text(page.oldestCursor);
@@ -474,6 +531,56 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
     listStarted = true;
     const list = chats.refresh();
     return [...(accounts.ready ? [] : [catalog]), ...(chats.ready ? [] : [list])];
+  }
+  let hudSocket, hudConnecting = false, hudSubscribed = false, hudEvent = 1, hudSeen = 0;
+  let hudConnectAt = -Infinity, hudRefreshAt = -Infinity, hudEventDue = -Infinity;
+  async function connectHudSocket() {
+    if (closed || hudSocket || hudConnecting || hudNow() - hudConnectAt < 60_000) return;
+    hudConnecting = true;
+    hudConnectAt = hudNow();
+    try {
+      const token = text(await (clientOptions?.readToken?.() ?? readFile(config.tokenFile, 'utf8')));
+      if (closed || !token || /\s/u.test(token)) return;
+      const socket = hudSocket = openHudSocket({ headers: { authorization: `Bearer ${token}` },
+        handshakeTimeout: 3000, maxPayload: 2 * 1024 * 1024 });
+      socket.on('error', () => socket.terminate());
+      socket.once('close', () => { hudSubscribed = false; hudSocket = undefined; });
+      socket.on('message', raw => {
+        let event;
+        try { event = JSON.parse(raw.toString()); } catch { return; }
+        if (event?.type === 'ready') {
+          socket.send(JSON.stringify({ type: 'subscriptions.set', requestID: 'hud', chatIDs: ['*'] }));
+        } else if (event?.type === 'subscriptions.updated' && event.requestID === 'hud') {
+          hudSubscribed = true;
+          hudEvent++;
+        } else if (/^(?:chat|message)\.(?:upserted|deleted)$/.test(event?.type)) {
+          if (hudEvent === hudSeen) hudEventDue = hudNow() + 1000;
+          hudEvent++;
+        }
+      });
+    } catch { /* Older Desktop builds fall back to refreshes while a phone waits. */ }
+    finally { hudConnecting = false; }
+  }
+
+  async function refreshHudChats() {
+    void connectHudSocket();
+    refresh(true);
+    const now = hudNow();
+    if ((hudSeen !== hudEvent && now >= hudEventDue) || (!hudSubscribed && now - hudRefreshAt >= 10_000)) {
+      const event = hudEvent;
+      hudRefreshAt = now;
+      await before(chats.refresh(true), Date.now() + coldWaitMs);
+      if (chats.available) hudSeen = event;
+    }
+  }
+
+  async function hudRevision() {
+    await refreshHudChats();
+    if (!chats.available) return undefined;
+    const listing = chats.read();
+    if (listing.partial) return undefined;
+    return [...listing.items.values()].filter(row => row.unread)
+      .map(row => [row.id, row.date, row.title, row.unreadCount, row.previewText, row.previewType, row.account, row.network]);
   }
   const badRequest = () => new BeeperError('bad request', 400);
 
@@ -518,7 +625,7 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
   // with it), else 'too long for this chat' (413) and nothing is sent; never more than
   // MAX_SHARE_TEXT_BYTES on any chat (refused the same way, before the send id is remembered).
   const shares = new Map();
-  function share({ chatId, sendId, text: message, file = null }) {
+  function share({ chatId, sendId, text: message, file = null, verifiedLimits }) {
     if (!validId(chatId) || typeof sendId !== 'string' || !SEND_ID.test(sendId) || typeof message !== 'string' ||
         !message.isWellFormed() || (file !== null && typeof file !== 'function')) throw badRequest();
     if (utf8Length(message) > MAX_SHARE_TEXT_BYTES) throw new BeeperError('too long for this chat', 413);
@@ -532,7 +639,7 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
     const result = (async () => {
       const upload = file ? await file() : null;
       if (!upload && !text(message)) throw badRequest();
-      const limits = chatLimits(chatId);
+      const limits = verifiedLimits ?? chatLimits(chatId);
       if (utf8Length(message) > (upload ? limits.caption : limits.text)) throw new BeeperError('too long for this chat', 413);
       let attachment;
       if (upload) {
@@ -541,15 +648,20 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
         if (bytes.length > MAX_SHARE_FILE_BYTES) throw new BeeperError('file over 50 MB', 413);
         const uploaded = await request('POST', uploadPath, { body: { content: bytes.toString('base64'), fileName: name, mimeType } });
         if (!uploadId(uploaded?.uploadID) || uploaded.error) throw new BeeperError('upload-failed', 502);
-        attachment = { uploadID: uploaded.uploadID, fileName: name, mimeType };
+        attachment = { uploadID: uploaded.uploadID, fileName: name, mimeType,
+          ...(upload.asImage === true && mimeType === 'image/png' && { type: 'image' }) };
       }
       let sent;
       try {
         sent = await request('POST', messagePath(chatId), { body: attachment
           ? (text(message) ? { text: message, attachment } : { attachment }) : { text: message } });
       } catch (error) {
-        // No answer: the message may have arrived. Every other failure is Beeper's refusal.
-        if (error?.code === 'beeper-network') { uncertain = true; throw new BeeperError('delivery uncertain', 502); }
+        // A photo can have been accepted even if Beeper lost its reply or returned an invalid one.
+        if (error?.code === 'beeper-network' || error?.code === 'send-uncertain' ||
+            (attachment?.type === 'image' && error?.code === 'beeper-response')) {
+          uncertain = true;
+          throw new BeeperError('delivery uncertain', 502);
+        }
         throw error;
       }
       if (!text(sent?.pendingMessageID)) { uncertain = true; throw new BeeperError('delivery uncertain', 502); }
@@ -640,6 +752,7 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
       const start = page * size, end = start + size;
       const deadline = Date.now() + coldWaitMs;
       const waits = refresh(true);
+      if (params.get('hud') === '1') await refreshHudChats();
       const matchesNetwork = (item, catalog) => {
         const network = catalog.get(item.account) ?? item.network;
         return !networks.size || networks.has(watch ? network.toLowerCase() : network);
@@ -734,15 +847,17 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
       return answer(await pending);
     },
     // A photo or sticker for the glasses (2026-11-27): the asset from Beeper, dithered by imaging.
-    'POST /api/chat/image': async (_params, input) => {
-      const extra = Object.keys(input ?? {}).filter(key => !['chatId', 'messageId', 'view', 'region', 'negative'].includes(key));
+    'POST /api/chat/image': async (_params, input, { onImageTarget } = {}) => {
+      const extra = Object.keys(input ?? {}).filter(key =>
+        !['chatId', 'messageId', 'view', 'region', 'negative', 'expectedEngine', 'expectedModel'].includes(key));
       if (!input || extra.length || !validId(input.chatId) || !validId(input.messageId)) throw badRequest();
       if (!imaging) throw new BeeperError('images-unavailable', 503);
       const { chatId, messageId } = input;
       const view = readView(key => input[key]);
       const row = (await messages(chatId)).find(row => row.message.id === messageId);
       if (!row?.imageUrl) throw new BeeperError('image-unavailable', 404);
-      return imaging.render(`chat:${messageKey(chatId, messageId)}`, () => request('GET', assetPath, { query: { url: row.imageUrl } }), view);
+      return imaging.render(`chat:${messageKey(chatId, messageId)}`,
+        () => request('GET', assetPath, { query: { url: row.imageUrl } }), { ...view, onTarget: onImageTarget });
     },
     // Message text is translated line by line (Eugene, 2026-11-27: a translated list "lost all its
     // formatting"): lines are sent without their bullet or number, and the answer is textLines, one
@@ -810,7 +925,10 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
     // Opening a chat on the glasses marks it read in Beeper (Eugene, 2026-11-27), as Email does.
     'POST /api/chat/read': async (_params, input) => {
       if (!input || Object.keys(input).length !== 1 || !validId(input.chatId)) throw badRequest();
+      // The mark's time is taken before the call: a load that began before it must not undo it.
+      const markedAt = Date.now();
       await request('POST', readPath(input.chatId), { body: {} });
+      retain(readMarks, input.chatId, markedAt);
       // The list shows it read before the next snapshot; a failure here only waits for that refresh.
       try { const row = chats.read(undefined)?.items.get(input.chatId); if (row) { row.unread = false; row.unreadCount = 0; } } catch { /* next snapshot */ }
       return { ok: true };
@@ -865,7 +983,7 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
     catch (error) { throw error instanceof BeeperError ? error : new BeeperError('pdf-unavailable', 502); }
     return { name: row.message.pdfs[file].name, bytes };
   }
-  return { routes, features, pdf, pdfKey, share, sorts: CHAT_SORTS, translateTargets: CHAT_TRANSLATE_TARGETS, search: true, cachedChat: id => chats.read({ items: new Map() }).items.get(id),
+  return { routes, features, pdf, pdfKey, share, selfWhatsApp, sorts: CHAT_SORTS, translateTargets: CHAT_TRANSLATE_TARGETS, search: true, cachedChat: id => chats.read({ items: new Map() }).items.get(id),
     watchSpeech: speech,
     async watchReply(chatId, messageId, message) {
       if (!validId(chatId) || !validId(messageId) || !text(message)) throw badRequest();
@@ -895,5 +1013,6 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
       const { items } = await chats.fresh(3000);
       return [...items.values()].filter(row => row.unread).length;
     },
-    close: () => { closed = true; clearInterval(timer); speech.close?.(); } };
+    hudRevision,
+    close: () => { closed = true; clearInterval(timer); hudSocket?.terminate(); speech.close?.(); } };
 }

@@ -1,10 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
+import { createHash } from 'node:crypto';
 import { readFileSync } from 'node:fs';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
 import * as bridgeOrigin from '../app/src/bridge-origin.mjs';
-import { pairingCode, printPairingCode } from '../scripts/pair.mjs';
+import { pairingCode, printPairingCode, NO_ADDRESS_MESSAGE } from '../scripts/pair.mjs';
 
 function pairing(origin, fetch, relayOrigin = '') {
   const exports = {};
@@ -112,16 +113,23 @@ test('eho3 rejects invalid addresses and malformed base64url', () => {
   assert.equal(app.parseCode(code).origin, 'https://override.example');
 });
 
-test('pair prints and copies the same code with and without publicOrigin', () => {
-  for (const address of [undefined, 'http://invalid.example', publicOrigin]) {
-    const code = pairingCode({ ...fixtureSecrets, publicOrigin: address });
-    assert.equal(code, address === publicOrigin
-      ? `eho3.${Buffer.from(publicOrigin).toString('base64url')}.secret_1`
-      : 'eho1.fixture.secret_1');
-    const lines = [], clipboard = [];
-    printPairingCode(code, { print: line => lines.push(line), copy: value => clipboard.push(value) });
-    assert(lines.includes(code));
-    assert.deepEqual(clipboard, [code]);
+test('pair prints and copies an eho3 code, and never an eho1 code that has no address', () => {
+  const code = pairingCode({ ...fixtureSecrets, publicOrigin });
+  assert.equal(code, `eho3.${Buffer.from(publicOrigin).toString('base64url')}.secret_1`);
+  const lines = [], clipboard = [];
+  printPairingCode(code, { print: line => lines.push(line), copy: value => clipboard.push(value) });
+  assert(lines.includes(code));
+  assert.deepEqual(clipboard, [code]);
+  // No address (missing or unusable) and no relay: say what is missing instead of printing a code that cannot work.
+  for (const address of [undefined, 'http://invalid.example']) {
+    assert.throws(() => pairingCode({ ...fixtureSecrets, publicOrigin: address }), error => {
+      assert.equal(error.message, NO_ADDRESS_MESSAGE);
+      assert.match(error.message, /Tailscale/);
+      assert.match(error.message, /setup/);
+      assert.match(error.message, /--origin/);
+      assert.doesNotMatch(error.message, /eho1/);
+      return true;
+    });
   }
 });
 
@@ -129,4 +137,150 @@ test('a configured relay remains the fallback when there is no direct address', 
   const relay = { getRelayCode: () => 'eho2.route.key' };
   assert.equal(pairingCode({ ...fixtureSecrets, ...relay }), 'eho2.route.key');
   assert.match(pairingCode({ ...fixtureSecrets, ...relay, publicOrigin }), /^eho3\./);
+});
+
+test('parse and resolve: eho1 needs an address, eho3 and eho2 carry their own route', async () => {
+  const relayOrigin = 'https://relay.example';
+  const app = pairing('', noNetwork, relayOrigin);
+  const eho1 = app.parseCode('eho1.topic.token');
+  // eho1 carries no address: with no typed address and no build origin there is nothing to connect to.
+  assert.equal(await app.resolveBase(eho1), null);
+  assert.equal(await app.resolveBase(eho1, 'https://typed.example:8443'), 'https://typed.example:8443');
+  const eho3 = app.parseCode(`eho3.${Buffer.from(publicOrigin).toString('base64url')}.token`);
+  assert.equal(await app.resolveBase(eho3), publicOrigin);
+  const key = 'A'.repeat(42) + 'A';
+  const eho2 = app.parseCode(`eho2.${key}.${key}`);
+  assert.equal(await app.resolveBase(eho2), relayOrigin);
+});
+
+test('pairing form texts name the new codes and the plain-words fix in all nine languages', () => {
+  for (const lang of ['en', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'zh-Hans', 'zh-Hant']) {
+    const text = readFileSync(new URL(`../app/src/i18n/${lang}.ts`, import.meta.url), 'utf8');
+    const value = key => text.match(new RegExp(`^  ${key}: (.*),\s*(//.*)?$`, 'm'))?.[1] ?? '';
+    assert.match(value('noRelay'), /npm run pair/, `${lang} noRelay`);
+    assert.doesNotMatch(value('noRelay'), /origin configured/i, lang);
+    assert.match(value('badCode'), /eho2\./, `${lang} badCode`);
+    assert.match(value('badCode'), /eho3\./, `${lang} badCode`);
+    assert.doesNotMatch(value('badCode'), /eho1/, `${lang} badCode`);
+    assert.match(value('codeFormat'), /eho2\..*eho3\.|eho3\..*eho2\./, `${lang} codeFormat`);
+    assert(value('addressAdvanced').length > 5, `${lang} addressAdvanced`);
+    assert.match(value('addressNote'), /eho1/, `${lang} addressNote`);
+    assert.match(value('pairHelp'), /PowerShell/, `${lang} pairHelp`);
+    assert.match(value('pairHelp'), /npm run pair/, `${lang} pairHelp`);
+  }
+});
+
+test('the phone form shows one field by default and the bridge address under Advanced', () => {
+  const html = readFileSync(new URL('../app/index.html', import.meta.url), 'utf8');
+  const form = html.slice(html.indexOf('<form id="conn">'), html.indexOf('</form>', html.indexOf('<form id="conn">')));
+  const details = form.match(/<details class="settings-advanced" id="conn-address-advanced">([\s\S]*?)<\/details>/);
+  assert(details, 'bridge address override is a details block');
+  assert.doesNotMatch(details[0], /\sopen[\s>]/, 'folded by default');
+  assert.match(details[1], /data-i18n="addressAdvanced"/);
+  assert.match(details[1], /id="bridge-origin"/);
+  // The pairing code is the only input outside the fold.
+  assert.deepEqual([...form.replace(details[0], '').matchAll(/<input id="([^"]+)"/g)].map(m => m[1]), ['code']);
+  assert.match(form, /data-i18n="codeFormat"/);
+});
+
+// --- Address discovery, QR code, folder (pairing-ux2, 2026-12-18). All command output is invented. ---
+import { discoverOrigin, installFolder } from '../scripts/pair.mjs';
+import { encodeQr, renderQr } from '../scripts/qr-terminal.mjs';
+
+const QR_FIXTURE_HASH = 'e2254b71096d55259e245c2eaa6f3338bd8c1c93ed793fa56da96a3e35265d6c';
+const SELF = 'pc-example.tail1234.ts.net';
+const serveJson = (extra = {}) => JSON.stringify({
+  TCP: { 8443: { HTTPS: true } },
+  Web: { [`${SELF}:8443`]: { Handlers: { '/': { Proxy: 'http://127.0.0.1:8787' } } } },
+  ...extra,
+});
+const statusJson = JSON.stringify({ Self: { DNSName: `${SELF}.` } });
+const stub = (serve, status = statusJson) => args => (args[0] === 'serve' ? serve : status);
+
+test('discoverOrigin finds the HTTPS serve entry that points at the bridge port', () => {
+  assert.equal(discoverOrigin(stub(serveJson())), `https://${SELF}:8443`);
+});
+
+test('discoverOrigin works without tailscale status and takes the host from the serve entry', () => {
+  assert.equal(discoverOrigin(stub(serveJson(), null)), `https://${SELF}:8443`);
+});
+
+test('discoverOrigin ignores entries for other ports, other hosts and non-HTTPS ports', () => {
+  const other = JSON.stringify({
+    TCP: { 8443: { HTTPS: true }, 8444: {} },
+    Web: {
+      [`${SELF}:8443`]: { Handlers: { '/': { Proxy: 'http://127.0.0.1:3000' } } },
+      [`${SELF}:8444`]: { Handlers: { '/': { Proxy: 'http://127.0.0.1:8787' } } },
+      'other.tail1234.ts.net:8443': { Handlers: { '/': { Proxy: 'http://127.0.0.1:8787' } } },
+    },
+  });
+  assert.equal(discoverOrigin(stub(other)), null);
+});
+
+test('discoverOrigin returns null when tailscale is missing, fails or prints garbage', () => {
+  assert.equal(discoverOrigin(() => null), null);
+  assert.equal(discoverOrigin(stub('not json')), null);
+  assert.equal(discoverOrigin(stub('{}')), null);
+  assert.equal(discoverOrigin(stub('null')), null);
+});
+
+test('discoverOrigin prefers 8443 and reads a custom bridge port', () => {
+  const two = JSON.stringify({
+    TCP: { 8443: { HTTPS: true }, 10000: { HTTPS: true } },
+    Web: {
+      [`${SELF}:10000`]: { Handlers: { '/': { Proxy: 'http://127.0.0.1:8787' } } },
+      [`${SELF}:8443`]: { Handlers: { '/': { Proxy: 'http://localhost:8787' } } },
+    },
+  });
+  assert.equal(discoverOrigin(stub(two)), `https://${SELF}:8443`);
+  assert.equal(discoverOrigin(stub(two), 9999), null);
+});
+
+test('the no-address message says setup needs administrator and pairing does not', () => {
+  assert.match(NO_ADDRESS_MESSAGE, /Setup needs PowerShell as administrator/);
+  assert.match(NO_ADDRESS_MESSAGE, /Pairing does not need administrator/);
+});
+
+test('installFolder is the repository folder and has no trailing separator', () => {
+  const folder = installFolder(new URL('../scripts/pair.mjs', import.meta.url).href);
+  assert.ok(!/[\/]$/.test(folder));
+  assert.ok(readFileSync(new URL('../package.json', import.meta.url), 'utf8').includes('"pair:where"'));
+});
+
+test('printPairingCode prints a QR code only when asked and says how to use it', () => {
+  const code = `eho3.${Buffer.from('https://pc.example.ts.net:8443').toString('base64url')}.${'T'.repeat(43)}`;
+  const quiet = [];
+  printPairingCode(code, { print: line => quiet.push(line), copy() {} });
+  assert.ok(!quiet.some(line => /camera|Lens/.test(line)));
+  const lines = [];
+  printPairingCode(code, { print: line => lines.push(line), copy() {}, qr: true });
+  assert.ok(lines.some(line => /camera or Google Lens/.test(line)));
+  assert.match(lines.at(-1), /█|▀|▄/);
+  assert.equal(lines.filter(line => line === code).length, 1);
+});
+
+test('printPairingCode still prints the text code when the QR encoder cannot hold it', () => {
+  const lines = [];
+  printPairingCode(`eho3.${'x'.repeat(400)}`, { print: line => lines.push(line), copy() {}, qr: true });
+  assert.equal(lines.length, 3);
+  assert.ok(!lines.some(line => /camera/.test(line)));
+});
+
+test('QR encoder: fixed result for a fixed text (checked with OpenCV and the Python qrcode library, 2026-12-18)', () => {
+  // The same bytes decoded to the same text in OpenCV's QR decoder, and the matrix equals the Python qrcode result for
+  // mask 0 (version 3, level M, byte mode).
+  const rows = encodeQr('x'.repeat(40)).map(row => row.map(Number).join(''));
+  assert.equal(rows.length, 29);
+  const hash = createHash('sha256').update(rows.join('\n')).digest('hex');
+  assert.equal(hash, QR_FIXTURE_HASH);
+});
+
+test('QR encoder: sizes follow the text length and bad input is rejected', () => {
+  assert.equal(encodeQr('HELLO').length, 21);
+  assert.equal(encodeQr('x'.repeat(120)).length, 45);
+  assert.equal(encodeQr('x'.repeat(213)).length, 57);
+  assert.throws(() => encodeQr('x'.repeat(214)), RangeError);
+  assert.throws(() => encodeQr(''), TypeError);
+  const lines = renderQr(encodeQr('HELLO')).split('\n');
+  assert.equal(lines.length, Math.ceil((21 + 8) / 2));
 });

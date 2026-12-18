@@ -758,6 +758,12 @@ function drawBarChart(s: Surface, chart: BarChartModel, plan: Plan, ink: Inks) {
   const zero = y(0);
   const yTicks = axis.values.map(v => ({ y: y(v), text: axisNumber(v, axis.step) }));
   for (const tick of yTicks) if (Math.abs(tick.y - zero) > 1) s.rect(plotLeft, tick.y, plotRight - plotLeft, 1, ink.rule);
+  // FY | LTM divider: a dotted hairline in the half-slot gap before the LTM bar (same rule as the phone and the A4 share).
+  const firstLtm = chart.points.findIndex(p => p.kind === 'ltm');
+  if (firstLtm > 0) {
+    const dx = Math.round(plotLeft + slot * (firstLtm + 0.25));
+    for (let dy = Math.round(scaleTop); dy < axisBottom; dy += 4) s.rect(dx, dy, 1, 2, ink.rule);
+  }
   chart.points.forEach((p, i) => {
     const x = Math.round(centre(i) - barW / 2);
     const top = Math.min(y(p.value), zero), height = Math.max(1, Math.abs(y(p.value) - zero));

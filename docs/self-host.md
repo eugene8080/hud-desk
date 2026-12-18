@@ -1,6 +1,6 @@
 # Self-host HUD Desk
 
-Updated: 2026-12-04
+Updated: 2026-12-18
 
 The Node bridge and your agents run on your PC. The HUD Desk app runs inside
 Even Realities on your phone and displays sessions on your G2. Tailscale Serve
@@ -40,8 +40,53 @@ when you sign in to Windows.
    Leave **Bridge address** blank to use it, then tap **Save**.
 
 The pairing code grants access to your bridge. Keep it private. To show it
-again, run `npm run pair` in the clone. Your PC must be awake and signed in
-when you use HUD Desk.
+again, open **HUD Desk - pairing code** from the Start menu (setup also puts it
+on the Desktop). It opens a normal PowerShell window (not as administrator) in
+the right folder, runs `npm run pair`, copies the code to the PC clipboard and
+prints a QR code. Point the phone camera or Google Lens at the QR code and copy
+the text it reads into HUD Desk's **Pairing code** field. Your PC must be awake
+and signed in when you use HUD Desk.
+
+Which step needs which window: **setup** installs programs, so it runs in
+PowerShell as administrator. **Pairing** only reads a file, so it runs in a
+normal window.
+
+## Pairing troubleshooting
+
+- **Which folder?** You do not need it: use the **HUD Desk - pairing code**
+  shortcut. The manual way: the clone is named `hud-desk`, and there is no fixed
+  install folder (setup clones it into the folder you ran the setup command
+  from). From inside it, `npm run pair:where` prints its full path. If you have
+  lost it, run `(Get-ScheduledTask 'HUD Desk Bridge').Actions.WorkingDirectory`
+  in PowerShell (the startup task starts the bridge from that folder); it
+  prints the path. Then `cd "<that path>"` and `npm run pair`.
+- **No shortcut, or `npm run pair` says there is no address.** `npm run pair`
+  asks Tailscale (`tailscale serve status --json`) when the saved address is
+  missing. If an HTTPS Tailscale Serve entry points at the bridge (port 8787) it
+  uses that address and saves it as `publicOrigin` in `bridge/config.local.json`.
+  If Tailscale is off or serves nothing, it prints what to do: turn on Tailscale
+  on the PC and phone, run setup again (as administrator), or pass
+  `--origin https://<pc>.<tailnet>.ts.net:8443`.
+- **No QR code shown.** It is only printed in a terminal window (not when the
+  output is redirected) and not with `npm run pair -- --no-qr`. The text code
+  above it still works.
+- **One field.** Paste the code into **Pairing code** and save. The code (it
+  starts with `eho3.` or `eho2.`) carries the PC's address or route. **Bridge
+  address** sits under **Advanced: bridge address override** and is only for
+  an older `eho1.` code or a different address. `npm run pair` no longer
+  prints an `eho1.` code: with no saved address and no relay it prints what
+  is missing (run setup again so Tailscale Serve and the address are set, or
+  pass `--origin https://<pc>.<tailnet>.ts.net:8443`).
+- **"This code is from an older bridge".** The saved code is an `eho1.` code
+  with no address. Run `npm run pair` again and paste the new code.
+- **A code is already in the field on an account that never paired.** Expected
+  on a phone where HUD Desk was paired under another Even account. HUD Desk
+  stores the code with the Even SDK's `setLocalStorage` / `getLocalStorage`
+  (`app/src/main.ts`, `pairingStore`). That call takes only a key and a value,
+  with no account argument, and the Even app runs the page in one WebView per
+  phone and app id (`com.eugene8080.huddesk`). Nothing in HUD Desk keys the
+  code by Even account, so the saved code shows for every account on that
+  phone. Replace it by pasting a new code, or clear the field and save.
 
 ## Update the bridge
 

@@ -145,11 +145,11 @@ Value formats: durations `45M`, `3H12`, `2D12`; percentages `42%` (`42` inside r
   `weight` per slot, 0 = global). Widths come from each font's own advance table (kerning off), so a layout
   measures the same in the browser and in the Node test. A value too wide for its ring or tape shrinks (to 70 %)
   before it is clipped.
-- **Pixel fonts**: HUD Desk's own 17, the ones the glasses' small-text pages use (Scientifica 5x11, GohuFont 6x11,
-  Terminus 6x12, Misc Fixed 6x13 and 7x14, Departure 7x14, UW ttyp0 8x15, Blex, Helvetica 14 and 17, Galmuri11
-  and 14, Ark Pixel 16, Roboto, Cronyx 17, MS Sans Serif 20, Sony 8x16), copied from `app/src/fonts/`. Ids:
-  `scientifica`, `gohu`, `terminus`, `fixed`, `departure`, `fixed14`, `ttyp15`, `blex14`, `helv14`, `galmuri11`,
-  `ark16`, `roboto14`, `cronyx17`, `mssans20`, `helv17`, `sony16`, `galmuri14`. Drawn pixel for pixel at
+- **Pixel fonts**: HUD Desk's own 18, the ones the glasses' small-text pages use (Scientifica 5x11, GohuFont 6x11,
+  Terminus 6x12, Misc Fixed 6x13 and 7x14, Departure 7x14, UW ttyp0 8x15, Blex, Dogi 8x8 and Dogi Pixel (Dogica by Roberto Mocci, SIL OFL 1.1), Helvetica 14 and 17, Galmuri11
+  and 14, Ark Pixel 16, Roboto, Cronyx 17, MS Sans Serif 20), copied from `app/src/fonts/`. Ids:
+  `scientifica`, `gohu`, `terminus`, `fixed`, `departure`, `fixed14`, `ttyp15`, `dogipixel`, `dogi`, `blex14`, `helv14`, `galmuri11`,
+  `ark16`, `roboto14`, `cronyx17`, `mssans20`, `helv17`, `galmuri14` (a saved `sony16`, removed 2026-12-18, draws as `helv17`). Drawn pixel for pixel at
   whole-number sizes (a 2.5x text size draws 3x). The glasses' native firmware font is not offered: no glyph data
   for it exists outside the glasses, and the HUD home is one drawn image.
 - `global.font` is the value font, `global.labelFont` the font of labels and scale numbers; each slot can override
@@ -430,12 +430,23 @@ A design that names another outline font draws that slot in the renderer's fallb
 | `time` (`time.clock`) | The phone's clock and zone | Drawn every minute; no read |
 | `nyse` (`market.open` NYSE), `hkex` (`market.close` HKEX) | `app/src/hud-home/exchanges.ts`: regular sessions in the exchange's own IANA zone (daylight saving from the zone), weekends, the HKEX / SSE / TSE lunch breaks (the HKEX morning counts to 12:00), and a 2026-2027 holiday table with half days for NYSE/Nasdaq and HKEX only. The other eight exchanges of the catalogue know weekends and sessions only. No pre-market or auctions. | Drawn every minute |
 | `spx` `ndx` `hsi` (`index.move`), `nvda` `tcnt` (`ticker.price`), `nvdac` `tcntc` (`ticker.change`) | The Markets module's selected source through its own readers and saved-first caches (`markets-desk` `quotesFor`): Bloomberg `SPX Index`, `NDX Index`, `HSI Index`, `NVDA US Equity`, `700 HK Equity` (one detail read each, through the bridge); FMP and Twelve Data + FMP `^GSPC`, `^NDX`, `^HSI`, `NVDA`, `0700.HK`; Twelve Data `SPX`, `NDX`, `HSI`, `NVDA`, `700:HKEX`. Demo mode: invented values. | Per symbol at most every 5 minutes (FMP alone: every 15) and only while its exchange is open, plus one read after each close; none while the source's daily credits are 80 % used or its daily limit is reached. A day of minute ticks reads a US symbol at most 80 times. |
-| `msgs` (`feed.messages`) | The Messaging module's chat list (its network filter), the 4 newest unread chats; for each, the newest message not from you (`sender: text`), fetched again only when that chat's newest message changes. The title count is the list's unread count. | Every 60 s |
-| `feed.codingMessages` | Default Coding list in every style. `GET /api/hud/coding-messages` uses the pairing token and private-host gate (capability `hudCodingMessages`). It returns up to six latest agent-message previews from recent Coding sessions in the Coding list's activity order. The bridge caches the list for 30 s and reuses previews for unchanged sessions. Saved choices of `feed.coding` still show Coding alerts. | Every 60 s when shown |
+| `msgs` (`feed.messages`, `messages.unread`) | The Messaging module's filtered chat list. The title and count use the list's unread count. The newest incoming message for each shown chat is read again when the chat's activity time changes. | Beeper events trigger a list refresh on the PC. The HUD reads after the bridge detects a change. |
+| `feed.codingMessages`, `feed.coding`, `coding.waiting`, `coding.done` | `GET /api/hud/coding-messages` provides recent-session previews for the visible rows and reuses previews for unchanged sessions. The alerts and counts use the Coding list's waiting and finished states. | When the bridge's Coding snapshot changes. |
+| `mail.unread` | The Email module's mailbox and label selection. | When the bridge's cached Email data changes. Mail arrival still depends on the bridge's configured Gmail or IMAP refresh interval. |
 | `agenda` (`feed.agenda`) | New bridge route `GET /api/hud/agenda?zone=&count=` (`bridge/hud.mjs`, behind the pairing token and the private-host gate, capability `hudAgenda`): today's next timed events in the phone's zone from the calendars AI Chat reads; title, start and end only. | Every 5 minutes |
 | `spxarc` (`claude.5h`) | `GET /api/usage` (the Coding Usage page's source): `claude.session.usedPercent` | Every 2 minutes |
 | `modules` | The offered modules and the ball | On every change |
 
+- While the HUD is mounted, the glasses are active and the phone page is visible, one paired, private
+  `GET /api/hud/changes` waits up to 60 seconds for changes to the shown lists and counts. The bridge checks the
+  source revisions about every four seconds while a phone waits. Beeper groups events for one second before
+  refreshing its list. Older Beeper versions fall back to refreshing that list about every ten seconds while a
+  phone waits. The phone reads only the sources whose revisions changed. When the wait is unavailable, including
+  over the public relay, the phone reads those sources every 10 seconds in foreground. A mounted but inactive HUD
+  uses the minute cadence. Leaving the HUD stops its reads.
+- The phone groups list changes within one second before painting. It sends only changed mounted tiles and shares
+  the write queue with Jarvis so the clock and changed lists get turns during the idle animation. The clock has
+  its own minute timer and starts no bridge request for the time itself.
 - **No data:** a symbol the source cannot give, and every bridge-only slot (messages, agenda, Claude usage) when
   the bridge is not connected (offline, not paired), draw at a dim level (40 % of the slot's brightness) with the
   renderer's `--`. The clock, the countdowns and phone-source markets work without a PC.
@@ -445,6 +456,19 @@ A design that names another outline font draws that slot in the renderer's fallb
   countdowns keep their real exchanges. Outside Demo mode nothing is mapped.
 
 ### Complications: what each slot shows (Settings > HUD home)
+
+- **Chat/Code names** defaults to **Full**. **Initials** uses the first letters of the first two words, or the
+  first two letters of a single word. Spaces, hyphens, underscores, dots and camel-case boundaries split
+  words. Emoji and symbols do not count as letters. Names beginning with Chinese, Japanese or Korean letters
+  keep up to two characters from those scripts (for example `山田太郎` becomes `山田`). This changes the HUD
+  preview lists only. Messaging and Coding pages keep their own labels.
+- **Code label** defaults to **Workspace**. Orca previews use the worktree's display name for child worktrees
+  and the workspace name otherwise. Plain Claude Code and Codex sessions discovered outside Orca use the
+  project folder name (the Git worktree folder for linked checkouts, the Git root for normal checkouts, or the
+  session's working folder outside Git). **Session** shows the title used in the Coding page, falling back to
+  Workspace for previews from older bridges or sessions without a title. Identical label and text pairs
+  appear once. When separate previews share a label, a number before later labels stays visible when the
+  renderer clips long names.
 
 Added 2026-12-11 (worker hud-complications, NOT merged), after Eugene's G2 check of 1.0.275: "when I go to settings
 there's no way to change these complications. I want to be able to swap the stocks or change the stock exchange",
@@ -470,7 +494,7 @@ and "we should always be able to select standard things no matter the style we c
   | Batteries | glasses, phone | SDK device status (the glasses status line's); `navigator.getBattery` (greyed where the WebView lacks it) |
   | Securities | price, change, index move, open / close countdown | the Markets source (`markets-desk` `quotesFor`), the exchange calendar |
   | LLM usage | Claude 5-hour, weekly, Fable; Codex 5-hour, weekly; Cursor plan, Auto (bridge group 'Cursor Models'), API ('Other Models'); Antigravity Gemini 5-hour, weekly, Claude + GPT weekly | `/api/usage` (the Coding Usage page's), every 2 min |
-  | Counts | unread Messaging, unread Email, Coding sessions waiting for you | chat list, the Email module's filter, Orca rows with `needsYouAt`; every 60 s |
+  | Counts | unread Messaging, unread Email, Coding sessions waiting for you | chat list, the Email module's filter, Orca rows with `needsYouAt`; the live refresh rules above apply |
 
   Only what the shown slots need is read (`designNeeds`). Usage meters show the percentage and reset interval.
   Coding Usage shows the exact reset time. The interval labels follow the bridge windows documented in
@@ -635,6 +659,36 @@ underscores. `strings` maps language tags to translations, with English fallback
 The same contract supplies optional Jarvis rendering, separate image bands, and
 HUD motion support. The generic calibration probe remains available in Diagnostics
 in builds without a private motion style.
+
+### Phone extras
+
+The same ignored folder can hold phone extras: top-level `*.extra.ts` files whose default
+export satisfies `PhoneExtra` from `app/src/phone-extras.ts` (2026-12-16). The public app
+has no extra and no markup for one. `main.ts` calls `entitled(unlockedPremiumIds)` with
+the premium style IDs the licence unlocks (empty without a licence), mounts an extra the
+first time it is entitled, and then switches it on or off with each licence change. A
+mounted extra adds its own markup, styles and strings (never the public `data-i18n`),
+hides all of it when switched off, and hears `relabel()` on a language change. It gets no
+power level hooks: since 2026-12-18 a power level that runs on the glasses shows on the
+glasses only, and `main.ts` forwards nothing of it. Each call is guarded, so a failing
+extra logs one line and the app goes on. `HUD_PRIVATE_STYLES=0` removes this glob too.
+
+The host also offers `photos.camera()` and `photos.album()` (2026-12-17): one photo through
+the Even app's own camera or album UI (SDK `captureImageFromCamera` / `pickImageFromAlbum`),
+as base64, or null when the user cancels or refuses. Call them only from a user tap. They
+throw where the host has no such call (a browser preview), so an extra keeps a file input
+as its fallback. `app/app.json` declares the `camera` and `album` permissions for them, in
+public builds too (one manifest for both builds); their descriptions name no extra.
+
+The host also offers three calls for an extra's own power level run (2026-12-18):
+`nextReading()` is the glasses' own reading function (`nextPowerLevelReading`), so the saved
+prime (seven taps on the version) gives the maximum once on either path; `sound.unlock()`
+resumes the shared audio context (call it inside the tap) and `sound.play()` resolves true
+only when the sound started; `chat.offered()` and `chat.picker(png, name, done, close)` give
+the phone's own chat picker, review and Send for one PNG (the bridge's `POST
+/api/chat/share-image`, `image/png`, up to 8 MB; offered when the bridge has Messaging).
+The shared context is also resumed at every touch and every return to the page
+(`main.ts`), because Android suspends it while the Even app shows its camera.
 
 `npm run beta:update -- "What changed"` uses the installed style library by default.
 For a store package from a checkout with the library linked, set

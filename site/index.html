@@ -36,6 +36,7 @@
       <a href="#features">Features</a>
       <a href="#your-data">Your data</a>
       <a href="#setup">Set up</a>
+      <a href="changelog.html">Changelog</a>
       <a href="privacy.html">Privacy</a>
       <a href="https://github.com/eugene8080/hud-desk">GitHub</a>
     </nav>
@@ -503,7 +504,8 @@
       </li>
       <li>
         <h3>Pair HUD Desk</h3>
-        <p>In the Even Realities app, install HUD Desk from <a href="https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass">Even Hub</a>, open it, tap the connection bar and paste the pairing code. The code gives access to your bridge: keep it private. <code>npm run pair</code> in the folder shows it again.</p>
+        <p>In the Even Realities app, install HUD Desk from <a href="https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass">Even Hub</a>, open it, tap the connection bar and paste the pairing code. The code gives access to your bridge: keep it private. One field is enough: the code carries your PC's address.</p>
+        <p class="note">To show the code again: on your PC open <strong>HUD Desk - pairing code</strong> from the Start menu (setup also puts it on the Desktop). It opens a normal PowerShell window (not as administrator), prints the code and a QR code, and copies the code to the clipboard. To get the code onto the phone, point the phone camera or Google Lens at the QR code and copy the text it reads. By hand instead: open PowerShell, go to the <code>hud-desk</code> folder that setup created (<code>npm run pair:where</code> prints it from inside that folder; if you have lost it, <code>(Get-ScheduledTask 'HUD Desk Bridge').Actions.WorkingDirectory</code> prints it), run <code>cd "&lt;that path&gt;"</code> and <code>npm run pair</code>. A valid code starts with <code>eho2.</code> or <code>eho3.</code>. Setup itself needs PowerShell as administrator; pairing does not.</p>
       </li>
       <li>
         <h3>Add what you use</h3>
@@ -710,6 +712,7 @@
     </div>
     <div>
       <p><a href="privacy.html">Privacy policy and terms</a></p>
+      <p><a href="changelog.html">Changelog: what's new in each version</a></p>
       <p><a href="https://github.com/eugene8080/hud-desk">Source on GitHub</a>, <a href="https://github.com/eugene8080/hud-desk/blob/main/LICENSE">MIT License</a></p>
       <p>Fork of <a href="https://github.com/2ero20ne/orca-glass">2ero20ne/orca-glass</a></p>
       <p><a href="https://github.com/eugene8080/hud-desk/issues/new/choose">Report a bug</a> · <a href="https://github.com/eugene8080/hud-desk/issues/new/choose">Suggest a feature</a></p>

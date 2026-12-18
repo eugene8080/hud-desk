@@ -153,28 +153,11 @@ test('every ticker opens on the intraday chart, or one line when that series is 
   assert.deepEqual([...missing[0].lines], ['Intraday unavailable: no data']);
   assert.equal(missing[1].kind, 'overview');
   assert.ok(fine.fontHeight('scientifica') < fine.fontHeight('terminus'));
-  assert.ok(fine.fontHeight('scientifica') <= Math.min(...fine.FINE_FONTS.map(font => fine.fontHeight(font))));
-});
-
-test('the phone company panel jumps to the first available chart', () => {
+  // Dogi and Dogi Pixel (8 px lines) are shorter, but the chart labels never use them: Scientifica is the axis font.
+  assert.ok(fine.fontHeight('scientifica') <= Math.min(...fine.FINE_FONTS.filter(font => !font.startsWith('dogi')).map(font => fine.fontHeight(font))));
   const { document } = parseHTML('<html><body></body></html>');
-  const panel = phoneCompany.renderCompanyPanel(document, largeCompany(), 'bloomberg');
-  const first = panel.querySelector('.cv-chart');
-  let focused = false, scrolled = false;
-  first.focus = () => { focused = true; };
-  first.scrollIntoView = options => { scrolled = options.block === 'start'; };
-  assert.equal(panel.firstElementChild.textContent, 'Charts');
-  panel.firstElementChild.dispatchEvent(new document.defaultView.Event('click'));
-  assert.equal(focused && scrolled, true);
-  const series = demo.demoIntraday('FBKM US Equity', Date.parse('2026-12-10T21:00:00Z'));
-  const charted = phoneCompany.renderCompanyPanel(document, largeCompany(), 'demo', 320, Date.now(), { intraday: series });
-  assert.ok(charted.children[1].classList.contains('cv-intraday'), 'the session chart is the first section');
-  let jumped = false;
-  const lead = charted.querySelector('.cv-intraday');
-  lead.focus = () => { jumped = true; };
-  lead.scrollIntoView = () => {};
-  charted.firstElementChild.dispatchEvent(new document.defaultView.Event('click'));
-  assert.equal(jumped, true, 'Charts jumps to the session chart when it is present');
+  const phone = phoneCompany.renderCompanyPanel(document, view, 'demo', 320, Date.now(), { intraday: series });
+  assert.ok(phone.firstElementChild.classList.contains('cv-intraday'), 'the session chart is the first phone section');
 });
 
 test('synthetic index intraday fits every font and locale, with a previous-close line on the phone', () => {
@@ -724,10 +707,10 @@ test('terms line: one note at the foot of Settings > Markets in all nine languag
     assert.equal(document.getElementById('markets-terms'), null);
     const terms = document.getElementById('markets-own-keys');
     assert.equal(terms.textContent, i18n.t('marketsOwnKeysNote'));
-    const links = [...terms.querySelectorAll('a')];
-    assert.deepEqual(links.map(link => link.getAttribute('href')), ['https://twelvedata.com/terms', 'https://site.financialmodelingprep.com/terms-of-service']);
+    const links = [...terms.querySelectorAll('button[data-external-url]')];
+    assert.deepEqual(links.map(link => link.dataset.externalUrl), ['https://twelvedata.com/terms', 'https://site.financialmodelingprep.com/terms-of-service']);
     assert.deepEqual(links.map(link => link.textContent), [i18n.t('marketsTwelveTermsLink'), i18n.t('marketsFmpTermsLink')]);
-    assert.ok(links.every(link => link.getAttribute('rel') === 'noreferrer'));
+    assert.ok(links.every(link => link.type === 'button'));
     // The note's text size is --s1 (12 px); the card's inner width at 360 px is 312 px. No word is wider (nothing
     // overflows), and the sentence wraps to the rows below, as every note on the card does.
     const sentence = i18n.t('marketsOwnKeysNote');

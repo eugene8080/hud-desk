@@ -167,6 +167,7 @@ function fakeModel(answers, readout = 'Title: Monthly Widget Orders, 2031') {
   const calls = [];
   let gate = null, open = 0, mostOpen = 0;
   const transport = async (url, init) => {
+    if (url.endsWith('/api/tags')) return Response.json({ models: [] });
     const body = JSON.parse(init.body);
     if (url.endsWith('/api/show')) return new Response(JSON.stringify({ capabilities: ['completion', 'vision'] }));
     const call = { ...body, aborted: false };
@@ -421,5 +422,5 @@ test('imaging: the 1.0.96 box call: unusable boxes are asked once more in plain 
   assert.equal(photo.calls.length, 1);
   // No vision model: AI Labels is unavailable, as AI Readout is.
   const blind = createImaging({ transport: fakeModel([]).transport, codec });
-  await assert.rejects(blind.render('chat:4', async () => chartBytes('bar-groups'), { view: 'labels' }), { message: 'read-unavailable' });
+  await assert.rejects(blind.render('chat:4', async () => chartBytes('bar-groups'), { view: 'labels' }), { message: 'ollama-no-vision' });
 });

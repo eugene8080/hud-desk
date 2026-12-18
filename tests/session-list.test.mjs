@@ -19,6 +19,13 @@ test('native session rows retain provider and handle within byte budget', () => 
   }
   assert.match(result.sessionRow('Working', 'terminal', 'cursor', ''), /^\* /);
   assert.match(result.sessionRow('Read', 'terminal', 'cursor', '-'), /^- /);
+  const ideRow = result.sessionRow('An editor session '.repeat(8), 'terminal-e4c9a8', 'claude', '-', '', '', 'ide');
+  assert.match(ideRow, /e4c9a8 \[Claude IDE\]$/);
+  assert.ok(new TextEncoder().encode(ideRow).length <= 48);
+  assert.equal(result.sessionAgentFit('example', 'claude', 'fixture', 'ide').keep, 'Claude IDE');
+  for (const lang of ['en', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'zh-Hans', 'zh-Hant']) {
+    assert.match(i18n.dictionaryFor(lang).closeClaudePanel, /Claude/);
+  }
 });
 
 // 2026-11-30: until 1.0.115 only a saved 'ja' gave Japanese and everything else English. Now a saved

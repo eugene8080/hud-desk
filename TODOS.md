@@ -1,17 +1,65 @@
 # Orca Glass TODOs
-Updated: 2026-12-15
+Updated: 2026-12-18
 
-Current beta: **1.0.364**. Public: **1.0.300** (published on Even Hub 2026-12-15; GitHub release
+Current beta: **1.0.429** (HUD Desk and HUD Desk+, bridge 1.0.425). Public: **1.0.300** (published on Even Hub 2026-12-15; GitHub release
 v1.0.300).
 Betas upload automatically after the tests and the build (release policy in CLAUDE.md, since 2026-11-10).
 Closed and superseded items, with the reason each closed: [history](docs/todo-history.md).
 
 ## Open work
 
+- [ ] **Coordinator handover, open items (2026-12-18 UTC).** Session ended for context size; facts in docs/worklog.md.
+  1. HUD Desk+ (com.eugene8080.huddeskplus): PAYMENT MODEL = "pay while you support" (Eugene, 2026-12-18, after the
+     removed-tester test showed a removed tester cannot open HUD Desk+ at all the next day; option 3 "keep what you have"
+     is CANCELLED). Active membership ($5/mo or $50/yr on Buy Me a Coffee) = tester; when it ends, `npm run plus:testers`
+     removes the tester and they fall back to the free HUD Desk. Eugene: edit the BMC membership description that still
+     promises keeping what you have.
+  2. Buy Me a Coffee: page live (buymeacoffee.com/quietsignal.apps, Stripe payouts connected 2026-12-18, Individual, HK;
+     tier "HUD Desk+ Supporter" $5/mo $50/yr being created; welcome note asks for the Even account email). Page URL -> BMC_URL (app/src/support-links.ts), BMC API token in Windows Credential
+     Manager for `npm run plus:testers` (dry run first). He forwards quietsignal mail to his personal Gmail himself.
+  3. Feedback form: Eugene makes a Google Form in the quietsignal account; set FEEDBACK_FORM_URL and map the prefill
+     parameters in docs/feedback.md to the form's entry ids.
+  4. DONE 2026-12-18: 550d6515 merged (adapted, share-diff), then the 9 pt print scale (print-type, beta 1.0.425).
+     Empty folders links-help, markets-store and share-analysis still on disk (locked); remove later.
+  5. FMP affiliate (2026-12-18): FMP agreed commission, a user discount, a coupon code and a quarterly audit; KYC and
+     a call pending, then the agreement, then FMP sends the affiliate link and coupon code. FMP asks for a credit: a small
+     "Data powered by FMP" label on the glasses and the affiliate link on the phone's Get your key button (BUILT: glasses credit in beta 1.0.422). Eugene's reply sent 2026-12-18 (password via WhatsApp, call booked, credit agreed, asked whether
+     coupon sales count across browsers, a soft ask for a small free-plan perk). CALL 2026-12-19 00:27 HKT (record: %OneDrive%\Documents Personal\HUD Desk exports\FMP\): flat 20% off
+     every paid plan (e.g. 29 and 69 USD/mo); the coupon is ONLY inside the affiliate link, there is NO code to type at
+     checkout, so users must open our link (copy into Chrome is fine); no cookie window. Free tier: they said 150 calls on
+     the call, their email says 250/day: unconfirmed. No extra perk (Eugene dropped it). FMP follows up by email.
+     App wording with the link (reward + ask): 'Get 20% off any FMP plan with HUD Desk's link. Signing up through it also
+     supports HUD Desk, which is free and open source. (Affiliate link)' and 'Open it in your browser: the discount only
+     applies through this link.' Same message on the site, video descriptions and socials. When the link arrives: set FMP_SIGNUP_URL,
+     run npm run site:redirects, edit site/index.html's FMP link, release. Public Even Hub publishing waits for it.
+     Chesly: reply sent 2026-12-18 (complimentary plan to the supporters' address, discount code, event stream, testers
+     offer, privacy wording check, company details). Chesly: Nino 2026-12-18: Starter free to June 2027 on the supporters' account, code HUDDESK (in the app since 1.0.423).
+     Live check PASSED 2026-12-18 (throwaway Gmail via app password + Discord; fixes 1.0.426-1.0.429 confirmed).
+     Revoke the test app password when done. FMP call: Sat 19 Dec 00:30 HKT (18 Dec 16:30 UTC).
+  6. Phone checks 2026-12-18 (Eugene): CONFIRMED share (Markets), HUD names/initials, phone extra pinch and bottom bar,
+     Markets cache second-open speed, Hey Jarvis mishearing (works well). WhatsApp images CHECKED: 3 A4 pages arrive in
+     order with the caption on page 1; Beeper stacks them, WhatsApp shows 3 separate images (WhatsApp groups only 4+
+     photos; not ours to change). Still open: Gmail table alignment, colour themes, money links.
+  8. Reddit promise (2026-12-18): Eugene told the user who asked for Claude Code extension side-panel sessions that it
+     ships in HUD Desk 1.0.430 and that he will reply in that thread when it is public. When the next public Even
+     Hub release (1.0.430 or newer) is live, remind Eugene to reply there (update HUD Desk and the PC bridge).
+  7. Open decisions he raised: Report a bug via GitHub copy vs form; the 'power level' public G2 easter egg may move to the
+     private repo (not asked yet); optional history purge of old 'power level' changelog text (needs his go).
+
 - [ ] **Glasses screen timeout wake sources (2026-12-16).** Consider opt-in wake for selected background events
   such as Coding approvals or new messages. Head-tilt wake via the IMU is also open.
 
 ### High priority
+
+- [ ] **Replace the Hey Jarvis wake word before the public release (Eugene, 2026-12-18).** Why: the openWakeWord
+  hey_jarvis weights are CC BY-NC-SA 4.0 (non-commercial; HUD Desk+ is paid) and JARVIS is a Marvel trademark for
+  voice-assistant software. Plan: train our own model with openWakeWord's Apache-2.0 training tools (synthetic voices +
+  negative audio on the PC GPU; Eugene optionally records 20-50 samples), quick trademark check of the chosen name,
+  new default everywhere, Hey Jarvis removed from app and store text. Power users may load their own wake-word model
+  file in Settings (HUD Desk never ships hey_jarvis). The assistant's name is ONE setting used in every UI string
+  (popup header, Settings, help, voice page, phrases 'Hey <name>'), capped in length (about 12 characters) and
+  truncated with an ellipsis where it does not fit. Waiting on Eugene: the name (offered Halden, Orrin, Vesper, Desk,
+  Quillon; avoid 'HUD').
 
 - [ ] **Hey Jarvis Understanding and stock lookup (2026-12-15).** Check loose commands, numbered confirmation and
   spoken ticker lookup on the paired G2 after integration. The OpenRouter phone provider needs a user key for a live
@@ -24,7 +72,7 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
 - [ ] **Promo videos for public 1.0.300 (Eugene, 2026-12-15).** Tour (16:9) and Short (9:16) of HUD home and
   Markets, captured from tag v1.0.300 with Demo data; worker video-300g (Gemini). Then Eugene uploads to
   YouTube. Goal: traffic for the Finance entry and FMP sign-ups. Tour PUBLISHED 2026-12-15 with description:
-  https://youtu.be/UrxNhBCVZ6w (not promoted yet). Short: open.
+  https://youtu.be/UrxNhBCVZ6w, posted on Reddit by Eugene. Short: NOT needed (Eugene, 2026-12-18).
 
 - [ ] **Hey Even read-only pilot (2026-12-14).** After integration, check Custom Agent Save, summaries,
   a follow-up, revocation and switching back to Even Agent on the paired phone and G2. See docs/even-agent.md.

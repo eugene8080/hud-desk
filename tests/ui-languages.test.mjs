@@ -708,6 +708,7 @@ test('pixel-drawn strings in every language draw from the pixel fonts, without t
   const readerKeys = ['statusWaiting', 'statusAttention', 'statusUnknown', 'workingWords', 'hintTap', 'hintTapShort', 'hintTapTiny',
     'hintReadOnly', 'hintChoices', 'hintChoicesShort', 'refreshing', 'imageViewFit', 'imageViewZoom', 'imageViewRead', 'imageViewLabels',
     'imageLoading', 'imageFailed', 'imageNeedsFfmpeg', 'imageLabelsNone', 'imageLabelling', 'imageReading', 'imageReadingPending', 'imageReadUnavailable',
+    'imageReadNoVision', 'imageReadOllamaUnavailable', 'imageReadOllamaTimeout',
     'mailFrom', 'mailDate', 'mailSubject', 'chatSender', 'chatTranscribing', 'chatNotTranscribed', 'chatEmpty', 'findPrompt', 'findFound',
     'findNone', 'composeSent', 'sentDone', 'mailArchived', 'mailTrashed', 'mailMarkedUnread', 'mailMarkedRead', 'mailStarred',
     'mailUnstarred', 'mailUndone', 'mailNothingToUndo', 'mailActionFailed', 'conversationHistory', 'terminalOnly', 'noOlderOutput',

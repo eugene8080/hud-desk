@@ -219,6 +219,14 @@ export function demoCall(lang: Lang, method: string, path: string, body: unknown
     if (answer !== undefined) return answer;
   }
   switch (`${method} ${pathname}`) {
+    case 'GET /api/markets/share': return { whatsapp: true, print: true, accounts: [
+      { id: 'personal', address: 'personal@example.test' }, { id: 'work', address: 'work@example.test' },
+    ] };
+    case 'POST /api/markets/share':
+      // Demo simulates both destinations in-app. It never sends an email or WhatsApp message.
+      if (['pdf', 'images', 'text'].includes(String(b.format)) && b.report &&
+          (b.target === 'whatsapp' || b.target === 'email' && ['personal', 'work'].includes(String(b.account)))) return { ok: true };
+      throw new Error('bad request');
     case 'GET /api/capabilities':
       return { voice: true, modules: ['coding', 'email', 'chat', 'reader', 'markets'], readerEngines: { text: true, marker: true, claude: true, codex: true }, readerArchive: true, readerPage: true, readerDelete: true,
         readerExport: true, chatShare: true, chatSort: ['recent', 'unread'], chatFeatures: { transcribe: true, translate: true }, chatTranslateTargets: [...LANGS], codingSort: ['recent', 'activity'], codingBoard: true,

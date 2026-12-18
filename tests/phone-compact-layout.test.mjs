@@ -13,9 +13,11 @@ import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
+import { devToolsPort } from './chromium-test.mjs';
 import { loadI18n } from './load-i18n.mjs';
 import { appLoader } from './app-loader.mjs';
 import { hdMonoChars, monoWidth } from './hd-mono-font.mjs';
+import { SYSTEM, SYSTEM_SCHEMA } from '../app/src/design/tokens.mjs';
 
 const { parseHTML } = createRequire(import.meta.url)('linkedom');
 const html = readFileSync(new URL('../app/index.html', import.meta.url), 'utf8');
@@ -35,6 +37,7 @@ test('Settings cards and module pages use compact inline rows and grouped action
   // Static inline label+control rows in app/index.html
   const staticRows = [
     ['hud-start-row', 'hud-start'],
+    ['wake-wait-row', 'wake-wait'],
     ['wake-follow-up-row', 'wake-follow-up'],
     ['offline-limit-row', 'offline-limit'],
     ['mail-label-search-row', 'mail-label-search'],
@@ -114,8 +117,45 @@ test('Settings cards and module pages use compact inline rows and grouped action
   assert.ok(keyHeads.length >= 2, 'Twelve Data and FMP key headers exist');
   for (const head of keyHeads) {
     assert.ok(head.querySelector('label'), 'key-head has label');
-    assert.ok(head.querySelector('a.key-get-link'), 'key-head has inline Get a free key link');
+    assert.ok(head.querySelector('button.key-get-link'), 'key-head has inline Get a free key action');
   }
+});
+
+// The HUD Desk Design System's density rules (docs/design-system.md sections 1 and 6), distilled from Eugene's compact
+// passes (docs/worklog.md 2026-12-12 Settings wording and HUD home, 2026-12-14 settings-compact and news-card,
+// 2026-12-15 ai-chat-list). The real-browser test below checks the geometry; this one holds the rules in the CSS.
+test('design system density rules: 30 px controls in 44 px rows, On/Off as a select, numbers read like a terminal', () => {
+  const { document } = parseHTML(html);
+  // Every target 44 px; the control inside a setting row is 30 px (one row, label left, control right).
+  // The sizes are system tokens (app/src/design/tokens.mjs SYSTEM, generated into :root): 44 px rows and targets, a
+  // 30 px control inside a setting row.
+  assert.match(css, /--row: 44px;/);
+  assert.match(css, /--tap: 44px;/);
+  assert.match(css, /--ctl-h: 30px;/);
+  assert.equal(SYSTEM.spacing.row, 44);
+  assert.equal(SYSTEM.spacing.control, 30);
+  assert.match(css, /label\.row > select \{ min-height: 0; height: var\(--ctl-h\);/, 'a select in a setting row is the control height');
+  assert.match(css, /#hud-style select, #hud-start-row select \{ margin: 0; min-height: 0; height: var\(--ctl-h\);/);
+  // The row token cannot go under the tap minimum.
+  assert.equal(SYSTEM_SCHEMA.spacing.row.min, 44);
+  assert.equal(SYSTEM_SCHEMA.button.height.min, 44);
+  // A binary choice that needed a hint is an On / Off select in its row, not a switch plus a hint line.
+  const start = document.getElementById('hud-start');
+  assert.equal(start?.tagName, 'SELECT', '#hud-start is a select');
+  assert.deepEqual([...start.querySelectorAll('option')].map(o => o.value).sort(), ['off', 'on']);
+  assert.equal(document.querySelector('[data-i18n="hudStartHint"]'), null, 'no hint line under Start on the HUD');
+  // Empty lines take no room.
+  assert.match(css, /\.note:empty, \.muted:empty \{ margin: 0; line-height: 0; \}/);
+  // Numbers read like a terminal: the value face, tabular figures, right-aligned, estimates italic and muted,
+  // negatives in brackets, the source line last.
+  assert.match(css, /\.cv-table \{[^}]*font-family: var\(--font-value\);[^}]*font-variant-numeric: tabular-nums;/);
+  assert.match(css, /\.cv-table \.num \{ text-align: right; \}/);
+  assert.match(css, /\.cv-table tr\.cv-est > \* \{ color: var\(--muted\); font-style: italic; \}/);
+  assert.match(css, /\.cv-val-est \{ fill: var\(--muted\); font-style: italic; \}/);
+  const company = readFileSync(new URL('../app/src/phone-company.ts', import.meta.url), 'utf8');
+  assert.match(company, /return v < 0 \? `\(\$\{text\}\)` : text;/, 'segment values: negatives in brackets');
+  assert.match(company, /panel\.append\(el\(doc, 'p', 'note cv-source', companySource\(view, provider, now\)\)\);\r?\n  return panel;/,
+    'the source line is the last element of the company view');
 });
 
 test('inline compact rows fit at 390 px in all nine languages (HD Mono widths)', () => {
@@ -178,6 +218,10 @@ test('real browser geometry: listed label/control pairs share one row at 390 px 
       res.writeHead(200, { 'Content-Type': 'font/woff2' }).end(fontBytes);
       return;
     }
+    if (pathname === '/src/external-url.css') {
+      res.writeHead(200, { 'Content-Type': 'text/css' }).end(readFileSync(new URL('../app/src/external-url.css', import.meta.url)));
+      return;
+    }
     res.writeHead(404).end();
   });
   server.listen(0, '127.0.0.1');
@@ -192,12 +236,7 @@ test('real browser geometry: listed label/control pairs share one row at 390 px 
 
   let socket;
   try {
-    const devToolsFile = join(profile, 'DevToolsActivePort');
-    for (let i = 0; !existsSync(devToolsFile); i++) {
-      if (i === 200 || proc.exitCode !== null) throw new Error('Browser did not start');
-      await new Promise(r => setTimeout(r, 50));
-    }
-    const [port] = readFileSync(devToolsFile, 'utf8').split(/\r?\n/);
+    const port = await devToolsPort(profile, proc);
     const targets = await (await fetch(`http://127.0.0.1:${port}/json/list`)).json();
     socket = new WebSocket(targets.find(x => x.type === 'page').webSocketDebuggerUrl);
     await once(socket, 'open');
@@ -288,10 +327,11 @@ test('real browser geometry: listed label/control pairs share one row at 390 px 
           kh.className = 'key-head';
           const kl = document.createElement('label');
           kl.id = 'test-mkt-key-l';
-          const ka = document.createElement('a');
+          const ka = document.createElement('button');
           ka.id = 'test-mkt-key-a';
           ka.className = 'key-get-link';
-          ka.href = '#';
+          ka.type = 'button';
+          ka.dataset.externalUrl = 'https://example.com/';
           kh.append(kl, ka);
           const kf = document.createElement('div');
           kf.className = 'key-field';

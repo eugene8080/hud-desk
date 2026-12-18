@@ -44,7 +44,7 @@ function fakeAudio() {
   return {
     nodes, gains, currentTime: 0, destination: {},
     state: 'suspended',
-    async resume() { this.state = 'running'; },
+    async resume() { await Promise.resolve(); this.state = 'running'; }, // a real resume settles later
     createGain() {
       const node = { gain: param(), connect() {}, disconnect() { this.disconnected = true; } };
       gains.push(node);
@@ -59,23 +59,26 @@ function fakeAudio() {
   };
 }
 
-test('a voice start skips locked audio once, then a tap unlocks frame-driven sound', async () => {
+test('a run from the glasses resumes suspended audio by itself and the frames after the resume are heard', async () => {
+  // 2026-12-18 (Eugene: "sometimes there is sound, sometimes not"): a run from the glasses has no tap of its own. It used to be
+  // skipped whenever the context was suspended (after the Even app's camera, a lock); now it asks to resume, and the first
+  // frame after the context runs starts the phase that frame belongs to.
   const audio = fakeAudio();
   const diagnostics = [];
   let contexts = 0;
   const sound = createPowerLevelSound(() => { contexts++; return audio; }, line => diagnostics.push(line));
   sound.setEnabled(true);
-  assert.equal(sound.start(40_000, 145), undefined);
-  assert.equal(contexts, 0);
-  assert.equal(diagnostics.length, 1);
-  assert.match(diagnostics[0], /unavailable or suspended/);
-
-  await sound.unlock();
   const frame = sound.start(40_000, 145);
+  assert.equal(typeof frame, 'function');
+  assert.equal(contexts, 1, 'a resume was tried without a tap');
+  assert.match(diagnostics[0], /suspended; resuming/);
+  frame(0); // the resume has not resolved yet: silent, not an error
   assert.equal(audio.nodes.length, 0);
-  frame(0);
-  const scanCount = audio.nodes.length;
+  await sound.unlock();
   frame(1);
+  const scanCount = audio.nodes.length;
+  assert.ok(scanCount > 0, 'the scan sound starts at the first frame after the resume');
+  frame(2);
   assert.equal(audio.nodes.length, scanCount);
   // A delayed HUD frame should move the lock audio to the current audio clock.
   audio.currentTime = 8;
@@ -89,18 +92,58 @@ test('a voice start skips locked audio once, then a tap unlocks frame-driven sou
   assert.equal(audio.nodes.length, scanCount + 3);
 });
 
+test('unlock resumes a context that was suspended again, and two callers share one resume', async () => {
+  const audio = fakeAudio();
+  let contexts = 0, resumes = 0;
+  const resume = audio.resume;
+  audio.resume = async function () { resumes++; return resume.call(this); };
+  const sound = createPowerLevelSound(() => { contexts++; return audio; }, () => {});
+  assert.equal(await sound.unlock(), false, 'sound off: nothing to resume');
+  sound.setEnabled(true);
+  const [a, b] = await Promise.all([sound.unlock(), sound.unlock()]);
+  assert.deepEqual([a, b, contexts, resumes], [true, true, 1, 1]);
+  assert.equal(await sound.unlock(), true);
+  assert.equal(resumes, 1, 'running: no second resume');
+  audio.state = 'suspended'; // the Even app's camera took the audio
+  assert.equal(await sound.unlock(), true);
+  assert.equal(resumes, 2);
+});
+
+test('play resumes the context first and resolves true only when the sound started', async () => {
+  const audio = fakeAudio();
+  const lines = [];
+  const sound = createPowerLevelSound(() => audio, line => lines.push(line));
+  assert.equal(await sound.play(40_000, 145), false, 'sound off');
+  sound.setEnabled(true);
+  const played = sound.play(40_000, 145);
+  assert.equal(audio.state, 'suspended');
+  assert.equal(await played, true);
+  assert.ok(audio.nodes.length > 0);
+  // Audio that will not resume: skipped with a line, never a silent success.
+  const stuck = fakeAudio();
+  stuck.resume = async () => {};
+  const refused = createPowerLevelSound(() => stuck, line => lines.push(line));
+  refused.setEnabled(true);
+  assert.equal(await refused.play(40_000, 145), false);
+  assert.match(lines.at(-1), /unavailable or suspended/);
+});
+
 test('preview unlocks and schedules the full effect, and disabling sound stops it', async () => {
   const audio = fakeAudio();
   let contexts = 0;
-  const sound = createPowerLevelSound(() => { contexts++; return audio; }, assert.fail);
+  const lines = [];
+  const sound = createPowerLevelSound(() => { contexts++; return audio; }, line => lines.push(line));
   await sound.preview();
   assert.equal(contexts, 0);
   sound.setEnabled(true);
   await sound.preview();
   assert.equal(contexts, 1);
   assert.ok(audio.nodes.some(node => node.startAt > 9));
+  assert.deepEqual(lines, []);
   sound.setEnabled(false);
   assert.ok(audio.gains[0].disconnected);
+  // Every stop of a playing sound names its reason in the diagnostics (2026-12-16, the G2 sound cut-out).
+  assert.deepEqual(lines, ['Power level sound stopped (preview): power level sound turned off.']);
   assert.equal(sound.start(40_000, 145), undefined);
 });
 

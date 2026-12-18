@@ -4,7 +4,7 @@
 // plus Replace / Remove key buttons. Pressing Replace switches to an empty password input with Save and Cancel.
 // The masked hint is computed when drawn; nothing new is stored and raw keys are never logged.
 
-const KNOWN_KEY_PREFIX = /^(?:sk-or-v\d+-|sk-or-|sk-proj-|sk-ant-|sk-|AIza)/;
+const KNOWN_KEY_PREFIX = /^(?:sk-or-v\d+-|sk-or-|sk-proj-|sk-ant-|sk-|AIza|ck_live_)/;
 const SVG_NS = 'http://www.w3.org/2000/svg';
 
 /** Mask a phone-held API key using ASCII stars (*): known prefix + '****' + last 4, or '********' + last 4.

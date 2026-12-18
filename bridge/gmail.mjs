@@ -179,6 +179,14 @@ export function createGmail(clientFile, account, {
     return api(method, path, query, permittedBody(method, path, body));
   }
 
+  // Internal self-delivery only. The caller builds the MIME from the verified mailbox and bounded attachments.
+  gmail.sendSelfAttachment = async raw => {
+    if (typeof raw !== 'string' || !raw.length || raw.length > MAX_DRAFT_RAW || !/^[A-Za-z0-9_-]+$/.test(raw)) {
+      throw new MailError('disallowed', 400);
+    }
+    return api('POST', SEND_PATH, { fields: 'id' }, JSON.stringify({ raw }));
+  };
+
   // The AI mail feature receives these fixed operations without the general Gmail request function.
   function draftPath(key) {
     const path = `/drafts/${key}`;

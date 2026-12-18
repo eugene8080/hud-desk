@@ -8,7 +8,7 @@ This is Eugene's Windows/Android fork of [2ero20ne's Orca Glass](https://github.
 
 ## Availability
 
-As of 2026-12-15 the Even Hub **public build is 1.0.300** ( install it from [Even Hub](https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass)) and the **beta is 1.0.393**. Each public version is also on [GitHub Releases](https://github.com/eugene8080/hud-desk/releases) with its notes and the exact package Even Hub serves.
+As of 2026-12-15 the Even Hub **public build is 1.0.300** ( install it from [Even Hub](https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass)) and the **beta is 1.0.437**. Each public version is also on [GitHub Releases](https://github.com/eugene8080/hud-desk/releases) with its notes and the exact package Even Hub serves.
 
 **Newer builds:** betas come out often and go to Even Hub's Testing group. To join, email quietsignal.apps@gmail.com with the email address of your Even Realities account; the beta then appears in the Even app under Me > Beta tester. Even Hub's "Upload a build" adds versions to an app in your own developer account, so to run your own copy, build it from source under your own package ID.
 
@@ -16,9 +16,27 @@ Watch it: [4-minute tour](https://www.youtube.com/watch?v=HtZRN_1xOh0) · [57-se
 
 See [current work](TODOS.md), [beta setup and release history](docs/beta-install.md) and the [feature list](store/features.md).
 
+## What's new
+
+<!-- changelog:start -->
+### 1.0.437 (2026-12-18)
+
+- Hey Jarvis answers personal questions without AI: Claude usage, catch me up, email from a name, latest from a name. Say 'ask AI' to open Ask AI, or 'ask AI' plus your question to send it.
+
+### 1.0.436 (2026-12-18)
+
+- Dogi fonts have more space between lines. Command menus show every row. Number keys and the ring now pick choices in the Jarvis popup.
+
+### 1.0.435 (2026-12-18)
+
+- New small 8-pixel fonts: Dogi and Dogi Pixel. Pony is removed (it switches to Helv 17). Ctrl+Shift+F opens the font page.
+
+Every version: [CHANGELOG.md](CHANGELOG.md) and the [changelog on the website](https://eugene8080.github.io/hud-desk/changelog.html).
+<!-- changelog:end -->
+
 ## Set up on your PC
 
-Run the one-command setup, then paste the pairing code into HUD Desk on your phone. The bridge runs on your computer and connects through your private Tailscale network; the phone needs Tailscale too. Use a phone build that supports address-carrying pairing codes (1.0.94 or later). [Windows setup](docs/self-host.md) · [macOS setup](docs/self-host-macos.md) (not yet run on a real Mac)
+Run the one-command setup, then paste the pairing code into HUD Desk on your phone. The bridge runs on your computer and connects through your private Tailscale network; the phone needs Tailscale too. Use a phone build that supports address-carrying pairing codes (1.0.94 or later). To show the code again, open **HUD Desk - pairing code** from the Start menu (setup also puts it on the Desktop; on macOS it is a `.command` file in `~/Applications` and on the Desktop). It runs `npm run pair` in the right folder in a normal window (not as administrator), copies the code and prints a QR code: point the phone camera or Google Lens at it to copy the code onto the phone. By hand: in PowerShell, `cd` to the `hud-desk` folder that setup created (`npm run pair:where` prints it from inside that folder) and run `npm run pair`. Paste the code into the one Pairing code field. A valid code starts with `eho2.` or `eho3.`. Setup needs PowerShell as administrator; pairing does not. If `npm run pair` prints no code, it says what is missing (Tailscale, or running setup again). See [pairing troubleshooting](docs/self-host.md#pairing-troubleshooting). [Windows setup](docs/self-host.md) · [macOS setup](docs/self-host-macos.md) (not yet run on a real Mac)
 
 Run `npm run bridge:update` in the HUD Desk folder when phone Settings shows a bridge update. [Windows update](docs/self-host.md#update-the-bridge) · [macOS update](docs/self-host-macos.md#update-the-bridge)
 
@@ -33,7 +51,7 @@ On the bridge PC, run `npm run watch:key -- new` from the folder that runs HUD D
 ## Features
 
 **Coding (Claude Code and Codex, with or without Orca)**
-- [Plain Claude Code and Codex CLI sessions](docs/local-agents.md) without Orca; through Orca also Cursor, OpenCode, Pi, OpenClaude and Hermes Agent, with model and status. Orca chat sessions are listed read-only (the Orca CLI cannot send to a chat).
+- [Claude Code terminal and editor-panel sessions, plus Codex CLI](docs/local-agents.md) without Orca; through Orca also Cursor, OpenCode, Pi, OpenClaude and Hermes Agent, with model and status. Orca chat sessions are listed read-only (the Orca CLI cannot send to a chat).
 - Filter by Agent or by workspace. All agents includes Hermes and offers Orca workspaces and Hermes groups in the same picker. Rows show `[workspace/Agent]`. Usage for Codex, Claude and Cursor drawn as bars, with reset times.
 - Book-style reader: whole-page swipes, `/` your turns, `>` replies, one status row with model, activity animation, timer and page.
 - Hold to talk, review the transcript, then click to send. Voice uses local Whisper by default, with cloud options in Settings. Numbered prompts open as choices.
@@ -59,7 +77,7 @@ On the bridge PC, run `npm run watch:key -- new` from the folder that runs HUD D
 - The 'On your glasses' preview on the phone page is a ring you can see: tap = click, double-tap = back, swipe up or down = the ring's swipes, swipe left or right = whole pages. A tap on a list row moves the cursor to that row, then opens it; a tap on the top row opens the module strip. Hold = the long-press menu: an app cannot open the glasses' own long-press popup, so the phone shows the same actions as a list on the glasses (as `Ctrl+,`). Where a hold talks (a Coding, Messaging or AI Chat conversation, the Email label search) a hold on the preview talks, until you lift your finger. A double-tap on a module list does nothing: the phone never closes the app.
 
 **Keyboard**
-- Gmail-style keys everywhere; VS Code-style `Ctrl+P`, `Ctrl+Shift+P`, `Ctrl+Tab`, `Ctrl+F`, `Ctrl+,`; `Ctrl+1` to `Ctrl+5` choose the modules; `Tab` / `Shift+Tab` switch to the next / previous module on a list or move the ball on the HUD (`Enter` opens); `Enter` on the top row opens the module strip (`Left` / `Right` move, `Enter` picks, `Esc` closes); `Ctrl+6` shows the phone's Settings page (again: the module page); `?` shows every key on the glasses.
+- Gmail-style keys everywhere; VS Code-style `Ctrl+P`, `Ctrl+Shift+P`, `Ctrl+Shift+F` (the font page of the screen in front, as Word and Excel open Font), `Ctrl+Tab`, `Ctrl+F`, `Ctrl+,`; `Ctrl+1` to `Ctrl+5` choose the modules; `Tab` / `Shift+Tab` switch to the next / previous module on a list or move the ball on the HUD (`Enter` opens); `Enter` on the top row opens the module strip (`Left` / `Right` move, `Enter` picks, `Esc` closes); `Ctrl+6` shows the phone's Settings page (again: the module page); `?` shows every key on the glasses.
 - On every module list `Ctrl+F` finds rows as you type (`F3` / `Shift+F3` next and previous), and `Enter` searches the content: Gmail's own search, Beeper's message search, the Reader's documents, the AI chats and the Coding transcripts ([how it works](docs/search.md)).
 
 **Reader: articles, PDFs and notes ([how it works](docs/reader.md))**
@@ -148,5 +166,7 @@ Pairing codes are credentials: keep them, authenticated QR files and local runti
 [MIT](LICENSE). Original copyright: **Copyright (c) 2026 2ero20ne**.
 Production builds include the full original notice in `LICENSE.txt` and project
 links in `ATTRIBUTION.txt`. This independent fork does not imply upstream endorsement.
+
+HUD Desk adapts three MIT-licensed colour themes. See [third-party theme credits](docs/third-party-themes.md).
 
 The small-text reader uses Fusion Pixel Font 12px monospaced for the shared CJK glyph table (12,248 glyphs), with public-domain Shinonome fallbacks. The zh_HK variant gives the base set (JIS level 1 and kana, Big5 level 1, common Cantonese, CJK punctuation, full-width forms; Hong Kong forms); the ko variant adds the 2,350 Hangul syllables of KS X 1001 and the Hangul Compatibility Jamo; the zh_hans variant adds the GB2312 Hanzi the base lacks (a character in both keeps its Hong Kong form). 36 rare GB2312 level-2 Hanzi are in no variant of the release and are drawn by the phone's own font. The build includes the fonts' notices in `FONT-LICENSES.txt`. The verified zh_HK BDF has SHA-256 `994fddade92110721113e56e23be2e01a356d8ed6f1b261f41ce3d8d7d2c255c`; `scripts/build-fine-fonts.py` pins every variant. To rebuild just the wide table, unpack `fusion-pixel-font-12px-monospaced-bdf-v2026.11.10.zip` into one folder and run `python scripts/build-fine-fonts.py --wide-only --fusion <folder>/fusion-pixel-12px-monospaced-zh_hk.bdf --shinonome <Shinonome BDF directory>` (the ko and zh_hans BDFs are read from the same folder), or `--wide-extend --fusion <zh_HK BDF>` to add the Korean and Simplified sets to the table already in `app/src/fonts/glyphs.ts` without Shinonome. [Fusion Pixel Font v2026.11.10](https://github.com/TakWolf/fusion-pixel-font/releases/tag/2026.11.10)

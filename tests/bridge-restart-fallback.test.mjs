@@ -2,7 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn, spawnSync } from 'node:child_process';
-import { mkdtempSync, writeFileSync, rmSync, readFileSync, existsSync } from 'node:fs';
+import { once } from 'node:events';
+import { mkdtempSync, writeFileSync, rmSync, existsSync } from 'node:fs';
+import { createServer } from 'node:net';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -16,8 +18,13 @@ import {
 
 const helper = fileURLToPath(new URL('../scripts/bridge-restart-fallback.mjs', import.meta.url));
 const restartScript = fileURLToPath(new URL('../scripts/restart-bridge.ps1', import.meta.url));
-const windows = process.platform === 'win32';
-const powershell51 = windows && spawnSync('powershell.exe', ['-NoProfile', '-Command', 'exit 0'], { windowsHide: true }).status === 0;
+const powershell51 = process.platform === 'win32' && process.env.SystemRoot
+  ? join(process.env.SystemRoot, 'System32', 'WindowsPowerShell', 'v1.0', 'powershell.exe')
+  : null;
+const hasPowerShell51 = powershell51 !== null && existsSync(powershell51);
+const powerShellFlags = ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command'];
+// Cold PowerShell and its Node helper can take over a minute on a busy hosted runner.
+const ciSpawnTimeout = 180_000;
 
 const quserTwo = `
  USERNAME              SESSIONNAME        ID  STATE   IDLE TIME  LOGON TIME
@@ -133,15 +140,17 @@ function runResolveUnder51(body) {
     `. '${restartScript.replace(/'/g, "''")}'`,
     body,
   ].join('; ');
-  return spawnSync('powershell.exe', ['-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script], {
+  const result = spawnSync(powershell51, [...powerShellFlags, script], {
     encoding: 'utf8',
     windowsHide: true,
-    timeout: 60000,
+    timeout: process.env.CI ? ciSpawnTimeout : 60_000,
   });
+  assert.ifError(result.error);
+  return result;
 }
 
 test('Resolve-BridgeSessionFallback under powershell.exe 5.1: quoted JSON via env yields a this-session plan', {
-  skip: !powershell51,
+  skip: !hasPowerShell51,
 }, () => {
   const result = runResolveUnder51([
     "$sessions = @([pscustomobject]@{ id = 1; state = 'Down' }, [pscustomobject]@{ id = 3; state = 'Active' })",
@@ -157,7 +166,7 @@ test('Resolve-BridgeSessionFallback under powershell.exe 5.1: quoted JSON via en
 });
 
 test('Resolve-BridgeSessionFallback under powershell.exe 5.1: helper exit non-zero still falls back', {
-  skip: !powershell51,
+  skip: !hasPowerShell51,
 }, t => {
   const dir = mkdtempSync(join(tmpdir(), 'hud-desk-fallback-'));
   t.after(() => rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 }));
@@ -177,48 +186,45 @@ test('Resolve-BridgeSessionFallback under powershell.exe 5.1: helper exit non-ze
   assert.match(result.stdout, /ok-fallback-with-note/);
 });
 
-// UseShellExecute=$false inherits the caller's pipes; a 20 s child would then delay EOF until it exits.
+// A fixture held open by a loopback socket cannot exit on a timer and make inherited pipes look closed.
 test('Start-BridgeFromTaskAction under powershell.exe 5.1: caller pipe reaches EOF while the child still runs', {
-  skip: !powershell51,
-  timeout: 30000,
+  skip: !hasPowerShell51,
 }, async t => {
   const dir = mkdtempSync(join(tmpdir(), 'hud-desk-start-pipe-'));
-  const pidFile = join(dir, 'child.pid');
-  const sleepJs = join(dir, 'sleep.mjs');
-  writeFileSync(sleepJs, [
-    "import { writeFileSync } from 'node:fs';",
-    `writeFileSync(${JSON.stringify(pidFile)}, String(process.pid));`,
-    'await new Promise(resolve => setTimeout(resolve, 20000));',
+  const fixtureFile = join(dir, 'pipe-fixture.mjs');
+  let peer;
+  const server = createServer(socket => { peer = socket; });
+  t.after(async () => {
+    peer?.destroy();
+    await new Promise(resolve => server.close(resolve));
+    rmSync(dir, { recursive: true, force: true, maxRetries: 20, retryDelay: 100 });
+  });
+  server.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  writeFileSync(fixtureFile, [
+    "import { createConnection } from 'node:net';",
+    `const caller = createConnection({ host: '127.0.0.1', port: ${server.address().port} });`,
+    'caller.pipe(caller);',
     '',
   ].join('\n'));
-  t.after(() => {
-    try {
-      if (existsSync(pidFile)) {
-        const pid = Number(readFileSync(pidFile, 'utf8').trim());
-        if (pid) spawnSync('taskkill.exe', ['/PID', String(pid), '/F'], { stdio: 'ignore', windowsHide: true });
-      }
-    } catch { /* already gone */ }
-    // Cleanup only: under a loaded full run the killed child can still hold a file for a moment (Windows EPERM).
-    // A leftover folder in the temp directory is not a test failure (2026-12-05: failed the suite once).
-    try { rmSync(dir, { recursive: true, force: true, maxRetries: 50, retryDelay: 100 }); } catch { /* left in tmp */ }
-  });
 
   const nodePath = process.execPath.replace(/'/g, "''");
-  const sleepPath = sleepJs.replace(/'/g, "''");
+  const fixturePath = fixtureFile.replace(/'/g, "''");
   // The child's working directory is the system temp folder, not `dir`, so `dir` is not held open by its cwd.
   const workPath = tmpdir().replace(/'/g, "''");
   const script = [
     "$ErrorActionPreference = 'Stop'",
     `. '${restartScript.replace(/'/g, "''")}'`,
-    `$action = [pscustomobject]@{ Execute = '${nodePath}'; Arguments = '"${sleepPath}"'; WorkingDirectory = '${workPath}' }`,
+    `$action = [pscustomobject]@{ Execute = '${nodePath}'; Arguments = '"${fixturePath}"'; WorkingDirectory = '${workPath}' }`,
     '$task = [pscustomobject]@{ Actions = @($action) }',
     "if (-not (Start-BridgeFromTaskAction $task '${workPath}')) { throw 'Start-BridgeFromTaskAction returned false' }",
     "Write-Output 'DONE'",
   ].join('; ');
 
-  const child = spawn('powershell.exe', [
-    '-NoProfile', '-NonInteractive', '-ExecutionPolicy', 'Bypass', '-Command', script,
-  ], { windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] });
+  const child = spawn(powershell51, [...powerShellFlags, script], {
+    windowsHide: true,
+    stdio: ['ignore', 'pipe', 'pipe'],
+  });
 
   let stdout = '';
   let stderr = '';
@@ -227,30 +233,24 @@ test('Start-BridgeFromTaskAction under powershell.exe 5.1: caller pipe reaches E
   child.stdout.on('data', chunk => { stdout += chunk; });
   child.stderr.on('data', chunk => { stderr += chunk; });
 
-  const started = Date.now();
-  const { code, elapsedMs } = await new Promise((resolve, reject) => {
-    const timer = setTimeout(() => {
-      child.kill();
-      reject(new Error(`pipe still open after 8 s (stdout=${JSON.stringify(stdout)} stderr=${JSON.stringify(stderr)}); child likely inherited handles`));
-    }, 8000);
-    child.on('error', error => { clearTimeout(timer); reject(error); });
-    child.on('close', code => {
-      clearTimeout(timer);
-      resolve({ code, elapsedMs: Date.now() - started });
-    });
-  });
+  const timeout = process.env.CI ? ciSpawnTimeout : 8_000;
+  const signal = AbortSignal.timeout(timeout);
+  let waitingFor = 'PowerShell stdout and stderr to close';
+  try {
+    const [code] = await once(child, 'close', { signal });
+    assert.equal(code, 0, `powershell exit ${code}: ${stdout}\n${stderr}`);
+    assert.match(stdout, /DONE/);
 
-  assert.equal(code, 0, `powershell exit ${code}: ${stdout}\n${stderr}`);
-  assert.match(stdout, /DONE/);
-  assert.ok(elapsedMs < 8000, `EOF took ${elapsedMs} ms; expected well under the 20 s child lifetime`);
-  // The long-lived child must still be running: otherwise a quick-exit child would also unblock the pipe.
-  const deadline = Date.now() + 3000;
-  while (!existsSync(pidFile) && Date.now() < deadline) {
-    await new Promise(resolve => setTimeout(resolve, 50));
+    waitingFor = 'the detached fixture to echo a byte after EOF';
+    if (!peer) await once(server, 'connection', { signal });
+    const echoed = once(peer, 'data', { signal });
+    peer.write('?');
+    const [byte] = await echoed;
+    assert.equal(byte.toString(), '?');
+  } catch (error) {
+    if (!signal.aborted) throw error;
+    throw new Error(`Timed out after ${timeout} ms waiting for ${waitingFor} (stdout=${JSON.stringify(stdout)}, stderr=${JSON.stringify(stderr)})`, { cause: error });
+  } finally {
+    if (child.exitCode === null && child.signalCode === null) child.kill();
   }
-  assert.ok(existsSync(pidFile), 'sleep child did not write its pid');
-  const pid = Number(readFileSync(pidFile, 'utf8').trim());
-  assert.ok(pid > 0, `bad pid file: ${pid}`);
-  const still = spawnSync('tasklist.exe', ['/FI', `PID eq ${pid}`, '/NH'], { encoding: 'utf8', windowsHide: true });
-  assert.match(still.stdout, new RegExp(String(pid)), `sleep child ${pid} exited before the pipe closed`);
 });

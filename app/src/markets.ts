@@ -38,6 +38,9 @@ export type MarketsSource = {
   company?(symbol: string, provider?: string, options?: MarketReadOptions): Promise<CompanyRead>;
   intraday?(symbol: string, provider?: string, options?: MarketReadOptions): Promise<IntradayView>;
   daily?(symbol: string, provider?: string, options?: MarketReadOptions): Promise<DailySeriesView>;
+  // The PC bridge's Markets cache (bridge/markets-watchlist-cache.mjs; docs/markets.md 'Markets cache'): bridge source only.
+  cacheStats?(): Promise<{ ok: boolean; securities: number; bytes: number }>;
+  clearCache?(): Promise<{ ok: boolean; securities: number; bytes: number }>;
 };
 
 export type MarketWatchlist = { answer?: MarketQuotes; error?: string; reading?: boolean; failed?: boolean };
@@ -291,9 +294,9 @@ export const instrumentPrice = (symbol: string, value: number) => {
 
 export const intradayPrice = (view: IntradayView, value: number) => instrumentPrice(view.symbol, value);
 
-export function intradaySource(view: IntradayView, provider: string, error?: string): string {
+export function intradaySource(view: IntradayView, provider: string, error?: string, credit = false): string {
   return sourceLine({ ok: true, provider, source: view.source, asOf: view.asOf, delayNote: view.delayNote ?? '',
-    ...(error && { stale: { error } }) });
+    ...(error && { stale: { error } }) }, Date.now(), credit);
 }
 
 export function dailyHeader(view: DailySeriesView): string {
@@ -316,9 +319,9 @@ export function dailyFacts(view: DailySeriesView): string[] {
   ].filter(Boolean);
 }
 
-export function dailySource(view: DailySeriesView, provider: string, error?: string): string {
+export function dailySource(view: DailySeriesView, provider: string, error?: string, credit = false): string {
   return sourceLine({ ok: true, provider, source: view.source, asOf: view.asOf, delayNote: view.delayNote ?? '',
-    ...(error && { stale: { error } }) });
+    ...(error && { stale: { error } }) }, Date.now(), credit);
 }
 
 export function twelveDataListNote(rows: MarketQuote[], note: string, provider: string = TWELVE_DATA, source?: string): string {
@@ -332,7 +335,14 @@ export function twelveDataListNote(rows: MarketQuote[], note: string, provider: 
     : eff === COMBINED
       ? (!note || note === COMBINED_DELAY ? t('marketsCombinedListDelay') : note)
       : (!note || note === TWELVE_DATA_DELAY ? t('marketsTwelveDelayShort') : note);
-  return [priced.length ? label : '', delay].filter(Boolean).join(' · ');
+  // The data credit follows the rows' own providers (a combined list tags each row): FMP rows only -> FMP's credit, FMP and
+  // Twelve Data rows -> both named, no FMP row -> no credit.
+  const rowProviders = new Set(priced.map(row => row.provider ?? (eff === COMBINED ? TWELVE_DATA : eff)));
+  const credit = !rowProviders.has(FMP) ? ''
+    : rowProviders.has(TWELVE_DATA) ? COMBINED_CREDIT : FMP_CREDIT;
+  // The credit takes the place of 'Oldest quote <time>': this is one native row (540 px) and the row 0 label above the
+  // list already shows the data time. A list with no FMP row keeps the old wording unchanged.
+  return (credit ? [credit, delay] : [priced.length ? label : '', delay]).filter(Boolean).join(' · ');
 }
 
 // ---- The detail page ----
@@ -348,7 +358,7 @@ const pairs = (items: [string, number | undefined, (n: number) => string][]) =>
 
 // The detail page's lines: the price block, the consensus block, then source, data time and delay. Missing figures
 // are left out (an index has no EPS); a year with nothing is left out; an estimates block with nothing says so.
-export function detailLines(detail: MarketDetail, now = Date.now()): string[] {
+export function detailLines(detail: MarketDetail, now = Date.now(), credit = false): string[] {
   const { quote, estimates } = detail;
   const eff = effectiveMarketsProvider(detail.provider, detail.source);
   const quoteProvider = quote.provider ?? (eff === COMBINED ? TWELVE_DATA : eff);
@@ -413,15 +423,33 @@ export function detailLines(detail: MarketDetail, now = Date.now()): string[] {
   // One source line per glasses page (Eugene's 1.0.244 screenshot, 2026-12-10: the Twelve Data page showed it twice, the
   // body copy cut at the right edge): Twelve Data's footer (detailHint) already names the source, the quote time and the
   // delay, so its page has no body line. Bloomberg, FMP and Twelve Data + FMP keep the sourceLine (quoteTicker puts it in the footer once).
-  if (detail.provider !== TWELVE_DATA) lines.push(sourceLine(detail, now));
+  if (detail.provider !== TWELVE_DATA) lines.push(sourceLine(detail, now, credit));
   return lines;
 }
-// 'Bloomberg · data 08:00 · delay per Terminal licence' (and why the data is old, when it is).
-export function sourceLine(answer: MarketsEnvelope, now = Date.now()): string {
+// Data credits on the glasses (Eugene, 2026-12-18; FMP asked for a small 'Data powered by FMP' label). The label shows
+// only where FMP supplied the data shown, and each provider is credited for its own data only. `source` is the label the
+// data itself carries (a combined read names the providers that answered), so the credit follows the data, never the
+// setting. FMP alone: 'Data powered by FMP'. Twelve Data and FMP together on one page: 'Data: Twelve Data, FMP'.
+// Bloomberg, Twelve Data alone, Yahoo and Demo data get no credit line. A brand credit stays in English in every
+// language (docs/markets.md 'Data credits').
+export const FMP_CREDIT = 'Data powered by FMP';
+export const COMBINED_CREDIT = `Data: ${COMBINED_SOURCE}`;
+export function dataCredit(provider: string | undefined, source?: string): string {
+  const eff = effectiveMarketsProvider(provider, source);
+  if (eff === FMP) return FMP_CREDIT;
+  // A combined read whose source label still names both providers (a page that mixes them).
+  if (eff === COMBINED && (source === COMBINED_SOURCE || source === COMBINED_NAME)) return COMBINED_CREDIT;
+  return '';
+}
+
+// 'Bloomberg · data 08:00 · delay per Terminal licence' (and why the data is old, when it is). `credit` (glasses pages
+// only; the phone keeps 'Source: FMP') swaps the source words for the data credit when FMP supplied the data.
+export function sourceLine(answer: MarketsEnvelope, now = Date.now(), credit = false): string {
   const time = dataTime(answer.asOf, now);
   const eff = effectiveMarketsProvider(answer.provider, answer.source);
   const linked = eff === TWELVE_DATA || eff === FMP || eff === COMBINED;
-  const parts = [t(linked ? 'marketsSourceLinked' : 'marketsSource', answer.source),
+  const creditText = credit ? dataCredit(answer.provider, answer.source) : '';
+  const parts = [creditText || t(linked ? 'marketsSourceLinked' : 'marketsSource', answer.source),
     time ? t('marketsDataAt', time) : '', delayText(answer.provider, answer.delayNote, answer.source)];
   if (answer.stale) parts.push(t('marketsOldBecause', marketsErrorText(answer.stale.error)));
   return parts.filter(Boolean).join(' · ');

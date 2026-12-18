@@ -129,16 +129,29 @@ const usage = {
 // is the local vision model's answer, cached next to the photo so later starts do not ask again.
 const pictureFile = new URL('../.local/store-assets/fractal.png', import.meta.url);
 const readoutFile = new URL('../.local/store-assets/fractal-readout.txt', import.meta.url);
-const local = (() => { try { return JSON.parse(readFileSync(new URL('../bridge/config.local.json', import.meta.url), 'utf8')); } catch { return {}; } })();
+// A fresh hunt worktree has no store assets, private config or local model. Feed
+// the normal image renderer invented grayscale pixels and supply canned readouts.
+const hunt = process.argv.includes('--bug-hunt');
+const huntImage = hunt ? Buffer.alloc(640 * 360) : null;
+if (huntImage) {
+  for (let y = 0; y < 360; y++) {
+    for (let x = 0; x < 640; x++) huntImage[y * 640 + x] = x % 80 < 12 || y % 60 < 10 ? 48 : 220;
+  }
+}
+const imageBytes = file => huntImage ?? readFileSync(file);
+const local = hunt ? {} : (() => { try { return JSON.parse(readFileSync(new URL('../bridge/config.local.json', import.meta.url), 'utf8')); } catch { return {}; } })();
 // STORE_VISION_MODEL names the local Ollama vision model where this checkout has no bridge config (a worktree).
 const imaging = createImaging({ ffmpeg: local.ffmpegPath ?? local.beeper?.ffmpegPath,
-  model: process.env.STORE_VISION_MODEL || local.visionModel || local.beeper?.translationModel });
-const pictureBytes = readFileSync(pictureFile);
+  model: hunt ? undefined : process.env.STORE_VISION_MODEL || local.visionModel || local.beeper?.translationModel,
+  ...(hunt && { prefetch: false, codec: { decode: pixels => ({ width: 640, height: 360, pixels }) },
+    transport: async () => { throw new Error('Bug hunt fixture has no model transport.'); } }),
+});
+const pictureBytes = imageBytes(pictureFile);
 const load = async () => pictureBytes;
 const views = { fit: await imaging.render('picture', load, { view: 'fit' }), zoom: [] };
 const firstZoom = await imaging.render('picture', load, { view: 'zoom', region: 0 });
 for (let region = 0; region < firstZoom.regions; region++) views.zoom.push(await imaging.render('picture', load, { view: 'zoom', region }));
-const fractalBytes = readFileSync(new URL('../.local/store-assets/fractal.png', import.meta.url));
+const fractalBytes = imageBytes(pictureFile);
 const fractalLoad = async () => fractalBytes;
 const fractal = { fit: await imaging.render('fractal', fractalLoad, { view: 'fit' }), zoom: [] };
 const fractalZoom = await imaging.render('fractal', fractalLoad, { view: 'zoom', region: 0 });
@@ -147,46 +160,46 @@ for (let region = 0; region < fractalZoom.regions; region++) fractal.zoom.push(a
 // look-alike over a newsletter's real chart for the README and store (2026-11-27): same genre, nothing
 // copied. Views and the AI Readout come from the bridge's picture code and the local vision model; the
 // readout is cached next to the chart.
-const chartBytes = readFileSync(new URL('../.local/store-assets/markets-chart.png', import.meta.url));
+const chartBytes = imageBytes(new URL('../.local/store-assets/markets-chart.png', import.meta.url));
 const chartLoad = async () => chartBytes;
 const chart = { fit: await imaging.render('chart', chartLoad, { view: 'fit' }), zoom: [] };
 const chartZoom = await imaging.render('chart', chartLoad, { view: 'zoom', region: 0 });
 for (let region = 0; region < chartZoom.regions; region++) chart.zoom.push(await imaging.render('chart', chartLoad, { view: 'zoom', region }));
 const chartReadoutFile = new URL('../.local/store-assets/markets-chart-readout.txt', import.meta.url);
 let chartReadout;
-try { chartReadout = readFileSync(chartReadoutFile, 'utf8'); } catch {
+try { chartReadout = hunt ? 'A sample chart with grid lines.' : readFileSync(chartReadoutFile, 'utf8'); } catch {
   chartReadout = (await imaging.render('chart', chartLoad, { view: 'read' })).text;
   writeFileSync(chartReadoutFile, chartReadout);
 }
 // AI Labels (1.0.96): the chart's words drawn back on it in Scientifica. The answer (picture plus
 // labels) is cached next to the chart like the readout, so later starts skip the model call.
 const chartLabelsFile = new URL('../.local/store-assets/markets-chart-labels.json', import.meta.url);
-try { chart.labels = JSON.parse(readFileSync(chartLabelsFile, 'utf8')); } catch {
+try { chart.labels = hunt ? { ...chart.fit, view: 'labels', labels: [] } : JSON.parse(readFileSync(chartLabelsFile, 'utf8')); } catch {
   chart.labels = await imaging.render('chart', chartLoad, { view: 'labels' });
   writeFileSync(chartLabelsFile, JSON.stringify(chart.labels));
 }
 // An invented infographic (scripts/make-store-infographic.py; Eugene, 2026-11-30: the website's Pictures
 // section shows one picture in all four views). Original Picture and Zoom come from the bridge's picture
 // code; the AI Readout and AI Labels are the local vision model's answers, cached next to it like the chart's.
-const infoBytes = readFileSync(new URL('../.local/store-assets/infographic.png', import.meta.url));
+const infoBytes = imageBytes(new URL('../.local/store-assets/infographic.png', import.meta.url));
 const infoLoad = async () => infoBytes;
 const info = { fit: await imaging.render('infographic', infoLoad, { view: 'fit' }), zoom: [] };
 const infoZoom = await imaging.render('infographic', infoLoad, { view: 'zoom', region: 0 });
 for (let region = 0; region < infoZoom.regions; region++) info.zoom.push(await imaging.render('infographic', infoLoad, { view: 'zoom', region }));
 const infoReadoutFile = new URL('../.local/store-assets/infographic-readout.txt', import.meta.url);
 let infoReadout;
-try { infoReadout = readFileSync(infoReadoutFile, 'utf8'); } catch {
+try { infoReadout = hunt ? 'A sample infographic with a grid.' : readFileSync(infoReadoutFile, 'utf8'); } catch {
   infoReadout = (await imaging.render('infographic', infoLoad, { view: 'read' })).text;
   if (typeof infoReadout !== 'string' || !infoReadout.trim()) throw new Error('The vision model gave no readout for the infographic.');
   writeFileSync(infoReadoutFile, infoReadout);
 }
 const infoLabelsFile = new URL('../.local/store-assets/infographic-labels.json', import.meta.url);
-try { info.labels = JSON.parse(readFileSync(infoLabelsFile, 'utf8')); } catch {
+try { info.labels = hunt ? { ...info.fit, view: 'labels', labels: [] } : JSON.parse(readFileSync(infoLabelsFile, 'utf8')); } catch {
   info.labels = await imaging.render('infographic', infoLoad, { view: 'labels' });
   writeFileSync(infoLabelsFile, JSON.stringify(info.labels));
 }
 let readout;
-try { readout = readFileSync(readoutFile, 'utf8'); } catch {
+try { readout = hunt ? 'An invented grayscale image with intersecting lines.' : readFileSync(readoutFile, 'utf8'); } catch {
   readout = (await imaging.render('picture', load, { view: 'read' })).text;
   writeFileSync(readoutFile, readout);
 }
@@ -480,7 +493,7 @@ for (const chat of aiChats) Object.assign(chat, { working: false, unread: false,
 // voice note, the PC library holds the public-domain book, and the answers the app asks for come from
 // .local/store-assets/ (made on this PC by scripts/video-assets.mjs: the local Ollama model, local Whisper, the bridge's
 // EPUB conversion). Sends, shares and choices answer 'ok' and go nowhere: this fixture has no bridge behind it.
-const video = process.env.STORE_VIDEO === '1';
+const video = !hunt && process.env.STORE_VIDEO === '1';
 // The lifestyle video (STORE_LIFESTYLE=1 with STORE_VIDEO=1; docs/video/storyboard-lifestyle.md): the same data plus Sam, an
 // invented friend planning a film night (the couch scene), and the local model's Greek-yogurt answer (the supermarket
 // scene). Off by default, so the 1.0.233 tour's Messaging list records as before.
@@ -652,6 +665,9 @@ export const api={
     networks:async()=>['Signal','Telegram','WhatsApp'],
     // Unread first (2026-12-02): sorted as the bridge sorts (unread first, each part newest first).
     list:async(picks,page,size,sort)=>{const rows=${JSON.stringify(chats)};if(sort==='unread')rows.sort((a,b)=>Number(b.unread)-Number(a.unread)||b.date-a.date);
+      if(${hunt} && size !== undefined){const filtered=picks.length?rows.filter(row=>picks.includes(row.network)):rows;
+        return {items:filtered.slice(page*size,(page+1)*size),hasMore:(page+1)*size<filtered.length,
+          unread:filtered.filter(row=>row.unread).length,total:filtered.length,totalExact:true,size};}
       return {items:page?[]:rows,hasMore:false,unread:2,total:rows.length,totalExact:true};},
     pdf:async()=>{throw new Error('Store preview: adding is disabled.');},
     messages:async id=>({messages:${JSON.stringify(chatMessages)}[id]||[{id:'x1',own:false,from:'Fixture sender',date:${now},text:'The sample schedule is ready for review.'}]}),

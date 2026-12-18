@@ -2,6 +2,7 @@
 // app/src/markets.ts, app/src/markets-company.ts, app/src/phone-markets.ts, docs/markets.md).
 // Synthetic FMP /stable/ answers with invented companies, tickers and numbers only (no real market values).
 import assert from 'node:assert/strict';
+import * as cachePolicy from '../app/src/markets-cache-policy.mjs';
 import { test } from 'node:test';
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
@@ -31,8 +32,8 @@ const list = load('session-list.ts', { __APP_VERSION__: '1.0.252', TextEncoder, 
 
 const axes = load('markets-chart-axes.ts', { require: name => (name === './i18n' ? i18n : undefined) });
 const intraday = load('markets-intraday.ts', { require: () => axes });
-const twelve = load('markets-twelve-data.ts', { require: () => intraday });
-const fmp = load('markets-fmp.ts', { require: () => intraday });
+const twelve = load('markets-twelve-data.ts', { require: name => (name === './markets-cache-policy.mjs' ? cachePolicy : intraday) });
+const fmp = load('markets-fmp.ts', { require: name => (name === './markets-cache-policy.mjs' ? cachePolicy : intraday) });
 const imports = { './markets-asset-class': load('markets-asset-class.ts', {}), './i18n': i18n, './markets-chart-axes': axes, './markets-twelve-data': twelve, './markets-fmp': fmp, './markets-intraday': intraday };
 imports['./markets-combined'] = load('markets-combined.ts', { require: name => imports[name] });
 imports['./coding-read'] = load('coding-read.ts');
@@ -40,6 +41,7 @@ imports['./markets-read'] = load('markets-read.ts', { require: name => imports[n
 const markets = load('markets.ts', { require: name => imports[name] });
 imports['./markets'] = markets;
 imports['./phone-key-field'] = load('phone-key-field.ts', {});
+imports['./share'] = load('share.ts', { require: name => (name === './i18n' ? i18n : {}) });
 const desk = load('markets-desk.ts', { require: name => imports[name] });
 const companyMod = imports['./markets-company'] = load('markets-company.ts', { require: name => imports[name] });
 imports['./phone-company'] = load('phone-company.ts', { require: name => imports[name] });
@@ -542,15 +544,37 @@ test('source switching shares ONE phone watchlist across phone radios while keep
     assert.equal(radios.find(i => i.value === 'fmp').checked, true);
     assert.equal(document.querySelector('#markets-providers input[type="checkbox"]'), null);
     assert.equal(document.getElementById('markets-key'), null, 'Twelve Data key stays hidden while FMP is selected');
-    const links = [...document.querySelectorAll('#markets-settings-card a')];
+    const links = [...document.querySelectorAll('#markets-settings-card button[data-external-url]')];
     const signup = links.find(a => a.textContent === 'Get a free key');
-    assert.equal(signup.href, fmp.FMP_SIGNUP_URL, 'uses single exported FMP_SIGNUP_URL constant');
+    assert.equal(signup.dataset.externalUrl, fmp.FMP_SIGNUP_URL, 'uses single exported FMP_SIGNUP_URL constant');
+    // Sign-up paths that keep the affiliate credit (2026-12-18): the in-place button above is unchanged; the hint, the
+    // Chrome row with its short address, and the support line sit under it; Copy puts the short address on the clipboard.
+    const fmpForm = document.getElementById('markets-fmp-form');
+    assert.equal(fmpForm.querySelector('.key-signup-hint').textContent,
+      "Sign up with email and password here; Google sign-in doesn't work inside the Even app.");
+    assert.equal(fmpForm.querySelector('.key-other-browser .note').textContent, 'Prefer Chrome or Google sign-in?');
+    assert.equal(fmpForm.querySelector('.key-short-url').textContent, fmp.FMP_SHORT_URL);
+    assert.equal(fmp.FMP_SHORT_URL, 'https://eugene8080.github.io/hud-desk/fmp');
+    assert.equal(fmpForm.querySelector('.key-support-note').hidden, false);
+    assert.equal(fmpForm.querySelector('.key-support-note').textContent, 'Please support HUD Desk by using this link.');
+    assert.equal(fmpForm.querySelectorAll('button[data-external-url]').length, 1, 'the only link button stays the in-place sign-up');
+    const copied = [];
+    // linkedom has no clipboard, so Copy takes its fallback: a hidden text box and the copy command (share.ts copyText).
+    const makeElement = document.createElement.bind(document);
+    document.createElement = tag => { const element = makeElement(tag); if (tag === 'textarea') element.select = () => {}; return element; };
+    document.execCommand = command => { if (command === 'copy') copied.push(document.body.querySelector('textarea[aria-hidden]').value); return true; };
+    const copyLink = fmpForm.querySelector('.key-copy-link');
+    assert.equal(copyLink.textContent, 'Copy link');
+    copyLink.dispatchEvent(new document.defaultView.Event('click'));
+    await settle();
+    assert.deepEqual(copied, [fmp.FMP_SHORT_URL]);
+    assert.match(fmpForm.querySelector('.key-copy-status').textContent, /^Copied/);
     assert.match(document.getElementById('markets-card').textContent, /AAPL, 0700\.HK or \^GSPC/);
     assert.equal(document.getElementById('markets-fmp-credits'), null);
     assert.doesNotMatch(document.getElementById('markets-settings-card').textContent, /calls today|250 calls/);
     assert.ok(!document.body.textContent.includes(fmpKey), 'key never shown in DOM');
-    const sourceLink = document.querySelector('#markets-source a');
-    assert.equal(sourceLink.href, fmp.FMP_HOME_URL);
+    const sourceLink = document.querySelector('#markets-source button[data-external-url]');
+    assert.equal(sourceLink.dataset.externalUrl, fmp.FMP_HOME_URL);
     assert.match(sourceLink.parentElement.textContent, /^Source: FMP.*delay depends on your FMP plan/);
 
     // Remove key clears FMP key but keeps Twelve Data key.

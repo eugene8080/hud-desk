@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-15. Current beta: **1.0.393**. Finance publication uses the approved 1.0.300 build and its `store/screenshots/portal-1298/` set. The copy below describes the seven released styles.
+Updated: 2026-12-18. Current beta: **1.0.437**. Finance publication uses the approved 1.0.300 build and its `store/screenshots/portal-1298/` set. The copy below describes the seven released styles.
 
 Open this file when you update a release in Even Hub:
 
@@ -23,7 +23,8 @@ Open this file when you update a release in Even Hub:
   characters (`npm run beta:update` refuses longer text).
 
 Rule for every agent: each beta release updates this file in the release commit: the feature list,
-"Paste: what's new", and the description block when a listed feature changed. See `CLAUDE.md`,
+"Paste: what's new", and the description block when a listed feature changed. `npm run changelog:add` writes
+"Paste: what's new" from the same text as the user changelog (`CHANGELOG.md`, `docs/changelog.md`). See `CLAUDE.md`,
 "Release policy".
 
 ## Feature list
@@ -58,10 +59,10 @@ Rule for every agent: each beta release updates this file in the release commit:
 - Reader shared by every module: nine text rows, whole-page swipes with `Pg X/Y` in the status row,
   hanging indents on wrapped lines, one Font list (Native ~10x27; single-pixel proportional pixel
   fonts that wrap by pixel width like Native text: Galmuri14, Helvetica 17 and Cronyx 17, and on
-  trial since 1.0.105 Sony 8x16 (monospace), MS Sans Serif 20, Roboto 8x19 (Roboto Mono ExtraLight),
+  trial since 1.0.105 MS Sans Serif 20, Roboto 8x19 (Roboto Mono ExtraLight),
   Ark Pixel 16, Galmuri11 and Helvetica 14, and since 1.0.106 Blex 8x19 (IBM Plex Mono ExtraLight,
   strokes drawn 1 px); then the monospace pixel fonts UW ttyp0 8x15, Misc Fixed 7x14, Departure
-  7x14, Misc Fixed 6x13, Terminus 6x12, GohuFont 6x11, Scientifica 5x11; Compare fonts screen,
+  7x14, Misc Fixed 6x13, Terminus 6x12, GohuFont 6x11, Dogi 8x8 and Dogi Pixel (Dogica by Roberto Mocci, SIL OFL 1.1), Scientifica 5x11; Compare fonts screen,
   where every monospace font's name ends in 'mono'), App
   Brightness 15 down to 1. Both lists wrap at the ends.
 - With a pixel font, the user's turns sit on a dim background so they stand out. The reader's
@@ -146,6 +147,8 @@ Rule for every agent: each beta release updates this file in the release commit:
   Unattached' (zh/ja/ko 'independent': 独立 / 獨立 / 독립). Filter by Agent's first agent row is
   'All agents', including Hermes. The named choices begin with Claude and Codex and end with
   Hermes Agent when offered.
+- Claude Code sessions from the VS Code extension's side panel appear with an IDE tag. Finish the
+  turn and close the panel before replying from HUD Desk.
 - Sessions from Claude, Codex, Cursor, OpenCode, OpenCode 2, Pi, OpenClaude and Hermes Agent
   (bots, sessions, scheduled jobs), with repo, worktree and agent labels ('[orca-glass/phone-lists/
   Claude]' for a session in a child worktree, Orca or not) and the model name. Long saved
@@ -675,7 +678,7 @@ Rule for every agent: each beta release updates this file in the release commit:
 - Typing in the Email label picker searches labels. Hold Space (or the glasses' tap-and-hold) talks
   and opens long-press menus; Space in a text box or draft still types a space.
 - IDE keys (VS Code style): Ctrl+, the long-press menu's actions, Ctrl+P quick open (type to filter
-  sessions, chats or mail), Ctrl+Shift+P command palette, Ctrl+Tab recent conversations (release
+  sessions, chats or mail), Ctrl+Shift+P command palette, Ctrl+Shift+F the font page of the screen in front (reader, lists, HUD home), Ctrl+Tab recent conversations (release
   Ctrl to open), Ctrl+F find in the conversation (Enter or F3 next), Ctrl+1/2/3/4/5 modules,
   Ctrl+6 the phone's Settings page,
   Ctrl+Home/End first and last page, Ctrl+R refresh, Ctrl+N new session or mail, Alt+Left/Right
@@ -743,7 +746,7 @@ HUD home in seven styles, including Vector Ledger, Capital Maven and Archival In
 
 Markets: a watchlist, the intraday chart and company pages (valuation, estimates, earnings, segments). Bloomberg blpapi through your PC, or free Twelve Data and FMP keys without a PC
 
-Coding: watch Claude, Codex and agents work live. Answer by voice or keyboard. Support for Orca ADE
+Coding: follow Claude Code's editor panel, Codex and Orca. Reply by voice or keyboard.
 
 Email: Gmail or any IMAP account. Search by voice; pair a keyboard to reply and send
 
@@ -828,5 +831,5 @@ Novedades desde 1.0.233: la pantalla HUD ofrece siete estilos y muestra la hora,
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.393: Fixed: after an update, Hey Jarvis could stay stuck on "Listening paused: the Even app is hidden" until the app was force-closed. It now re-checks by itself, and a tap on the status line resumes it.
+1.0.437: Hey Jarvis answers personal questions without AI: Claude usage, catch me up, email from a name, latest from a name. Say 'ask AI' to open Ask AI, or 'ask AI' plus your question to send it.
 <!-- whatsnew:end -->

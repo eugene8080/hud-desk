@@ -3,6 +3,7 @@ import { execFileSync } from 'node:child_process';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { join } from 'node:path';
 import { BRIDGE_VERSION } from '../bridge/version.mjs';
+import { parseChangelog } from './changelog.mjs';
 
 const root = fileURLToPath(new URL('../', import.meta.url));
 const git = args => execFileSync('git', args, { cwd: root, encoding: 'utf8' }).trim();
@@ -18,11 +19,20 @@ export function assertBridgeVersion({ appVersion, bridgeVersion = BRIDGE_VERSION
   }
 }
 
-export function parseBetaArgs(args) {
+// The user changelog (CHANGELOG.md) must name the version before it is uploaded: README, website and the app's
+// What's new are generated from it (scripts/changelog-add.mjs adds the entry and regenerates them).
+export function assertChangelogEntry(appVersion, markdown) {
+  const { entries } = parseChangelog(markdown);
+  if (!entries.some(entry => entry.versions.includes(appVersion))) {
+    throw new Error(`CHANGELOG.md has no entry for ${appVersion}. Run: npm run changelog:add -- ${appVersion} "<what changed>"`);
+  }
+}
+
+export function parseBetaArgs(args, variant = 'beta') {
   const bridgeUnchanged = args.includes('--bridge-unchanged');
   const changelog = args.filter(arg => arg !== '--bridge-unchanged').join(' ').trim();
   if (!changelog || changelog.length > 500) {
-    throw new Error('Supply a changelog of 1–500 characters: npm run beta:update -- "What changed"');
+    throw new Error(`Supply a changelog of 1–500 characters: npm run ${variant}:update -- "What changed"`);
   }
   return { bridgeUnchanged, changelog };
 }
@@ -32,6 +42,7 @@ function main(args) {
   const app = join(root, 'app');
   const manifest = JSON.parse(readFileSync(join(app, 'app.json'), 'utf8'));
   assertBridgeVersion({ appVersion: manifest.version, bridgeUnchanged });
+  assertChangelogEntry(manifest.version, readFileSync(join(root, 'CHANGELOG.md'), 'utf8'));
   const pkg = join(app, 'node_modules/@evenrealities/evenhub-cli');
   const cli = JSON.parse(readFileSync(join(pkg, 'package.json'), 'utf8'));
   const executable = join(pkg, typeof cli.bin === 'string' ? cli.bin : cli.bin.evenhub);

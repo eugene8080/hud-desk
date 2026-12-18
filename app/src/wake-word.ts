@@ -1,7 +1,21 @@
+import type { AskAiCommand } from './jarvis-ask-ai';
+import type { JarvisAnswer } from './jarvis-answers';
+
 export type WakeAction = 'start' | 'score' | 'capture' | 'follow' | 'stop';
 export type WakePhase = 'idle' | 'starting' | 'listening' | 'command' | 'followup' | 'transcribing' | 'unavailable';
 // noSpeech (bridge 2026-12-16): the wake heard no speech onset within 1.5 s; endBytes is 0 and nothing is transcribed.
 export type WakePacket = { detected: boolean; capture?: boolean; startBytes?: number; endBytes?: number; speechBytes?: number; previewBytes?: number; wakeSilenceMs?: number; noSpeech?: boolean };
+
+// "Wait for a command" (Eugene, 2026-12-16, beta 1.0.393: "it only listens for about 2 seconds then goes back to stand
+// by ... 5s 10s 15s?"): how long Jarvis waits for speech after the "say a command" cue shows on the glasses. Seconds;
+// 5 by default. The 1.0.392-393 wait was 1.5 s from the wake word, which the cue (120-895 ms) mostly used up.
+export const WAKE_WAIT_SECONDS = [3, 5, 10, 15] as const;
+export function parseWakeWait(value: string | null | undefined) {
+  const seconds = Number(value);
+  return (WAKE_WAIT_SECONDS as readonly number[]).includes(seconds) ? seconds : 5;
+}
+// Room for the cue in a paced command buffer: the cue is painted 120-1015 ms after the wake in the bridge logs.
+const CUE_ALLOWANCE_MS = 2000;
 
 export function parseWakeFollowUp(value: string | null | undefined) {
   return value === 'off' ? 0 : value === '5' ? 5 : value === '15' ? 15 : 8;
@@ -25,7 +39,12 @@ export type WakeTimings = Partial<Record<'wakeDelay' | 'wakePacket' | 'cue' | 'c
 type Timings = WakeTimings;
 type WakeDeps = {
   mic: (open: boolean) => Promise<boolean>;
-  packet: (id: string, action: WakeAction, pcm: Uint8Array) => Promise<WakePacket>;
+  // wait: with 'capture' of a paced wake command, the no-onset deadline as a byte offset in the command buffer (0 until
+  // the cue shows); bridge/wake-word.mjs WAKE_FRAMES.
+  packet: (id: string, action: WakeAction, pcm: Uint8Array, options?: { wait?: number }) => Promise<WakePacket>;
+  // "Wait for a command" in ms, or 0 when the bridge cannot pace a capture (no capabilities.wakeWait): then the bridge's
+  // own 1.5 s from the wake and the 2.5 s cap from the wake apply, as in 1.0.392.
+  waitMs?: () => number;
   transcribe: (pcm: Uint8Array, preview?: boolean) => Promise<string>;
   phaseChanged: (phase: WakePhase) => void | Promise<void>;
   command: (command: WakeCommand | undefined, active: () => boolean, failed: boolean, heard: string, inFollowUp: boolean) => Promise<boolean | void>;
@@ -56,6 +75,9 @@ type Session = {
   nextCaption?: number;
   wokeAt: number;
   stages: Timings;
+  // A paced wake command (waitMs > 0): the wait chosen at the wake, and its deadline in the buffer once the cue showed.
+  waitMs?: number;
+  waitBytes?: number;
 };
 
 export function createWakeWord(deps: WakeDeps) {
@@ -64,7 +86,13 @@ export function createWakeWord(deps: WakeDeps) {
   let session: Session | undefined;
   let timer: ReturnType<typeof setTimeout> | undefined;
   let detectorWrites = Promise.resolve();
+  // A held command window with no wake word (openWindow): the power level explosion keeps one open for its whole run
+  // so 'stop' or 'exit' can cancel it (docs/power-explosion.md). 0 = none. It survives listenAgain/retire, so a window
+  // asked for while the session restarts opens as soon as the detector listens again.
+  let windowUntil = 0;
   const buffer = new Uint8Array(BUFFER_BYTES);
+  // The last measured cue delay (wake to the cue painted), used when a cue paint is skipped.
+  let lastCueDelay = 500;
 
   function setPhase(value: WakePhase) {
     if (phase === value) return;
@@ -139,10 +167,28 @@ export function createWakeWord(deps: WakeDeps) {
     }).catch(error => { if (session === owner) deps.error(error); });
   }
 
+  // The wait for a command starts when the cue is on the glasses: the speaker waits for it before speaking. A phase
+  // change whose handler returns no promise painted nothing (the cue was skipped): then the wait starts at the wake
+  // plus the last measured cue delay.
+  function startWaiting(owner: Session, cueDelay: number) {
+    if (!owner.waitMs || owner.followUntil !== undefined) return;
+    owner.waitBytes = Math.ceil((cueDelay + owner.waitMs) * PCM_BYTES_PER_MS);
+    // The safety cap: the wait plus the longest command, from the cue. The bridge ends a command 2.5 s after its
+    // onset, so this fires only if the bridge goes quiet.
+    clearTimeout(owner.commandTimer);
+    const remaining = owner.wokeAt + cueDelay + owner.waitMs + COMMAND_MS - performance.now();
+    owner.commandTimer = setTimeout(() => { void finishCommand(owner); }, Math.max(0, remaining));
+  }
+
   function watchCommandCue(owner: Session, next: 'command' | 'followup') {
-    void Promise.resolve(setPhase(next)).then(() => {
-      owner.stages.cue = performance.now() - owner.wokeAt;
+    const shown = setPhase(next);
+    const painted = typeof (shown as Promise<void> | undefined)?.then === 'function';
+    void Promise.resolve(shown).then(() => {
+      const delay = performance.now() - owner.wokeAt;
+      owner.stages.cue = delay;
+      if (painted) lastCueDelay = delay;
       if (!capturing(owner)) return;
+      if (next === 'command') startWaiting(owner, painted ? delay : lastCueDelay);
       owner.lastAudio = performance.now();
       watchCommandAudio(owner);
     }).catch(error => retry(owner, error));
@@ -168,7 +214,8 @@ export function createWakeWord(deps: WakeDeps) {
       if (!capturing(owner) || owner.followUntil !== deadline) return;
       owner.pending = false;
       owner.captureOnBridge = result.capture;
-      if (!result.capture) { listenAgain(); return; }
+      // A bridge without follow-up capture cannot hold a window: drop it, or listenAgain would reopen it in a loop.
+      if (!result.capture) { windowUntil = 0; listenAgain(); return; }
       void capture(owner);
     }).catch(error => {
       if (capturing(owner) && owner.followUntil === deadline) retry(owner, error);
@@ -191,7 +238,16 @@ export function createWakeWord(deps: WakeDeps) {
       setPhase('listening');
       owner.lastAudio = performance.now();
       watchAudio(owner);
+      if (windowUntil > performance.now()) openHeldWindow(owner);
     } catch (error) { retry(owner, error); }
+  }
+
+  // Turn a listening session into a follow-up window that ends at windowUntil.
+  function openHeldWindow(owner: Session) {
+    if (session !== owner || phase !== 'listening' || !owner.detector) return;
+    clearTimeout(owner.audioTimer);
+    owner.filled = 0;
+    beginFollowing(owner, windowUntil);
   }
 
   async function finishCommand(owner: Session, endpoint?: WakePacket) {
@@ -249,7 +305,8 @@ export function createWakeWord(deps: WakeDeps) {
         // set to Off: the speaker is about to say the command (Eugene, 2026-12-16).
         const window = command === 'ack' && completed ? Math.max(duration, WAKE_ACK_WINDOW_MS) : duration;
         const deadline = completed ? now + window : owner.followUntil ?? 0;
-        if (command !== 'stop' && command !== 'powerLevel' && window > 0 && deadline > now) beginFollowing(owner, deadline);
+        if (windowUntil > now) beginFollowing(owner, windowUntil);
+        else if (command !== 'stop' && command !== 'powerLevel' && window > 0 && deadline > now) beginFollowing(owner, deadline);
         else listenAgain();
       }
     }
@@ -280,7 +337,8 @@ export function createWakeWord(deps: WakeDeps) {
     owner.capturedSent += size;
     owner.pending = true;
     try {
-      const result = await deps.packet(owner.id, 'capture', audio.subarray(offset, offset + size));
+      const paced = owner.waitMs && owner.followUntil === undefined ? { wait: owner.waitBytes ?? 0 } : undefined;
+      const result = await deps.packet(owner.id, 'capture', audio.subarray(offset, offset + size), paced);
       if (!currentCapture()) return;
       if (owner.followUntil !== undefined && owner.startBytes === undefined && result.startBytes !== undefined) {
         owner.startBytes = result.startBytes;
@@ -324,12 +382,18 @@ export function createWakeWord(deps: WakeDeps) {
         owner.stages.wakePacket = owner.wokeAt - sent;
         if (result.wakeSilenceMs !== undefined) owner.stages.wakeDelay = result.wakeSilenceMs + owner.stages.wakePacket;
         clearTimeout(owner.audioTimer);
-        owner.commandAudio = new Uint8Array(COMMAND_MS * PCM_BYTES_PER_MS);
+        // A paced command (bridge with capabilities.wakeWait) holds the cue, the wait and the longest command.
+        const waitMs = Math.max(0, deps.waitMs?.() ?? 0);
+        owner.waitMs = waitMs || undefined;
+        owner.waitBytes = undefined;
+        const lengthMs = waitMs ? CUE_ALLOWANCE_MS + waitMs + COMMAND_MS : COMMAND_MS;
+        owner.commandAudio = new Uint8Array(lengthMs * PCM_BYTES_PER_MS);
         owner.nextCaption = CAPTION_MS * PCM_BYTES_PER_MS;
         // Preserve command onset that arrived during the detection request.
         owner.commandAudio.set(buffer.subarray(0, owner.filled));
         owner.captureOnBridge = result.capture;
-        owner.commandTimer = setTimeout(() => { void finishCommand(owner); }, COMMAND_MS);
+        // Until the cue shows (startWaiting), the cap allows for the cue as well.
+        owner.commandTimer = setTimeout(() => { void finishCommand(owner); }, lengthMs);
         watchCommandCue(owner, 'command');
         void capture(owner);
         return;
@@ -357,6 +421,32 @@ export function createWakeWord(deps: WakeDeps) {
         watchCommandCue(owner, 'command');
       } catch (error) { retry(owner, error); }
     },
+    // Hold a command window with no wake word until `until` (performance.now() time). Each utterance in it goes to
+    // deps.command with inFollowUp true; the window stays open to its end whatever the command returns.
+    openWindow(until: number) {
+      windowUntil = until;
+      const owner = session;
+      if (owner && windowUntil > performance.now()) {
+        if (phase === 'listening') openHeldWindow(owner);
+        else if (owner.followUntil !== undefined && owner.startBytes === undefined && capturing(owner)) {
+          // Already in a follow-up window and not mid-utterance: move its deadline.
+          clearTimeout(owner.followTimer);
+          owner.followUntil = windowUntil;
+          followCountdown(owner, windowUntil);
+        }
+      }
+    },
+    // End a held window. An open follow-up window closes now and the detector listens for the wake word again.
+    closeWindow() {
+      const held = windowUntil > 0;
+      windowUntil = 0;
+      if (held && session && (phase === 'followup' || phase === 'transcribing') && session.followUntil !== undefined) {
+        retire();
+        setPhase('idle');
+        resume(350);
+      }
+    },
+    holdingWindow: () => windowUntil > performance.now(),
     update(next: boolean) {
       if (next === allowed) return;
       allowed = next;
@@ -421,13 +511,19 @@ export const WAKE_SECRET_COMMANDS = {
   // 'detect power' and 'detect level' (Eugene, 2026-12-16): short forms of 'detect power level'.
   powerLevel: ['detect power level', 'check power level', 'scan power level', 'read power level', 'measure power level', 'power level',
     'detect power', 'detect level'],
+  maximumPowerLevel: ['maximum power level', 'max power level', 'full power level'],
 } as const;
 const COMMANDS = WAKE_COMMANDS;
 export type WakeCommandName = keyof typeof WAKE_COMMANDS;
 export type WakeSecretCommandName = keyof typeof WAKE_SECRET_COMMANDS;
 // 'ack': the transcript was only the wake word again ("Hey Jarvis" said while Jarvis already listens). The app answers
 // with an acknowledgement (wakeAcks) and opens a fresh command window; never Understanding (Eugene, 2026-12-16).
-export type WakeCommand = WakeCommandName | WakeSecretCommandName | 'ack' | { select: number } | { page: number } | { percent: number };
+// { answer }: a personal answer (jarvis-answers.ts, 2026-12-18): usage, catch me up, email from / latest from a name.
+// matchWakeCommand never returns it; main.ts runWakeCommand matches it after the navigation grammar missed.
+export type WakeCommand = WakeCommandName | WakeSecretCommandName | 'ack' | { select: number } | { page: number } | { percent: number }
+  | { answer: JarvisAnswer }
+  // { askAi }: "ask AI" (open the screen's Ask AI) or "ask AI <words>" (send them); jarvis-ask-ai.ts, 2026-12-18.
+  | { askAi: AskAiCommand };
 export const POWER_LEVEL_MAX = 200_000_000;
 export const POWER_LEVEL_OVERLOAD = 9_000_000;
 export const POWER_LEVEL_BUILD_FRAMES = 50;
@@ -444,15 +540,21 @@ export type PowerLevelFrame = {
   flash: boolean;
 };
 
+// Share of scans that land exactly on POWER_LEVEL_MAX and end in the explosion (Eugene, 2026-12-16: "detect power level
+// should go from 1 to 200,000,000. and if it hits 200 million ... jarvis explodes"; the coordinator set 1 in 10).
+export const POWER_LEVEL_EXPLOSION_SHARE = 0.1;
+
 export function randomPowerLevel(rand: () => number = Math.random): number {
   const clampUnit = (v: number) => Math.max(0, Math.min(1 - 1e-12, Number.isFinite(v) ? v : 0));
-  const tier = clampUnit(rand());
+  const first = clampUnit(rand());
+  if (first < POWER_LEVEL_EXPLOSION_SHARE) return POWER_LEVEL_MAX;
+  // The rest keep the earlier skew over 1 .. 199,999,999: ~85% low/normal readings, ~15% overload (>= 9,000,000).
+  const tier = (first - POWER_LEVEL_EXPLOSION_SHARE) / (1 - POWER_LEVEL_EXPLOSION_SHARE);
   const u = clampUnit(rand());
-  // Skewed distribution: ~85% low/normal readings, ~15% rare high/overload readings (>= 9,000,000).
-  if (tier < 0.25) return Math.floor(u * 5_001);
+  if (tier < 0.25) return 1 + Math.floor(u * 5_000);
   if (tier < 0.55) return 5_001 + Math.floor(u * (90_000 - 5_001 + 1));
   if (tier < 0.85) return 90_001 + Math.floor(u * (POWER_LEVEL_OVERLOAD - 90_001));
-  return Math.min(POWER_LEVEL_MAX, POWER_LEVEL_OVERLOAD + Math.floor(u * (POWER_LEVEL_MAX - POWER_LEVEL_OVERLOAD + 1)));
+  return Math.min(POWER_LEVEL_MAX - 1, POWER_LEVEL_OVERLOAD + Math.floor(u * (POWER_LEVEL_MAX - POWER_LEVEL_OVERLOAD)));
 }
 
 export function buildPowerLevelTimeline(
@@ -525,13 +627,24 @@ export function buildPowerLevelTimeline(
     if (i === buildFrames - 1) {
       val = finalVal <= 10 ? finalVal : Math.max(0, Math.round(finalVal * (0.985 + unit() * 0.012)));
     }
+    // 200,000,000 pegs: the reading hits the maximum over the last 10% of the scan and stays there.
+    const pegged = finalVal >= POWER_LEVEL_MAX && p >= 0.9;
+    if (pegged) val = POWER_LEVEL_MAX;
     const maxCap = Math.min(POWER_LEVEL_MAX, Math.max(finalVal, Math.round(finalVal * 1.04) + 5));
     val = Math.max(0, Math.min(maxCap, val));
     // Keep the climb visually advancing over time without collapsing far backwards.
     if (i > 0 && p < 0.80 && val < Math.round(lastVal * 0.88)) val = Math.round(lastVal * (0.92 + unit() * 0.08));
     lastVal = val;
 
-    out.push({
+    out.push(pegged ? {
+      // Pegged frames already read OVERLOAD and flash slowly (every third frame); the lock frames speed it up.
+      phase: 'overload',
+      value: val,
+      progress: p,
+      spin,
+      triangles: true,
+      flash: i % 3 === 0,
+    } : {
       phase: 'scan',
       value: val,
       progress: p,
@@ -541,16 +654,26 @@ export function buildPowerLevelTimeline(
     });
   }
 
+  // At 200M the flash period shrinks from 4 frames to 1 (every frame toggles at the end): faster and faster.
+  let toggleAt = 0, lit = true;
   for (let j = 0; j < lockFrames; j++) {
-    spin += high ? 0.36 : 0.06;
+    spin += high ? 0.36 + (finalVal >= POWER_LEVEL_MAX ? 0.5 * j / lockFrames : 0) : 0.06;
     const isLast = j === lockFrames - 1;
+    let flash: boolean;
+    if (finalVal >= POWER_LEVEL_MAX) {
+      if (j >= toggleAt) {
+        lit = !lit;
+        toggleAt = j + Math.max(1, Math.round(4 - 3 * j / Math.max(1, lockFrames - 1)));
+      }
+      flash = isLast || lit;
+    } else flash = high ? (isLast || j % 2 === 0) : j === 0;
     out.push({
       phase: high ? 'overload' : 'lock',
       value: finalVal,
       progress: 1,
       spin,
       triangles: high,
-      flash: high ? (isLast || j % 2 === 0) : j === 0,
+      flash,
     });
   }
 
@@ -656,6 +779,10 @@ export function wakeCommandLabel(command: WakeCommand): string {
   }
   if ('select' in command) return `select ${command.select}`;
   if ('page' in command) return `page ${command.page}`;
+  // Ask AI: whether words came with it, never the words (they are the user's prompt).
+  if ('askAi' in command) return command.askAi.prompt ? 'ask ai prompt' : 'ask ai';
+  // The kind only: the timing line goes to the bridge log, which holds no names.
+  if ('answer' in command) return ({ usage: 'answer usage', catchUp: 'answer catch up', mailFrom: 'answer email from', latestFrom: 'answer latest from' } as const)[command.answer.kind];
   return `${command.percent}%`;
 }
 
@@ -689,7 +816,7 @@ function withoutWakeWord(phrase: string) {
 
 // The phrase as the matcher reads it: lower case, letters, digits and % only, no wake word or "please", and
 // "open the X" / "go to (the) X" read as "open X" ("Open the reader." matched nothing until 2026-12-16).
-function wakePhrase(text: string) {
+export function wakePhrase(text: string) {
   return withoutWakeWord(plainPhrase(text)).replace(/ please$/, '')
     .replace(/^(?:open|go to|switch to) (?:the )?(?=\S)/, 'open ');
 }
@@ -731,6 +858,8 @@ export function matchWakeCommand(text: string): WakeCommand | undefined {
   for (const [command, aliases] of allCommands) {
     for (const alias of aliases) {
       if (phrase === alias) return command;
+      // Forcing an overload requires the whole phrase. Keep fuzzy matching for the normal commands.
+      if (command === 'maximumPowerLevel') continue;
       const expected = alias.split(' ');
       // Permit a spelling error in one longer word. Preserve short action words
       // and reject entire sentences that happen to mention a command.

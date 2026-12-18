@@ -362,10 +362,14 @@ export function createLocalCloudAi({
   async function imageOptions() {
     const key = await keys();
     const vision = await ollamaVision();
+    const localReady = vision === true || Boolean(vision?.model);
     const { claude, codex } = agents();
     return [
-      { id: 'local', available: vision, local: true, cloud: false,
-        why: vision ? null : 'Needs a vision model in Ollama on the bridge PC.',
+      { id: 'local', available: localReady, local: true, cloud: false,
+        ...(vision?.model && { modelId: vision.model }),
+        why: localReady ? null : vision?.code === 'ollama-unavailable'
+          ? 'Start Ollama on the bridge PC, then retry.'
+          : 'Install a vision model in Ollama on the bridge PC.',
         leaves: 'Nothing leaves the PC.' },
       // Order = IMAGE_CHOICES (Gemini last since 2026-12-06).
       await cloudChoice('openrouter', 'image', key.openrouter,

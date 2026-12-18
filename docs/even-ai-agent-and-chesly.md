@@ -103,3 +103,5 @@ For a direct integration, update `store/privacy-and-terms.md`, the published pri
 3. **Keep the projects independent.** Native voice can use the existing private Beeper/Gmail bridge. A no-PC Chesly plugin can start with foreground reads. Combining both without a PC would require a separate native-agent service to receive Even's requests and obtain appropriately scoped Chesly access. Revisit that only after each path works on its own.
 
 Scope of verification was the two supplied screenshots, public documentation, the installed SDK and repository inspection, and anonymous HTTP preflights. No service sign-in, subscription, key, installation, account data, authenticated request, or G2 runtime test was needed for this research.
+
+Privacy and key choice for the phone-side Chesly source: see docs/chesly.md, "Security and privacy" (Chesly keeps a readable, not end-to-end encrypted copy; Read only key by default; how to revoke).

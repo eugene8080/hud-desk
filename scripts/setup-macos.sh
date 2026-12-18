@@ -269,4 +269,36 @@ if [ "$DRY_RUN" -eq 1 ]; then
 else
   npm run pair
 fi
+# People do not know where setup put the folder. A .command file opens in Terminal with a double click, runs
+# npm run pair in the install folder and keeps the window open (Eugene, 2026-12-18).
+PAIR_SHORTCUT_NAME='HUD Desk - pairing code.command'
+make_pair_shortcut() {
+  local dir="$1" file
+  mkdir -p "$dir" || return 1
+  file="$dir/$PAIR_SHORTCUT_NAME"
+  # %q quotes the folder and the PATH safely for the shell that reads the file.
+  {
+    printf '#!/bin/bash
+'
+    printf 'cd %q || exit 1
+' "$PWD"
+    printf 'export PATH=%q
+' "$PATH"
+    printf 'npm run pair
+'
+    printf 'echo
+'
+    printf 'read -r -p "Press Return to close this window. " _
+'
+  } > "$file" && chmod 755 "$file" && printf '%s
+' "$file"
+}
+if [ "$DRY_RUN" -eq 1 ]; then
+  say "Dry run: create '$PAIR_SHORTCUT_NAME' in ~/Applications and on the Desktop."
+else
+  for shortcut_dir in "$HOME/Applications" "$HOME/Desktop"; do
+    if shortcut_path=$(make_pair_shortcut "$shortcut_dir"); then say "Pairing shortcut: $shortcut_path"; else say "Could not create a pairing shortcut in $shortcut_dir."; fi
+  done
+  say "To show the pairing code again, double-click '$PAIR_SHORTCUT_NAME' (in ~/Applications or on the Desktop). It prints the code and a QR code. No administrator needed."
+fi
 say "On your phone, connect Tailscale to the same tailnet. Open HUD Desk in the Even Realities app, paste the pairing code in Settings and check that the bridge connects."

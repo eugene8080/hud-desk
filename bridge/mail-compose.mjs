@@ -2,6 +2,7 @@
 // from the glasses with a Bluetooth keyboard). Pure functions only: address parsing, reply
 // recipients, the quoted original, and the RFC 5322 message that Gmail's messages.send takes.
 // The bridge builds every header itself from validated fields, so the app cannot inject one.
+import MailComposer from 'nodemailer/lib/mail-composer/index.js';
 import { MailError } from './gmail.mjs';
 
 export const SEND_MODES = new Set(['new', 'reply', 'replyAll', 'forward']);
@@ -168,6 +169,15 @@ export async function outgoing(draft, thread, latest, origin) {
     if (draft.mode !== 'forward') ({ messageId: inReplyTo, references } = original);
   }
   return buildRaw({ ...draft, body, inReplyTo, references, ...origin });
+}
+
+// Only internal callers can build this MIME message. The bridge's own mailbox supplies both headers.
+export function selfAttachmentMail(address, { subject, text, html, files }) {
+  return new MailComposer({
+    from: { address, name: '' }, to: [{ address, name: '' }], subject, text, html,
+    attachments: files.map(({ name, bytes, mimeType }) =>
+      ({ filename: name, content: bytes, contentType: mimeType, contentDisposition: 'attachment' })),
+  }).compile().build();
 }
 
 // Validates what the app sends; returns the parsed recipients and text.

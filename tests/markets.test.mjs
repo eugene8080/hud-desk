@@ -339,7 +339,7 @@ test('Yahoo Finance is not a Markets provider, including when a local flag asks 
   assert.deepEqual(await call(none, 'GET', '/api/markets/quotes?provider=yahoo&symbols=NWTQ'), { status: 404, data: { ok: false, error: 'not found' } });
 });
 
-test('company shares concurrent requests, reuses and refreshes quotes, expires fundamentals next UTC day and serves stale data', async t => {
+test('company shares concurrent requests, reuses and refreshes quotes, answers a stored view at once and refreshes it in the background', async t => {
   let reads = 0, quotePrice = 12, failCompany = false;
   const { port, clock, fake } = await bridgeWith(t, { company: ({ provider }) => {
     const baseQuote = provider.quote;
@@ -378,15 +378,28 @@ test('company shares concurrent requests, reuses and refreshes quotes, expires f
   assert.equal(reads, 1);
   fake.state.fail = null;
   failCompany = true;
-  // Next UTC day expires fundamentals; a failure returns the saved company marked stale.
+  // After 12 hours the stored view is answered at once with `refreshing`, and a background read starts. A failed
+  // background read marks the next answers stale for two minutes without asking the provider again.
   clock.now = Date.UTC(2026, 11, 11, 8, 0, 0);
-  const stale = await call(port, 'GET', path);
-  assert.equal(stale.status, 200);
-  assert.deepEqual(stale.data, { company: warm, stale: { error: 'timeout' } });
+  const swr = await call(port, 'GET', path);
+  assert.equal(swr.status, 200);
+  assert.deepEqual(swr.data, { company: warm, refreshing: true });
+  for (let i = 0; i < 50 && reads < 2; i++) await new Promise(resolve => setTimeout(resolve, 5));
   assert.equal(reads, 2);
-  // Past the 7-day disk stale window, the failure itself is the answer.
-  clock.now += 8 * 86_400_000;
-  assert.deepEqual(await call(port, 'GET', path), { status: 504, data: { ok: false, error: 'timeout' } });
+  await new Promise(resolve => setTimeout(resolve, 5));
+  clock.now += 11_000;
+  assert.deepEqual((await call(port, 'GET', path)).data, { company: warm, stale: { error: 'timeout' } });
+  assert.equal(reads, 2);
+  // Two minutes later the background read is tried again; when it succeeds the next answer is the new view.
+  failCompany = false;
+  clock.now += 120_000;
+  assert.equal((await call(port, 'GET', path)).data.refreshing, true);
+  for (let i = 0; i < 50 && reads < 3; i++) await new Promise(resolve => setTimeout(resolve, 5));
+  await new Promise(resolve => setTimeout(resolve, 5));
+  assert.equal(reads, 3);
+  const after = (await call(port, 'GET', path)).data;
+  assert.equal(after.refreshing, undefined);
+  assert.ok(after.company.asOf > warm.asOf, 'the refreshed view replaced the stored one');
   assert.equal(reads, 3);
 });
 

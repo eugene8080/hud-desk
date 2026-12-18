@@ -15,6 +15,7 @@ import { appLoader } from './app-loader.mjs';
 import { largeCompany } from './fixtures/markets-large-company.mjs';
 import { createMarkets } from '../bridge/markets.mjs';
 import * as synthetic from '../app/src/markets-synthetic.mjs';
+import * as cachePolicy from '../app/src/markets-cache-policy.mjs';
 // The shared web-article text module (2026-12-02): chat-share.ts imports it, as the bridge does.
 import * as chatArticle from '../app/src/chat-article.mjs';
 // Find and Search (2026-12-02): the match rule shared with the bridge, and the list's find logic.
@@ -28,11 +29,20 @@ const { exports: i18nExports, sandbox: i18nSandbox } = loadI18n();
 const guardError = appLoader({ stubs: { i18n: i18nExports } })('guard-error');
 const codingBoardExports = appLoader({ stubs: { i18n: i18nExports } })('coding-board');
 const wakeTargets = appLoader()('wake-targets');
+const jarvisDisplay = appLoader()('jarvis-display');
+const FINE_TILES_FOR_TEST = appLoader()('fine-text').FINE_TILES;
 const voiceCommandsExports = appLoader({ stubs: { i18n: i18nExports } })('voice-commands');
 const voiceIntentExports = appLoader({ stubs: { i18n: i18nExports } })('voice-intent');
+const voiceFunnelExports = appLoader()('voice-funnel');
+const jarvisAnswersExports = appLoader({ stubs: { i18n: i18nExports } })('jarvis-answers');
+const jarvisAskAiExports = appLoader()('jarvis-ask-ai');
+const voiceMishearingsExports = appLoader()('voice-mishearings');
 const glassesTransport = appLoader()('glasses-transport');
 const bootJarvisExports = appLoader()('boot-jarvis');
 const powerLevelSoundExports = appLoader()('power-level-sound');
+const powerLevelSecretExports = appLoader()('power-level-secret');
+const powerExplosionExports = appLoader()('power-level-explosion');
+const powerExplosionSoundExports = appLoader()('power-level-explosion-sound');
 const imu = appLoader()('imu');
 const timedModules = ['wake-word', 'wake-word-battery', 'battery-log', 'screen-timeout'].map(name => [name,
   ts.transpileModule(readFileSync(new URL(`../app/src/${name}.ts`, import.meta.url), 'utf8'),
@@ -41,6 +51,7 @@ const marketModules = Object.create(null);
 marketModules['./markets-lookup'] = appLoader()('markets-lookup');
 marketModules['./markets-voice-directory'] = appLoader()('markets-voice-directory');
 marketModules['./markets-synthetic.mjs'] = synthetic;
+marketModules['./markets-cache-policy.mjs'] = cachePolicy;
 for (const name of ['markets-asset-class', 'coding-read', 'phone-key-field', 'markets-cache', 'markets-read', 'markets-chart-axes', 'markets-intraday', 'markets-twelve-data', 'markets-fmp', 'markets-combined', 'markets-desk', 'markets']) {
   const exports = {};
   const source = ts.transpileModule(readFileSync(new URL(`../app/src/${name}.ts`, import.meta.url), 'utf8'), {
@@ -111,6 +122,9 @@ vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/phone-hea
 // document parts to change, and it reads and saves its choice through the stub bridge.
 const themeExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/theme.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: themeExports });
+// The colour theme (2026-12-18, app/src/colour-theme.ts): the real module, which only sets html[data-palette].
+const colourThemeExports = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/colour-theme.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: colourThemeExports });
 // The phone page's glasses strip and value rows (2026-12-01): the real modules.
 const mirrorExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/glasses-mirror.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: mirrorExports, Proxy, Reflect, Uint8Array, Uint8ClampedArray, ArrayBuffer });
@@ -130,6 +144,7 @@ vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/share.ts'
 // Send to a chat (2026-12-02): the message, review and error helpers, the real module.
 const chatShareExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/chat-share.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: chatShareExports, require: name => ({ './i18n': i18nExports, './share': shareExports, './chat-article.mjs': chatArticle })[name] });
+const companyShareExports = appLoader({ stubs: { i18n: i18nExports } })('company-share');
 // Demo mode's pairing slot (2026-12-01): the real module.
 const demoModeExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/demo-mode.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: demoModeExports, JSON });
@@ -157,6 +172,9 @@ vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/ai-chat.t
 const listFindExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/list-find.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
   { exports: listFindExports, require: name => ({ './text-match.mjs': textMatch })[name] });
+const chatSearchExports = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/chat-search.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
+  { exports: chatSearchExports, require: name => ({ './text-match.mjs': textMatch })[name] });
 const mailSource = ts.transpileModule(readFileSync(new URL('../app/src/mail.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
 function mailModule(api) {
   const exports = {};
@@ -193,6 +211,12 @@ const aiPhoneExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/ai-phone.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
   { exports: aiPhoneExports, TextEncoder, TextDecoder, Response, ReadableStream, AbortSignal, crypto, btoa,
     require: name => name === './phone-key-field' ? marketModules['./phone-key-field'] : name === './voice-intent' ? voiceIntentExports : offlineStoreExports });
+// Chesly (2026-12-17): the phone-side Messaging and Email source, the real module. The glasses tests never hold a key, so
+// it stays idle (hasKey false) and the bridge sources run as before; tests/chesly.test.mjs covers it with fakes.
+const cheslyExports = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/chesly.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
+  { exports: cheslyExports, TextEncoder, TextDecoder, URL, URLSearchParams, AbortController, Response, fetch: () => { throw new Error('Unexpected fetch'); },
+    require: name => name === './phone-key-field' ? marketModules['./phone-key-field'] : name === './sort' ? sortExports : {} });
 const offlineSyncExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/offline-sync.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
   { exports: offlineSyncExports, setTimeout, require: () => offlineStoreExports });
@@ -219,6 +243,7 @@ const phoneIntl = zone => Object.create(Intl, { DateTimeFormat: { value: functio
 // Exercise the real controller with a simulated Even bridge: no agent input,
 // microphone access, network, or hardware claims.
 async function harness(count = 2, voice = false, mode = 'tap', savedView = '', startupResult = 0, rejectAlignedMenu = false, savedWorkspaces = '', savedUsage = '', savedOpen = '', options = {}) {
+  const activeHudModules = options.hudModules ?? hudModules;
   const elements = new Map(Object.entries(options.elements ?? {}));
   // focused: the id of the stub element with the focus (2026-12-03: focus() and blur() fire the element's own
   // listener, as the page does; dispatchEvent runs the listener of the event's type).
@@ -296,13 +321,14 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     chat: options.chat,
     reader: options.reader,
     markets: options.markets,
+    analysisShare: options.analysisShare,
     ai: options.ai,
     search: options.search,
     wakeWord: options.wakeWord,
     wakeIntent: options.wakeIntent,
     wakeJev: options.wakeJev,
     wakeJevKey: options.wakeJevKey,
-    transcribe: async (pcm, lang) => { transcriptions.push(pcm); return { text: lang === 'en' && options.wakeText || 'A voice test.' }; },
+    transcribe: async (pcm, lang) => { transcriptions.push(pcm); return { text: lang === 'en' && options.wakeText || options.transcribeText || 'A voice test.' }; },
     imageIdle: async () => { imageIdles.push(Date.now()); return { ok: true }; },
     say: async (handle, text) => { sends.push({ handle, text }); return { sent: text }; },
     choice: async (handle, menuId, value, text) => {
@@ -375,21 +401,30 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     });
     return ['./' + name, exports];
   }));
+  // Power level readings: 1 in 10 is exactly 200,000,000 and starts the explosion (power-level-explosion.ts). A test that
+  // wants it passes options.powerRandom; otherwise the first draw stays above the 200M share, so no reading explodes
+  // and the power level tests stay deterministic in that respect.
+  const timedWake = timedImports['./wake-word'];
+  timedImports['./wake-word'] = { ...timedWake, randomPowerLevel: rand => timedWake.randomPowerLevel(rand ?? options.powerRandom
+    ?? (() => { let draws = 0; return () => (draws++ === 0 ? 0.1 + 0.9 * Math.random() : Math.random()); })()) };
   const imports = {
     ...timedImports,
     './power-level-sound': options.powerLevelSound ?? powerLevelSoundExports,
-    ...hudModules,
+    './power-level-secret': powerLevelSecretExports,
+    './power-level-explosion': powerExplosionExports,
+    './power-level-explosion-sound': powerExplosionSoundExports,
+    ...activeHudModules,
     ...(!options.storeHud && { './hud-home/hud-home': {
-      ...hudModules['./hud-home/hud-home'],
-      createHudHome: deps => hudModules['./hud-home/hud-home'].createHudHome(
-        deps, hudModules['./hud-home/styles'].HUD_STYLE_FACTORIES.map(({ id }) => id),
+      ...activeHudModules['./hud-home/hud-home'],
+      createHudHome: deps => activeHudModules['./hud-home/hud-home'].createHudHome(
+        deps, activeHudModules['./hud-home/styles'].HUD_STYLE_FACTORIES.map(({ id }) => id),
       ),
     } }),
     ...(options.hudJarvisAnimator && { './hud-home/hud-jarvis-anim': options.hudJarvisAnimator,
       './hud-home/styles/jarvis-panel': appLoader()('hud-home/styles/jarvis-panel') }),
     ...(options.hudPhone && { './hud-home/phone-hud': { createPhoneHud: options.hudPhone } }),
     ...(options.motionStyles && { './hud-home/styles/private-registry': {
-      ...hudModules['./hud-home/styles/private-registry'],
+      ...activeHudModules['./hud-home/styles/private-registry'],
       privateHudStyles: options.motionStyles,
       privateHudStyle: id => options.motionStyles.find(style => style.id === id),
     } }),
@@ -401,7 +436,12 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     // The '?' page 2 rows (2026-12-15), against the same dictionary as the app.
     './voice-commands': voiceCommandsExports,
     './voice-intent': voiceIntentExports,
+    './voice-funnel': voiceFunnelExports,
+    './jarvis-answers': jarvisAnswersExports,
+    './jarvis-ask-ai': jarvisAskAiExports,
+    './voice-mishearings': voiceMishearingsExports,
     './ai-chat': aiExports,
+    './chesly': cheslyExports,
     './ai-calendar': aiCalendarExports,
     './ai-phone': options.phoneAiBackend ? {
       ...aiPhoneExports,
@@ -445,6 +485,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './slash': slashExports,
     './phone-header': phoneHeaderExports,
     './theme': themeExports,
+    './colour-theme': colourThemeExports,
     './demo-mode': demoModeExports,
     './licence': options.licence ?? licenceExports,
     './key-awake': keyAwakeExports,
@@ -461,14 +502,23 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './glasses-shot': shotExports,
     './share': shareExports,
     './chat-share': chatShareExports,
+    './company-share': { ...companyShareExports, companyShareReport: options.companyShareReport ?? companyShareExports.companyShareReport },
     // The phone's chat picker is DOM-only (tests/sharing.test.mjs); main.ts reads its page size.
     './phone-chat': { PHONE_CHAT_PAGE: 40 },
     './bridge-version': bridgeVersionExports,
+    // What's new is DOM-only (tests/whats-new.test.mjs); the glasses tests see a no-op.
+    './whats-new': { createWhatsNew: () => ({ render() {}, check: async () => false }) },
+    // Help rows and the last page are DOM-only (tests/links-help.test.mjs); the glasses tests see no-ops.
+    './help-links': { createHelpLinks: () => ({ render() {} }), phoneOsFromUserAgent: () => '' },
+    './last-page': { createLastPage: () => ({ save() {}, restore: async () => false }) },
+    './external-url': { installExternalUrls() {} },
     './scene-assets': { sceneUrl: scene => scenes[scene].file ?? undefined },
     './pick-rows': pickRowsExports,
     './fine-text': fineExports,
     './wake-targets': wakeTargets,
+    './jarvis-display': jarvisDisplay,
     './list-find': listFindExports,
+    './chat-search': chatSearchExports,
     './text-match.mjs': textMatch,
     // The phone page is DOM-only and checked in a browser preview; the glasses tests see a no-op.
     './phone': { createPhone: deps => { phoneDeps = deps; return { connection: c => { phoneState.connection = c; phoneCalls.push(['connection', c.state]); }, load() {}, render: () => phoneCalls.push(['render']), retranslate: () => phoneCalls.push(['retranslate']), refreshLabels() {}, refreshDocs: () => phoneCalls.push(['refreshDocs']), marketsQuotes() {}, reloadMarkets() {},
@@ -484,6 +534,9 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
   const source = ts.transpileModule(readFileSync(new URL('../app/src/main.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
   vm.runInNewContext(source, {
     exports: {}, require: name => imports[name], document: pageDocument, Event, performance, Date: options.Date ?? Date,
+    __APP_VERSION__: '1.0.12',
+    __PLUS_BUILD__: options.plusBuild,
+    __PHONE_APP_NAME__: options.plusBuild ? 'HUD Desk+' : undefined,
     location: { search: '' }, window: {
       AudioContext: options.AudioContext,
       addEventListener(name, fn, capture) { (capture === true ? captureListeners : windowListeners).set(name, fn); },
@@ -1035,7 +1088,7 @@ test('Markets company view on the glasses: click opens the pages, swipe turns th
   const page = h.pages.at(-1);
   assert.equal(page.imageObject.length, 4, 'four image tiles');
   for (const tile of page.imageObject) assert.ok(tile.width === 288 && tile.height === 144, 'each tile within the SDK image limits');
-  assert.deepEqual(Array.from(page.menuObject.menuItems, item => item.itemID), [1001, 1151, 1004, 1006, 1109, 1099]);
+  assert.deepEqual(Array.from(page.menuObject.menuItems, item => item.itemID), [1001, 1153, 1151, 1004, 1006, 1109, 1099]);
   const first = tiles().length;
   assert.ok(first - before >= 2, 'the first page is sent');
   // A swipe turns to page 2 (Quarterly EPS): only changed tiles are sent; past the last page nothing changes.
@@ -1349,6 +1402,76 @@ test('Markets opens an index and a stock on the intraday chart', async () => {
   assert.deepEqual(markets.calls.slice(3), [['company', 'FBKM US Equity'], ['intraday', 'FBKM US Equity']]);
   await h.menu(1151);
   assert.deepEqual(markets.calls.slice(5), [['detail', 'FBKM US Equity']], 'Price and consensus uses the quote, with the chart on the company pages');
+});
+
+test('Markets share on glasses sends from the picker, remembers the optional format, and retries the same send', async () => {
+  const market = marketModules['./markets-demo'];
+  const sends = [];
+  let options = { whatsapp: true, print: true, accounts: [{ id: 'work', address: 'work@example.test' }] };
+  let fail = false;
+  let pending = Promise.withResolvers();
+  const h = await moduleHarness({ markets: demoMarketsSource(),
+    capabilities: { modules: ['coding', 'markets', 'chat', 'email'], markets: { providers: [market.DEMO_MARKETS_PROVIDER] } },
+    storage: { lang: 'en', module: 'markets', 'list-text': 'native' },
+    companyShareReport: (_doc, company) => {
+      assert.equal(company.view.symbol, 'FBKM US Equity');
+      return { title: 'Fabrikam' };
+    },
+    analysisShare: {
+      options: async () => options,
+      send: async input => { sends.push(input); if (fail) throw new Error('fixture refusal'); await pending?.promise; return { ok: true }; },
+    },
+  });
+  await h.pickRow(4);
+  await h.menu(1153);
+  assert.match(container(h, 'body').content, /Share · PDF[\s\S]*A4 images[\s\S]*Markdown[\s\S]*WhatsApp[\s\S]*work@example\.test/);
+  await h.pickRow(4);
+  assert.equal(sends.length, 1);
+  assert.equal(sends[0].target, 'whatsapp');
+  assert.equal(sends[0].format, 'pdf');
+  assert.match(voiceBody(h), /WhatsApp/);
+  await h.tap();
+  await h.pickRow(5);
+  assert.equal(sends.length, 1, 'ignores taps while the send is pending');
+  pending.resolve();
+  pending = undefined;
+  await h.flush();
+  assert.ok(container(h, 'market-draw'), 'returns to the ticker automatically');
+  assert.equal(h.upgrades.findLast(update => update.containerName === 'market-draw')?.content, 'Sent');
+  const toastTimer = [...h.timeouts.values()].find(timer => timer.delay === 2300);
+  assert.ok(toastTimer);
+  toastTimer.fn();
+  await h.flush();
+  assert.equal(h.upgrades.findLast(update => update.containerName === 'market-draw')?.content, ' ');
+
+  await h.menu(1153);
+  await h.pickRow(2);
+  assert.match(container(h, 'body').content, /Share · A4 images/);
+  assert.equal(sends.length, 1);
+  await h.pickRow(5);
+  assert.equal(sends.length, 2);
+  assert.equal(sends[1].account, 'work');
+  assert.equal(sends[1].format, 'images');
+  assert.equal(h.storage.get('markets-share-format'), 'images');
+
+  options = { ...options, whatsapp: false };
+  await h.menu(1153);
+  assert.doesNotMatch(container(h, 'body').content, /WhatsApp/);
+  fail = true;
+  await h.pickRow(4);
+  assert.match(container(h, 'body').content, /fixture refusal[\s\S]*work@example\.test/);
+  assert.equal(sends[2].account, 'work');
+  assert.equal(sends[2].format, 'images');
+  fail = false;
+  await h.pickRow(4);
+  assert.equal(sends.length, 4);
+  assert.equal(sends[3].sendId, sends[2].sendId);
+  assert.ok(container(h, 'market-draw'));
+  options = { ...options, accounts: [] };
+  await h.menu(1153);
+  const unavailable = h.pages.at(-1).textObject.map(text => text.content).join(' ');
+  assert.match(unavailable, /WhatsApp self-chat is unavailable/);
+  assert.match(unavailable, /Connect a mailbox in Settings > Email/);
 });
 
 test('Markets glasses picker opens the Capital IQ mock watchlist and all company pages', async t => {
@@ -1799,6 +1922,12 @@ const container = (h, name) => {
   const update = h.upgrades.slice(pageMarks.get(page) ?? 0).findLast(u => u.containerName === name);
   return base && update && update.content !== undefined ? { ...base, content: update.content } : base;
 };
+// The Jarvis text on the glasses (phase 3, docs/jarvis-navigation.md): the native popup's lines joined by ' / ' while
+// it is written, else the small standby slot.
+const jarvisShown = h => {
+  const pop = container(h, 'jarvis-pop');
+  return pop?.content?.trim() ? pop.content.split('\n').join(' / ') : container(h, 'jarvis-caption')?.content ?? '';
+};
 const mailFixture = () => {
   const date = new Date(2026, 10, 25, 14, 5).getTime();
   const item = { account: 'work', id: 'news-1', from: 'Test Desk', subject: 'Field survey', date, unread: true, count: 2 };
@@ -2032,9 +2161,10 @@ test('Chat reader opens at the newest message start and refreshes past the last 
   await h.back();
   assert.match(container(h, 'head').content, /^\[Messaging \{4\}\]\s+HUD Desk/);
   assert.match(container(h, 'menu-cursor').content.split('\n')[2], /-$/);
-  // A read chat is not marked again.
+  // Read-state (2026-12-18): a chat opened from the list is marked on each open, because the list's unread flag can be
+  // older than the chat (a message came in since). One call per open, none while one is in flight.
   await h.pickRow(2);
-  assert.deepEqual(marked, ['fixture-0']);
+  assert.deepEqual(marked, ['fixture-0', 'fixture-0']);
 });
 
 test('Shared reader page metadata carries Chat user turns across message continuations', () => {
@@ -3039,6 +3169,25 @@ test('Calibrate probes the mounted HUD when the glasses missed foreground enter'
   assert.equal(phone.headMotionStatus(), 'off');
 });
 
+test('only HUD Desk+ unlocks installed premium styles without a licence', async () => {
+  const id = 'example-premium';
+  const base = hudModules['./hud-home/styles'].HUD_STYLE_FACTORIES[0];
+  const modules = hudHomeModules({ fine: fineExports, glyphs: glyphExports, prop: propExports,
+    privateStyles: [{ id, factory: hud => ({ ...base.factory(hud), id, name: 'Example Premium' }) }] });
+  for (const plusBuild of [false, true]) {
+    let phone;
+    const h = await moduleHarness({ plusBuild, hudModules: modules, storeHud: true, storage: { 'hud-style': id },
+      hudPhone: (_doc, deps) => { phone = deps; return { render() {}, async refreshWatchlist() {} }; } });
+    assert.equal(phone.styles().some(style => style.id === id), plusBuild);
+    assert.equal(phone.style(), plusBuild ? id : 'vector-ledger');
+    assert.equal(phone.allStyles().find(style => style.id === id).locked ?? false, !plusBuild);
+    assert.equal(phone.licence()?.status ?? null, plusBuild ? null : 'none');
+    const title = plusBuild ? 'HUD Desk+ 1.0.12' : 'HUD Desk 1.0.12';
+    assert.equal(h.elements.get('app-heading').textContent, title);
+    assert.equal(h.elements.get('help-version').textContent, title);
+  }
+});
+
 test('HUD style and Extra dimming are reachable from the HUD menu and redraw the HUD at the chosen level', async () => {
   let phoneStyle, registeredStyles;
   const h = await moduleHarness({ storage: { 'hud-start': 'on' }, hudPhone: (_doc, { style, styles }) => {
@@ -3144,6 +3293,78 @@ test('HUD text size is reachable from the HUD long-press menu next to HUD style,
   }) });
   assert.equal(restoredSize, 'larger');
   assert.ok(h2.pages.at(-1).menuObject.menuItems.some(action => action.itemName === 'Text size: Larger'));
+});
+
+test('HUD list label preferences repaint HUD tiles, survive startup and leave the Coding page alone', async () => {
+  let settings;
+  const hudPhone = (_doc, deps) => {
+    settings = deps;
+    return { render() {}, async refreshWatchlist() {} };
+  };
+  const h = await moduleHarness({ storage: { 'hud-start': 'on' }, hudPhone });
+  assert.equal(settings.names(), 'full');
+  assert.equal(settings.codeLabel(), 'workspace');
+  const tileHash = () => createHash('sha256').update(JSON.stringify(shownTiles(h))).digest('hex');
+  const full = tileHash();
+  await settings.setNames('initials');
+  assert.equal(h.storage.get('hud-chat-code-names'), 'initials');
+  assert.notEqual(tileHash(), full);
+  assert.ok(h.pages.at(-1).menuObject.menuItems.some(item => item.itemName === 'Names: Initials'));
+  const workspace = tileHash();
+  const page = h.pages.at(-1);
+  await settings.setCodeLabel('session');
+  assert.equal(h.storage.get('hud-code-label'), 'session');
+  assert.notEqual(tileHash(), workspace);
+  assert.equal(h.pages.at(-1), page, 'HUD remains mounted');
+
+  await h.tap();
+  const coding = h.pages.at(-1);
+  assert.ok(!isHudPage(coding), 'Coding opens from the HUD rail');
+  const writes = h.images.length;
+  await settings.setNames('full');
+  assert.equal(h.pages.at(-1), coding);
+  assert.equal(h.images.length, writes, 'the Coding page receives no paint');
+
+  await moduleHarness({ storage: { 'hud-start': 'on', 'hud-chat-code-names': 'initials', 'hud-code-label': 'session' }, hudPhone });
+  assert.equal(settings.names(), 'initials');
+  assert.equal(settings.codeLabel(), 'session');
+});
+
+test('HUD Names toggles from both glasses menus and updates the phone Settings select', async () => {
+  const { document } = parseHTML('<div id="hud-style"></div><div id="hud-slots"></div>');
+  const { createPhoneHud } = appLoader({ stubs: { i18n: i18nExports } })('hud-home/phone-hud');
+  const h = await moduleHarness({
+    storage: { 'hud-start': 'on' },
+    hudPhone: (_doc, deps) => createPhoneHud(document, deps),
+  });
+  const label = () => [...document.querySelector('select[aria-label="Chat/Code names"]').options].find(option => option.selected).value;
+  const native = () => h.pages.at(-1).menuObject.menuItems;
+  const namesRow = native().findIndex(item => item.itemName === 'Names: Full');
+  assert.ok(namesRow > 0);
+  assert.equal(native()[namesRow - 1].itemName, 'Night mode: Off');
+  assert.ok(native().length <= pageLimitsExports.PAGE_LIMITS.menuItems);
+  const { FINE_FONTS, fineListLayout } = appLoader()('fine-text');
+  for (const font of FINE_FONTS) {
+    assert.ok(native().length + 1 <= fineListLayout(font).rows, `all actions and the title fit ${font}`);
+  }
+  assert.equal(label(), 'full');
+  const tiles = () => createHash('sha256').update(JSON.stringify(shownTiles(h))).digest('hex');
+  const full = tiles();
+
+  await h.menu(native()[namesRow].itemID);
+  assert.equal(native()[namesRow].itemName, 'Names: Initials');
+  assert.equal(h.storage.get('hud-chat-code-names'), 'initials');
+  assert.equal(label(), 'initials');
+  assert.notEqual(tiles(), full);
+
+  await h.key(',', { ctrlKey: true });
+  const actionsRow = menuItems(h).indexOf('Names: Initials');
+  assert.ok(actionsRow >= 0);
+  await h.pickRow(actionsRow);
+  assert.ok(isHudPage(h.pages.at(-1)));
+  assert.equal(native()[namesRow].itemName, 'Names: Full');
+  assert.equal(h.storage.get('hud-chat-code-names'), 'full');
+  assert.equal(label(), 'full');
 });
 
 test('HUD Night mode is reachable from the HUD long-press menu, persists, syncs phone UI, and redraws', async () => {
@@ -4428,7 +4649,7 @@ test('Jarvis stays hidden while switching modules and a wake closes the strip be
   await h.tap();
   assert.match(container(h, 'head').content, /Coding\s+\[Email\]/);
   await sayWake(h, 'unmatched fixture utterance');
-  assert.equal(caption(), 'Not a navigation command');
+  assert.equal(jarvisShown(h), 'JARVIS / Not a navigation command');
   assert.match(container(h, 'head').content, /^\[Email(?: |\])/);
   assert.doesNotMatch(container(h, 'head').content, /Coding/);
 });
@@ -6643,7 +6864,8 @@ test('Jarvis Understanding skips exact commands and executes a valid high-confid
   assert.ok(calls[0].ids.includes('previous'));
   assert.ok(!calls[0].ids.includes('archive'));
   assert.doesNotMatch(JSON.stringify(calls[0].request.choices), /Session 0/);
-  assert.match(container(h, 'jarvis-caption').content, /Ollama 97%/);
+  // A navigation shows no result on the glasses (the popup closes); the phone's Last result keeps the score.
+  assert.doesNotMatch(jarvisShown(h), /Ollama/);
   assert.match(h.elements.get('wake-intent-last').textContent, /Last result · .+ · Ollama · “Turn back one sheet\.” · .+ 97% · .+ 3%/);
 });
 
@@ -6674,7 +6896,7 @@ for (const understanding of ['off', 'local']) {
     assert.equal(h.elements.get('wake-chat-fallback'), undefined, 'the AI Chat fallback setting is gone');
     for (const text of NOT_NAVIGATION_SENTENCES) {
       await sayWake(h, text);
-      assert.match(container(h, 'jarvis-caption').content, /Not a navigation command/, text);
+      assert.equal(jarvisShown(h), 'JARVIS / Not a navigation command', text);
     }
     assert.equal(fake.calls.filter(call => call[0] === 'create' || call[0] === 'send').length, 0, 'no AI Chat session or message');
     assert.deepEqual(phoneFetches.filter(([, body]) => body), [], 'no phone AI request');
@@ -6711,9 +6933,15 @@ test('Jarvis acknowledges a repeated wake word without Understanding and re-arms
     wakeIntent: async (...args) => { intents.push(args); return { first: 'NOT_NAVIGATION', second: 'next', confidence: 97, alternative: 3 }; },
   });
   let previous;
-  for (const text of ['Hey Jarvis.', 'Jarvis?', 'OK, Jarvis!']) {
-    await sayWake(h, text, false);
-    const caption = container(h, 'jarvis-caption').content;
+  for (const [i, text] of ['Hey Jarvis.', 'Jarvis?', 'OK, Jarvis!'].entries()) {
+    // The wake takes two packets (score, then capture); a follow-up reply ends in one packet, so a second packet would
+    // be a further reply (and a further acknowledgement).
+    if (i === 0) await sayWake(h, text, false);
+    else {
+      h.api.transcribe = async () => ({ text });
+      h.audio(5120); await h.flush();
+    }
+    const caption = jarvisShown(h);
     const ack = acks.find(item => caption.includes(item));
     assert.ok(ack, `${text}: ${caption}`);
     assert.notEqual(ack, previous, 'never the same acknowledgement twice in a row');
@@ -6755,12 +6983,12 @@ test('Jarvis puts both Understanding scores in the picker and shows the top scor
   await sayWake(h, 'Turn back one sheet.', false);
   assert.match(h.pages.at(-1).textObject.map(box => box.content).join('\n'), /1\. .+ 56%[\s\S]+2\. .+ 44%/);
   await h.tap();
-  assert.match(container(h, 'jarvis-caption').content, /Ollama 56%/);
+  assert.doesNotMatch(jarvisShown(h), /Ollama/);
   answer = { first: 'NOT_NAVIGATION', second: 'commands', confidence: 40, alternative: 30 };
   await h.debounce();
   await sayWake(h, 'Perhaps something over there.');
-  // No score badge on this line (it must fit the 280 px home); the phone's Last result keeps the scores.
-  assert.equal(container(h, 'jarvis-caption').content, 'Not a navigation command');
+  // No score badge in the popup; the phone's Last result keeps the scores.
+  assert.equal(jarvisShown(h), 'JARVIS / Not a navigation command');
   assert.match(h.elements.get('wake-intent-last').textContent, /40%/);
 });
 
@@ -6813,7 +7041,7 @@ test('Jarvis shows bridge-held TypeSafe key controls and only sends unmatched sp
   assert.equal(transcripts.length, 0);
   await sayWake(h, 'Turn back one sheet.');
   assert.deepEqual(transcripts, ['Turn back one sheet.']);
-  assert.match(container(h, 'jarvis-caption').content, /Jev 98%/);
+  assert.doesNotMatch(jarvisShown(h), /Jev/, 'a navigation closes the popup; the phone keeps the score');
   assert.match(h.elements.get('wake-jev-status').textContent, /: 1$/);
   blocked = true;
   await sayWake(h, 'Turn back one sheet.');
@@ -6882,7 +7110,7 @@ test('Jarvis migrates the removed phone Understanding setting to Off even with a
   assert.equal(h.storage.get('wake-understanding'), 'off');
   await sayWake(h, 'Next page.');
   await sayWake(h, 'Turn back one sheet.');
-  assert.match(container(h, 'jarvis-caption').content, /Not a navigation command/);
+  assert.match(jarvisShown(h), /Not a navigation command/);
   assert.equal(h.elements.get('wake-intent-last').hidden, true);
   assert.deepEqual(requests, []);
 });
@@ -6918,7 +7146,7 @@ test('Jarvis Jev Router uses the AI Chat key and falls back on a timeout, invali
       assert.ok(requests[0].init.signal);
       assert.equal(JSON.parse(requests[0].init.body).model, 'typesafe/jev-router');
     }
-    assert.match(container(h, 'jarvis-caption').content, /Not a navigation command/);
+    assert.equal(jarvisShown(h), 'JARVIS / Not a navigation command');
     const last = h.elements.get('wake-intent-last').textContent;
     assert.ok(last.includes(`Jev Router · “Turn back one sheet.” · ${reason}`), last);
     assert.deepEqual(bridgeRequests, []);
@@ -6938,6 +7166,192 @@ async function sayWake(h, text, restartListener = true) {
   await h.flush();
 }
 
+// ---- Hey Jarvis personal answers (Eugene, 2026-12-18: "Yes add", NO AI and NO tokens; app/src/jarvis-answers.ts) ----
+const answerChats = () => {
+  const fixture = chatFixture();
+  const titles = ['Veronika Kern', 'Veronica chat', 'Ben Hall', 'Aiden Cole', 'Eiden Ross', 'Dana Fox', 'Jon Park', 'John Reyes', 'Book club', 'Harbour crew'];
+  fixture.rows.forEach((row, i) => { row.title = titles[i]; row.readOnly = false; });
+  fixture.chat.list = async (picks, page, size = 8) => {
+    const n = Math.min(size, 8);
+    fixture.lists.push({ picks: [...picks], page });
+    const matches = fixture.rows.filter(row => !picks.length || picks.includes(row.network));
+    return { items: matches.slice(page * n, page * n + n), hasMore: matches.length > (page + 1) * n, unread: matches.filter(row => row.unread).length, size: n };
+  };
+  return fixture;
+};
+const answerSettle = async h => { for (let i = 0; i < 40; i++) await h.flush(); };
+async function answerHarness(extra = {}) {
+  const chats = answerChats();
+  const mail = mailFixture();
+  const searches = [];
+  const h = await harness(5, true, 'tap', '', 0, false, '', '', '', {
+    ...wakePaging, capabilities: { wakeWord: true, modules: ['coding', 'chat', 'email'] },
+    chat: chats.chat, mail: mail.fixture,
+    search: { mail: async (account, q, page, size) => { searches.push(q); return { items: [], hasMore: false, total: 0 }; } },
+    ...extra,
+  });
+  return { h, chats, mail, searches };
+}
+const answerBody = h => container(h, 'body').content.split('\n').map(row => row.trim()).filter(Boolean);
+const answerHead = h => container(h, 'head').content.trim();
+
+test('Jarvis answers: catch me up lists unread chats and email; a row opens its chat (marked read only then); back returns to the answer, then to the page', async () => {
+  const { h, chats } = await answerHarness();
+  const before = container(h, 'body').content;
+  await sayWake(h, 'Catch me up.');
+  await answerSettle(h);
+  const rows = answerBody(h);
+  assert.equal(answerHead(h), 'JARVIS', 'row 0 beside the Jarvis slot');
+  assert.equal(rows[0], 'Catch up');
+  assert.equal(rows[1], 'Chats · 5 unread');
+  assert.match(rows[2], /^Veronika Kern: Synthetic latest message\./);
+  assert.match(rows[3], /^Ben Hall: /);
+  assert.match(rows[4], /^Eiden Ross: /);
+  assert.equal(rows[5], 'Email · 3 unread');
+  assert.match(rows[6], /^Test Desk: Field survey/);
+  assert.equal(rows.length, 9, 'one row per item: the whole answer on one page');
+  assert.deepEqual(chats.marked, [], 'reading for the answer marks nothing read');
+  // The cursor is on the first chat: a tap opens it, and opening marks it read.
+  await h.tap(); await answerSettle(h);
+  assert.deepEqual(chats.marked, ['fixture-0']);
+  assert.match(JSON.stringify(h.pages.at(-1)), /Synthetic latest message/);
+  await h.back(); await answerSettle(h);
+  assert.equal(answerBody(h)[0], 'Catch up', 'back from the chat returns to the answer');
+  await h.back(); await answerSettle(h);
+  assert.equal(container(h, 'body').content, before, 'back from the answer returns to the page Jarvis was called from');
+});
+
+test('Jarvis answers: latest from a sound-alike name offers a numbered choice; the number key picks; spelled letters go straight to the chat', async () => {
+  const { h, chats } = await answerHarness();
+  await sayWake(h, 'Latest from Veronica.');
+  await answerSettle(h);
+  let rows = answerBody(h);
+  assert.deepEqual(rows.slice(0, 4), ['Latest from Veronica', 'Which one? Tap or say its number', '1. Veronica chat', '2. Veronika Kern']);
+  await h.key('2'); await answerSettle(h);
+  rows = answerBody(h);
+  assert.equal(rows[0], 'Latest from Veronika Kern');
+  assert.equal(rows[1], 'Fixture sender');
+  assert.equal(rows[2].startsWith('Synthetic latest message. Sample line 1.'), true, rows[2]);
+  assert.match(container(h, 'menu-right').content, /25\/11\/2026/, 'when it was said');
+  assert.deepEqual(chats.marked, [], 'the answer does not mark the chat read');
+  // Saying the number while Jarvis listens picks the same way (the page's rows are numbered as on every list).
+  await sayWake(h, 'Latest from Veronica.');
+  await answerSettle(h);
+  await sayWake(h, 'Number one.');
+  await answerSettle(h);
+  assert.equal(answerBody(h)[0], 'Latest from Veronica chat');
+  await sayWake(h, 'Latest from Eiden spelled E I D E N.');
+  await answerSettle(h);
+  assert.equal(answerBody(h)[0], 'Latest from Eiden Ross');
+  await sayWake(h, 'Latest from Zork Quux.');
+  await answerSettle(h);
+  assert.deepEqual(answerBody(h).slice(0, 2), ['Latest from Zork Quux', 'No chat matches Zork Quux']);
+});
+
+test('Jarvis answers: email from a sender shows the newest three subjects and opens one; the search gets only the spoken name', async () => {
+  const { h, searches } = await answerHarness();
+  await sayWake(h, 'Email from Test Desk.');
+  await answerSettle(h);
+  const rows = answerBody(h);
+  assert.equal(rows[0], 'Email from Test Desk');
+  assert.deepEqual(rows.slice(1), ['Field survey', 'Field survey', 'Field survey']);
+  assert.deepEqual(searches, ['test desk']);
+  await h.tap(); await answerSettle(h);
+  assert.match(JSON.stringify(h.pages.at(-1)), /Survey line 1\./);
+});
+
+test('Jarvis answers: Claude usage from the dials data; with no Messaging or Email set up the answer says so', async () => {
+  const { h } = await answerHarness();
+  h.api.usage = async () => ({ claude: { provider: 'claude', status: 'ok', session: { usedPercent: 12, resetDescription: '', computerResetDescription: '3:00 PM' },
+    weekly: { usedPercent: 39, resetDescription: '', computerResetDescription: 'Thu 9:00 AM' } },
+  codex: { provider: 'codex', status: 'ok', weekly: { usedPercent: 25, resetDescription: '' } } });
+  await sayWake(h, 'Claude usage.');
+  await answerSettle(h);
+  assert.deepEqual(answerBody(h).slice(0, 3), ['Claude', '5h 12% used · resets 3:00 PM', 'week 39% used · resets Thu 9:00 AM']);
+  assert.ok(!answerBody(h).includes('Codex'), 'only the provider asked for');
+  await sayWake(h, 'How much usage left?');
+  await answerSettle(h);
+  assert.ok(answerBody(h).includes('week 75% left'), answerBody(h).join(' | '));
+  // The PC bridge stops answering: the last read of this session, marked with its time.
+  h.api.usage = async () => { throw new Error('bridge unreachable'); };
+  await sayWake(h, 'Codex usage.');
+  await answerSettle(h);
+  assert.match(answerBody(h).join(' | '), /Saved \S+ · PC not connected \| Codex \| week 25% used/);
+  const bare = await harness(5, true, 'tap', '', 0, false, '', '', '', { ...wakePaging, capabilities: { wakeWord: true } });
+  await sayWake(bare, 'Catch me up.');
+  await answerSettle(bare);
+  assert.deepEqual(answerBody(bare), ['Catch up', 'Messaging is not connected', 'Email is not connected']);
+});
+// An older bridge has no email search (api.search missing): email from still answers from the Inbox's senders, also when
+// asked on another answer page (found on the G2 simulator fixture, 2026-12-18: it said "Could not run command").
+test('Jarvis answers: email from works without an email search and from another answer page', async () => {
+  const { h } = await answerHarness({ search: undefined });
+  h.api.usage = async () => ({ claude: { provider: 'claude', status: 'ok', weekly: { usedPercent: 39, resetDescription: '' } } });
+  await sayWake(h, 'Claude usage.');
+  await answerSettle(h);
+  assert.deepEqual(answerBody(h), ['Claude', 'week 39% used']);
+  await sayWake(h, 'Email from Test Desk.');
+  await answerSettle(h);
+  assert.deepEqual(answerBody(h), ['Email from Test Desk', 'Field survey', 'Field survey', 'Field survey']);
+});
+// "Hey Jarvis, ask AI" (Eugene approved 2026-12-18; app/src/jarvis-ask-ai.ts): the bare phrase opens the screen's Ask AI;
+// with words, a Jarvis page shows them for 3 s (Send now, Cancel, double tap) and then sends them in a new Ask AI chat.
+async function askAiHarness() {
+  const fake = fakeAi();
+  const h = await moduleHarness({ ...wakePaging, chat: chatFixture().chat, ai: fake.api,
+    capabilities: { ...aiCaps, wakeWord: true, modules: ['coding', 'chat', 'ai'] }, storage: { ...wakePaging.storage, module: 'chat' } });
+  await h.pickRow(2);
+  await answerSettle(h);
+  return { h, fake };
+}
+const fireTimer = (h, delay) => {
+  const entry = [...h.timeouts].find(([, timer]) => timer.delay === delay);
+  assert.ok(entry, `a ${delay} ms timer`);
+  h.timeouts.delete(entry[0]);
+  entry[1].fn();
+};
+
+test('Jarvis ask AI: the bare phrase opens the chat page\'s Ask AI; a list has none and says so', async () => {
+  const { h, fake } = await askAiHarness();
+  await sayWake(h, 'Hey Jarvis, ask AI.');
+  await answerSettle(h);
+  assert.deepEqual(fake.calls.find(([verb]) => verb === 'create'), ['create', 'local', 'chat'], 'a new Ask AI chat about this chat');
+  assert.deepEqual(h.sends, [], 'nothing is asked: the user asks in Ask AI');
+  const list = await harness(5, true, 'tap', '', 0, false, '', '', '', { ...wakePaging, capabilities: { wakeWord: true } });
+  await sayWake(list, 'Ask AI what this is.');
+  assert.match(jarvisShown(list), /Ask AI is not available here/);
+});
+
+test('Jarvis ask AI with words: the prompt shows for 3 s, then goes to a new Ask AI chat; Cancel and double tap stop it', async () => {
+  const { h, fake } = await askAiHarness();
+  const opening = container(h, 'body').content;
+  await sayWake(h, 'Ask AI to summarise this chat in two lines.');
+  await answerSettle(h);
+  assert.equal(answerHead(h), 'JARVIS · Ask AI');
+  assert.deepEqual(answerBody(h), ['“summarise this chat in two lines.”', 'Sends in 3 s · double tap cancels', 'Send now', 'Cancel']);
+  assert.equal(fake.calls.filter(([verb]) => verb === 'create').length, 0, 'nothing before the window ends');
+  fireTimer(h, 3000);
+  await answerSettle(h);
+  assert.deepEqual(fake.calls.find(([verb]) => verb === 'create'), ['create', 'local', 'chat']);
+  assert.ok(h.sends.some(send => send.handle.startsWith('ai:') && send.text === 'summarise this chat in two lines.'), JSON.stringify(h.sends));
+  // Cancel: the row, then the page as it was; the timer finds another page and sends nothing.
+  const second = await askAiHarness();
+  await sayWake(second.h, 'Ask A.I. what is next');
+  await answerSettle(second.h);
+  assert.equal(answerBody(second.h)[0], '“what is next”');
+  await second.h.scroll('down'); await second.h.tap(); await answerSettle(second.h);
+  assert.equal(container(second.h, 'body').content, opening);
+  fireTimer(second.h, 3000);
+  await answerSettle(second.h);
+  assert.equal(second.fake.calls.filter(([verb]) => verb === 'create').length, 0);
+  // Double tap on the prompt page does the same.
+  await sayWake(second.h, 'ask a eye what is next');
+  await answerSettle(second.h);
+  await second.h.back(); await answerSettle(second.h);
+  fireTimer(second.h, 3000);
+  await answerSettle(second.h);
+  assert.equal(second.fake.calls.filter(([verb]) => verb === 'create').length, 0);
+});
 test('Jarvis home fits a native line on native lists/text, omits native overlays on pixel pages, and keeps long captions on one line', async () => {
   const h = await harness(5, true, 'tap', '', 0, false, '', '', '', {
     ...wakePaging, capabilities: { wakeWord: true },
@@ -6953,9 +7367,12 @@ test('Jarvis home fits a native line on native lists/text, omits native overlays
   };
   checkNativeListHome();
   await sayWake(h, 'Wide words\nthat go past the available width. '.repeat(12));
-  const caption = container(h, 'jarvis-caption');
-  assert.equal(caption.content, 'Not a navigation command');
-  assert.ok(nativeWidth(caption.content) <= caption.width - 2 * caption.paddingLength);
+  // The result is in the popup; every popup line fits its native width and the popup has at most three lines.
+  const popup = container(h, 'jarvis-pop');
+  assert.equal(jarvisShown(h), 'JARVIS / Not a navigation command');
+  assert.ok(popup.content.split('\n').length <= 3);
+  assert.ok(popup.content.split('\n').every(line => nativeWidth(line) <= popup.width - 2 * popup.paddingLength));
+  assert.equal(container(h, 'jarvis-caption').content.trim(), 'Standby · say Hey Jarvis', 'the slot keeps standby');
   await h.phone().setMenuFont('terminus');
   assert.ok(h.pages.at(-1).textObject.every(box => !box.containerName.startsWith('jarvis-')), 'pixel list paints Jarvis directly in Row 0 middle');
   const toggle = h.elements.get('wake-word-enabled');
@@ -6992,6 +7409,34 @@ test('Jarvis restores the follow-up setting and double-click ends the window on 
   }
 });
 
+// "Wait for a command" (Eugene, 2026-12-16): 3, 5 (default), 10 or 15 s after the cue, stored, and sent to a bridge
+// that paces captures (capabilities.wakeWait) as the no-onset deadline of each wake capture.
+test('Jarvis "Wait for a command" defaults to 5 s, is restored and stored, and paces the bridge capture', async () => {
+  const fresh = await harness(25, true, 'tap', '', 0, false, '', '', '', { ...wakePaging, capabilities: { wakeWord: true, wakeWait: true } });
+  assert.equal(fresh.elements.get('wake-wait').value, '5');
+  const waits = [];
+  const h = await harness(25, true, 'tap', '', 0, false, '', '', '', {
+    ...wakePaging, storage: { ...wakePaging.storage, 'wake-wait': '10' },
+    capabilities: { wakeWord: true, wakeWait: true },
+    wakeWord: async (id, action, pcm, options) => {
+      if (action === 'capture') waits.push(options?.wait);
+      return wakePaging.wakeWord(id, action, pcm);
+    },
+  });
+  const select = h.elements.get('wake-wait');
+  assert.equal(select.value, '10');
+  await sayWake(h, 'Next.');
+  assert.ok(waits.length > 0 && waits.every(wait => Number.isInteger(wait) && wait >= 0), waits.join(','));
+  const deadline = waits.at(-1);
+  assert.ok(deadline >= 10_000 * 32 && deadline < 12_000 * 32, `the wait is the cue delay + 10 s: ${deadline} bytes`);
+  for (const value of ['3', '15', '5']) {
+    select.value = value;
+    select.dispatchEvent({ type: 'change' });
+    await h.flush();
+    assert.equal(h.storage.get('wake-wait'), value);
+  }
+});
+
 test('Jarvis ends follow-up when a hold opens dictation', async () => {
   const h = await harness(5, true, 'tap', '', 0, false, '', '', '', {
     ...wakePaging, capabilities: { wakeWord: true, wakeFollowUp: true },
@@ -7025,14 +7470,14 @@ test('Jarvis updates live words on top of numbered rows and confirms the exact q
   h.audio(5120); await h.flush();
   h.audio(5120); await h.flush();
   h.audio(5120); await h.flush();
-  assert.equal(container(h, 'jarvis-caption').content, 'Jarvis: Page ninety-nine.');
+  assert.equal(jarvisShown(h), 'JARVIS / Page ninety-nine.');
   assert.match(container(h, 'body').content, /3\. Session 0/);
   assert.equal(container(h, 'menu-cursor').content, cursor);
   assert.equal(h.pages.length, builds);
   h.audio(5120); await h.flush();
   assert.deepEqual(requests, [[8320, 1600]], 'identical audio is only decoded once');
   assert.equal(h.pages.length, builds + 1);
-  assert.match(container(h, 'jarvis-caption').content, /^Jarvis: .*Page 3 \(last page\)$/);
+  assert.equal(jarvisShown(h), 'JARVIS / Page 3 (last page)');
   assert.match(container(h, 'body').content, /Session 14/);
 });
 
@@ -7045,11 +7490,13 @@ test('Jarvis jumps to Coding reply pages in place', async () => {
   const last = container(h, 'hint').content.match(/\/(\d+)/)?.[1];
   assert.ok(Number(last) > 2);
   await sayWake(h, 'Page two');
+  // Closing the popup it opened at wake rebuilds the native reader once, at the page Jarvis moved to (phase 3).
   assert.match(container(h, 'hint').content, new RegExp(`2/${last}`));
-  assert.equal(h.pages.length, builds);
+  assert.equal(h.pages.length, builds + 1);
+  assert.equal(jarvisShown(h).trim(), 'Jarvis standby', 'the popup is closed; the slot shows standby');
   await sayWake(h, 'Page one hundred sixty five');
   assert.match(container(h, 'hint').content, new RegExp(`${last}/${last}`));
-  assert.match(container(h, 'jarvis-caption').content, new RegExp(`Page ${last} \\(last page\\)`));
+  assert.equal(jarvisShown(h), `JARVIS / Page ${last} (last page)`);
 });
 
 test('Jarvis jumps to physical and rendered Reader pages, or to an exact percent offset', async () => {
@@ -7080,13 +7527,14 @@ test('Jarvis jumps to physical and rendered Reader pages, or to an exact percent
       assert.deepEqual(docs.calls.position.at(-1), [id, sourcePage]);
     }
     await sayWake(h, 'Eighty-five percent');
-    assert.match(container(h, 'jarvis-caption').content, /85%/);
+    // A move within the page closes the popup (no result to read): the reader is rebuilt at the new place.
+    assert.doesNotMatch(jarvisShown(h), /JARVIS/);
     await savePlace();
     assert.deepEqual(docs.calls.position.at(-1), [id, Math.round(text.length * 0.85)]);
     await sayWake(h, '99%');
     await savePlace();
     assert.deepEqual(docs.calls.position.at(-1), [id, Math.round(text.length * 0.99)]);
-    assert.equal(h.pages.length, builds);
+    assert.equal(h.pages.length, builds + 3, 'one rebuild per closed popup');
   }
 });
 
@@ -7105,8 +7553,9 @@ test('Jarvis jumps directly within Email, Messaging and AI Chat replies', async 
     await sayWake(h, 'Page ninety');
     const last = container(h, 'hint').content.match(/\/(\d+)/)?.[1];
     assert.match(container(h, 'hint').content, new RegExp(`${last}/${last}`), module);
-    assert.match(container(h, 'jarvis-caption').content, /last page/, module);
-    assert.equal(h.pages.length, builds, module);
+    assert.match(jarvisShown(h), /last page/, module);
+    // 'Page one' closed the popup it opened at wake: the native page is rebuilt once, at the same reply page.
+    assert.equal(h.pages.length, builds + 1, module);
   }
 });
 
@@ -7153,7 +7602,7 @@ test('Jarvis uses saved page sizes for list jumps and finds the last page of an 
     assert.equal(h.pages.length, builds + 1, module);
     requests.length = 0;
     await sayWake(h, 'Page 9999');
-    assert.match(container(h, 'jarvis-caption').content, /last page/, module);
+    assert.match(jarvisShown(h), /last page/, module);
     assert.equal(h.pages.length, builds + 2, module);
     if (module === 'chat') assert.ok(requests.length <= 17, 'probe the approximate total without walking every page');
   }
@@ -7219,15 +7668,15 @@ test('Hey Jarvis resumes after 30 mixed commands, including a wake during a load
     }
   }
 
-  // "Not a navigation command" fits the 280 px list home only without the "Jarvis: " prefix.
-  for (const [phrase, note] of [['Say hello', 'Not a navigation command'], ['Next page', 'Jarvis: Could not run command']]) {
+  // Both outcomes show in the centred popup (phase 3); closing it rebuilds the same native page.
+  for (const [phrase, note] of [['Say hello', 'JARVIS / Not a navigation command'], ['Next page', 'JARVIS / Could not run command']]) {
     const owner = pageText();
     text = phrase;
     if (phrase === 'Next page') h.api.threads = async () => { throw new Error('fixture failure'); };
     await cue();
     h.audio(5120);
     await h.flush();
-    assert.equal(container(h, 'jarvis-caption').content, note);
+    assert.equal(jarvisShown(h), note);
     await runTimer(1500);
     assert.equal(pageText(), owner, 'failure returns to the source page');
     await runTimer(0);
@@ -7481,6 +7930,72 @@ test('Jarvis numbers the Action Menu and selects its first command', async () =>
   assert.doesNotMatch(h.pages.at(-1).textObject[4].content, /1\. Refresh sessions/);
 });
 
+test('Jarvis offers More actions during a wake and opens it by digit, ring tap, or voice', async () => {
+  for (const input of ['keyboard', 'ring', 'voice']) {
+    const h = await harness(4, true, 'tap', '', 0, false, '', '', '', {
+      ...wakePaging, capabilities: { wakeWord: true }, wakeText: 'Two.',
+      storage: { 'wake-word-enabled': 'on', 'reader-text': 'native', 'list-text': 'native' },
+    });
+    await h.pick(2);
+    assert.match(jarvisShown(h), /Jarvis standby/);
+    assert.doesNotMatch(jarvisShown(h), /More actions/);
+    const reader = h.pages.at(-1);
+    await h.key('1');
+    assert.equal(h.pages.at(-1), reader, 'the digit does not open the menu at standby');
+    h.audio(5120); await settle(h);
+    assert.match(jarvisShown(h), /2 More actions/);
+    if (input === 'keyboard') {
+      await h.key('9');
+      assert.equal(h.pages.at(-1), reader, 'an unassigned number keeps the popup open');
+      await h.key('2', { code: 'Digit2' });
+    } else if (input === 'ring') {
+      await h.scroll('down');
+      assert.match(jarvisShown(h), /> 2 More actions/);
+      await h.tap();
+    } else {
+      h.audio(5120);
+    }
+    await settle(h);
+    assert.notEqual(h.pages.at(-1), reader, input);
+    assert.match(container(h, 'body').content, /Font: Native/, input);
+    assert.match(container(h, 'body').content, /Keys and voice commands/, input);
+  }
+});
+
+test('power level 200,000,000 on a list covers the glasses with the band, keeps listening, and a double-click puts the list back', async () => {
+  const h = await harness(4, true, 'tap', '', 0, false, '', '', '', {
+    capabilities: { wakeWord: true }, storage: { 'wake-word-enabled': 'on' },
+    wakeWord: async (_id, action) => ({ detected: action === 'score', ...(action === 'follow' && { capture: true }) }),
+    wakeText: 'Detect power level.', powerRandom: () => 0.05,
+  });
+  const list = h.pages.at(-1);
+  const shape = page => JSON.stringify({ texts: page.textObject?.map(t => [t.containerName, t.xPosition, t.yPosition, t.width, t.height]),
+    lists: page.listObject?.map(l => [l.containerName, l.itemContainer?.itemName]), images: page.imageObject?.map(i => i.containerName) });
+  h.audio(5120); await h.flush();
+  h.audio(224000 /* COMMAND_MS 7 s of 16 kHz PCM16 fills the command buffer */); await h.flush();
+  await h.flush();
+  const cover = h.pages.at(-1);
+  assert.equal(cover.textObject[0].containerName, 'boom-input', 'the takeover page keeps a full-screen event capture');
+  assert.equal(JSON.stringify(cover.imageObject.map(i => [i.containerName, i.xPosition, i.yPosition, i.width, i.height])),
+    '[["band-0",0,72,288,144],["band-1",288,72,288,144]]', 'the build-up draws in the two Sodium band rectangles');
+  await h.flush();
+  assert.ok(h.images.some(image => image.containerName === 'band-0' && image.imageData.length === 288 * 144), 'a band tile was written');
+  // The wake word restarts its listening session (a zero-delay timer) and turns it into the held cancel window.
+  for (const [id, { fn, delay }] of [...h.timeouts]) if (delay === 0) { h.timeouts.delete(id); fn(); }
+  await h.flush();
+  assert.ok(h.mic.at(-1), 'the microphone is open again for the cancel words');
+  assert.ok(h.elements.get('wake-status')?.textContent, 'the phone status still renders');
+  const pages = h.pages.length;
+  await h.back(); // the ring double-click
+  await h.flush();
+  assert.equal(h.pages.length, pages + 1, 'one rebuild puts the page back');
+  assert.equal(shape(h.pages.at(-1)), shape(list), 'the list comes back with its containers');
+  assert.equal(h.pages.at(-1).listObject?.[0]?.itemContainer?.itemName?.join('|'), list.listObject?.[0]?.itemContainer?.itemName?.join('|'));
+  const after = h.pages.length;
+  await h.back();
+  assert.ok(h.pages.length >= after, 'a later double-click acts on the list again (not swallowed)');
+});
+
 test('Jarvis numbers a Terminus list without rebuilding it and clears only the changed tiles', async () => {
   const h = await harness(8, true, 'tap', '', 0, false, '', '', '', {
     capabilities: { wakeWord: true }, storage: { 'wake-word-enabled': 'on', 'list-text': 'terminus' },
@@ -7513,7 +8028,8 @@ test('Jarvis home anchors in Row 0 middle on lists/Action Menu and bottom status
   const captionWrites = h.upgrades.slice(upgradesBefore);
   assert.equal(container(h, 'menu-count').content, countBefore, 'list right count is never touched');
   assert.ok(captionWrites.every(u => u.containerName !== 'menu-count'), 'menu-count never repaints during Jarvis');
-  assert.equal(container(h, 'jarvis-caption').content, 'Not a navigation command');
+  assert.equal(jarvisShown(h), 'JARVIS / Not a navigation command');
+  assert.equal(listHome.content.trim(), 'Standby · say Hey Jarvis', 'the slot keeps standby while the popup shows the result');
   // Action Menu: Row 0 middle home, items shifted to y32 so row 1 is never truncated.
   await h.key(',', { ctrlKey: true });
   const actionHome = container(h, 'jarvis-caption');
@@ -7532,8 +8048,9 @@ test('Jarvis home anchors in Row 0 middle on lists/Action Menu and bottom status
   const textWrites = h.upgrades.slice(textUpgradesBefore);
   assert.equal(container(h, 'body').content, bodyBefore, 'reader body text is 100% untouched');
   assert.ok(textWrites.every(u => u.containerName !== 'body' && u.containerName !== 'head'), 'body and head never repaint');
-  // The text-page home is 464 px wide: the prefix stays.
-  assert.equal(container(h, 'jarvis-caption').content, 'Jarvis: Not a navigation command');
+  // The result is in the popup; the reader footer (status and page counter) is not touched.
+  assert.equal(jarvisShown(h), 'JARVIS / Not a navigation command');
+  assert.ok(textWrites.every(u => u.containerName !== 'hint' && u.containerName !== 'voice'), 'footer never repaints for Jarvis');
   assert.match(container(h, 'hint').content, /Pg\d+\/\d+/);
 });
 
@@ -7573,24 +8090,40 @@ test('Jarvis follow-up chatter shows dim ellipsis in the home without flashing N
   assert.match(container(h, 'jarvis-caption').content, /…/, 'shows subtle ellipsis in the home');
 });
 
-test('Jarvis pixel lists and pixel text pages paint only the home tiles and leave body untouched', async () => {
+test('Jarvis popup on pixel lists and pixel text pages changes no pixel outside the box and restores the tiles exactly', async () => {
   const h = await harness(8, true, 'tap', '', 0, false, '', '', '', {
     ...wakePaging, capabilities: { wakeWord: true },
     storage: { 'wake-word-enabled': 'on', 'list-text': 'terminus', 'reader-text': 'terminus' },
   });
-  // Pixel list: top tiles carry steady Jarvis in Row 0 middle; bottom tiles untouched on caption update.
+  // Pixel pages mount no native Jarvis containers: the popup is painted into the four tiles.
   assert.ok(h.pages.at(-1).textObject.every(box => !box.containerName.startsWith('jarvis-')));
   await h.pick(2);
-  // Pixel text page: wake caption touches only bottom status tiles (fine-2, fine-3), never top body tiles (fine-0, fine-1).
-  const topBefore = ['fine-0', 'fine-1'].map(n => Array.from(h.images.findLast(i => i.containerName === n).imageData));
-  const imgCountBefore = h.images.length;
+  const names = ['fine-0', 'fine-1', 'fine-2', 'fine-3'];
+  const tiles = () => names.map(n => Array.from(h.images.findLast(i => i.containerName === n).imageData));
+  const before = tiles();
+  const builds = h.pages.length;
   await sayWake(h, 'unmatched phrase');
-  const writtenNames = new Set(h.images.slice(imgCountBefore).map(i => i.containerName));
-  assert.ok(!writtenNames.has('fine-0') && !writtenNames.has('fine-1'), 'pixel reader top tiles never repaint for Jarvis');
-  const topAfter = ['fine-0', 'fine-1'].map(n => Array.from(h.images.findLast(i => i.containerName === n).imageData));
-  assert.deepEqual(topAfter, topBefore, 'pixel reader body pixels stay byte-identical');
+  const during = tiles();
+  const box = jarvisDisplay.JARVIS_POPUP;
+  let changedInside = 0;
+  for (const [i, tile] of FINE_TILES_FOR_TEST.entries()) {
+    for (let y = 0; y < tile.height; y++) for (let x = 0; x < tile.width; x++) {
+      const px = tile.xPosition + x, py = tile.yPosition + y, k = y * tile.width + x;
+      const inside = px >= box.x && px < box.x + box.width && py >= box.y && py < box.y + box.height;
+      if (!inside) assert.equal(during[i][k], before[i][k], `pixel ${px},${py} outside the popup is unchanged`);
+      else if (during[i][k] !== before[i][k]) changedInside++;
+    }
+  }
+  assert.ok(changedInside > 500, 'the popup is drawn');
+  assert.equal(h.pages.length, builds, 'a pixel popup never rebuilds the page');
+  const expiry = [...h.timeouts].find(([, timer]) => timer.delay === 1500);
+  assert.ok(expiry, 'the result expires');
+  h.timeouts.delete(expiry[0]);
+  expiry[1].fn();
+  await h.flush();
+  assert.deepEqual(tiles(), before, 'closing resends the underlying tiles exactly');
+  assert.equal(h.pages.length, builds);
 });
-
 test('Jarvis text-page home keeps a constant x position across status texts of different lengths and progress updates (Native and pixel)', async () => {
   const longReply = Array.from({ length: 120 }, (_, i) => `Line ${i + 1}: Coding output paragraph text.`).join('\n');
   let activityReply = { state: 'waiting', elapsedSeconds: null };
@@ -8777,6 +9310,286 @@ const rowZeroRight = h => container(h, 'menu-count').content.trim();
 const findCursor = h => container(h, 'menu-cursor').content.split('\n').findIndex(line => line.startsWith('>'));
 const bodyRows = h => container(h, 'body').content.split('\n');
 
+// ---- Messaging Search (2026-12-18; Eugene: "that is how most chat apps work"; app/src/chat-search.ts) ----
+// Invented names: two that sound alike (Veronika / Veronica), Aiden / Eiden, Jon / John, and one chat on page 2.
+const searchChats = () => {
+  const fixture = chatFixture();
+  const titles = ['Veronika Kern', 'Veronica chat', 'Ben Hall', 'Aiden Cole', 'Eiden Ross', 'Dana Fox', 'Jon Park', 'John Reyes', 'Book club', 'Harbour crew'];
+  fixture.rows.forEach((row, i) => { row.title = titles[i]; row.readOnly = false; });
+  // A current bridge: it honours the page size (the Search row needs it) up to eight, so a search pool of 40 reads two pages.
+  fixture.chat.list = async (picks, page, size = 8) => {
+    const n = Math.min(size, 8);
+    fixture.lists.push({ picks: [...picks], page });
+    const matches = fixture.rows.filter(row => !picks.length || picks.includes(row.network));
+    return { items: matches.slice(page * n, page * n + n), hasMore: matches.length > (page + 1) * n, unread: matches.filter(row => row.unread).length, size: n };
+  };
+  return fixture;
+};
+const searchHarness = (fixture, extra = {}) => moduleHarness({ capabilities: { modules: ['coding', 'chat'], voice: true }, storage: { module: 'chat' }, chat: fixture.chat, ...extra });
+
+const searchRows = h => bodyRows(h).map(row => row.trim()).filter(Boolean);
+const searchSettle = async h => { for (let i = 0; i < 40; i++) await h.flush(); };
+// Hold on the Search row with the transcript `text`: press, audio, release, then the transcription settles.
+async function dictateSearch(h, options, text) {
+  options.transcribeText = text;
+  h.press(); await h.flush();
+  h.audio(); h.release();
+  await searchSettle(h);
+}
+
+test('Messaging Search: the row sits above Filter; Ctrl+F types into it, the list filters across pages as you type; Esc clears; Enter enters the list', async () => {
+  const fixture = searchChats();
+  const h = await searchHarness(fixture);
+  const rows = searchRows(h);
+  assert.equal(rows[0], 'Search [Tap or Tap & Hold to Dictate]');
+  assert.equal(rows[1], 'Filter');
+  assert.equal(rows[2], 'Veronika Kern');
+  await h.key('f', { ctrlKey: true }); await searchSettle(h);
+  assert.equal(searchRows(h)[0], 'Search: |');
+  assert.equal(findCursor(h), 1, 'the cursor is on the Search row');
+  // A chat that sits on page 2 of the list is found from page 1.
+  for (const ch of 'harb') await h.key(ch);
+  await searchSettle(h);
+  assert.deepEqual(searchRows(h), ['Search: harb|', 'Filter', 'Harbour crew']);
+  // Backspace widens the filter again; a part of a name word is enough.
+  for (let i = 0; i < 4; i++) await h.key('Backspace');
+  for (const ch of 'ver') await h.key(ch);
+  await searchSettle(h);
+  assert.deepEqual(searchRows(h), ['Search: ver|', 'Filter', 'Veronika Kern', 'Veronica chat']);
+  // Enter leaves the row and puts the cursor on the first chat; a click opens it.
+  await h.key('Enter'); await searchSettle(h);
+  assert.equal(searchRows(h)[0], 'Search: ver   Clear');
+  assert.equal(findCursor(h), 3);
+  await h.tap(); await searchSettle(h);
+  assert.equal(fixture.reads.at(-1), 'fixture-0');
+  await h.back(); await searchSettle(h);
+  assert.deepEqual(searchRows(h), ['Search: ver   Clear', 'Filter', 'Veronika Kern', 'Veronica chat'], 'back returns to the filtered list');
+  // Ctrl+F again edits the same query; Esc clears it and the whole list is back with the cursor on the row.
+  await h.key('f', { ctrlKey: true }); await searchSettle(h);
+  assert.equal(searchRows(h)[0], 'Search: ver|');
+  await h.key('Escape'); await searchSettle(h);
+  assert.equal(searchRows(h)[0], 'Search [Tap or Tap & Hold to Dictate]');
+  assert.equal(searchRows(h)[2], 'Veronika Kern');
+  assert.equal(searchRows(h).length, 9, 'Search, Filter and seven chats fill the page');
+  assert.equal(findCursor(h), 1);
+  // No match: the sentence and Try again.
+  await h.key('f', { ctrlKey: true });
+  for (const ch of 'qzx') await h.key(ch);
+  await searchSettle(h);
+  assert.deepEqual(searchRows(h), ['Search: qzx|', 'Filter', 'No chat matches qzx', 'Try again']);
+});
+
+test('Messaging Search: hold on the row dictates; one clear name filters the list, close names make a numbered list picked by tap or by number', async () => {
+  const fixture = searchChats();
+  const options = { capabilities: { modules: ['coding', 'chat'], voice: true }, storage: { module: 'chat' }, chat: fixture.chat };
+  const h = await moduleHarness(options);
+  // The cursor starts on row 0 (the module strip); the Search row is row 1.
+  await h.scroll('down'); await searchSettle(h);
+  assert.equal(findCursor(h), 1);
+  // One clear name.
+  await dictateSearch(h, options, 'Ben Hall.');
+  assert.deepEqual(searchRows(h), ['Search: Ben Hall   Clear', 'Filter', 'Ben Hall']);
+  assert.equal(findCursor(h), 3, 'the cursor is on the match');
+  // Veronika could be Veronika or Veronica: a numbered list, nothing is guessed.
+  await h.scroll('up'); await h.scroll('up'); await searchSettle(h);
+  assert.equal(findCursor(h), 1);
+  await dictateSearch(h, options, 'Veronika.');
+  const choices = searchRows(h);
+  assert.match(container(h, 'head').content, /Which chat\?/);
+  assert.match(choices[0], /^1\. Veronika Kern/);
+  assert.match(choices[1], /^2\. Veronica chat/);
+  assert.equal(choices.length, 2);
+  // Saying the number picks it.
+  await dictateSearch(h, options, 'Two.');
+  assert.deepEqual(searchRows(h), ['Search: Veronica chat   Clear', 'Filter', 'Veronica chat']);
+  // Picking by tap: the same list again, the cursor on 1 and a click.
+  await h.scroll('up'); await h.scroll('up'); await searchSettle(h);
+  await dictateSearch(h, options, 'Veronica.');
+  assert.match(container(h, 'head').content, /Which chat\?/);
+  await h.tap(); await searchSettle(h);
+  assert.deepEqual(searchRows(h), ['Search: Veronica chat   Clear', 'Filter', 'Veronica chat'], 'the spelling heard ranks first');
+});
+
+test('Messaging Search: spelled-out names match exactly and a name that is nowhere says so, with Try again', async () => {
+  const fixture = searchChats();
+  const options = { capabilities: { modules: ['coding', 'chat'], voice: true }, storage: { module: 'chat' }, chat: fixture.chat };
+  const h = await moduleHarness(options);
+  await h.scroll('down'); await searchSettle(h);
+  // "Eiden" by sound would offer Aiden too; spelled, it is exactly Eiden.
+  await dictateSearch(h, options, 'E I D E N');
+  assert.deepEqual(searchRows(h), ['Search: eiden   Clear', 'Filter', 'Eiden Ross']);
+  await h.scroll('up'); await h.scroll('up'); await searchSettle(h);
+  await dictateSearch(h, options, 'Eiden');
+  assert.match(container(h, 'head').content, /Which chat\?/, 'by sound, Aiden and Eiden are both offered');
+  assert.deepEqual(searchRows(h).map(row => row.replace(/\s{2,}.*$/, '')), ['1. Eiden Ross', '2. Aiden Cole']);
+  await h.back(); await searchSettle(h);
+  assert.equal(findCursor(h), 1, 'back returns to the Search row');
+  await dictateSearch(h, options, 'Veronica with a K.');
+  assert.deepEqual(searchRows(h), ['Search: veronika   Clear', 'Filter', 'Veronika Kern']);
+  await h.scroll('up'); await h.scroll('up'); await searchSettle(h);
+  await dictateSearch(h, options, 'Zebra.');
+  assert.deepEqual(searchRows(h), ['Search: Zebra   Clear', 'Filter', 'No chat matches Zebra', 'Try again']);
+});
+
+test('Messaging Search: the phone field filters the glasses list and shows a search made on the glasses; Chesly and bridge lists search alike', async () => {
+  const fixture = searchChats();
+  const h = await searchHarness(fixture);
+  h.phone().chatSearch('book');
+  await searchSettle(h);
+  assert.deepEqual(searchRows(h), ['Search: book   Clear', 'Filter', 'Book club']);
+  assert.equal(phoneRows(h, 'chat').search, 'book');
+  assert.deepEqual(phoneRows(h, 'chat').rows.map(row => row.title), ['Filter', 'Book club']);
+  h.phone().chatSearch('');
+  await searchSettle(h);
+  assert.equal(searchRows(h)[0], 'Search [Tap or Tap & Hold to Dictate]');
+});
+
+// ---- Messaging Search follow-up (2026-12-18; Eugene's test of 1.0.428: Clear, the phone's Filter row, Back) ----
+test('Messaging Search: an active search reads "Search: <query>   Clear"; tap offers two targets, swipe moves the bracket, tap on Clear restores the full list on glasses and phone', async () => {
+  const fixture = searchChats();
+  const h = await searchHarness(fixture);
+  h.phone().chatSearch('ver'); await searchSettle(h);
+  assert.deepEqual(searchRows(h), ['Search: ver   Clear', 'Filter', 'Veronika Kern', 'Veronica chat']);
+  await h.scroll('down'); await searchSettle(h);
+  assert.equal(findCursor(h), 1);
+  // Tap: the two targets; the bracket starts on the search box.
+  await h.tap(); await searchSettle(h);
+  assert.equal(searchRows(h)[0], '[Search: ver]   Clear');
+  // A swipe moves the bracket to Clear, another one back.
+  await h.scroll('down'); await searchSettle(h);
+  assert.equal(searchRows(h)[0], 'Search: ver   [Clear]');
+  await h.scroll('up'); await searchSettle(h);
+  assert.equal(searchRows(h)[0], '[Search: ver]   Clear');
+  await h.scroll('down'); await searchSettle(h);
+  // Double tap closes the chooser and leaves the search as it was.
+  await h.back(); await searchSettle(h);
+  assert.equal(searchRows(h)[0], 'Search: ver   Clear');
+  assert.equal(searchRows(h).length, 4);
+  // Tap, swipe, tap on Clear: the filter is gone on the glasses and on the phone, the row is the hint again.
+  await h.tap(); await h.scroll('down'); await searchSettle(h);
+  await h.tap(); await searchSettle(h);
+  assert.equal(searchRows(h)[0], 'Search [Tap or Tap & Hold to Dictate]');
+  assert.equal(searchRows(h).length, 9, 'the full list is back');
+  assert.equal(phoneRows(h, 'chat').search, '');
+  assert.equal(phoneRows(h, 'chat').rows.length, 8, 'Filter and seven chats');
+  assert.equal(findCursor(h), 1, 'the cursor stays on the Search row');
+});
+
+test('Messaging Search: the search-box target dictates a new query; Esc and the phone clear; a long query is cut with an ellipsis', async () => {
+  const fixture = searchChats();
+  const options = { capabilities: { modules: ['coding', 'chat'], voice: true }, storage: { module: 'chat' }, chat: fixture.chat };
+  const h = await moduleHarness(options);
+  await h.scroll('down'); await searchSettle(h);
+  await dictateSearch(h, options, 'Ben Hall.');
+  await h.scroll('up'); await h.scroll('up'); await searchSettle(h);
+  assert.equal(findCursor(h), 1);
+  // Tap picks the search box (bracket on it by default); the short dictation starts, the new name replaces the query.
+  await h.tap(); await searchSettle(h);
+  assert.equal(searchRows(h)[0], '[Search: Ben Hall]   Clear');
+  options.transcribeText = 'Jon Park.';
+  await h.tap(); await h.flush();
+  h.audio(); await h.tap(); await searchSettle(h);
+  assert.deepEqual(searchRows(h), ['Search: Jon Park   Clear', 'Filter', 'Jon Park']);
+  // Esc on the list clears it (the keyboard).
+  await h.key('Escape'); await searchSettle(h);
+  assert.equal(searchRows(h)[0], 'Search [Tap or Tap & Hold to Dictate]');
+  assert.equal(phoneRows(h, 'chat').search, '');
+  // Clear on the phone clears the glasses.
+  h.phone().chatSearch('book'); await searchSettle(h);
+  assert.equal(searchRows(h)[0], 'Search: book   Clear');
+  h.phone().chatSearch(''); await searchSettle(h);
+  assert.equal(searchRows(h)[0], 'Search [Tap or Tap & Hold to Dictate]');
+  // A long query is cut so the row fits.
+  h.phone().chatSearch('harbour crew night shift extra'); await searchSettle(h);
+  assert.equal(searchRows(h)[0], 'Search: harbour crew ni…   Clear');
+});
+
+test('phone Messaging list: the Filter row is there, rows in step with the glasses cursor (Search, Filter, chats); the search field has an X wired to clear', async () => {
+  const fixture = searchChats();
+  const h = await searchHarness(fixture);
+  const list = () => phoneRows(h, 'chat');
+  assert.deepEqual(list().rows.slice(0, 3).map(row => row.title), ['Filter', 'Veronika Kern', 'Veronica chat']);
+  assert.equal(list().searchCursor, false);
+  await h.scroll('down'); await searchSettle(h);
+  assert.equal(findCursor(h), 1);
+  assert.equal(list().searchCursor, true, 'the glasses cursor is on the Search row: the phone marks its field');
+  assert.equal(phoneCursor(list()), -1);
+  await h.scroll('down'); await searchSettle(h);
+  assert.equal(findCursor(h), 2);
+  assert.equal(phoneCursor(list()), 0, 'the Filter row');
+  assert.equal(list().rows[0].title, 'Filter');
+  await h.scroll('down'); await searchSettle(h);
+  assert.equal(findCursor(h), 3);
+  assert.equal(phoneCursor(list()), 1, 'the first chat');
+  assert.equal(list().rows[1].title, 'Veronika Kern');
+  // A tap on the phone's Filter row opens the glasses' Filter page.
+  await h.phone().openGlassesRow('chat', list().rows[0].key); await searchSettle(h);
+  assert.notEqual(searchRows(h)[1] ?? '', 'Veronika Kern');
+  // The X: markup and handler.
+  const html = readFileSync(new URL('../app/index.html', import.meta.url), 'utf8');
+  assert.match(html, /<input id="chat-search"[^>]*\/><button type="button" id="chat-search-x"/);
+  const phoneSource = readFileSync(new URL('../app/src/phone.ts', import.meta.url), 'utf8');
+  assert.match(phoneSource, /byId\('chat-search-x'\)\.addEventListener\('click'[\s\S]{0,300}deps\.chatSearch\?\.\(''\)/);
+});
+
+test('Messaging Search: back (double tap) from a dictation, at each stage, returns to the Messaging list with the previous filter; so does back from the pick list', async () => {
+  const fixture = searchChats();
+  const options = { capabilities: { modules: ['coding', 'chat'], voice: true }, storage: { module: 'chat' }, chat: fixture.chat };
+  const h = await moduleHarness(options);
+  h.phone().chatSearch('ver'); await searchSettle(h);
+  await h.scroll('down'); await searchSettle(h);
+  const before = searchRows(h);
+  // Hold dictation, double tap while listening.
+  h.press(); await h.flush(); await h.back(); await searchSettle(h);
+  h.release(); await searchSettle(h);
+  assert.deepEqual(searchRows(h), before);
+  assert.equal(h.exited(), 0);
+  // Double tap after the release, while the words are transcribed and searched: the dictation is dropped, the filter stays.
+  options.transcribeText = 'Ben Hall.';
+  h.press(); await h.flush(); h.audio(); h.release();
+  await h.back(); await searchSettle(h);
+  assert.deepEqual(searchRows(h), before, 'the late result does not replace the list');
+  // A dictation that offers the numbered list: back goes to the chat list (previous filter), not the HUD.
+  h.phone().chatSearch(''); await searchSettle(h);
+  await dictateSearch(h, options, 'Veronika.');
+  assert.match(container(h, 'head').content, /Which chat\?/);
+  await h.back(); await searchSettle(h);
+  assert.equal(searchRows(h)[0], 'Search [Tap or Tap & Hold to Dictate]');
+  assert.equal(searchRows(h)[1], 'Filter');
+  assert.equal(h.exited(), 0);
+});
+
+test('Messaging Search UX pass: a chat opened from a filtered list returns to the same filter with Clear; the keyboard walks Search, Filter and results; Esc closes the chooser, then clears', async () => {
+  const fixture = searchChats();
+  const h = await searchHarness(fixture);
+  h.phone().chatSearch('ver'); await searchSettle(h);
+  // Down to the first result, open it, go back: same filter, Clear still on the row, cursor on that chat.
+  await h.key('ArrowDown'); await h.key('ArrowDown'); await h.key('ArrowDown'); await searchSettle(h);
+  assert.equal(findCursor(h), 3);
+  await h.tap(); await searchSettle(h);
+  assert.equal(fixture.reads.at(-1), 'fixture-0');
+  await h.back(); await searchSettle(h);
+  assert.deepEqual(searchRows(h), ['Search: ver   Clear', 'Filter', 'Veronika Kern', 'Veronica chat']);
+  assert.equal(findCursor(h), 3);
+  // Up, up: Filter, then the Search row; Enter on the row offers the two targets; Esc closes the chooser only.
+  await h.key('ArrowUp'); await h.key('ArrowUp'); await searchSettle(h);
+  assert.equal(findCursor(h), 1);
+  await h.key('Enter'); await searchSettle(h);
+  assert.equal(searchRows(h)[0], '[Search: ver]   Clear');
+  await h.key('Escape'); await searchSettle(h);
+  assert.equal(searchRows(h)[0], 'Search: ver   Clear', 'Esc closes the chooser; the search stays');
+  // A second Esc clears the search.
+  await h.key('Escape'); await searchSettle(h);
+  assert.equal(searchRows(h)[0], 'Search [Tap or Tap & Hold to Dictate]');
+  // A search typed to empty (Backspace) leaves the hint, not an empty query.
+  await h.key('f', { ctrlKey: true });
+  for (const ch of 'ab') await h.key(ch);
+  await h.key('Backspace'); await h.key('Backspace'); await searchSettle(h);
+  assert.equal(searchRows(h)[0], 'Search: |');
+  await h.key('Escape'); await searchSettle(h);
+  assert.equal(searchRows(h)[0], 'Search [Tap or Tap & Hold to Dictate]');
+});
+
 test('List find: Ctrl+F puts the query in row 0; typing moves the cursor at once; F3 and Shift+F3 cross pages and wrap; no match; Esc', async () => {
   const fixture = findChats();
   const h = await moduleHarness({ capabilities: { modules: ['coding', 'chat'] }, storage: { module: 'chat' }, chat: fixture.chat });
@@ -8851,6 +9664,43 @@ test('List find: F3 with no Find on repeats the last query; Ctrl+Shift+P offers 
   await h.key('F3'); await settle(h);
   assert.equal(findCursor(h), 7);
   assert.equal(rowZeroRight(h), 'Find: release| · wrapped');
+});
+
+test('the command palette keeps its last action fully visible and selectable in native and the tallest pixel font', async () => {
+  const pixelFont = [...fineExports.FINE_FONTS].sort((a, b) => fineExports.fontHeight(b) - fineExports.fontHeight(a))[0];
+  for (const font of ['native', pixelFont]) {
+    const h = await moduleHarness({
+      ...wakePaging,
+      capabilities: { wakeWord: true, modules: ['coding', 'email', 'chat', 'reader', 'markets', 'ai'] },
+      storage: { 'wake-word-enabled': 'on', 'list-text': font, lang: 'en' },
+    });
+    await h.key('p', { ctrlKey: true, shiftKey: true });
+    const first = h.pages.at(-1);
+    if (font === 'native') assert.match(container(h, 'body').content, /^Command: /);
+    for (let i = 0; i < 26; i++) await h.scroll('down');
+    await settle(h);
+    if (font === 'native') {
+      assert.notEqual(h.pages.at(-1), first, 'the ring continues past the first native page');
+      const body = container(h, 'body');
+      const rows = body.content.split('\n');
+      assert.match(rows.at(-1), /^> Keyboard/);
+      assert.ok(rows.length * mirrorExports.NATIVE_LINE <= body.height, 'the final row fits the mounted body');
+    } else {
+      const L = fineExports.fineListLayout(font);
+      const reference = fineExports.fineListTiles({ items: true, rows: [{ title: 'Keyboard' }] }, font, 15, 0);
+      const tiles = shownTiles(h);
+      const pixel = (images, x, y) => images[(y >= 144 ? 2 : 0) + (x >= 288 ? 1 : 0)][(y % 144) * 288 + x % 288];
+      const width = L.itemX + fineExports.fineMeasure(font)('Keyboard') + 2;
+      const rowAt = (images, top) => Array.from({ length: L.line * width }, (_, i) => pixel(images, i % width, top + Math.floor(i / width)));
+      const expected = rowAt(reference, L.top);
+      assert.ok(expected.some(Boolean));
+      assert.ok(Array.from({ length: L.rows - 1 }, (_, i) => i + 1).some(i =>
+        rowAt(tiles, L.top + i * L.line).every((p, j) => p === expected[j])), 'the last row and its cursor are fully drawn');
+    }
+    await h.tap();
+    await settle(h);
+    assert.ok(h.pages.at(-1).imageObject?.length === 4 && !container(h, 'body'), 'the last row opens the Keys page');
+  }
 });
 
 test('Search: Enter on a list\'s Find query lists the matching chats under Search:, the snippet follows the cursor; a result opens on its first page with the query', async () => {
@@ -10535,7 +11385,8 @@ test('phone filters and glasses share one saved selection and redraw each other'
   // Read marks are saved on every list load; these tests check the filter writes only.
   h.bridge.setLocalStorage = async (storedKey, value) => { const key = storedKey.replace(/^demo:/, ''); if (key !== 'coding-seen') saved.push([key, value]); };
   // Demo start reports the connection to the phone page.
-  assert.deepEqual(h.phoneCalls[0], ['connection', 'demo']);
+  // Chesly's status callback may render the phone page once before the connection is reported (no key: nothing to show).
+  assert.deepEqual(h.phoneCalls.find(call => call[0] === 'connection'), ['connection', 'demo']);
   assert.deepEqual(h.bridgeUpdates, [false], 'Demo never shows the bridge notice');
   const phone = h.phone();
   const f0 = phone.filters();
@@ -10636,19 +11487,19 @@ test('small text draws the whole screen, status row included, as four tiles and 
   // three Eugene kept from 1.0.104's trial (Galmuri14, Helvetica 17, Cronyx 17) and the single-pixel
   // candidates on trial. UW ttyp0 9x17 is out (its table stays in glyphs.ts for the review page).
   // 1.0.106: Blex 8x19 (IBM Plex Mono, thinned), Eugene's ask.
-  assert.deepEqual([...fineExports.FONTS_BY_SIZE], ['galmuri14', 'sony16', 'helv17', 'mssans20', 'cronyx17', 'roboto14', 'ark16',
-    'galmuri11', 'helv14', 'blex14', 'ttyp15', 'fixed14', 'departure', 'fixed', 'terminus', 'gohu', 'scientifica']);
-  assert.equal(fineExports.FONTS_BY_SIZE.filter(f => fineExports.isProportional(f)).length, 10);
+  assert.deepEqual([...fineExports.FONTS_BY_SIZE], ['galmuri14', 'helv17', 'mssans20', 'cronyx17', 'roboto14', 'ark16',
+    'galmuri11', 'helv14', 'blex14', 'ttyp15', 'fixed14', 'departure', 'fixed', 'terminus', 'gohu', 'dogi', 'dogipixel', 'scientifica']);
+  assert.equal(fineExports.FONTS_BY_SIZE.filter(f => fineExports.isProportional(f)).length, 11);
   assert.deepEqual(Object.keys(glyphExports), ['DEPARTURE_MONO', 'TERMINUS', 'GOHU', 'SCIENTIFICA', 'FIXED', 'FIXED14', 'TTYP0_15', 'TTYP0_17', 'CJK_12']);
-  assert.deepEqual(Object.keys(propExports), ['BLEX_MONO_14', 'HELVETICA_14', 'GALMURI_11', 'ARK_PIXEL_16', 'ROBOTO_MONO_14', 'CRONYX_17', 'MS_SANS_SERIF_20',
-    'HELVETICA_17', 'SONY_16', 'GALMURI_14']);
+  assert.deepEqual(Object.keys(propExports), ['DOGI_PIXEL_8', 'DOGI_8', 'BLEX_MONO_14', 'HELVETICA_14', 'GALMURI_11', 'ARK_PIXEL_16', 'ROBOTO_MONO_14', 'CRONYX_17', 'MS_SANS_SERIF_20',
+    'HELVETICA_17', 'GALMURI_14']);
   // Compare fonts adds 'mono' to every monospace font (Eugene, 2026-11-29); the menu row does not
   // (it would pass the ~210 px the glasses show).
-  assert.deepEqual([...fineExports.FONTS_BY_SIZE.map(f => fineExports.fineLabel(f))], ['Galmuri14', 'Sony 8x16 mono', 'Helvetica 17', 'MS Sans Serif 20',
-    'Cronyx 17', 'Roboto 8x19 mono', 'Ark Pixel 16', 'Galmuri11', 'Helvetica 14', 'Blex 8x19 mono',
-    'UW ttyp0 8x15 mono', 'Misc Fixed 7x14 mono', 'Departure 7x14 mono', 'Misc Fixed 6x13 mono', 'Terminus 6x12 mono', 'GohuFont 6x11 mono', 'Scientifica 5x11 mono']);
-  assert.deepEqual([...fineExports.FONTS_BY_SIZE.filter(f => fineExports.isMonospace(f))], ['sony16', 'roboto14', 'blex14',
-    'ttyp15', 'fixed14', 'departure', 'fixed', 'terminus', 'gohu', 'scientifica']);
+  assert.deepEqual([...fineExports.FONTS_BY_SIZE.map(f => fineExports.fineLabel(f))], ['Galmuri14', 'Helv 17', 'Sans Serif 20',
+    'Cronyx 17', 'Roboto 8x19 mono', 'Ark Pixel 16', 'Galmuri11', 'Helv 14', 'Blex 8x19 mono',
+    'UW ttyp0 8x15 mono', 'Misc Fixed 7x14 mono', 'Departure 7x14 mono', 'Misc Fixed 6x13 mono', 'Terminus 6x12 mono', 'GohuFont 6x11 mono', 'Dogi 8x8 mono', 'Dogi Pixel', 'Scientifica 5x11 mono']);
+  assert.deepEqual([...fineExports.FONTS_BY_SIZE.filter(f => fineExports.isMonospace(f))], ['roboto14', 'blex14',
+    'ttyp15', 'fixed14', 'departure', 'fixed', 'terminus', 'gohu', 'dogi', 'scientifica']);
   for (const f of fineExports.FINE_FONTS) assert.equal(fineExports.fineLabel(f), fineExports.fineMenuLabel(f) + (fineExports.isMonospace(f) ? ' mono' : ''));
   await h.scroll('up'); // wraps to the last row (Scientifica)
   await h.scroll('down'); // back to Native
@@ -10669,10 +11520,10 @@ test('small text draws the whole screen, status row included, as four tiles and 
   // Every font on its own whole-pixel grid, filling the 574px inside the frame. A proportional font's
   // unit is one pixel: 570 of them, 2 px from the frame on each side; rows as the review page has them.
   assert.equal(JSON.stringify(Object.fromEntries(fineExports.FINE_FONTS.map(f => { const l = fineExports.fineLayout(f); return [f, [l.cell, l.line, l.columns, l.rows]]; }))),
-    JSON.stringify({ scientifica: [5, 11, 114, 24], gohu: [6, 11, 95, 24], terminus: [6, 12, 95, 22],
+    JSON.stringify({ scientifica: [5, 11, 114, 24], dogipixel: [1, 11, 570, 24], dogi: [1, 11, 570, 24], gohu: [6, 11, 95, 24], terminus: [6, 12, 95, 22],
       fixed: [6, 13, 95, 20], departure: [7, 14, 82, 18], fixed14: [7, 14, 82, 18], ttyp15: [8, 15, 71, 17],
       blex14: [1, 19, 570, 13], helv14: [1, 16, 570, 16], galmuri11: [1, 16, 570, 16], ark16: [1, 22, 570, 11], roboto14: [1, 19, 570, 13],
-      cronyx17: [1, 20, 570, 12], mssans20: [1, 20, 570, 12], helv17: [1, 18, 570, 14], sony16: [1, 16, 570, 16],
+      cronyx17: [1, 20, 570, 12], mssans20: [1, 20, 570, 12], helv17: [1, 18, 570, 14],
       galmuri14: [1, 21, 570, 12] }));
   const sentence = 'The quick brown fox jumps over the lazy dog. '.repeat(8);
   // Proportional: as many 'M's as fit 570 px make one row, one more wraps; text fills the row to
@@ -10851,7 +11702,7 @@ test('saved removed reader modes and the saved comparison font fall back to Term
 });
 
 test('a saved removed font opens in the kept font nearest its capitals (UW ttyp0 9x17; the 1.0.104 trial fonts not kept)', async () => {
-  for (const [saved, label] of [['ttyp17', 'Helvetica 17'], ['pixellari', 'Helvetica 17'], ['utopia17', 'Helvetica 17'],
+  for (const [saved, label] of [['ttyp17', 'Helv 17'], ['pixellari', 'Helv 17'], ['utopia17', 'Helv 17'],
     ['lubright17', 'Galmuri14'], ['cronyx20', 'Galmuri14']]) {
     const h = await moduleHarness({ storage: { 'reader-text': saved, 'reader-font': saved } });
     await h.pick(2);
@@ -11016,7 +11867,7 @@ test('proportional fonts draw each glyph from its table at its own advance, and 
   assert.equal(fineExports.fineBlank(3, 'terminus'), '   ');
   // A Markdown table lines up to the pixel: every '|' of every row at the same x.
   const table = ['| Font | Line | Note |', '|---|---:|:--:|', '| Helvetica 17 | 18 | sans |', '| Galmuri14 | 21 | wide W |'].join(nl);
-  for (const font of ['helv17', 'galmuri14', 'cronyx17', 'mssans20', 'sony16', 'roboto14', 'blex14', 'terminus']) {
+  for (const font of ['helv17', 'galmuri14', 'cronyx17', 'mssans20', 'roboto14', 'blex14', 'terminus']) {
     const aligned = fineExports.alignMarkdownTables(table, font).split(nl);
     const bars = row => { const xs = []; let x = 0; for (const ch of row) { if (ch === '|') xs.push(x); x += fineExports.cellWidth(ch, font); } return xs.join(','); };
     assert.equal(new Set(aligned.map(bars)).size, 1, `${font}: ${aligned.map(bars).join(' / ')}`);
@@ -11941,6 +12792,36 @@ test('images: Chat photos are numbered rows and open from the page; Coding scree
   assert.deepEqual(asked, [{ handle: 'terminal-0', n: 1, view: 'fit' }]);
 });
 
+test('images: Messaging displays Ollama setup and timeout errors in AI Readout', async () => {
+  const { chat } = chatFixture();
+  chat.messages = async () => ({ messages: [
+    { id: 'm1', own: false, from: 'Fixture sender', date: 2, text: 'Look', media: 'Photo', image: true },
+  ] });
+  let failure;
+  chat.image = async (_chatId, _messageId, request) => {
+    if (request.view === 'read') throw new Error(failure);
+    return { ...glassImage(10), view: request.view, engine: 'local', model: 'fixture-vision' };
+  };
+  const h = await moduleHarness({ capabilities: { modules: ['coding', 'chat'], imageRead: true },
+    storage: { module: 'chat' }, chat });
+  await h.pickRow(2);
+  await h.tap(); // Fit.
+  const { textWidth, rows } = fineExports.fineLayout('terminus');
+  for (const [code, key] of [
+    ['ollama-no-vision', 'imageReadNoVision'],
+    ['ollama-unavailable', 'imageReadOllamaUnavailable'],
+    ['ollama-timeout', 'imageReadOllamaTimeout'],
+  ]) {
+    failure = code;
+    await h.tap(); // Zoom.
+    await h.tap(); // AI Readout.
+    const [page] = textExports.readerPages(i18nExports.t(key), fineExports.fineMeasure('terminus'), textWidth, rows, Infinity);
+    const expected = fineExports.captionTiles(fineExports.renderTextPage(page, 'terminus', 15), 'AI Readout', 'terminus', 15);
+    assert.equal(JSON.stringify(shownTiles(h)), JSON.stringify(expected), code);
+    await h.tap(); // Fit again.
+  }
+});
+
 test('Compare fonts: every sample sentence starts at one x, where the glasses start Native text\'s', () => {
   // Eugene, 2026-11-28: "make the quick brown fox sentence a line on its left side so the quick all
   // lines up". Each pixel row's first ink right of its label is the Q of "Quick", at the given x.
@@ -11955,10 +12836,10 @@ test('Compare fonts: every sample sentence starts at one x, where the glasses st
   const sampleX = 4 + textExports.glassTextWidth(`>Native ~10x27${gap}`);
   assert.equal(textExports.glassTextWidth('>'), textExports.glassTextWidth('  '), "the '>' marker does not move the native sentence");
   assert.deepEqual([labelX, gap.length, sampleX], [fineExports.COMPARE_LABEL_X, 6, 173]);
-  // 17 fonts on two pages under the Native row; the page counter shows on the back row.
+  // 16 fonts on two pages under the Native row; the page counter shows on the back row.
   const pages = fineExports.fontComparisonPages(true);
   assert.deepEqual([...pages.flat()], [...fineExports.FONTS_BY_SIZE]);
-  assert.deepEqual([...pages.map(fonts => fonts.length)], [11, 6]);
+  assert.deepEqual([...pages.map(fonts => fonts.length)], [12, 6]);
   const ink = (screen, x0, x1, y0, y1) => {
     let first = Infinity, last = -1;
     for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (screen[y * 576 + x]) { first = Math.min(first, x); last = Math.max(last, x); }
@@ -12042,7 +12923,8 @@ test('Compare fonts: Native sits as far above the first font as the fonts sit ap
     const gaps = letters.slice(1).map(([top], i) => top - letters[i][1] - 1).sort((a, b) => a - b);
     const median = (gaps[(gaps.length - 1) >> 1] + gaps[gaps.length >> 1]) / 2;
     const nativeGap = letters[0][0] - fineExports.NATIVE_LETTER_ROWS[1] - 1;
-    assert.ok(nativeGap >= gaps[0] && nativeGap <= gaps.at(-1) && Math.abs(nativeGap - median) <= 1,
+    // Dogi and Dogi Pixel (8 px lines, 2026-12-18) pull the smallest gap to 2 px, so the top of the range is allowed 1 px more.
+    assert.ok(nativeGap >= gaps[0] && nativeGap <= gaps.at(-1) + 1 && Math.abs(nativeGap - median) <= 1,
       `${fonts[0]}: ${nativeGap} px under Native; between the fonts ${gaps.join(',')}`);
     // The rule, then 'Swipe to choose ...' in Terminus with its first ink at the names' x, 2 px or
     // more clear of the frame.
@@ -12054,7 +12936,7 @@ test('Compare fonts: Native sits as far above the first font as the fonts sit ap
     // Inside the frame (its bottom line is y 287): the last ink row at most 284.
     assert.ok(rowsWithInk(screen, 2, 574, rule + 1, 287).at(-1) <= 284, 'back row clear of the frame');
   }
-  assert.deepEqual([...pages.map(fonts => fonts.length)], [11, 6]);
+  assert.deepEqual([...pages.map(fonts => fonts.length)], [12, 6]);
 });
 
 test('Compare fonts has Native text as its first row, drawn by the glasses above the tiles', async () => {
@@ -12205,7 +13087,7 @@ test('list font: its own saved setting, a Font row beside Extra dimming, Compare
   assert.deepEqual(menuRows(again).at(-3), [1004, 'Font: Native ~10x27']);
   // A saved font the app no longer offers opens in its replacement, as the reader's does.
   const removed = await listHarness('pixellari');
-  assert.deepEqual(menuRows(removed).at(-3), [1004, 'Font: Helvetica 17']);
+  assert.deepEqual(menuRows(removed).at(-3), [1004, 'Font: Helv 17']);
 });
 
 // The phone's Settings card (Glasses reader) has both fonts (coordinator, 2026-11-30: "make sure that
@@ -12236,6 +13118,32 @@ test('phone Menu font: saves the menu font, redraws the glasses list, leaves the
   // Back to Native from the phone: the aligned native list again.
   await phone.setMenuFont('native'); await h.flush();
   assert.equal(h.pages.at(-1).containerTotalNum, 6);
+});
+
+test('a saved Pony (sony16) moves to Helv 17 in the reader, menu and small font (removed 2026-12-18)', async () => {
+  const h = await moduleHarness({ storage: { 'reader-text': 'sony16', 'reader-font': 'sony16', 'list-text': 'sony16' } });
+  const reader = h.phone().reader();
+  assert.deepEqual([reader.font, reader.menuFont], ['helv17', 'helv17']);
+  assert.equal(reader.fonts.some(font => font.id === 'sony16' || /pony/i.test(font.label)), false);
+  assert.equal(fineExports.FINE_FONTS.includes('sony16'), false);
+  assert.equal(Object.keys(propExports).includes('SONY_16'), false);
+});
+
+test('saved reader and menu font IDs load with their renamed labels', async () => {
+  for (const [id, label, menuLabel] of [
+    ['helv14', 'Helv 14', 'Helv 14'],
+    ['helv17', 'Helv 17', 'Helv 17'],
+    ['mssans20', 'Sans Serif 20', 'Sans Serif 20'],
+    ['dogi', 'Dogi 8x8 mono', 'Dogi 8x8'],
+    ['dogipixel', 'Dogi Pixel', 'Dogi Pixel'],
+  ]) {
+    const h = await moduleHarness({ storage: { 'reader-text': id, 'reader-font': id, 'list-text': id } });
+    const reader = h.phone().reader();
+    assert.deepEqual([reader.font, reader.menuFont], [id, id]);
+    assert.equal(reader.fonts.find(font => font.id === id)?.label, label);
+    await h.pick(2);
+    assert.equal(h.pages.at(-1).menuObject.menuItems[0].itemName, `Font: ${menuLabel}`);
+  }
 });
 
 // '(Fastest)' is the phone Menu font picker's word only (Eugene, 2026-12-02; phone.ts renderReader adds
@@ -12298,9 +13206,9 @@ test('a glasses-side menu font choice redraws the phone select; the reader menu 
   await h.menu(1101);
   await h.scroll('up');
   await h.tap();
-  assert.equal(h.storage.get('reader-text'), 'gohu');
+  assert.equal(h.storage.get('reader-text'), 'dogipixel');
   assert.equal(h.storage.get('list-text'), 'terminus');
-  assert.deepEqual([phone.reader().font, phone.reader().menuFont], ['gohu', 'terminus']);
+  assert.deepEqual([phone.reader().font, phone.reader().menuFont], ['dogipixel', 'terminus']);
   assert.ok(renders() > before);
 });
 
@@ -12358,8 +13266,8 @@ test('pixel-font list: the count and every right label end on the same pixel col
   const cut = fineListTitle('A very long session title for the list · a1b2c3', 120, 'terminus', true, '{3}');
   assert.match(cut, /…\s?· a1b2c3\{3\}$/);
   assert.ok(fineMeasure('terminus')(cut) <= 120);
-  // Fonts without '…' cut with three dots (Sony 8x16).
-  assert.match(fineListTitle('A very long session title for the list', 100, 'sony16', false), /\.\.\.$/);
+  // Fonts without '…' cut with three dots (Cronyx 17).
+  assert.match(fineListTitle('A very long session title for the list', 100, 'cronyx17', false), /\.\.\.$/);
 });
 
 test('a pixel-font cursor move sends only the tiles that changed: one within a half, two across the middle', async () => {
@@ -12903,13 +13811,14 @@ const headText = h => container(h, 'head').content;
 
 test('module lists fill their menu font, page both ways and keep the position on a font change', async () => {
   const expected = {
-    chat: { native: 8, terminus: 20, scientifica: 22 },
+    // Messaging: one row fewer than before the Search row (2026-12-18).
+    chat: { native: 7, terminus: 19, scientifica: 21 },
     reader: { native: 8, terminus: 21, scientifica: 23 },
     email: { native: 7, terminus: 19, scientifica: 21 },
     ai: { native: 7, terminus: 19, scientifica: 21 },
   };
   for (const [module, sizes] of Object.entries(expected)) {
-    const total = 1040, first = { chat: 2, reader: 1, email: 3, ai: 3 }[module];
+    const total = 1040, first = { chat: 3, reader: 1, email: 3, ai: 3 }[module];
     const { chat } = chatFixture(), { reader } = readerFixture(), { fixture: mail } = mailFixture();
     mail.accounts = async () => [{ id: 'work', short: 'W', ok: true }, { id: 'home', short: 'H', ok: true }];
     const calls = [], reads = [];
@@ -12958,14 +13867,14 @@ test('module lists fill their menu font, page both ways and keep the position on
     assert.deepEqual(calls.at(-1), [0, sizes.scientifica], module);
     expectPixels('scientifica', `1-${sizes.scientifica} of 1,040`);
     // Reader and AI Chat land on the first item of page two. Chat and Email land on a control.
-    const remappedCursor = module === 'reader' || module === 'ai' ? first + sizes.terminus : 1;
+    const remappedCursor = module === 'reader' || module === 'ai' ? first + sizes.terminus : module === 'chat' ? 2 : 1;
     assert.deepEqual(cursorRows(listScreen(h), 'scientifica'), [remappedCursor], module);
     await h.menu(1001);
     assert.deepEqual(calls.at(-1), [0, sizes.scientifica], module);
     assert.deepEqual(cursorRows(listScreen(h), 'scientifica'), [remappedCursor], module);
     for (let i = 0; i < 24 && calls.at(-1)[0] === 0; i++) await h.scroll('down');
     assert.deepEqual(calls.at(-1), [1, sizes.scientifica], module);
-    for (let i = 0; i < (module === 'ai' ? 4 : 2); i++) await h.scroll('up');
+    for (let i = 0; i < (module === 'ai' ? 4 : module === 'chat' ? 3 : 2); i++) await h.scroll('up');
     assert.deepEqual(calls.at(-1), [0, sizes.scientifica], module);
     assert.deepEqual(cursorRows(listScreen(h), 'scientifica'), [23], module);
     assert.deepEqual(reads, []);
@@ -12983,18 +13892,18 @@ test('a partial Chat page fills in place before swipes can skip its missing rows
       total: complete ? 25 : 3, unread: 3, totalExact: complete };
   };
   const h = await moduleHarness({ capabilities: { modules: ['coding', 'chat'] }, storage: { module: 'chat', 'list-text': 'scientifica' }, chat });
-  assert.deepEqual(requests, [[0, 22]]);
+  assert.deepEqual(requests, [[0, 21]]);
   for (let i = 0; i < 5; i++) await h.scroll('down');
-  assert.deepEqual(requests, [[0, 22]]);
-  assert.deepEqual(cursorRows(listScreen(h), 'scientifica'), [4]);
+  assert.deepEqual(requests, [[0, 21]]);
+  assert.deepEqual(cursorRows(listScreen(h), 'scientifica'), [5]);
   const pages = h.pages.length;
   complete = true;
   await h.debounce();
-  assert.deepEqual(requests, [[0, 22], [0, 22]]);
+  assert.deepEqual(requests, [[0, 21], [0, 21]]);
   assert.equal(h.pages.length, pages, 'filled the mounted list');
-  assert.deepEqual(cursorRows(listScreen(h), 'scientifica'), [4]);
+  assert.deepEqual(cursorRows(listScreen(h), 'scientifica'), [5]);
   for (let i = 0; i < 20; i++) await h.scroll('down');
-  assert.deepEqual(requests.at(-1), [1, 22]);
+  assert.deepEqual(requests.at(-1), [1, 21]);
 });
 
 test('older bridges keep their page stride in a pixel font and in the row-zero range', async () => {
@@ -13759,9 +14668,11 @@ test('phone Chats: the glasses\' Messaging page; a tap opens the chat there and 
   const { chat, reads, marked, rows } = chatFixture();
   const h = await moduleHarness({ capabilities: { modules: ['coding', 'chat'] }, storage: { module: 'chat' }, chat });
   const list = phoneRows(h, 'chat');
-  assert.deepEqual(list.rows.map(row => row.key), rows.slice(0, 8).map(row => row.id));
-  assert.deepEqual(list.rows.map(row => row.marker), rows.slice(0, 8).map(row => row.unread ? '/' : '-'));
-  assert.match(list.rows[0].right, /\|Signal\]$/);
+  // The Filter row comes first (2026-12-18: as on the glasses), then the chats.
+  assert.equal(list.rows[0].title, 'Filter');
+  assert.deepEqual(list.rows.slice(1).map(row => row.key), rows.slice(0, 8).map(row => row.id));
+  assert.deepEqual(list.rows.slice(1).map(row => row.marker), rows.slice(0, 8).map(row => row.unread ? '/' : '-'));
+  assert.match(list.rows[1].right, /\|Signal\]$/);
   await h.phone().openGlassesRow('chat', 'fixture-2');
   await h.flush();
   assert.equal(reads.at(-1), 'fixture-2');
@@ -13772,7 +14683,7 @@ test('phone Chats: the glasses\' Messaging page; a tap opens the chat there and 
   await h.flush();
   assert.ok(phoneRows(h, 'chat').rows.length > 0);
   // From all networks, one tap leaves that network out (chat.ts toggle).
-  assert.ok(phoneRows(h, 'chat').rows.every(row => !/\|Signal\]$/.test(row.right)), 'no Signal');
+  assert.ok(phoneRows(h, 'chat').rows.slice(1).every(row => !/\|Signal\]$/.test(row.right)), 'no Signal');
 });
 
 test('phone AI chat delete: the chat open on the glasses closes to the AI Chat list; a list on screen reads again', async () => {
@@ -16596,6 +17507,156 @@ async function fireHudPowerTimer(h, delay) {
   return true;
 }
 
+test('the Help version shows the tap hints and saves the prime in phone storage', async () => {
+  const h = await moduleHarness({});
+  const button = h.elements.get('help-version');
+  const status = h.elements.get('help-version-status');
+  const { POWER_LEVEL_PRIMED_KEY } = powerLevelSecretExports;
+  assert.equal(button.textContent, 'HUD Desk 1.0.12');
+  assert.equal(status.textContent, '');
+  for (const text of ['', '', '', '3 taps away', '2 taps away', '1 tap away', 'Overload primed']) {
+    await button.listeners.click();
+    assert.equal(status.textContent, text);
+  }
+  assert.equal(await h.bridge.getLocalStorage(POWER_LEVEL_PRIMED_KEY), 'on');
+  for (let i = 0; i < 7; i++) await button.listeners.click();
+  assert.equal(status.textContent, 'Already primed');
+  assert.ok(await fireHudPowerTimer(h, 2500));
+  assert.equal(status.textContent, '');
+});
+
+for (const entry of ['ordinary voice on a list', 'ordinary voice on the HUD', 'secret voice', 'HUD menu fallback',
+  'HUD menu foreground return', 'HUD menu foreground during storage read', 'HUD action list', 'Ctrl+9 with a prime', 'Ctrl+Shift+9']) {
+  test(`power level reaches 200,000,000 via ${entry}`, async () => {
+    const fromVoice = entry.includes('voice');
+    const explicit = entry === 'secret voice' || entry === 'Ctrl+Shift+9';
+    const fromHud = entry.includes('HUD') || entry === 'Ctrl+9 with a prime';
+    const readings = [];
+    const h = await harness(4, true, 'tap', '', 0, false, '', '', '', {
+      capabilities: { wakeWord: true },
+      storage: { 'wake-word-enabled': fromVoice ? 'on' : 'off', 'hud-start': fromHud ? 'on' : 'off', 'hud-style': 'vector-ledger' },
+      wakeWord: async (_id, action) => ({ detected: action === 'score', capture: true }),
+      wakeText: explicit ? 'Maximum power level.' : 'Detect power level.',
+      powerRandom: () => 0.25,
+      powerLevelSound: { createPowerLevelSound: () => ({
+        setEnabled() {}, stop() {}, unlock() {}, context() {}, stopCommand() {},
+        start(value) { readings.push(value); },
+      }) },
+    });
+    const { POWER_LEVEL_PRIMED_KEY } = powerLevelSecretExports;
+    if (!explicit) await h.bridge.setLocalStorage(POWER_LEVEL_PRIMED_KEY, 'on');
+    if (fromVoice) {
+      h.audio(10240); await h.flush();
+      h.audio(224000); await h.flush();
+    } else if (entry.startsWith('Ctrl+')) {
+      await h.key(explicit ? '(' : '9', { code: 'Digit9', ctrlKey: true, shiftKey: explicit });
+    } else if (entry === 'HUD action list') {
+      await h.key(',', { ctrlKey: true });
+      await h.pickRow(0);
+      assert.ok(await fireHudPowerTimer(h, 400));
+    } else if (entry === 'HUD menu foreground during storage read') {
+      const stored = Promise.withResolvers();
+      const painted = Promise.withResolvers();
+      const get = h.bridge.getLocalStorage;
+      const rebuild = h.bridge.rebuildPageContainer;
+      h.bridge.getLocalStorage = key => key === POWER_LEVEL_PRIMED_KEY ? stored.promise : get(key);
+      h.bridge.rebuildPageContainer = async page => { await painted.promise; return rebuild(page); };
+      await h.system(5);
+      await h.menu(h.pages.at(-1).menuObject.menuItems[0].itemID);
+      assert.ok(await fireHudPowerTimer(h, 400));
+      await h.system(4);
+      stored.resolve('on');
+      await h.flush();
+      assert.deepEqual(readings, [], 'wait for the new HUD page before starting');
+      painted.resolve();
+      h.bridge.getLocalStorage = get;
+      await h.flush();
+    } else {
+      const item = h.pages.at(-1).menuObject.menuItems[0];
+      if (entry === 'HUD menu foreground return') await h.system(5);
+      await h.menu(item.itemID);
+      if (entry === 'HUD menu foreground return') await h.system(4);
+      else assert.ok(await fireHudPowerTimer(h, 400));
+    }
+    assert.deepEqual(readings, [200_000_000]);
+    assert.notEqual(await h.bridge.getLocalStorage(POWER_LEVEL_PRIMED_KEY), 'on');
+    await h.key('(', { code: 'Digit9', ctrlKey: true, shiftKey: true });
+    assert.deepEqual(readings, [200_000_000], 'another shortcut during the explosion sequence is ignored');
+  });
+}
+
+// Eugene, 2026-12-16 (beta 1.0.399, G2): "the audio always cuts out just before the 200m number refreshes onto the
+// screen". Closing the HUD's Jarvis panel at the explosion (clearWakeCaption) stopped the build-up sound before the
+// explosion was on the glasses. Now nothing stops it until the first explosion tile is acknowledged, and then only
+// the scheduled handover to the boom does.
+test('the HUD 200M build-up sound is not stopped before the explosion is shown, then hands over to the boom', async () => {
+  const calls = [];
+  const h = await harness(4, true, 'tap', '', 0, false, '', '', '', {
+    capabilities: { wakeWord: true },
+    storage: { 'wake-word-enabled': 'off', 'hud-start': 'on', 'hud-style': 'vector-ledger' },
+    wakeWord: async () => ({ detected: false }),
+    powerRandom: () => 0.25,
+    powerLevelSound: { createPowerLevelSound: () => ({
+      setEnabled() {}, unlock() {}, context() {},
+      stop(reason) { calls.push(['stop', reason]); },
+      stopCommand(fade, reason) { calls.push(['stopCommand', reason, fade]); },
+      start(value) { calls.push(['start', value]); return index => calls.push(['frame', index]); },
+    }) },
+  });
+  await h.key('(', { code: 'Digit9', ctrlKey: true, shiftKey: true });
+  assert.deepEqual(calls.filter(c => c[0] === 'start'), [['start', 200_000_000]]);
+  const handover = () => calls.findIndex(c => c[0] === 'stopCommand' && /handover/.test(c[1] ?? ''));
+  // Run the HUD animator and the explosion controller on the harness's timers, shortest delay first.
+  for (let i = 0; i < 4000 && handover() < 0; i++) {
+    const next = [...h.timeouts].sort((a, b) => a[1].delay - b[1].delay)[0];
+    if (!next) { await h.flush(); continue; }
+    h.timeouts.delete(next[0]);
+    next[1].fn();
+    await h.flush();
+  }
+  const at = handover();
+  assert.ok(at >= 0, `the boom handover happened (${JSON.stringify(calls.filter(c => c[0] !== 'frame'))})`);
+  // (The app's start-up showHud cancels HUD animations before any sound runs; only stops after the start count.)
+  const before = calls.slice(calls.findIndex(c => c[0] === 'start'), at);
+  assert.deepEqual(before.filter(c => c[0] === 'stop' || c[0] === 'stopCommand'), [], 'no stop between the start and the handover');
+  const frames = before.filter(c => c[0] === 'frame').map(c => c[1]);
+  assert.ok(frames.includes(68) || Math.max(...frames) >= 50, `the sound reached the lock frames (${Math.max(...frames)})`);
+  assert.ok(calls[at][2] > 0, 'the handover fades rather than cuts');
+  assert.ok(h.pages.at(-1).imageObject?.some(i => i.containerName === 'boom-0'), 'the explosion cover is up');
+});
+
+test('Ctrl+9 uses normal odds and both shortcuts leave text fields and open drafts alone', async () => {
+  const readings = [];
+  const h = await moduleHarness({
+    storage: { 'hud-start': 'on', 'hud-style': 'vector-ledger' },
+    powerRandom: () => 0.25,
+    powerLevelSound: { createPowerLevelSound: () => ({
+      setEnabled() {}, stop() {}, unlock() {}, context() {}, stopCommand() {},
+      start(value) { readings.push(value); },
+    }) },
+  });
+  for (const [target, key, shiftKey] of [
+    [{ tagName: 'INPUT', type: 'text', id: 'code' }, '9', false],
+    [{ tagName: 'TEXTAREA', id: 'reply-text' }, '(', true],
+    [{ tagName: 'DIV', isContentEditable: true }, '(', true],
+  ]) {
+    await h.key(key, { code: 'Digit9', ctrlKey: true, shiftKey, target });
+  }
+  assert.deepEqual(readings, []);
+  await h.key('ç', { code: 'Digit9', ctrlKey: true });
+  assert.deepEqual(readings, [1251], 'a non-US key identity still starts a normal reading');
+  await h.key('(', { code: 'Digit9', ctrlKey: true, shiftKey: true });
+  assert.deepEqual(readings, [1251], 'the running regular scan also ignores the shortcut');
+
+  const draft = await harness(2, true, 'hold');
+  await draft.pick(2);
+  await draft.key('r');
+  const page = draft.pages.at(-1);
+  assert.match(voiceBody(draft), /^Reply to:/);
+  await draft.key('(', { code: 'Digit9', ctrlKey: true, shiftKey: true });
+  assert.equal(draft.pages.at(-1), page, 'an open draft keeps the shortcut even without a field target');
+});
+
 test('HUD long-press menu puts Detect power level first (G2 Row 2 after Display off) in 9 languages and runs on non-globe HUD styles with tap-to-dismiss', async () => {
   for (const lang of i18nExports.LANGS) {
     const dict = i18nExports.dictionaryFor(lang);
@@ -16799,4 +17860,123 @@ test('long-press Keys and voice commands opens the ? page from the HUD, a list a
   for (const lang of i18nExports.LANGS) {
     assert.ok(new TextEncoder().encode(i18nExports.dictionaryFor(lang).keysMenu).length <= 32, lang);
   }
+});
+
+// Ctrl+Shift+F (Eugene, 2026-12-18; Word and Excel open their Font dialog with it): the font page of the screen in
+// front, from the session list and a reader, and back to the same screen.
+test('Ctrl+Shift+F opens the font page from the session list and from a reader, and returns there', async () => {
+  const h = await harness(3);
+  const fontPage = () => h.pages.at(-1).textObject.some(c => c.containerName === 'fine-native');
+  const onList = () => h.pages.at(-1).textObject.some(c => c.containerName === 'menu-cursor');
+  assert.ok(onList(), 'starts on the session list');
+  await h.key('F', { ctrlKey: true, shiftKey: true });
+  assert.ok(fontPage(), 'Compare fonts from the list');
+  await h.back();
+  assert.ok(onList() && !fontPage(), 'back returns to the session list');
+  // A choice (swipe + tap) sets the menu font and shows the list again.
+  await h.key('f', { ctrlKey: true, shiftKey: true });
+  assert.ok(fontPage());
+  await h.scroll('down');
+  await h.tap();
+  assert.ok(!fontPage(), 'a choice leaves the font page');
+  assert.notEqual(h.storage.get('list-text'), undefined, 'the menu font was saved');
+  // From a reader: the reader's font, back to the same reader.
+  await h.pick(2);
+  assert.ok(!fontPage());
+  await h.key('F', { ctrlKey: true, shiftKey: true });
+  assert.ok(fontPage(), 'Compare fonts from the reader');
+  await h.back();
+  assert.ok(!fontPage(), 'back leaves the font page');
+  assert.ok(!onList(), 'and returns to the reader, not the list');
+  // On the font page itself the key does nothing (no second page stacked on the first).
+  await h.key('F', { ctrlKey: true, shiftKey: true });
+  const pages = h.pages.length;
+  await h.key('F', { ctrlKey: true, shiftKey: true });
+  assert.equal(h.pages.length, pages, 'no new page from the font page');
+  await h.back();
+  assert.ok(!fontPage());
+});
+
+test('the keys page lists Ctrl+Shift+F in nine languages', async () => {
+  for (const language of ['en', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'zh-Hans', 'zh-Hant']) {
+    const source = readFileSync(new URL(`../app/src/i18n/${language}.ts`, import.meta.url), 'utf8');
+    assert.equal(source.split('Ctrl+Shift+F').length - 1, 1, `${language} keys page row`);
+    assert.ok(source.includes(String.raw`\tCtrl+Shift+F\n`), language);
+  }
+});
+
+test('Ctrl+Shift+F opens the menu font page from the HUD home and from module lists, and returns there', async () => {
+  const h = await moduleHarness({ storage: { 'hud-start': 'on' }, capabilities: { modules: ['coding', 'email', 'chat'] },
+    mail: mailFixture().fixture, chat: chatFixture().chat });
+  const fontPage = () => h.pages.at(-1).textObject.some(c => c.containerName === 'fine-native');
+  assert.ok(isHudPage(h.pages.at(-1)), 'starts on the HUD home');
+  await h.key('F', { ctrlKey: true, shiftKey: true }); await h.flush();
+  assert.ok(fontPage(), 'font page from the HUD home');
+  await h.back(); await h.flush();
+  assert.ok(isHudPage(h.pages.at(-1)), 'back returns to the HUD home');
+  for (const [ctrl, module] of [['1', 'coding'], ['2', 'email'], ['3', 'chat']]) {
+    await h.key(ctrl, { ctrlKey: true }); await h.flush(); await h.debounce();
+    assert.ok(!isHudPage(h.pages.at(-1)) && !fontPage(), `${module} list`);
+    await h.key('F', { ctrlKey: true, shiftKey: true }); await h.debounce();
+    assert.ok(fontPage(), `font page from ${module}`);
+    await h.back(); await h.debounce();
+    assert.ok(!fontPage() && !isHudPage(h.pages.at(-1)), `back returns to ${module}`);
+    await h.key('0', { ctrlKey: true }); await h.flush();
+    assert.ok(isHudPage(h.pages.at(-1)));
+  }
+});
+
+// Dogi (Dogica, monospace) and Dogi Pixel (Dogica Pixel, proportional): Roberto Mocci's 8 px fonts, SIL OFL 1.1,
+// built at their native size by scripts/build-prop-fonts.py (Eugene, 2026-12-18).
+test('Dogi and Dogi Pixel: tables, size, order, accents and the fallback for a missing character', () => {
+  assert.ok(propExports.DOGI_8 && propExports.DOGI_PIXEL_8);
+  for (const [id, table] of [['dogi', propExports.DOGI_8], ['dogipixel', propExports.DOGI_PIXEL_8]]) {
+    assert.deepEqual([table.prop, table.height, table.ascent], [true, 8, 7], id);
+    assert.equal(fineExports.fontHeight(id), 11);
+    assert.equal(fineExports.fineListLayout(id).line, 11);
+    assert.equal(fineExports.isProportional(id), true, `${id} is on the proportional path`);
+    const have = new Set(table.glyphs.split(';').map(entry => parseInt(entry, 16)));
+    // Printable ASCII, Latin-1 and the accents of the nine languages' Latin names.
+    for (let c = 0x21; c <= 0x7e; c++) assert.ok(have.has(c), `${id} U+${c.toString(16)}`);
+    for (const ch of 'éñüÅŽçßÀÿ') assert.ok(have.has(ch.codePointAt(0)), `${id} ${ch}`);
+    assert.ok(have.size >= 215, `${id} has ${have.size} characters`);
+    assert.deepEqual([...fineExports.missingGlyphs('Héllo wörld Ñandú Žluťoučký', id).filter(ch => 'éöÑúŽ'.includes(ch))], []);
+  }
+  // Dogi is monospace (8 px for every character, labelled with its 8x8 cell); Dogi Pixel is not.
+  assert.equal(fineExports.isMonospace('dogi'), true);
+  assert.equal(fineExports.isMonospace('dogipixel'), false);
+  assert.equal(fineExports.fineLabel('dogi'), 'Dogi 8x8 mono');
+  assert.equal(fineExports.fineMenuLabel('dogi'), 'Dogi 8x8');
+  assert.equal(fineExports.fineLabel('dogipixel'), 'Dogi Pixel');
+  assert.deepEqual(['i', 'W', 'm', ' '].map(ch => fineExports.cellWidth(ch, 'dogi')), [8, 8, 8, 8].map(Number));
+  assert.ok(fineExports.cellWidth('i', 'dogipixel') < fineExports.cellWidth('W', 'dogipixel'));
+  // Order rule (capitals, then average advance): after Scientifica, before GohuFont (8 px capitals); Compare fonts
+  // lists the largest first, so the three small ones end the list as Gohu, Dogi, Dogi Pixel, Scientifica.
+  const order = [...fineExports.FINE_FONTS];
+  assert.deepEqual([...order.slice(0, 4)], ['scientifica', 'dogipixel', 'dogi', 'gohu']);
+  assert.deepEqual([...fineExports.FONTS_BY_SIZE.slice(-4)], ['gohu', 'dogi', 'dogipixel', 'scientifica']);
+  // A character the table lacks falls back as in the other fonts: the shared CJK table for Chinese, the phone's
+  // fallback font for a symbol (the missing list names it), and the page still draws.
+  assert.deepEqual([...fineExports.missingGlyphs('中', 'dogi')], []);
+  assert.deepEqual([...fineExports.missingGlyphs('a☃b', 'dogi')], ['☃']);
+  assert.deepEqual([...fineExports.missingGlyphs('a☃b', 'dogipixel')], ['☃']);
+  for (const font of ['dogi', 'dogipixel']) {
+    const tiles = renderFineText('Café 中文 Ñandú', font, { left: '', right: '' });
+    assert.equal(tiles.length, 4, font);
+  }
+});
+
+test('Dogi and Dogi Pixel measure: capitals 7 px, x-height 6 px, one-pixel stems', () => {
+  const rowsOf = (table, code) => {
+    const entry = table.glyphs.split(';').find(e => parseInt(e, 16) === code).split(':')[1].split(',');
+    return { adv: +entry[0], w: +entry[1], h: +entry[2], rows: entry[5].match(/../g).map(hex => parseInt(hex, 16)) };
+  };
+  for (const table of [propExports.DOGI_8, propExports.DOGI_PIXEL_8]) {
+    assert.equal(rowsOf(table, 0x48).h, 7, 'H is 7 rows');
+    assert.equal(rowsOf(table, 0x78).h, 6, 'x is 6 rows');
+    // 'I' / 'l' style stems: the bar of an L is one pixel wide (no row of L above its foot has two adjacent pixels).
+    const stem = rowsOf(table, 0x4c).rows.slice(0, -1);
+    assert.ok(stem.every(row => (row & (row >> 1)) === 0), 'L has a 1 px stem');
+  }
+  assert.equal(rowsOf(propExports.DOGI_8, 0x49).adv, 8);
 });

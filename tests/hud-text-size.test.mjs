@@ -242,6 +242,18 @@ test('HUD text size preference defaults to Normal, parses safely, and localizes 
   }
 });
 
+test('both HUD Names menu values fit in all nine languages', () => {
+  const encoder = new TextEncoder();
+  for (const lang of i18n.LANGS) {
+    const dict = i18n.dictionaryFor(lang);
+    assert.match(dict.hudNamesMenu, /\{0\}/, `${lang} formats the current value`);
+    for (const value of [dict.hudNamesFull, dict.hudNamesInitials]) {
+      const label = dict.hudNamesMenu.replace('{0}', value);
+      assert.ok(encoder.encode(label).length <= 24, `${lang} menu label fits: ${label}`);
+    }
+  }
+});
+
 const releasedStyles = [
   ['vector-ledger', 'Vector Ledger'], ['capital-maven', 'Capital Maven'], ['rain-archive', 'Archival Index'],
   ['smoked-optics', 'Smoked Optics'], ['phosphor-strata', 'Phosphor Strata'], ['veil-meridian', 'Veil Meridian'],
@@ -272,17 +284,33 @@ test('Phone Settings > HUD home shows HUD text size directly under HUD style and
     setStyle: async id => { home.setStyle(id); card.render(); },
     textSize: () => home.textSize(),
     setTextSize: async next => { calls.push(next); home.setTextSize(next); card.render(); },
+    names: () => home.names(),
+    setNames: async next => { home.setNames(next); card.render(); },
+    codeLabel: () => home.codeLabel(),
+    setCodeLabel: async next => { home.setCodeLabel(next); card.render(); },
     provider: () => 'demo', providerName: () => 'Demo', watchlist: async () => [],
     checkTicker: async () => false, unavailable: () => new Set(), weather: w, weatherChanged: () => {},
   });
   card.render();
 
   const selects = [...document.querySelectorAll('#hud-style select')];
-  assert.equal(selects.length, 3, 'HUD style + HUD text size + Night mode');
+  assert.equal(selects.length, 5);
   assert.equal(selects[0].getAttribute('aria-label'), 'HUD style');
   assert.equal(selects[1].getAttribute('aria-label'), 'HUD text size');
   assert.deepEqual([...selects[1].options].map(o => o.value), ['normal', 'large', 'larger']);
   assert.equal([...selects[1].options].find(o => o.selected).value, 'normal');
+  for (const [index, label, values] of [[3, 'Chat/Code names', ['full', 'initials']], [4, 'Code label', ['workspace', 'session']]]) {
+    const select = selects[index];
+    assert.equal(select.getAttribute('aria-label'), label);
+    assert.equal(select.parentElement.tagName, 'LABEL');
+    assert.deepEqual([...select.parentElement.children].map(el => el.tagName), ['SPAN', 'SELECT']);
+    assert.deepEqual([...select.options].map(o => o.value), values);
+    assert.equal([...select.options].find(o => o.selected).value, values[0]);
+    Object.defineProperty(select, 'value', { configurable: true, get: () => values[1] });
+    select.dispatchEvent(new document.defaultView.Event('change'));
+  }
+  assert.equal(home.names(), 'initials');
+  assert.equal(home.codeLabel(), 'session');
 
   Object.defineProperty(selects[1], 'value', { configurable: true, get: () => 'larger' });
   selects[1].dispatchEvent(new document.defaultView.Event('change'));
@@ -294,7 +322,7 @@ test('Phone Settings > HUD home shows HUD text size directly under HUD style and
   home.setStyle('veil-meridian');
   card.render();
   const after = [...document.querySelectorAll('#hud-style select')];
-  assert.equal(after.length, 4, 'HUD style + HUD text size + Night mode + Text perspective on Veil Meridian');
+  assert.equal(after.length, 6, 'Veil Meridian also shows Text perspective');
   assert.equal(after[1].getAttribute('aria-label'), 'HUD text size');
   assert.equal([...after[1].options].find(o => o.selected).value, 'larger');
 });

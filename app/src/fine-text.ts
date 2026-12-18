@@ -17,8 +17,8 @@
 import { getLang, t, type Lang } from './i18n';
 import { fitLabel, readerPages, ROW_BREAK, NO_ROWS, type ReaderPage } from './text';
 import { DEPARTURE_MONO, TERMINUS, GOHU, SCIENTIFICA, FIXED, FIXED14, TTYP0_15, CJK_12 } from './fonts/glyphs';
-import { BLEX_MONO_14, HELVETICA_14, GALMURI_11, ARK_PIXEL_16, ROBOTO_MONO_14, CRONYX_17, MS_SANS_SERIF_20, HELVETICA_17,
-  SONY_16, GALMURI_14 } from './fonts/proportional';
+import { DOGI_PIXEL_8, DOGI_8, BLEX_MONO_14, HELVETICA_14, GALMURI_11, ARK_PIXEL_16, ROBOTO_MONO_14, CRONYX_17, MS_SANS_SERIF_20, HELVETICA_17,
+  GALMURI_14 } from './fonts/proportional';
 
 // Menu order: smallest first. Monospace fonts by cell, then height, then letter size (Misc Fixed
 // 7x14's capitals are 10 px, Departure 7x14's 8). (2026-11-10: Spleen, Monogram, Cozette, Pixeloid
@@ -42,14 +42,21 @@ const CELL_TABLES = {
 // the stroke ends of FreeType's anti-aliased drawing, Eugene: 'blex is now missing pixels')
 // (named Blex because the OFL reserves 'Plex' for the unmodified font). Order: capitals, then
 // average advance. Built by scripts/build-prop-fonts.py.
+const DOGI_TABLES = { dogipixel: DOGI_PIXEL_8, dogi: DOGI_8 };
 const PROP_TABLES = {
-  blex14: BLEX_MONO_14, helv14: HELVETICA_14, galmuri11: GALMURI_11, ark16: ARK_PIXEL_16, roboto14: ROBOTO_MONO_14, cronyx17: CRONYX_17,
-  mssans20: MS_SANS_SERIF_20, helv17: HELVETICA_17, sony16: SONY_16, galmuri14: GALMURI_14,
+  ...DOGI_TABLES, blex14: BLEX_MONO_14, helv14: HELVETICA_14, galmuri11: GALMURI_11, ark16: ARK_PIXEL_16, roboto14: ROBOTO_MONO_14, cronyx17: CRONYX_17,
+  mssans20: MS_SANS_SERIF_20, helv17: HELVETICA_17, galmuri14: GALMURI_14,
 };
-const TABLES = { ...CELL_TABLES, ...PROP_TABLES };
+// Dogi Pixel and Dogi (Dogica, 8 px; Eugene, 2026-12-18) have the capitals of Scientifica (7 px) and a wider
+// advance, so by the order rule they follow it, before GohuFont (8 px capitals): the first key sets the place,
+// the spreads below only fill in the tables.
+const TABLES = { ...{ scientifica: SCIENTIFICA }, ...DOGI_TABLES, ...CELL_TABLES, ...PROP_TABLES };
 export type FineFont = keyof typeof TABLES;
 export const FINE_FONTS = Object.keys(TABLES) as FineFont[];
 export const isProportional = (font: FineFont) => Object.prototype.hasOwnProperty.call(PROP_TABLES, font);
+// Dogi's 8 px glyph cell has no built-in leading. Keep its bitmaps and baseline
+// intact and reserve three blank pixels between successive lines.
+export const fontHeight = (font: FineFont) => TABLES[font].height + (font === 'dogi' || font === 'dogipixel' ? 3 : 0);
 // The layout unit every count below is in (columns, cells, maxCells): one cell of a monospace font,
 // one pixel of a proportional one. So the cell arithmetic of the monospace fonts serves both, with a
 // proportional character `advance` units wide (cellWidth).
@@ -57,12 +64,12 @@ export const unitOf = (font: FineFont) => isProportional(font) ? 1 : (TABLES[fon
 const NAMES: Record<FineFont, string> = {
   scientifica: 'Scientifica', gohu: 'GohuFont', terminus: 'Terminus', fixed: 'Misc Fixed', departure: 'Departure',
   fixed14: 'Misc Fixed', ttyp15: 'UW ttyp0',
-  // Proportional fonts: the family and its pixel size ('Helvetica 17' is the review page's
+  // Proportional fonts: the family and its pixel size ('Helv 17' is the review page's
   // 'Helvetica 17px'; Galmuri's sizes are in its names). The monospace ones on this path take their
-  // cell like the cell fonts ('Sony 8x16'; Roboto Mono and IBM Plex Mono drop 'Mono' as Departure
+  // cell like the cell fonts ('Terminus 6x12'; Roboto Mono and IBM Plex Mono drop 'Mono' as Departure
   // Mono does: 'Roboto 8x19 mono', 'Blex 8x19 mono' in Compare fonts).
-  blex14: 'Blex', helv14: 'Helvetica 14', galmuri11: 'Galmuri11', ark16: 'Ark Pixel 16', roboto14: 'Roboto',
-  cronyx17: 'Cronyx 17', mssans20: 'MS Sans Serif 20', helv17: 'Helvetica 17', sony16: 'Sony',
+  dogipixel: 'Dogi Pixel', dogi: 'Dogi', blex14: 'Blex', helv14: 'Helv 14', galmuri11: 'Galmuri11', ark16: 'Ark Pixel 16', roboto14: 'Roboto',
+  cronyx17: 'Cronyx 17', mssans20: 'Sans Serif 20', helv17: 'Helv 17',
   galmuri14: 'Galmuri14',
 };
 // Monospace: a cell font, or a table on the proportional path whose printable ASCII all share one
@@ -271,7 +278,7 @@ const INNER = SCREEN.width - 2 * FRAME;
 // would touch it), the margin most monospace fonts get from centring their cells.
 const PROP_MARGIN = 2;
 export function fineLayout(font: FineFont) {
-  const cell = unitOf(font), line = TABLES[font].height;
+  const cell = unitOf(font), line = fontHeight(font);
   const statusY = SCREEN.height - FRAME - 2 - line;
   const dividerY = statusY - 3;
   const rows = Math.floor((dividerY - 2 - TOP) / line);
@@ -810,7 +817,7 @@ export function fontComparisonPages(nativeRow = true): FineFont[][] {
   const pages: FineFont[][] = [[]];
   let y = compareTop(nativeRow);
   for (const font of FONTS_BY_SIZE) {
-    const step = TABLES[font].height + COMPARE_GAP;
+    const step = fontHeight(font) + COMPARE_GAP;
     if (y + step > COMPARE_BOTTOM && pages[pages.length - 1].length) { pages.push([]); y = compareTop(nativeRow); }
     pages[pages.length - 1].push(font);
     y += step;
@@ -856,7 +863,7 @@ export function renderFontComparison(level = INK_MAX, selected = -1, nativeRow =
     // The sentence's first ink at x0, as the label's (Pixellari's 'Q' starts 2 px into its advance).
     const sample = fontSample(), sampleAt = x0 - (inkSpan(font, sample[0])?.[0] ?? 0);
     s.text(sample, sampleAt, y, Math.max(0, Math.floor((layout.textX + layout.textWidth - sampleAt) / unitOf(font))));
-    y += TABLES[font].height + COMPARE_GAP;
+    y += fontHeight(font) + COMPARE_GAP;
   }
   s.font = COMPARE_BACK_FONT;
   const back = fineLayout(s.font), unit = unitOf(s.font);
@@ -907,7 +914,7 @@ export const RIGHT_LABEL_ROOM = 242;
 // cursor, with no marker or right column, as the native picker shows it.
 export type FineList = { head?: { button: string; title: string; count: string }; rows: FineListRow[]; items?: boolean };
 export function fineListLayout(font: FineFont) {
-  const line = TABLES[font].height;
+  const line = fontHeight(font);
   const perHalf = Math.floor((SCREEN.height / 2 - LIST_MARGIN) / line);
   const { textX, textWidth } = fineLayout(font);
   // One gutter cell: a monospace cell, or the widest gutter character of a proportional font, so
@@ -1040,7 +1047,7 @@ export function captionTiles(tiles: number[][], caption: string, font: FineFont,
     for (let y = 0; y < tile.height; y++) for (let x = 0; x < tile.width; x++)
       s.pixels[(tile.yPosition + y) * SCREEN.width + tile.xPosition + x] = tiles[i][y * tile.width + x];
   });
-  const cw = unitOf(font), ch = TABLES[font].height;
+  const cw = unitOf(font), ch = fontHeight(font);
   const cells = Math.min(fineCells(caption, font), Math.floor((SCREEN.width - 8) / cw));
   // Inside the 1px frame, so a text page's border stays whole (Eugene, 2026-11-27).
   const w = cells * cw + 6, h = ch + 3, x = SCREEN.width - FRAME - w, y = SCREEN.height - FRAME - h;
@@ -1162,7 +1169,7 @@ export function renderUsagePage(page: UsagePage, readerFont: FineFont, level = I
   const bars = page.groups.reduce((count, group) => count + group.bars.length, 0);
   const rows = 1 + page.groups.length + bars + page.groups.filter(group => !group.bars.length).length + Number(!!page.note);
   const fits = (font: FineFont, barGap: number, groupGap: number) =>
-    TOP + 4 + rows * TABLES[font].height + bars * barGap + page.groups.length * groupGap <= bottom;
+    TOP + 4 + rows * fontHeight(font) + bars * barGap + page.groups.length * groupGap <= bottom;
   // Columns of label, bar, percent and reset time: in a monospace font (gridFont).
   const preferred = gridFont(readerFont);
   const compact = !fits(preferred, 5, 4);
@@ -1170,7 +1177,7 @@ export function renderUsagePage(page: UsagePage, readerFont: FineFont, level = I
   const font = compact ? fitting(readerFont, font => fits(font, barGap, groupGap)) : preferred;
   const s = new Surface(font, inkByte(level));
   s.frame();
-  const cw = unitOf(font), ch = TABLES[font].height;
+  const cw = unitOf(font), ch = fontHeight(font);
   const { columns, textX } = fineLayout(font);
   const dim = Math.max(inkByte(1), Math.round(s.ink * 0.3 / 17) * 17);
   let y = TOP;
@@ -1232,9 +1239,7 @@ export function fitting(font: FineFont, fits: (font: FineFont) => boolean): Fine
 }
 // The monospace font a grid screen (Usage) draws in for this reader font.
 export const gridFont = (font: FineFont) => fitting(font, () => true);
-// A font's line height in pixels (its cell height; a proportional font's line).
-export const fontHeight = (font: FineFont) => TABLES[font].height;
-const keysPerColumn = (font: FineFont) => Math.floor((SCREEN.height - TOP - 4) / TABLES[font].height);
+const keysPerColumn = (font: FineFont) => Math.floor((SCREEN.height - TOP - 4) / fontHeight(font));
 // Leave the last slot empty when a heading needs to carry its first action into the next column.
 const keysColumnBreak = (rows: readonly string[], capacity: number) =>
   rows[capacity - 1]?.startsWith('# ') ? capacity - 1 : capacity;
@@ -1247,7 +1252,7 @@ export function renderKeysPage(rows: string[], readerFont: FineFont, level = INK
   const font = keysPageFont(rows, readerFont);
   const s = new Surface(font, inkByte(level));
   s.frame();
-  const cw = unitOf(font), ch = TABLES[font].height;
+  const cw = unitOf(font), ch = fontHeight(font);
   const { columns, textX } = fineLayout(font);
   const colCells = Math.floor((columns - 2) / 2);
   const perColumn = keysPerColumn(font);
@@ -1277,7 +1282,7 @@ export function renderKeysPage(rows: string[], readerFont: FineFont, level = INK
 // fits and shrinks (to 0 at worst) as the list grows; the back row below needs line + 10px.
 export const BACKGROUND_GAP = 2;
 const backgroundRoom = (font: FineFont) => {
-  const { height: line } = TABLES[font];
+  const line = fontHeight(font);
   const count = TURN_BACKGROUNDS.length + 1; // the Halo row, then every option
   return { count, room: SCREEN.height - 1 - TOP - count * line - 8 - line };
 };

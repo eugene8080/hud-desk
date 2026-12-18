@@ -1,0 +1,47 @@
+button[data-external-url]:not(.btn-link), button#whats-new-full {
+  margin: 0;
+  padding: 0;
+  min-width: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+  color: var(--accent, #77dea0);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.external-url-sheet {
+  box-sizing: border-box;
+  width: min(90%, 480px);
+  padding: 16px;
+  border: 1px solid var(--ctl-line, #728178);
+  border-radius: 12px;
+  color: var(--text, #f2f2f2);
+  background: var(--surface, #141a16);
+}
+
+.external-url-sheet::backdrop { background: #0009; }
+.external-url-sheet h2 { margin: 0 0 12px; font-size: 1.1em; }
+.external-url-sheet textarea { box-sizing: border-box; width: 100%; font: inherit; overflow-wrap: anywhere; }
+.external-url-sheet button { margin: 8px 8px 0 0; }
+.external-url-sheet p { margin: 8px 0 0; }
+.external-url-sheet p:empty { display: none; }
+
+button[data-external-url]:not(.btn-link, .key-get-link) { font: inherit; }
+
+.in-place-note { flex-basis: 100%; margin: 4px 0 0; }
+
+/* Sign-up hint and the Copy row under a key's Get a free key button (Settings > Markets). One compact row. */
+.key-signup-hint, .key-support-note, .key-copy-status { margin: 4px 0 0; }
+.key-copy-status:empty { display: none; }
+.key-other-browser { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 6px 0 0; }
+.key-other-browser .note { margin: 0; }
+.key-other-browser button { margin: 0; }
+.key-short-url { overflow-wrap: anywhere; user-select: all; }
+
+/* Spacing bug (Eugene, 2026-12-18, 1.0.424 screenshot): the Setup guide button inside the Pairing code help is an inline
+   <button>, and the global button rule gives it margin-top 12px and a tap-size min-height. Inside a line of text that
+   made its line taller than the others, so the last line sat lower. In a note the button is just a link in the text. */
+.note button[data-external-url]:not(.btn-link, .key-get-link) {
+  min-height: 0; min-width: 0; height: auto; margin: 0; line-height: inherit; vertical-align: baseline;
+}

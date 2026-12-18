@@ -271,6 +271,8 @@ export type CompanyView = {
 
 // The route's answer. stale: the provider failed just now and this is a view read in the last 30 minutes (the bridge's
 // readCompany, docs/markets.md 'Company view'); error is its code, as on the other Markets answers.
-export type MarketsCompanyAnswer = { company: CompanyView; stale?: { error: string } };
+// refreshing (2026-12-18, docs/markets.md 'Markets cache'): the bridge answered its cached view and is reading the changed
+// blocks in the background; ask again shortly for the fresh view.
+export type MarketsCompanyAnswer = { company: CompanyView; stale?: { error: string }; refreshing?: boolean };
 // What the app keeps of one read: the view, and whether it is a kept one.
-export type CompanyRead = CompanyView & { stale?: { error: string } };
+export type CompanyRead = CompanyView & { stale?: { error: string }; refreshing?: boolean };

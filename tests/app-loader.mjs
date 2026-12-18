@@ -47,19 +47,25 @@ export function appLoader({ stubs = {}, globals = {} } = {}) {
     let source = readFileSync(new URL(file, src), 'utf8');
     if (file === 'hud-home/styles/private-registry.ts') {
       const folder = new URL('./hud-home/styles/private/', src);
-      const entries = process.env.HUD_PRIVATE_STYLES === '1' && existsSync(folder)
-        ? readdirSync(folder).filter(name => name.endsWith('.style.ts')).sort() : [];
-      // Match Vite's eager default imports in the CommonJS test VM.
-      const modules = entries.map(name => 'require(' + JSON.stringify('./private/' + name) + ').default');
-      source = source.replace(/import\.meta\.glob<PrivateHudStyle>\([^\n]+\)/, '[' + modules.join(', ') + ']');
+      // Match Vite's eager default imports in the CommonJS test VM: the styles (*.style.ts) and the phone extras
+      // (*.extra.ts, app/src/phone-extras.ts), each glob by the suffix in its pattern.
+      const names = process.env.HUD_PRIVATE_STYLES === '1' && existsSync(folder) ? readdirSync(folder).sort() : [];
+      source = source.replace(/import\.meta\.glob<\w+>\('\.\/private\/\*(\.\w+\.ts)'[^\n]*\)/g, (_, suffix) =>
+        '[' + names.filter(name => name.endsWith(suffix)).map(name => 'require(' + JSON.stringify('./private/' + name) + ').default').join(', ') + ']');
     }
+    // Any other Vite glob (asset URL lists in a module) is an empty record in the VM: no files are bundled here.
+    else source = source.replace(/import\.meta\.glob(?:<[^>]*>)?\([^\n]*\)/g, '{}');
     const { outputText } = ts.transpileModule(source, {
       compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
     });
     vm.runInNewContext(outputText, {
-      exports, Intl, Date, TextEncoder, URL, URLSearchParams, setTimeout, clearTimeout, console, ...globals,
+      exports, Intl, Date, TextEncoder, TextDecoder, URL, URLSearchParams, setTimeout, clearTimeout, console, ...globals,
       require: name => {
         if (name.includes('?inline') || /\.(ttf|woff2?|png|css)$/.test(name)) return { default: '' };
+        // A JSON import (Vite's default export): the parsed file.
+        if (name.endsWith('.json')) {
+          return { default: JSON.parse(readFileSync(new URL(posix.normalize(posix.join(posix.dirname(file), name)), src), 'utf8')) };
+        }
         return load(resolve(file, name));
       },
     }, { filename: file });

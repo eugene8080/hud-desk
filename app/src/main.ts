@@ -23,13 +23,25 @@ import {
   type EvenHubEvent,
 } from '@evenrealities/even_hub_sdk';
 import { api, currentBase, isAiHandle, setApiLang, setConnection, setDemo, type ReaderDocument, type AiDetail, type AiEngine, type AiEngineId, type AiEvent, type AiItem, type AiSummary, type ChatFeatures, type ChatItem, type GlassImage, type ImageAnswer, type ImageRequest, type ChoiceMenu, type ChoiceOption, type MailAction, type MailThread, type Provider, type ReaderConvertEngine, type ReaderItem, type ReaderPdfSetting, type ReaderShareSource, type LibraryPage, type LibraryRecent, type LibraryRoot, type LibrarySort, type NewsFeed, type NewsHeadline, type NewsList, type SearchPage, type Thread, type Usage, type Workspace } from './api';
+import { CheslyClient, cheslyErrorCode, type CheslyEvent, type CheslyModuleSource } from './chesly';
 import { parseCode, parseOrigin, resolveBase, type Pairing } from './pairing';
+import { enterNoPcProfile, leaveNoPcProfile } from './no-pc-profile';
 import { AI_DEFAULT_ENGINE_KEY, aiColumns, aiContextLabel, aiContextSources, aiContinue, aiDefaultFallbackLine, aiEffortName, aiEfforts, aiEngineIdsInOrder, aiEngineName, aiEngineRows, aiError, aiModelId, aiModelName, aiModels, aiNewColumns, aiPhoneFailure, aiSelectModelsColumns, aiStatusModel, aiTitle, aiTranscript, aiTurnFailure, parseAiDefaultEngine, resolveAiDefault, type AiContextSource } from './ai-chat';
 import type { AiEngineChoice, NewsOverview, PictureEngine, ProcessingModel } from './api';
 import { calendarError, eventReviewLines, pendingEvent } from './ai-calendar';
 import { applyPage, extraDimmingLabel, getLang, LANG_AUTO, LANG_NAMES, parseLangPref, resolveLang, setLang, t as tr, type Key, type Lang, type LangPref } from './i18n';
-import { buildPowerLevelTimeline, createWakeWord, parseWakeFollowUp, pickWakeAck, POWER_LEVEL_HOLD_MS, POWER_LEVEL_OVERLOAD, randomPowerLevel, wakeCommandLabel, wakeNumberCorrection, wakeVocabulary, WAKE_COMMAND_PHRASES, WAKE_NUMBER_PHRASES, type WakeCommand, type WakePhase, wakeTimingLine } from './wake-word';
+import { funnelTranscript } from './voice-funnel';
+import { ASK_AI_PHRASES, matchAskAi, type AskAiCommand } from './jarvis-ask-ai';
+import { answerHead, answerPages, catchUpAnswer, CATCH_UP_ITEMS, choiceAnswer, displayName, latestAnswer, layoutAnswer, mailFromAnswer,
+  JARVIS_ANSWER_PHRASES, MAIL_FROM_ITEMS, matchJarvisAnswer, matchName, sendersOf, usageAnswer, type AnswerLine, type AnswerOpen, type AnswerView,
+  type CatchUpChats, type CatchUpMail, type JarvisAnswer } from './jarvis-answers';
+import { createMishearingTracker } from './voice-mishearings';
+import { buildPowerLevelTimeline, createWakeWord, parseWakeFollowUp, parseWakeWait, pickWakeAck, POWER_LEVEL_HOLD_MS, POWER_LEVEL_MAX, POWER_LEVEL_OVERLOAD, randomPowerLevel, wakeCommandLabel, wakeNumberCorrection, wakeVocabulary, WAKE_COMMAND_PHRASES, WAKE_NUMBER_PHRASES, type WakeCommand, type WakePhase, wakeTimingLine } from './wake-word';
 import { createPowerLevelSound } from './power-level-sound';
+import { createPowerExplosionAudio, createPowerExplosionSound } from './power-level-explosion-sound';
+import { createPowerLevelSecret, POWER_LEVEL_TAP_WINDOW_MS } from './power-level-secret';
+import { createPowerExplosion, isPowerExplosionCancel, POWER_BUILDUP_FRAME_MS, POWER_BUILDUP_MS, POWER_EXPLOSION_MS, POWER_EXTERNAL_BUILDUP_GRACE_MS,
+  POWER_FIRST_FRAME_GRACE_MS, TAKEOVER_CAPTURE, TAKEOVER_TILES, explosionScene, powerLevelRunPlan, renderExplosionGray, type TakeoverLayout } from './power-level-explosion';
 import { intentFailureFromError, intentMessages, parseUnderstanding, readIntentFailure, understandVoice, voiceIntentAutoRunScore,
   type ActiveUnderstanding, type IntentAction, type IntentFailure, type IntentProvider, type IntentRanking, type IntentScreen, type Understanding } from './voice-intent';
 import { createKeyField, type KeyFieldHandle } from './phone-key-field';
@@ -38,6 +50,7 @@ import type { MarketLookup } from './markets-lookup';
 import { batteryRate, createWakeBattery } from './wake-word-battery';
 import { BATTERY_GROUPS, BATTERY_SAMPLE_MS, batteryPercent, createBatteryRecorder, createBatteryStore, summarizeBatteryLog } from './battery-log';
 import { markWakeTiles, standbyForRoom, paintMarketWakeHome, paintPixelListWakeHome, paintPixelTextWakeHome, pixelTextWakeSlot, WAKE_HOME_LIST_NATIVE, WAKE_HOME_LIST_PIXEL, WAKE_HOME_TEXT_NATIVE, WAKE_HOME_TEXT_SLOT_NATIVE } from './wake-targets';
+import { followupSlotText, hudJarvisStateOf, jarvisOneLine, jarvisPopupBacking, jarvisPopupLines, paintJarvisPopupTiles, JARVIS_POPUP, JARVIS_POPUP_NATIVE, JARVIS_POPUP_PIXEL_TEXT, type JarvisView } from './jarvis-display';
 import { guardErrorScreen } from './guard-error';
 import { runG2SpeedTest } from './g2-speed-test';
 import { createHeadMotionTest, mountHeadMotionTest } from './head-motion-test';
@@ -51,11 +64,16 @@ import { formatReset, RESET_MODES, resetModeLabel, usageProviders, usageSections
 import { filterAgents, agentFilterName, codingThreads, originLabel, originToggleRow, nextSessionOrigin, parseSessionOrigin, SESSION_ORIGIN_KEY, workspaceScopes, workspaceSections, toggleWorkspace, workspaceSummary, pruneFilter, availableAgent, availableWorkspaces, type PickerRow, type SessionOrigin, type WorkspaceScope, type WorkspaceSelections } from './filters';
 import { createPhone, keepInPlace, type Connection, type GlassesList, type ListModule } from './phone';
 import { bridgeUpdateAvailable } from './bridge-version';
-import { PHONE_CHAT_PAGE } from './phone-chat';
+import { createWhatsNew, type WhatsNew } from './whats-new';
+import { installExternalUrls } from './external-url';
+import { createHelpLinks, phoneOsFromUserAgent } from './help-links';
+import { createLastPage, type LastPageController } from './last-page';
+import { PHONE_CHAT_PAGE, sendToChatView } from './phone-chat';
 import { fitHeader, keyButtonClass, KEY_WARN_KEY, type KeyState } from './phone-header';
 import { AWAKE_TEXT, createAwakeVideo, createKeyAwake, KEY_AWAKE_KEY, type AwakeStatus, type WakeLockLike } from './key-awake';
 import { createBlackCover } from './black-cover';
 import { createTheme, THEME_KEY } from './theme';
+import { COLOUR_THEME_KEY, createColourTheme } from './colour-theme';
 import { DEMO_CODE, HUD_LICENCE_KEY, HUD_LICENCE_PICKS_KEY, enterDemo, isDemoCode, leaveDemo, preferenceStore, readSlot, type PairingStore } from './demo-mode';
 import {
   PREMIUM_BUY_URL, PREMIUM_PACK_PRICES, parseLicencePicks, premiumStylePrice,
@@ -66,21 +84,23 @@ import { createGlassesTransport } from './glasses-transport';
 import { createScreenTimeout } from './screen-timeout';
 import type { GlassesPoint, PreviewAnswer, PreviewGesture, SwipeDirection } from './preview-gestures';
 import { createGlassesStrip, type Scene } from './glasses-strip';
+import { createPhoneExtras, type PhoneExtras, type PhoneImage } from './phone-extras';
 import { sceneUrl } from './scene-assets';
 import { canvasPng, drawGlassesShot, shotName, type ShotCanvas } from './glasses-shot';
 import { sharePictureNote, SHARE_FOOTER_KEY } from './share';
-import { chatShareError, chatShareGlassesReview, chatShareMessage } from './chat-share';
+import { chatShareError, chatShareGlassesReview, chatShareMessage, chatTarget } from './chat-share';
 import { syncPickRows } from './pick-rows';
 import { syncWidgetKey } from './widget-key';
 import { FINE_FONTS, FINE_TILES, fineMenuLabel, fineLabel, compareSampleStart, NATIVE_SIZE, fitMarkdownTables, pixelTableFit, nativeTableFit, type TableFit, scannerCells, fineLayout, fineMeasure, fineCells, renderFineScreen, renderFontComparison, renderBackgroundComparison, type FindMark, fontSample, FONTS_BY_SIZE, captionTiles, labelTiles, renderKeysPage, renderTextPage, renderUsagePage, fineListLayout, fineListBase, fineListTiles, type FineList, type UsagePage, inkByte, INK_MAX, nativeTextColor, parseInk, scaleGlassPixels, DEFAULT_TURN_BACKGROUND, TURN_BACKGROUNDS, parseTurnBackground, turnBackgroundLabel, type FineFont, type FineStatus, type TurnBackground } from './fine-text';
-import { agentLabel, sessionRow, sessionHeading, moduleHeading, moduleButton, moduleLabel, rangeLabel, offeredModules, nextModule, stepModule, moduleStrip, stripText, stripLabels, MENU_HEAD, MENU_COUNT, MENU_LEFT, MENU_RIGHT, MENU_CURSOR, MENU_DOTS, sessionAgentLabel, sessionAgentFit, originAgentLabel, menuNativeText, menuCursorText, nativeRight, glassWidth, compactSessionTitle, compactRow, type GlassModule, type ModulePosition, type SessionColumns } from './session-list';
+import { agentLabel, sessionRow, sessionHeading, moduleHeading, moduleButton, moduleLabel, moduleShortLabel, rangeLabel, offeredModules, nextModule, stepModule, moduleStrip, stripText, stripLabels, MENU_HEAD, MENU_COUNT, MENU_LEFT, MENU_RIGHT, MENU_CURSOR, MENU_DOTS, sessionAgentLabel, sessionAgentFit, originAgentLabel, menuNativeText, menuCursorText, nativeRight, glassWidth, compactSessionTitle, compactRow, type GlassModule, type ModulePosition, type SessionColumns } from './session-list';
 import { markSeen, parseSeen, readMarker, withBaseline, type SeenMap } from './coding-read';
 import { boardLaneLabel } from './coding-board';
 import type { BoardCard, CodingBoard } from './api';
+import { decideSearch, filterSpelled, filterTyped, parseChoiceNumber, parseSpelled, rankChats } from './chat-search';
 import { fitFindLabel, findStep, isHit, rowText, type FindPage, type FindResult, type FindRow } from './list-find';
 import { MAX_QUERY_CHARS, markMatches, matchesWords, matchRanges, queryWords } from './text-match.mjs';
-import { Mail, mailColumns, imageNumbers, MAIL_ACCOUNTS_KEY, MAIL_LABELS_KEY, type ReaderContent, type ReaderLink, type ReaderPdf, type ReaderSource } from './mail';
-import { Chat, ChatReader, CHAT_NETWORKS_KEY, CHAT_TRANSCRIBE_CAP, CHAT_TRANSLATE_KEY, chatActionBarText, chatActionWord, chatColumns, chatErrorReason, chatInlineChoiceFits, chatTapHint, parseChatTranslate, parseChatTranslateTargets, withSelfTitles, type ChatMessageSpan, type ChatPageAction, type ChatTranslateChoice } from './chat';
+import { Mail, mailColumns, imageNumbers, MAIL_ACCOUNTS_KEY, MAIL_LABELS_KEY, type MailApi, type ReaderContent, type ReaderLink, type ReaderPdf, type ReaderSource } from './mail';
+import { Chat, ChatReader, chatTime, CHAT_NETWORKS_KEY, CHAT_TRANSCRIBE_CAP, CHAT_TRANSLATE_KEY, chatActionBarText, chatActionWord, chatColumns, chatErrorReason, chatInlineChoiceFits, chatNeedsMarkRead, chatTapHint, parseChatTranslate, parseChatTranslateTargets, withSelfTitles, type ChatApi, type ChatMessageSpan, type ChatPageAction, type ChatTranslateChoice } from './chat';
 import { CHAT_SORTS, CHAT_SORT_KEY, CODING_SORTS, CODING_SORT_KEY, chatSortOffered, codingOrder, codingSortOffered, nextSort, parseCodingSort, sortMenuLabel, sortToggleRow, type ChatSort, type CodingSort } from './sort';
 import { composeText, CURSOR, CURSOR_MARK, emptyFields, hasRecipient, MAIL_FIELDS, MAIL_SIGNATURE_KEY, newSendId, sendError, withSignature, type ComposeField, type ComposeFields, type MailMode } from './compose';
 import { applyDraftEdit, draftEdit } from './draft-keys';
@@ -102,9 +122,9 @@ import { createDeskMarkets, isPhoneMarketsProvider, phoneMarketsModules } from '
 import { DEMO_MARKETS_PROVIDER, sampleMarkets } from './markets-demo';
 // The HUD home page (2026-12-11; docs/hud-home/README.md 'Glasses build v1').
 import { createHudHome, HUD_START_KEY, hudStartOn, type HudCanvas, type HudEvent, type HudMessage } from './hud-home/hud-home';
-import { checkOverride, HUD_NIGHT_MODE_KEY, HUD_NIGHT_MODES, HUD_TEXT_SIZE_KEY, HUD_TEXT_SIZES, parseHudNightMode, parseHudTextSize, parseOverrides, serializeOverrides, textPerspectiveOf, type HudBandOrder, type HudNightMode, type HudOverrides, type HudTextSize } from './hud-home/hud-catalog';
+import { checkOverride, HUD_CODE_LABEL_KEY, HUD_NAMES_KEY, HUD_NIGHT_MODE_KEY, HUD_NIGHT_MODES, HUD_TEXT_SIZE_KEY, HUD_TEXT_SIZES, parseHudCodeLabel, parseHudNames, parseHudNightMode, parseHudTextSize, parseOverrides, serializeOverrides, textPerspectiveOf, type HudBandOrder, type HudCodeLabel, type HudNames, type HudNightMode, type HudOverrides, type HudTextSize } from './hud-home/hud-catalog';
 import { HUD_STYLE_KEY, PREMIUM_HUD_STYLES, isPremiumHudStyle, overridesKey, restoreHudStylePrefs } from './hud-home/styles';
-import { usageMeters } from './hud-home/hud-data';
+import { usageMeters, type HudCodingMessage } from './hud-home/hud-data';
 import { createHudWeather } from './hud-home/hud-weather';
 import { createPhoneHud, type PhoneHud } from './hud-home/phone-hud';
 import { changedTiles, composeHudTiles, sliceHudTiles } from './hud-home/hud-render';
@@ -120,8 +140,11 @@ import {
   hasBottomLeftJarvis, hudJarvisCloseSteps, hudJarvisFrameMs, hudJarvisHideWhenIdle, hudJarvisIdleFrameMs,
   hudJarvisRect, hudJarvisSupportsPower, type HudJarvisState,
 } from './hud-home/styles/jarvis-panel';
-import { mountPrivateHudMotionControls, privateHudStyle, privateHudStyles, type BandJarvisFrame, type HudImageTile } from './hud-home/styles/private-registry';
-import { ANR_PERIODS, chartLead, companyCandidate, companyPageSource, companyPages, companySource, companyTitle, mayOfferCompany, readMarketSecurity, tickerLeadPages, withChartFirst, type CompanyPage } from './markets-company';
+import { mountPrivateHudMotionControls, privatePhoneExtras, privateHudStyle, privateHudStyles, type BandJarvisFrame, type HudImageTile } from './hud-home/styles/private-registry';
+import { ANR_PERIODS, chartLead, companyCandidate, companyPageSource, companyPages, companySource, companyTitle, isRefreshing, mayOfferCompany, readMarketSecurity, REFRESH_FOLLOW_MS, REFRESH_FOLLOW_TRIES, tickerLeadPages, withChartFirst, type CompanyPage } from './markets-company';
+import { addCompanyShare, COMPANY_SHARE_FORMAT_KEY, companyShareAttempts, companyShareDestinations, companyShareFailure,
+  companyShareFormatLabel, companyShareFormats, companyShareLabel, companyShareReport, companyShareUnavailable,
+  type CompanyShareDelivery, type CompanyShareOptions, type ShareCompany } from './company-share';
 import { anrPeriodLabel, quotePicturePages, renderCompanyPage, tickerCompanyFooter } from './markets-company-glasses';
 import type { AnalystPeriod } from './markets-contract';
 import { deskAi, isPhoneAi, PHONE_AI, PhoneAi, PhoneAiError } from './ai-phone';
@@ -173,7 +196,7 @@ const POLL_MS = 1000;
 const GLASSES_AWAY_POLL_MS = 30_000;
 
 type Screen = (
-  | { kind: 'list'; title: string; items: string[]; module?: GlassModule; pickHead?: string; workspacePicker?: boolean; mailPicker?: { page: number; search: string }; chatPicker?: { page: number; networks: string[] }; agentPicker?: boolean; textPicker?: boolean; dimmingSaved?: number; twoColLeftRows?: number; paintedRightCol?: string; headings?: number[]; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; listRedraw?: () => unknown; compat?: boolean; columns?: SessionColumns[]; count?: string; unread?: number; omitUnread?: boolean; firstItem?: number; mailItems?: MailThread[]; rowKeys?: (string | undefined)[]; selected?: number; paintedSelection?: number; menuFrame?: number; paintedCursor?: string; cursorWriting?: boolean; paging?: boolean; fine?: FineFont; tiles?: number[][]; fineBase?: { key: string; pixels: Uint8ClampedArray }; toast?: string; nativeOnly?: boolean; onPreviousPage?: () => unknown; onNextPage?: () => unknown; onPick: (i: number) => void; onBack?: () => void; onHold?: () => void; keepRow?: number;
+  | { kind: 'list'; title: string; items: string[]; module?: GlassModule; pickHead?: string; workspacePicker?: boolean; mailPicker?: { page: number; search: string }; chatPicker?: { page: number; networks: string[] }; agentPicker?: boolean; textPicker?: boolean; useListFont?: boolean; dimmingSaved?: number; twoColLeftRows?: number; paintedRightCol?: string; headings?: number[]; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; listRedraw?: () => unknown; compat?: boolean; columns?: SessionColumns[]; count?: string; unread?: number; omitUnread?: boolean; firstItem?: number; mailItems?: MailThread[]; rowKeys?: (string | undefined)[]; selected?: number; paintedSelection?: number; menuFrame?: number; paintedCursor?: string; cursorWriting?: boolean; paging?: boolean; fine?: FineFont; tiles?: number[][]; fineBase?: { key: string; pixels: Uint8ClampedArray }; toast?: string; nativeOnly?: boolean; onPreviousPage?: () => unknown; onNextPage?: () => unknown; onPick: (i: number) => void; onBack?: () => void; onHold?: () => void; chatSearch?: boolean; keepRow?: number;
       // Find in the list (2026-12-02): find = row 0's right label while Ctrl+F is on (else the range); itemCount = the
       // module's own rows on this page (from firstItem). statusRow: a results list's last row, the snippet of the row
       // under the cursor (paintedStatus: the native body text last written with it).
@@ -181,7 +204,9 @@ type Screen = (
       // The module strip (2026-12-10): while set, row 0 shows every offered module with this one bracketed under the
       // strip's cursor, and swipes move along it (openStrip). Kept on the screen object, so a repaint of the same page
       // keeps it and any other page closes it (show clears it on a list that was not on screen).
-      strip?: GlassModule; readerTabChoice?: ReaderTab; pageJump?: ListPageJump; stepBoardLane?: (step: -1 | 1) => Promise<boolean>; holdBoardRow?: (row: number) => void }
+      strip?: GlassModule; readerTabChoice?: ReaderTab; chatSearchChoice?: 'search' | 'clear'; pageJump?: ListPageJump; stepBoardLane?: (step: -1 | 1) => Promise<boolean>; holdBoardRow?: (row: number) => void;
+      // A Hey Jarvis answer page (2026-12-18, jarvis-answers.ts): the number keys 1-9 open the nth item or choice.
+      numberPick?: (n: number) => unknown }
   | { kind: 'text'; title: string; text: string; shownText?: string; openAtPosition?: number; usagePage?: UsagePage; conversationText?: string; choiceMenu?: ChoiceMenu | null; tail?: boolean; offset?: number; pageText?: string; pages?: ReaderPage[]; pageTarget?: number; pageWriting?: boolean; reading?: boolean; refreshing?: boolean; responsePage?: number; openAtResponse?: boolean; openingOffset?: number; voiceLines?: { id: string; line: number }[]; messageLines?: ChatMessageSpan[]; chatChoice?: number; aiAnswerIndex?: number; aiModelLabel?: string; aiSources?: AiContextSource[]; aiDraftSaved?: boolean; model?: string; voice?: boolean; voiceHint?: string; voiceTail?: boolean; activityLabel?: string; activityState?: string; reportedSeconds?: number | null; statusFrame?: number; statusStartedAt?: number; savedHistory?: boolean; reader?: ReaderSource & { coding?: Thread }; fine?: FineFont; pagesFine?: FineFont; tiles?: number[][]; fineLabel?: string; fineQueued?: boolean; comparison?: Comparison; compareSelected?: number; listFonts?: boolean; imageView?: ImageView; keysPage?: boolean; keysVoice?: boolean; sharePage?: SharePage; tickerView?: TickerScreen; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; menuFallback?: 'short' | 'none'; onClick?: () => void; onBack?: () => void;
       codingReplyPending?: boolean;
       // Find marks (2026-12-02): the query's words while Find is on in this reader; pagesMarks: the words the pages were cut with.
@@ -193,6 +218,15 @@ type Screen = (
       twinBandOrder?: HudBandOrder; twinJarvisOpen?: boolean; twinJarvisState?: HudJarvisState; twinJarvisBeat?: number; twinWakeNumbered?: boolean; }) & { onDelete?: () => unknown; previewSwipeDelete?: (screen: SessionMenuScreen) => unknown };
 
 let bridge: EvenAppBridge;
+// One photo through the Even app's own camera or album UI, for a phone extra (phone-extras.ts PhoneImage). A bridge
+// without the call (an older SDK host, a browser preview with a stub bridge) throws, so the caller can use a file input.
+async function phoneImage(call: 'captureImageFromCamera' | 'pickImageFromAlbum'): Promise<PhoneImage | null> {
+  const method = (bridge as Partial<Pick<EvenAppBridge, typeof call>> | undefined)?.[call];
+  if (typeof method !== 'function') throw Object.assign(new Error(`${call} unavailable`), { name: 'NotSupportedError' });
+  const asset = await method.call(bridge);
+  if (!asset || typeof asset.base64 !== 'string' || !asset.base64) return null;
+  return { name: String(asset.name ?? ''), mimeType: String(asset.mimeType ?? ''), size: Number(asset.size) || 0, base64: asset.base64 };
+}
 let glassesTransport: ReturnType<typeof createGlassesTransport>;
 let current: Screen | null = null;
 let started = false;
@@ -255,22 +289,35 @@ function rebuildPage(page: object, kind = pageKind(current), shouldRun?: () => b
     // Pixel pages (lists, readers, Markets detail, HUD) paint Jarvis directly into their own pixel home with no native overlay.
     const isPixelPage = (first.imageObject?.length ?? 0) >= 4 || (current?.kind === 'text' && !!current.hud);
     const isNativeReader = current?.kind === 'text' && !!current.reader && !current.fine && !current.voice;
-    const available = Math.min(8 - (first.textObject?.length ?? 0), 12 - (first.containerTotalNum ?? 0));
+    const texts = first.textObject?.length ?? 0;
+    const images = first.imageObject?.length ?? 0;
+    const total = first.containerTotalNum ?? 0;
+    const available = Math.min(PAGE_LIMITS.texts - texts, PAGE_LIMITS.containersTotal - total);
     if (kind !== 'boot' && wakeHomeOn() && !isPixelPage && available > 0) {
-      const reserved = first.toJson() as PageLike;
-      const layers = [...reserved.imageObject ?? [], ...reserved.textObject ?? [], ...reserved.listObject ?? []];
-      const highest = layers.reduce((max, item) => Math.max(max, Number(item.zOrderIndex ?? 0)), -1);
-      let z = highest + 1;
-      for (const layer of layers) if (layer.zOrderIndex === undefined) layer.zOrderIndex = z++;
-      const home = isNativeReader ? WAKE_TEXT_HOME : WAKE_LIST_HOME;
-      const initial = wakeInitialHomeContent(current);
-      const overlay = new TextContainerProperty({ ...home, content: initial, zOrderIndex: z }).toJson();
-      reserved.textObject = [...reserved.textObject ?? [], overlay];
-      reserved.containerTotalNum = layers.length + 1;
-      const overlayPage = RebuildPageContainer.fromJson(fitOutgoing(`rebuild (${kind})`, reserved));
-      if (await glassesTransport.rebuildPageContainer(overlayPage)) {
-        confirmWakeForeground('page rebuild', foregroundRevision);
-        return true;
+      // Phase 3 (docs/jarvis-navigation.md): besides the small standby slot, a native page pre-mounts the Jarvis popup,
+      // an unwritten black image and an empty borderless text above it. Neither shows until written
+      // (docs/jarvis-popup-spike.md section 2). Pages without room for both keep the slot alone.
+      const withPopup = available >= 2 && images < PAGE_LIMITS.images && total + 3 <= PAGE_LIMITS.containersTotal;
+      for (const popup of withPopup ? [true, false] : [false]) {
+        const reserved = first.toJson() as PageLike;
+        const layers = [...reserved.imageObject ?? [], ...reserved.textObject ?? [], ...reserved.listObject ?? []];
+        const highest = layers.reduce((max, item) => Math.max(max, Number(item.zOrderIndex ?? 0)), -1);
+        let z = highest + 1;
+        for (const layer of layers) if (layer.zOrderIndex === undefined) layer.zOrderIndex = z++;
+        const home = isNativeReader ? WAKE_TEXT_HOME : WAKE_LIST_HOME;
+        const initial = wakeInitialHomeContent(current);
+        const overlay = new TextContainerProperty({ ...home, content: initial, zOrderIndex: z++ }).toJson();
+        reserved.textObject = [...reserved.textObject ?? [], overlay];
+        if (popup) {
+          reserved.imageObject = [...reserved.imageObject ?? [], new ImageContainerProperty({ ...JARVIS_POPUP_BACKING, zOrderIndex: z++ }).toJson()];
+          reserved.textObject.push(new TextContainerProperty({ ...JARVIS_POPUP_TEXT, zOrderIndex: z++ }).toJson());
+        }
+        reserved.containerTotalNum = layers.length + (popup ? 3 : 1);
+        const overlayPage = RebuildPageContainer.fromJson(fitOutgoing(`rebuild (${kind})`, reserved));
+        if (await glassesTransport.rebuildPageContainer(overlayPage)) {
+          confirmWakeForeground('page rebuild', foregroundRevision);
+          return true;
+        }
       }
     }
     const fitted = fitOutgoing(`rebuild (${kind})`, json);
@@ -330,6 +377,8 @@ let readerWrites: Promise<void> = Promise.resolve();
 let panelWrites: Promise<void> = Promise.resolve();
 let sessionCursorWrites: Promise<void> = Promise.resolve();
 let modules: GlassModule[] = ['coding'];
+// heard -> meant pairs for scripts/voice-mishearings.mjs; the bridge keeps them in a capped local file (no audio).
+const mishearings = createMishearingTracker(pair => { void api.voiceMishearing(pair).catch(() => {}); });
 let activeModule: GlassModule = 'coding';
 const initialPositions = (): Record<GlassModule, ModulePosition> => ({
   coding: { page: 0, cursor: 0 }, email: { page: 0, cursor: 0 }, chat: { page: 0, cursor: 0 },
@@ -402,9 +451,9 @@ type ImageView = ProcessingModel & { n: number; count: number; numbers: number[]
   withoutReadout?: boolean;
   mode: ImageMode; region: number; regions: number; image?: GlassImage; text?: string; textPage: number; invert?: boolean; note: string;
   style?: string; labelled?: number; noText?: number; engine?: PictureEngine; loadId?: symbol };
-// Read is offered when the bridge has a vision model (bridges before 1.0.83 do not say: offered).
+// Read is offered when the bridge supports the view (bridges before 1.0.83 do not say: offered).
 let imageReadOffered = true;
-// AI Labels only when the bridge says it has it and the model answers (older bridges: not offered).
+// AI Labels only when the bridge says it supports the view (older bridges: not offered).
 let imageLabelsOffered = false;
 // The views a click cycles through for this picture. AI Labels for every picture with printed text
 // (2026-11-28; it was charts only, by the flat-tone test, and Eugene's text-heavy infographic on a grey
@@ -422,6 +471,8 @@ const REMOVED_FONTS: Record<string, FineFont> = {
   ttyp17: 'helv17', pixellari: 'helv17', utopia17: 'helv17', ncs17: 'helv17', lusans17: 'helv17',
   times18: 'galmuri14', times20: 'galmuri14', charter19: 'galmuri14', lubright17: 'galmuri14', helv18: 'galmuri14',
   ncs18: 'galmuri14', helv20: 'galmuri14', cronyx20: 'galmuri14',
+  // Pony (Sony 8x16, removed 2026-12-18): capitals 12 px like Helv 17's, the nearest kept font by size.
+  sony16: 'helv17',
 };
 const replacedFont = (saved: string | null | undefined) => saved && Object.prototype.hasOwnProperty.call(REMOVED_FONTS, saved) ? REMOVED_FONTS[saved] : undefined;
 let readerText: ReaderText = 'native';
@@ -440,9 +491,13 @@ const NATIVE_LIST_ROWS = 10;
 const listRows = (font: ReaderText = listText) => font === 'native' ? NATIVE_LIST_ROWS : fineListLayout(font).rows;
 // The module lists use edge swipes for paging, leaving every row after the fixed controls usable.
 const chatFirstRow = 2, readerFirstRow = 1, aiFirstRow = 3;
+// Messaging's own list (2026-12-18): row 1 Search, row 2 Filter, the chats from row 3. The Send to a chat picker has no
+// Search row and keeps chatFirstRow.
+const chatListFirstRow = 3;
 const codingFirstRow = () => codingBoardOffered ? 4 : 3;
 const codingPageSize = (font: ReaderText = listText) => listRows(font) - codingFirstRow();
 const chatPageSize = (font: ReaderText = listText) => listRows(font) - chatFirstRow;
+const chatListPageSize = (font: ReaderText = listText) => listRows(font) - chatListFirstRow;
 const aiPageSize = (font: ReaderText = listText) => listRows(font) - aiFirstRow;
 // Markets (2026-12-10): one ticker per row under row 0, nine in native text.
 const marketsFirstRow = 1;
@@ -455,9 +510,8 @@ const readerPageSize = (font: ReaderText = listText) => font === 'native'
   ? 8
   : listRows(font) - readerFirstRow - readerLead();
 let listFontRevision = 0;
-// Lists drawn in the menu font: the module lists and the filter pickers (agent, workspace, label,
-// network). Not the Extra dimming list, the Ctrl+, / Ctrl+P lists or the new-session pickers.
-const pixelListScreen = (s: Screen) => s.kind === 'list' && (!!s.module || !!s.pickHead || !!s.agentPicker || !!s.workspacePicker);
+// The module lists, filter pickers and command lists use the menu font.
+const pixelListScreen = (s: Screen) => s.kind === 'list' && (!!s.module || !!s.pickHead || !!s.agentPicker || !!s.workspacePicker || !!s.useListFont);
 // A list drawn like a module list (row 0 above aligned rows with right labels): a module's own list, or a
 // picker with its own row 0 (pickHead: Send to a chat's chat list, 2026-12-02), which is not a module.
 const alignedList = (s: Screen) => s.kind === 'list' && (!!s.module || !!s.pickHead);
@@ -524,12 +578,21 @@ function reconcileSessionFilters(threads: Thread[], catalog?: Workspace[]) {
   }
 }
 let phone: ReturnType<typeof createPhone> | null = null;
+// Settings > Help > What's new and the one-time 'Updated to ...' note (whats-new.ts).
+let whatsNew: WhatsNew | null = null;
+let helpLinks: ReturnType<typeof createHelpLinks> | null = null;
+let lastPage: LastPageController | null = null;
+let bridgeVersionSeen = ''; // the connected bridge's version for the feedback links ('' = none)
 // The phone page's Appearance: Light, Dark or System (app/src/theme.ts), set up once the bridge is up.
 let theme: ReturnType<typeof createTheme> | null = null;
 declare const __APP_VERSION__: string;
 declare const __PUBLIC_ONLY_BUILD__: boolean | undefined;
+declare const __PLUS_BUILD__: boolean | undefined;
+declare const __PHONE_APP_NAME__: string | undefined;
 const PUBLIC_ONLY_BUILD = typeof __PUBLIC_ONLY_BUILD__ !== 'undefined' && __PUBLIC_ONLY_BUILD__;
-const hasPremiumHudStyles = () => !PUBLIC_ONLY_BUILD && PREMIUM_HUD_STYLES.length > 0;
+const PLUS_BUILD = typeof __PLUS_BUILD__ !== 'undefined' && __PLUS_BUILD__;
+const PHONE_APP_NAME = typeof __PHONE_APP_NAME__ === 'string' ? __PHONE_APP_NAME__ : 'HUD Desk';
+const usesPremiumLicences = () => !PUBLIC_ONLY_BUILD && !PLUS_BUILD && PREMIUM_HUD_STYLES.length > 0;
 let hudLicenceResult: LicenceResult | null = null;
 let hudLicencePicks: string[] = [];
 
@@ -610,6 +673,7 @@ function setReplyTarget(target: ReplyTarget | null) {
   }
   replyTarget = target;
   document.getElementById('composer')!.hidden = !target || !!target.readOnly;
+  document.getElementById('coding-panel-reply-note')!.hidden = !target?.thread?.panelReplyBlocked;
   document.getElementById('reply-target')!.textContent = target?.label ?? '';
   // Add to calendar (2026-12-02) shows only with its AI chat open on the glasses.
   if (aiCalendarOffered) syncPhoneEvent();
@@ -753,6 +817,7 @@ let searchModules = new Set<GlassModule>();
 let slashAgentsOffered: SlashAgent[] = [];
 function applyCapabilities(capabilities: { bridgeVersion?: unknown; ai?: AiEngineId[]; aiCalendar?: boolean; aiMail?: boolean; aiChatEngine?: boolean; chatFeatures?: ChatFeatures; chatTranslateTargets?: unknown; readerEngines?: unknown; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: unknown; readerExport?: boolean; readerLibrary?: boolean; readerNews?: unknown; chatShare?: boolean; chatSort?: unknown; codingSort?: unknown; codingBoard?: boolean; slashCommands?: unknown; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; search?: unknown; localCloudAi?: boolean; evenAgent?: boolean } | null) {
 
+  bridgeVersionSeen = capabilities && typeof capabilities.bridgeVersion === 'string' && !demoConnection ? capabilities.bridgeVersion : '';
   phone?.setBridgeUpdate(bridgeUpdateAvailable(capabilities, demoConnection));
   if (capabilities) applyAiEngines(capabilities.ai);
   if (capabilities) evenAgentOffered = capabilities.evenAgent === true;
@@ -760,6 +825,8 @@ function applyCapabilities(capabilities: { bridgeVersion?: unknown; ai?: AiEngin
   if (capabilities) slashAgentsOffered = slashAgents(capabilities.slashCommands);
   if (capabilities) searchModules = new Set((Array.isArray(capabilities.search) ? capabilities.search : [])
     .filter((id): id is GlassModule => ['coding', 'email', 'chat', 'reader', 'ai'].includes(id)));
+  if (cheslyChatActive()) searchModules.add('chat');
+  if (cheslyMailActive()) searchModules.add('email');
   // Google Calendar in AI Chat (2026-12-02): the phone's Calendars card and the chat's Calendar switch.
   if (capabilities && (capabilities.aiCalendar === true) !== aiCalendarOffered) { aiCalendarOffered = capabilities.aiCalendar === true; phone?.render(); }
   if (capabilities) aiMailOffered = capabilities.aiMail === true;
@@ -777,7 +844,7 @@ function applyCapabilities(capabilities: { bridgeVersion?: unknown; ai?: AiEngin
     const sorting = chatSortOffered(capabilities.chatSort);
     if (sorting !== chatSortBridge) {
       chatSortBridge = sorting;
-      if (chat?.setSortOffered(sorting)) { moduleCache.delete('chat'); positions.chat.page = 0; }
+      if (chat?.setSortOffered(cheslyChatActive() ? true : sorting)) { moduleCache.delete('chat'); positions.chat.page = 0; }
       phone?.render();
     }
     // Agent activity (2026-12-02): offered while the bridge sends Orca's times (capabilities.codingSort).
@@ -1034,8 +1101,8 @@ function chatPageActions(s: TextScreen, pageIndex = s.offset ?? 0): ChatPageActi
   if (!(s.reader instanceof ChatReader)) return [];
   const actions: ChatPageAction[] = [];
   if (pageImage(s, pageIndex) !== undefined) actions.push('image');
-  if (chatFeatures.transcribe && pageVoiceIds(s, pageIndex).length) actions.push('transcribe');
-  if (pageTranslatableIds(s, pageIndex).length) actions.push('translate');
+  if ((chatFeatures.transcribe || cheslyChatActive()) && pageVoiceIds(s, pageIndex).length) actions.push('transcribe');
+  if (!cheslyChatActive() && pageTranslatableIds(s, pageIndex).length) actions.push('translate');
   if (pageLinks(s, pageIndex).length) actions.push('link');
   return actions;
 }
@@ -1422,6 +1489,7 @@ async function show(s: Screen, reloadText = false, repaint = false) {
   if (s.kind === 'list' && current !== s) {
     s.strip = undefined;
     s.readerTabChoice = undefined;
+    s.chatSearchChoice = undefined;
   }
   // The HUD home reads and redraws only while it is on the glasses.
   if (!(s.kind === 'text' && s.hud)) {
@@ -1771,6 +1839,7 @@ function requestFineStatus(s: TextScreen) {
 
 const TRANSCRIBE_MENU_ID = 1125;
 const READER_DIMMING_ACTION = 1107;
+const READER_FONT_ACTION = 1101;
 
 // Reader long-press menu. The Font list includes the Backgrounds menu and the font comparison;
 // a chat reader adds Transcribe voice notes (when any lack a transcript) and Translate.
@@ -1780,7 +1849,7 @@ function readerMenu(screen: TextScreen) {
   const actions = [
     // Straight into the comparison pages, where the choice is made (Eugene, 2026-11-27).
     // `up` is set when Ctrl+, or Ctrl+Shift+P opened the page: going back returns to that menu.
-    { id: 1101, label: tr('usingFont', name), run: (up?: Up) => openComparison(screen, 'fonts', up) },
+    { id: READER_FONT_ACTION, label: tr('usingFont', name), run: (up?: Up) => openComparison(screen, 'fonts', up) },
     { id: 1109, label: tr('background', turnBackgroundLabel(turnBackground)), run: (up?: Up) => openComparison(screen, 'backgrounds', up) },
     extraDimmingAction(READER_DIMMING_ACTION, () => show(screen)),
     ...(screen.reader instanceof ChatReader && chatFeatures.transcribe && screen.reader.untranscribedIds().length
@@ -1822,9 +1891,13 @@ function readerMenu(screen: TextScreen) {
 
 // Ten native rows (nine when the top wake header is active). At a page edge, a swipe opens the adjacent page.
 const TEXT_PICKER_ROWS = 10;
-function showTextPicker(reader: Screen, labels: string[], selected: number, onPick: (i: number) => unknown, up?: Up, heading?: string, onHold?: () => void) {
+function textPickerRows(useListFont: boolean) {
+  if (useListFont && listText !== 'native') return fineListLayout(listText).rows;
+  return wakeHomeOn() ? 9 : TEXT_PICKER_ROWS;
+}
+function showTextPicker(reader: Screen, labels: string[], selected: number, onPick: (i: number) => unknown, up?: Up, heading?: string, onHold?: () => void, useListFont = false) {
   const headerRows = heading ? 1 : 0;
-  const rows = (wakeHomeOn() ? 9 : TEXT_PICKER_ROWS) - headerRows;
+  const rows = textPickerRows(useListFont) - headerRows;
   const pageCount = Math.max(1, Math.ceil(labels.length / rows));
   const open = (page: number, cursor: number): Promise<void> => {
     const start = page * rows;
@@ -1832,7 +1905,7 @@ function showTextPicker(reader: Screen, labels: string[], selected: number, onPi
     if (heading) items.unshift(heading);
     const at = cursor < 0 ? items.length - 1 : Math.max(headerRows, Math.min(cursor + headerRows, items.length - 1));
     return show({
-      kind: 'list', textPicker: true, title: ' ', items, selected: at, paintedSelection: at,
+      kind: 'list', textPicker: true, useListFont, title: ' ', items, selected: at, paintedSelection: at,
       ...(heading && { headings: [0] }),
       onPreviousPage: page > 0 ? () => open(page - 1, -1) : undefined,
       onNextPage: page + 1 < pageCount ? () => open(page + 1, 0) : undefined,
@@ -2161,6 +2234,9 @@ async function loadImage(s: TextScreen) {
     if (!ownsView()) return;
     const code = (e as Error).message;
     view.note = code === 'images-unavailable' ? tr('imageNeedsFfmpeg') : code === 'read-unavailable' ? tr('imageReadUnavailable')
+      : code === 'ollama-no-vision' ? tr('imageReadNoVision')
+      : code === 'ollama-unavailable' ? tr('imageReadOllamaUnavailable')
+      : code === 'ollama-timeout' ? tr('imageReadOllamaTimeout')
       : tr('imageFailed', view.numbers.indexOf(n) + 1, view.count, code);
   }
   await repaintImage(s);
@@ -2378,6 +2454,10 @@ function fineStripText(s: SessionMenuScreen, font: FineFont): string {
 function shownColumns(s: SessionMenuScreen): SessionColumns[] {
   const columns = s.columns ?? [];
   const tabs = listReaderTabs(s);
+  // The Search row while it offers two targets (2026-12-18): the bracket marks the one a tap picks.
+  if (s.chatSearchChoice !== undefined && columns[0]) {
+    return [{ ...columns[0], title: chatSearchRowTitle(s.chatSearchChoice) }, ...columns.slice(1)];
+  }
   if (s.readerTabChoice !== undefined && tabs) {
     const title = buildReaderTabRow(tabs, s.readerTabChoice, { saved: 0 }, s.fine ?? 'native', {}, true);
     return [{ ...columns[0], title }, ...columns.slice(1)];
@@ -2442,7 +2522,7 @@ function paintFineList(s: SessionMenuScreen): Promise<number> {
     const mounted = glassesState.items;
     const t0 = Date.now();
     // What a swipe, a dot step, a toast, a module switch or a strip move on row 0 changes.
-    const state = () => `${s.selected ?? 0}|${s.menuFrame ?? 0}|${s.toast ?? ''}|${s.find ?? ''}|${activeModule}|${s.strip ?? ''}|${s.readerTabChoice ?? ''}|${hideListWakeHome(s)}|${inkLevel}`;
+    const state = () => `${s.selected ?? 0}|${s.menuFrame ?? 0}|${s.toast ?? ''}|${s.find ?? ''}|${activeModule}|${s.strip ?? ''}|${s.readerTabChoice ?? ''}|${s.chatSearchChoice ?? ''}|${hideListWakeHome(s)}|${inkLevel}`;
     let drawn = state();
     let tiles = fineListScreenTiles(s);
     // The cursor's tile first: the left tile of the half its row is in (no row crosses y 144).
@@ -2704,9 +2784,12 @@ function showModule(mounted?: SessionMenuScreen, opening = false) {
 }
 
 function selectModule(next: GlassModule) {
+  // A module opened by hand (not by a voice dispatch) right after a missed command is what that command meant.
+  if (!wakePrompt?.dispatching) mishearings.resolved(next, 'tap');
   cancelModuleSwitch();
   if (next !== 'markets') marketPrefetcher.stop();
   activeModule = next;
+  if (next !== 'chat') clearChatSearch();
   modulePending = true;
   const store = prefs;
   moduleStorageWrites = moduleStorageWrites.then(async () => { await store.set('module', next); }).catch(e => diag((e as Error).message));
@@ -2780,7 +2863,7 @@ function pickStrip(screen: SessionMenuScreen) {
 
 // Reader row 1 uses the same gestures as row 0. Only the bracket moves until a tab is picked.
 const listReaderTabs = (screen: SessionMenuScreen) => (screen.columns?.[0] as ListColumns | undefined)?.readerTabs;
-const stripOpen = (screen: SessionMenuScreen) => screen.strip !== undefined || screen.readerTabChoice !== undefined;
+const stripOpen = (screen: SessionMenuScreen) => screen.strip !== undefined || screen.readerTabChoice !== undefined || screen.chatSearchChoice !== undefined;
 
 function paintReaderTabStrip(screen: SessionMenuScreen) {
   const revision = moduleRevision;
@@ -2800,18 +2883,38 @@ function closeReaderTabStrip(screen: SessionMenuScreen) {
 }
 
 function moveListStrip(screen: SessionMenuScreen, step: -1 | 1) {
+  // Two targets: any swipe goes to the other one.
+  if (screen.chatSearchChoice !== undefined) {
+    screen.chatSearchChoice = screen.chatSearchChoice === 'search' ? 'clear' : 'search';
+    paintReaderTabStrip(screen);
+    return;
+  }
   const tabs = listReaderTabs(screen);
   if (screen.readerTabChoice === undefined || !tabs) { moveStrip(screen, step); return; }
   screen.readerTabChoice = stepReaderTab(tabs, screen.readerTabChoice, step);
   paintReaderTabStrip(screen);
 }
 
+function closeChatSearchChoice(screen: SessionMenuScreen) {
+  if (screen.chatSearchChoice === undefined) return;
+  screen.chatSearchChoice = undefined;
+  paintReaderTabStrip(screen);
+}
+
 function closeListStrip(screen: SessionMenuScreen) {
+  closeChatSearchChoice(screen);
   closeStrip(screen);
   closeReaderTabStrip(screen);
 }
 
 function pickListStrip(screen: SessionMenuScreen) {
+  const target = screen.chatSearchChoice;
+  if (target !== undefined) {
+    screen.chatSearchChoice = undefined;
+    if (target === 'clear') clearChatSearchNow(screen);
+    else { paintReaderTabStrip(screen); chatSearchDictate(false); }
+    return;
+  }
   const tab = screen.readerTabChoice;
   if (tab === undefined) { pickStrip(screen); return; }
   closeReaderTabStrip(screen);
@@ -2952,7 +3055,7 @@ async function setListText(mode: ReaderText) {
   const email = moduleStrides.email;
   if (email) resize('email', email, Math.min(email.limit, listRows(mode) - email.first));
   const chat = moduleStrides.chat;
-  if (chat) resize('chat', chat, Math.min(chat.limit, chatPageSize(mode)));
+  if (chat) resize('chat', chat, Math.min(chat.limit, listRows(mode) - chat.first));
   const reader = moduleStrides.reader;
   if (reader) resize('reader', reader, Math.min(reader.limit, readerPageSize(mode), listRows(mode) - reader.first));
   const ai = moduleStrides.ai;
@@ -2964,7 +3067,7 @@ async function setListText(mode: ReaderText) {
 async function showModuleList(module: GlassModule, page: number, selected: number, screen: ModuleListContent, mounted?: SessionMenuScreen) {
   if (mounted && wakeOwnsTargets(mounted)) return mounted;
   // A background refresh must leave the choosing row and the list it belongs to in place.
-  if (mounted?.readerTabChoice !== undefined) return mounted;
+  if (mounted?.readerTabChoice !== undefined || mounted?.chatSearchChoice !== undefined) return mounted;
   // A list that knows its unread count sets the button's (a loading screen keeps the last one). A list
   // refreshed in place sets it in refreshModuleRows, after reading what the glasses show.
   if (!mounted && screen.unread !== undefined) moduleUnread[module] = screen.unread;
@@ -2997,7 +3100,7 @@ function refreshModuleRows(mounted: SessionMenuScreen, fresh: SessionMenuScreen,
   const fontRevision = listFontRevision;
   const write = sessionCursorWrites.then(async () => {
     if (current !== mounted || revision !== moduleRevision || fontRevision !== listFontRevision || mounted.paging ||
-      mounted.readerTabChoice !== undefined || wakeOwnsTargets(mounted)) return;
+      mounted.readerTabChoice !== undefined || mounted.chatSearchChoice !== undefined || wakeOwnsTargets(mounted)) return;
     const cursor = Math.min(fresh.keepRow ?? mounted.selected ?? 0, fresh.items.length - 1);
     const onPick = (i: number) => { if (i === 0) openStrip(mounted); else if (!modulePending) pick(i - 1); };
     // Row 0's button takes the fresh unread count (moduleUnread holds what the glasses show until here).
@@ -3132,7 +3235,7 @@ function home(askedPage?: number, askedRow?: number, mounted?: SessionMenuScreen
       ],
       ...(keepRow !== undefined && { keepRow }),
       items: [...lead.map(action => compactRow(action.columns)),
-        ...visible.map(t => sessionRow(t.title, t.handle, t.agent, readMarker(t, codingSeen), t.workspaceName, t.worktreeName))],
+        ...visible.map(t => sessionRow(t.title, t.handle, t.agent, readMarker(t, codingSeen), t.workspaceName, t.worktreeName, t.source))],
       onPick: i => i < lead.length ? lead[i]?.run() : visible[i - lead.length] && thread(visible[i - lead.length]) };
     await showModuleList('coding', page, selected, content, mounted);
     // The kept row places this read's cursor only: a later redraw of the cached page (a module switch back)
@@ -3148,7 +3251,7 @@ const codingListOf = (allThreads: Thread[]) => codingOrder(codingThreads(allThre
   codingSortNow(), t => readMarker(t, codingSeen) === '/');
 // A session's row: '[repo/worktree/Agent]' fitted for native text; rightFit lets a pixel font fit it in its own widths.
 const codingColumns = (t: Thread): SessionColumns => ({ marker: readMarker(t, codingSeen), title: compactSessionTitle(t.title, t.handle),
-  right: sessionAgentLabel(t.workspaceName || '', t.agent, t.worktreeName), rightFit: sessionAgentFit(t.workspaceName || '', t.agent, t.worktreeName),
+  right: sessionAgentLabel(t.workspaceName || '', t.agent, t.worktreeName, t.source), rightFit: sessionAgentFit(t.workspaceName || '', t.agent, t.worktreeName, t.source),
   busy: t.state === 'busy', handle: t.handle });
 
 // The same aligned list renderer as Coding, with its own cursor and page.
@@ -3452,41 +3555,66 @@ function showMailFilterReset() {
 }
 
 let chatRetryTimer: ReturnType<typeof setTimeout> | undefined;
+// The Filter row's key in the Messaging list (the phone shows it and a tap there opens the glasses' Filter page).
+const CHAT_FILTER_KEY = 'chat-filter';
 async function chatHome(page = positions.chat.page, selected = positions.chat.cursor, mounted?: SessionMenuScreen, retry = 0) {
   clearTimeout(chatRetryTimer);
   selectThread(null);
+  const forcedRow = chatForceRow;
+  chatForceRow = undefined;
   const owner = current;
   const revision = moduleRevision;
   const filterRevision = chatFilterRevision;
   const fontRevision = listFontRevision;
-  const size = chatPageSize();
+  const size = chatListPageSize();
   const active = () => current === owner && revision === moduleRevision && filterRevision === chatFilterRevision && fontRevision === listFontRevision;
   const filter = { marker: '*', title: tr('mailFilter'), right: '' };
+  // The Search row (2026-12-18) above Filter. Marker '*' keeps it off the phone's Chats card, which has its own field.
+  const searchRow = { marker: '*', title: chatSearchRowTitle(), right: '' };
   const pickFilter = () => { networksReturn = null; enterPage('chatNetworks'); void chatNetworks(); };
-  const menuActions = [{ id: 1001, label: tr('refresh'), run: () => chatHome() }];
+  const menuActions = [{ id: 1001, label: tr('refresh'), run: () => { chatPool = null; return chatHome(); } }];
   try {
-    let result = await chat.list(page, size);
-    while (page > 0 && !result.items.length && !result.hasMore && result.totalExact !== false && active()) result = await chat.list(--page, size);
+    let result = await chatListPage(page, size);
+    while (page > 0 && !result.items.length && !result.hasMore && result.totalExact !== false && active()) result = await chatListPage(--page, size);
     if (!active()) return;
-    const stride = bridgeStride(result.size, chatFirstRow);
+    // A bridge from before 2026-11-30 ignores the page size and sends eight chats a page: with the Search row they would
+    // not fit the screen, so such a bridge keeps the old list (Filter, then eight chats) and Ctrl+F stays Find. With every
+    // network off there is nothing to search: Filter only, as before.
+    const offered = result.size !== undefined && !chat.isNone();
+    chatSearchOffered = offered;
+    const lead = offered ? 2 : 1;
+    const stride = bridgeStride(result.size, lead + 1);
+    // A search that matched nothing: the sentence and Try again follow the (empty) chat rows.
+    const noMatch = chatSearchActive() && !result.items.length;
+    const tryAgain = noMatch ? [{ marker: '', title: tr('chatSearchNone', chatSearch!.query), right: '' }, { marker: '*', title: tr('chatSearchRetry'), right: '' }] : [];
     const scanning = result.size !== undefined && result.totalExact === false;
     // Time labels in the phone's zone at this redraw, WhatsApp Desktop style (chat.ts chatTime).
-    const columns = [{ ...filter, right: result.filterColumn }, ...result.items.map(item => chatColumns(item))];
+    const columns = [...(offered ? [searchRow] : []), { ...filter, right: result.filterColumn }, ...result.items.map(item => chatColumns(item)), ...tryAgain];
     // Row 0 (2026-11-30): '[Messaging {3}]' and '1-8 of 56', the chats of the network filter ('56+' while the
     // bridge is still reading Beeper's chat list).
     const shown = await showModuleList('chat', page, selected, { columns, stride, count: rangeLabel(page * stride.size, result.items.length, result.total, result.totalExact ?? true),
       pageJump: listPageJump(page, stride.size, result.totalExact === false ? undefined : result.total,
-        target => chatHome(target, 1), async target => {
-          const candidate = await chat.list(target, size);
+        target => chatHome(target, lead), async target => {
+          const candidate = await chatListPage(target, size);
           return !!(candidate.items.length || candidate.hasMore);
         }),
-      unread: result.unread, firstItem: 1, itemCount: result.items.length, rowKeys: [undefined, ...result.items.map(item => item.id)],
+      unread: result.unread, firstItem: lead, itemCount: result.items.length,
+      rowKeys: [...Array<string | undefined>(lead - 1).fill(undefined), CHAT_FILTER_KEY, ...result.items.map(item => item.id)],
+      ...(offered && { chatSearch: true, onBack: chatListBack }), ...(forcedRow !== undefined && { keepRow: forcedRow }),
       // compactRow: the compact menu shortens the title and keeps '{N}' and [time|network].
       items: columns.map(compactRow),
       onPreviousPage: page > 0 ? () => chatHome(page - 1, -1) : undefined,
-      onNextPage: result.hasMore && (!scanning || result.items.length === stride.size) ? () => chatHome(page + 1, 1) : undefined,
+      onNextPage: result.hasMore && (!scanning || result.items.length === stride.size) ? () => chatHome(page + 1, lead) : undefined,
       menuActions,
-      onPick: i => { if (i === 0) return pickFilter(); if (result.items[i - 1]) return openChat(result.items[i - 1]); },
+      // Hold on the Search row dictates (screen row 1: row 0 is the module button); a hold elsewhere does nothing here.
+      onHold: () => { if (current?.kind === 'list' && current.chatSearch && current.selected === 1) chatSearchDictate(true); },
+      onPick: i => {
+        if (offered && i === 0) return chatSearchDictate(false);
+        if (i === lead - 1) return pickFilter();
+        if (result.items[i - lead]) return openChat(result.items[i - lead]);
+        // The row after the "No chat matches" sentence.
+        if (noMatch && i === lead + 1) return chatSearchDictate(false);
+      },
     }, mounted);
     // A cold scan may still be filling this page or counting the remaining chats.
     if (scanning && retry < LIST_RETRIES) {
@@ -3506,6 +3634,8 @@ async function chatHome(page = positions.chat.page, selected = positions.chat.cu
 
 async function toggleChatNetwork(name: string | null, networks: string[], fromPhone = false) {
   const value = chat.toggle(name, networks);
+  chatPool = null;
+  refreshHudFilter('messages');
   const revision = ++chatFilterRevision;
   const owner = current;
   moduleCache.delete('chat');
@@ -3531,6 +3661,8 @@ function enqueueChatPref(store: PairingStore, value: string, key = CHAT_NETWORKS
 // network change from the phone does.
 async function setChatSort(sort?: ChatSort, fromPhone = false) {
   const value = chat.setSort(sort);
+  chatPool = null;
+  refreshHudFilter('messages');
   const revision = ++chatFilterRevision;
   const owner = current;
   moduleCache.delete('chat');
@@ -3555,11 +3687,11 @@ async function chatNetworks(page = 0, selected?: number, catalog?: string[]) {
   const done = () => {
     delete pageUp.chatNetworks;
     if (returnTo) { networksReturn = null; return returnTo(); }
-    return chatHome(positions.chat.page, 1);
+    return chatHome(positions.chat.page, chatSearchOffered ? 2 : 1);
   };
   const back = () => {
     if (returnTo) { networksReturn = null; delete pageUp.chatNetworks; return returnTo(); }
-    return leavePage('chatNetworks', () => chatHome(positions.chat.page, 1));
+    return leavePage('chatNetworks', () => chatHome(positions.chat.page, chatSearchOffered ? 2 : 1));
   };
   const owner = current;
   const revision = moduleRevision;
@@ -3666,8 +3798,13 @@ function markReaderBridgeAway(error: unknown) {
   resetMarketsReads();
   aiConnection = 'away';
   bridgeAiAvailable = false;
+  bridgeHasChat = false;
+  bridgeHasMail = false;
   voiceAvailable = false;
   modules = awayModules();
+  chat?.setSortOffered(cheslyChatActive() ? true : false);
+  mail?.resetCatalog();
+  syncCheslyStream();
   moduleCache.clear();
   visited.length = recentPlaces.length = 0;
   visitedAt = -1;
@@ -4313,6 +4450,7 @@ let hudBridgeUp = false;
 // capabilities.hudAgenda (bridge/hud.mjs): GET /api/hud/agenda. An older bridge: the agenda list dims.
 let hudAgendaOffered = false;
 let hudCodingMessagesOffered = false;
+let hudChangesOffered = false;
 let hudCanvasContext: HudCanvas | null | undefined;
 // The newest message of each unread chat the HUD shows, kept while that chat's newest message is unchanged.
 const hudMessageCache = new Map<string, { date: number; message: HudMessage }>();
@@ -4327,21 +4465,23 @@ function hudCanvas(): HudCanvas | null {
   return hudCanvasContext;
 }
 const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim();
-async function hudMessages(): Promise<{ items: HudMessage[]; unread: number }> {
+async function hudMessages(fresh = false): Promise<{ items: HudMessage[]; unread: number }> {
+  // Chesly: its own read (unread chats, newest first); no dependency on the Messaging module object (2026-12-18).
+  if (cheslyChatActive()) return chesly.hud.messages(7);
   if (!chat || !modules.includes('chat')) return { items: [], unread: 0 };
-  const page = await chat.list(0, 15);
+  const page = await chat.list(0, 15, fresh);
   const unread = page.items.filter(item => item.unread).sort((a, b) => b.date - a.date).slice(0, 7);
   const items: HudMessage[] = [];
-  for (const item of unread) {
+  await Promise.all(unread.map(async (item, index) => {
     const kept = hudMessageCache.get(item.id);
-    if (kept && kept.date === item.date) { items.push(kept.message); continue; }
-    const conversation = await api.chat.messages(item.id).catch(() => null);
+    if (kept && kept.date === item.date) { items[index] = kept.message; return; }
+    const conversation = await activeChatApi().messages(item.id).catch(() => null);
     const last = conversation?.messages.filter(message => !message.own).at(-1);
     const text = last ? last.text || last.voice?.transcript || (last.media ? `[${last.media.toLowerCase()}]` : '') : '';
     const message = { from: oneLine(last?.from || item.title || ''), text: oneLine(text) };
-    hudMessageCache.set(item.id, { date: item.date, message });
-    items.push(message);
-  }
+    if (conversation) hudMessageCache.set(item.id, { date: item.date, message });
+    items[index] = conversation ? message : kept?.message ?? message;
+  }));
   return { items, unread: page.unread };
 }
 async function hudAgenda(): Promise<HudEvent[] | undefined> {
@@ -4350,20 +4490,35 @@ async function hudAgenda(): Promise<HudEvent[] | undefined> {
   const { ok, events, error } = await api.hud.agenda(zone, 4);
   return ok && !error ? events : undefined;
 }
-async function hudCodingMessages(): Promise<HudMessage[]> {
+async function hudCodingMessages(live = false): Promise<HudCodingMessage[]> {
   if (!hudCodingMessagesOffered) return [];
-  const result = await api.hud.codingMessages();
+  const result = await api.hud.codingMessages(live);
   if (!result.ok) throw new Error(result.error);
   return result.items;
 }
 async function hudUsage(): Promise<Record<string, number>> {
-  return usageMeters(await api.usage() as unknown as Parameters<typeof usageMeters>[0]);
+  return usageMeters(await readUsage() as unknown as Parameters<typeof usageMeters>[0]);
+}
+// The last /api/usage read of this app session (the HUD dials, the Usage page, Hey Jarvis "usage"), kept in memory so
+// Jarvis can answer "Claude usage" from it while the PC bridge is away (jarvis-answers.ts, 2026-12-18).
+let lastUsage: { usage: Usage; at: number } | null = null;
+async function readUsage(): Promise<Usage> {
+  const usage = await api.usage();
+  if (usage && typeof usage === 'object') lastUsage = { usage, at: Date.now() };
+  return usage;
 }
 // Unread Email: the Email module's own filter (its first page's unread count).
 async function hudMailUnread(): Promise<number | null> {
+  // Chesly: the count of unread threads, not the first page of a 1-row list (that counted at most 1).
+  if (cheslyMailActive()) return chesly.hud.mailUnread();
   if (!mail || !modules.includes('email')) return null;
   const page = await mail.list(0, 3);
   return typeof page.unread === 'number' ? page.unread : null;
+}
+function refreshHudFilter(name: 'messages' | 'mail') {
+  if (!hudHome.feed.running()) return;
+  hudHome.feed.forget(name);
+  void hudHome.feed.tick();
 }
 // Coding sessions waiting for you (Orca rows with needsYouAt, bridge/activity.mjs agentAttention), newest first, then the
 // ones finished in the last two hours (finishedAt): workspace and title.
@@ -4402,6 +4557,13 @@ const hudHome = createHudHome({
   modules: () => modules,
   active: () => activeModule,
   bridge: () => hudBridgeUp,
+  messagesAvailable: () => hudBridgeUp || cheslyChatActive(),
+  mailAvailable: () => hudBridgeUp || cheslyMailActive(),
+  phoneMessages: () => cheslyChatActive(),
+  phoneMail: () => cheslyMailActive(),
+  foreground: () => !!(current?.kind === 'text' && current.hud && wakeForeground() && !glassesAway() && !wakeGlassesDisconnected()),
+  canWait: () => hudChangesOffered && api.hud.direct(),
+  waitForChanges: (revisions, signal) => api.hud.changes(revisions, signal).then(result => result.revisions),
   demo: () => demoConnection,
   inkLevel: () => INK_MAX, // The finished frame is dimmed at the glasses output, like every image.
   canvas: hudCanvas,
@@ -4449,6 +4611,7 @@ const HUD_STYLE_ACTION = 1602;
 const HUD_TEXT_SIZE_ACTION = 1603;
 const HUD_NIGHT_MODE_ACTION = 1604;
 const HUD_POWER_LEVEL_ACTION = 1605;
+const HUD_NAMES_ACTION = 1606;
 
 function hudTextSizeName(size: HudTextSize): string {
   return tr(size === 'large' ? 'hudTextSizeLarge' : size === 'larger' ? 'hudTextSizeLarger' : 'hudTextSizeNormal');
@@ -4478,10 +4641,17 @@ async function redrawHudStyle() {
   await show(s, false, true);
 }
 
+// Glasses, phone settings and phone extras share the same entitlement list.
+function hudEntitledIds(): string[] {
+  if (PLUS_BUILD) return [...PREMIUM_HUD_STYLES];
+  return usesPremiumLicences() && hudLicenceResult?.ok ? hudLicenceResult.unlockedStyles : [];
+}
+
 async function applyHudEntitlements(result: LicenceResult | null, picks: string[]) {
   hudLicenceResult = result;
   hudLicencePicks = picks;
-  const unlocked = hasPremiumHudStyles() && result?.ok ? result.unlockedStyles : [];
+  const unlocked = hudEntitledIds();
+  phoneExtras?.setEntitlements(unlocked);
   const fellBack = hudHome.setUnlockedPremiumStyles(unlocked);
   const saveFallback = fellBack ? prefs.set(HUD_STYLE_KEY, hudHome.style().id) : Promise.resolve();
   if (headMotionSession && !privateHudStyle(hudHome.style().id)?.motion) closeHeadMotionTest();
@@ -4495,7 +4665,7 @@ async function applyHudEntitlements(result: LicenceResult | null, picks: string[
 }
 
 async function activateHudLicence(raw: string): Promise<LicenceResult> {
-  if (!hasPremiumHudStyles()) return { ok: false, error: 'unavailable' };
+  if (!usesPremiumLicences()) return { ok: false, error: 'unavailable' };
   const cleaned = raw.replace(/\s+/g, '');
   if (!cleaned) return { ok: false, error: 'empty' };
   const res = await verifyLicence(cleaned, {
@@ -4517,7 +4687,7 @@ async function removeHudLicence(): Promise<void> {
 }
 
 async function toggleHudPackPick(styleId: string): Promise<{ ok: boolean; reason?: 'limit' | 'unknown' }> {
-  if (!hasPremiumHudStyles() || !hudLicenceResult?.ok || hudLicenceResult.mode !== 'pack') {
+  if (!usesPremiumLicences() || !hudLicenceResult?.ok || hudLicenceResult.mode !== 'pack') {
     return { ok: false, reason: 'unknown' };
   }
   const toggled = togglePackPick(hudLicencePicks, styleId, hudLicenceResult.packCount, PREMIUM_HUD_STYLES);
@@ -4533,7 +4703,7 @@ async function toggleHudPackPick(styleId: string): Promise<{ ok: boolean; reason
 }
 
 function phoneHudLicenceView() {
-  if (!hasPremiumHudStyles()) return null;
+  if (!usesPremiumLicences()) return null;
   if (!hudLicenceResult) {
     return {
       status: 'none' as const,
@@ -4578,6 +4748,26 @@ async function setHudTextSize(size: HudTextSize) {
   await show(s, false, true);
 }
 
+async function saveHudLabelPreference(key: typeof HUD_NAMES_KEY | typeof HUD_CODE_LABEL_KEY, value: HudNames | HudCodeLabel) {
+  await prefs.set(key, value).catch(e => diag((e as Error).message));
+  phoneHud?.render();
+  const s = current;
+  if (s?.kind !== 'text' || !s.hud) return;
+  if (key === HUD_CODE_LABEL_KEY) return repaintHud(s);
+  // The native popup labels are part of the mounted page, so repainting only its tiles would leave the old name mode.
+  cancelHudJarvisAnimations();
+  await readerWrites;
+  if (current !== s) return;
+  s.menuActions = hudMenu();
+  await show(s, false, true);
+}
+
+function setHudNames(value: HudNames) {
+  if (hudHome.names() === value) return Promise.resolve();
+  hudHome.setNames(value);
+  return saveHudLabelPreference(HUD_NAMES_KEY, value);
+}
+
 const isSingleTileJarvis = (s: Screen | null | undefined): s is TextScreen =>
   s?.kind === 'text' && !!s.hud && (hasBottomLeftJarvis(hudHome.style().id) || hudHome.style().id === 'prism-chassis');
 const isTwoBandHud = (s: Screen | null | undefined): boolean =>
@@ -4611,7 +4801,7 @@ let twinIrisFrame = 0;
 let twinLoopMode: 'idle' | 'active' | undefined;
 
 function cancelHudJarvisAnimations() {
-  powerLevelSound.stopCommand();
+  powerLevelSound.stopCommand(0, 'HUD Jarvis animations cancelled');
   singleTileJarvisOwner = undefined;
   jarvisLoopMode = undefined;
   jarvisIrisFrame = 0;
@@ -4698,6 +4888,7 @@ function queueHudQuadrant(animator: HudJarvisAnimator, s: TextScreen, page: NonN
     if (result !== undefined && result !== ImageRawDataUpdateResult.success) {
       throw new Error(`Glasses rejected HUD tile ${quadrant + 1} (${result}).`);
     }
+    if (result === ImageRawDataUpdateResult.success) diag(`HUD: tile ${quadrant + 1} sent between Jarvis frames`);
   });
 }
 
@@ -4986,6 +5177,8 @@ function hudMenu(): NonNullable<TextScreen['menuActions']> {
       run: (up?: Up) => current && showHudTextSizes(current, up) },
     { id: HUD_NIGHT_MODE_ACTION, label: enc.encode(nightLabel).length <= 24 ? nightLabel : tr('hudNightModeTitle'),
       run: (up?: Up) => current && showHudNightModes(current, up) },
+    { id: HUD_NAMES_ACTION, label: tr('hudNamesMenu', tr(hudHome.names() === 'full' ? 'hudNamesFull' : 'hudNamesInitials')),
+      run: () => setHudNames(hudHome.names() === 'full' ? 'initials' : 'full') },
     { id: HUD_EDIT_ACTION, label: tr('hudEditOnPhone'), run: () => { phone?.revealSetting?.('hud-slots'); } },
   ];
 }
@@ -5034,6 +5227,7 @@ async function paintHud(s: TextScreen): Promise<boolean> {
         if (result !== undefined && result !== ImageRawDataUpdateResult.success) {
           throw new Error(`Glasses rejected HUD ${tile.containerName} (${result}).`);
         }
+        if (result === ImageRawDataUpdateResult.success) diag('HUD: slow band sent between Jarvis frames');
       });
       return true;
     }
@@ -5096,18 +5290,20 @@ async function paintHud(s: TextScreen): Promise<boolean> {
   // While a list caption's Frosted Iris spins, interleave other-quadrant updates
   // 1-for-1 between iris frames so clock, lists, prices and rail never starve while keeping 1 write in flight.
   if (isSingleTileJarvis(s) && singleTileJarvisAnimator?.isLooping() && singleTileJarvisOwner === s) {
-    if (prism && !dirty.includes(3)) queueHudQuadrant(singleTileJarvisAnimator, s, page, 3, mountedTiles[3]);
     const slowIdle = !s.singleTileJarvisState && hudJarvisIdleFrameMs(hudHome.style().id) > 500;
     let queued = 0;
-    for (const i of dirty) {
+    for (const [i, pixels] of mountedTiles.entries()) {
+      // A tile can return to its acknowledged pixels while an older update is queued or in flight.
+      // Replace that update too, or it can overwrite the current list after the next iris frame.
+      if (!dirty.includes(i) && !singleTileJarvisAnimator.hasInterleaved(`tile-${i}`)) continue;
       if (i === jIdx) {
         if (slowIdle) {
-          singleTileJarvisAnimator.sendImmediate(mountedTiles[i]);
+          singleTileJarvisAnimator.sendImmediate(pixels);
           queued++;
         }
         continue; // Fast-ticking Jarvis loops pick up the updated s.jarvisBaseTile2 on the very next iris tick.
       }
-      queueHudQuadrant(singleTileJarvisAnimator, s, page, i, mountedTiles[i]);
+      queueHudQuadrant(singleTileJarvisAnimator, s, page, i, pixels);
       queued++;
     }
     if (queued) diag(`HUD: drawn in ${frame.ms} ms, ${queued} tile(s) interleaved`);
@@ -5410,8 +5606,8 @@ function quoteTicker(symbol: string, result: MarketSecurity): TickerScreen {
     const text = marketsErrorText('error' in result ? result.error : 'failed');
     return { heading: displaySymbol(symbol), pages: [], footer: '', quoteText: text, leadPages };
   }
-  const detail = result.detail, footer = sourceLine(detail);
-  const [heading, ...lines] = detailLines(detail);
+  const detail = result.detail, footer = sourceLine(detail, Date.now(), true);
+  const [heading, ...lines] = detailLines(detail, Date.now(), true);
   if (lines.at(-1) === footer) lines.pop();
   return { heading, pages: [], footer, quoteText: lines.join('\n'), leadPages };
 }
@@ -5530,6 +5726,7 @@ type TickerScreen = { heading: string; pages: CompanyPage[]; footer: string; pen
   quoteText?: string; leadPages?: CompanyPage[]; };
 const MARKETS_COMPANY_DETAIL_ID = 1151;
 const MARKETS_ANR_PERIOD_ID = 1152;
+const MARKETS_COMPANY_SHARE_ID = 1153;
 let marketsAnrPeriod: AnalystPeriod = '2Y';
 
 function pickAnrPeriod(screen: TextScreen, after: () => unknown) {
@@ -5553,7 +5750,7 @@ function companyScreenOf(view: CompanyRead, provider: string, result?: MarketSec
   const lead = result ? tickerLeadPages(result, provider) : undefined;
   const pages = companyPages(view).map(page =>
     view.sectionSources ? { ...page, footer: companyPageSource(view, page, provider) } : page);
-  return { heading: companyTitle(view), pages: withChartFirst(pages, lead), footer: companySource(view, provider) };
+  return { heading: companyTitle(view), pages: withChartFirst(pages, lead), footer: companySource(view, provider, Date.now(), true) };
 }
 // The font the pages start from: the list's pixel font, else the reader's (pages are always pictures).
 const companyFont = (): FineFont => listText !== 'native' ? listText : smallFont;
@@ -5726,7 +5923,9 @@ async function openMarketCompany(identity: CompanyRead, provider: string, first:
   const overview = (ticker: TickerScreen) => Math.max(0, ticker.pages.findIndex(page => page.kind === 'overview'));
   const screen: TextScreen = { kind: 'text', title: ' ', text: '', fine: companyFont(), offset: startOverview ? overview(initialTicker) : 0, tickerView: initialTicker };
   marketCompanyScreen = screen;
+  let shareCompany = hasSaved ? saved : undefined;
   let reading = true;
+  let followUps = 0; // reads after a refreshing answer (docs/markets.md 'Markets cache')
   const apply = async (request: Promise<MarketSecurity>, opening = false, savedMs: number | null = null, t0 = startedAt) => {
     try {
       const next = await request;
@@ -5738,11 +5937,21 @@ async function openMarketCompany(identity: CompanyRead, provider: string, first:
         return;
       }
       const company = 'view' in next ? companyScreenOf(next.view, provider, next) : notice(marketsErrorText(next.error), next);
+      shareCompany = 'view' in next ? next : undefined;
       company.pendingPage = screen.tickerView?.pendingPage;
       screen.tickerView = company;
       if (opening && startOverview) screen.offset = overview(company);
       await repaintTicker(screen);
       if (opening && current === screen) opened(next);
+      // The bridge answered its stored view and reads the changed blocks in the background: ask again shortly.
+      if (isRefreshing(next) && followUps < REFRESH_FOLLOW_TRIES) {
+        followUps++;
+        setTimeout(() => {
+          if (current !== screen || reading || revision !== marketsRevision) return;
+          reading = true;
+          void apply(load(true, undefined, true, false), false, null, Date.now());
+        }, REFRESH_FOLLOW_MS);
+      }
     } finally { reading = false; }
   };
   const refresh = () => {
@@ -5753,6 +5962,14 @@ async function openMarketCompany(identity: CompanyRead, provider: string, first:
   };
   const actions: NonNullable<TextScreen['menuActions']> = [
     { id: 1001, label: tr('refresh'), run: async up => { if (up) await show(screen); await refresh(); } },
+    { id: MARKETS_COMPANY_SHARE_ID, label: tr('shareDoc'), run: async up => {
+      const back = up ?? (() => showMarketTicker(screen, actions));
+      if (shareCompany) await openCompanyShare(shareCompany, provider, marketsAnrPeriod, back, async () => {
+        await showMarketTicker(screen, actions);
+        await companyShareTickerToast(screen);
+      });
+      else await show({ kind: 'text', title: tr('shareDoc'), text: tr(reading ? 'loadingShort' : 'marketsShareImageFailed'), onBack: back, onClick: back });
+    } },
     ...marketLookupActions(screen, symbol, lookupActive && provider),
     // The detail page's double-click restores the company page and its data time.
     { id: MARKETS_COMPANY_DETAIL_ID, label: tr('marketsCoDetail'), run: async up => {
@@ -5774,6 +5991,103 @@ async function openMarketCompany(identity: CompanyRead, provider: string, first:
   await showMarketTicker(screen, actions);
   const savedMs = hasSaved ? Date.now() - startedAt : null;
   await apply(first, true, savedMs, startedAt);
+}
+
+function companyShareDelivery(): CompanyShareDelivery {
+  const revision = connectionRevision;
+  const check = () => {
+    if (revision !== connectionRevision) throw new Error(tr('marketsShareConnectionChanged'));
+  };
+  return {
+    options: async () => {
+      check();
+      if (!demoConnection && !modules.includes('email') && !modules.includes('chat')) {
+        return { whatsapp: false, accounts: [], print: true };
+      }
+      const reply = await api.analysisShare.options();
+      check();
+      return { whatsapp: reply.whatsapp === true, accounts: reply.accounts ?? [], print: reply.print === true };
+    },
+    format: () => {
+      const saved = phonePrefs.get(COMPANY_SHARE_FORMAT_KEY);
+      return saved === 'images' || saved === 'text' ? saved : 'pdf';
+    },
+    remember: format => {
+      check();
+      phonePrefs.set(COMPANY_SHARE_FORMAT_KEY, format);
+      void prefs.set(COMPANY_SHARE_FORMAT_KEY, format).catch(error => diag((error as Error).message));
+    },
+    send: async (choice, format, report, sendId) => {
+      check();
+      if (!(await api.analysisShare.send({ target: choice.target, ...(choice.target === 'email' && { account: choice.account }),
+        format, report, sendId })).ok) throw new Error(tr('readerNotDone'));
+    },
+  };
+}
+
+let companyShareTickerToastTimer: ReturnType<typeof setTimeout> | undefined;
+async function companyShareTickerToast(screen: TextScreen) {
+  const mounted = glassesState.items;
+  const write = (content: string) => current === screen && glassesState.items === mounted
+    ? upgradeText(new TextContainerUpgrade({ ...MARKET_DRAW_STATUS, content })).catch(() => false)
+    : Promise.resolve(false);
+  clearTimeout(companyShareTickerToastTimer);
+  if (await write(tr('composeSent'))) {
+    companyShareTickerToastTimer = setTimeout(() => { void write(' '); }, 2300);
+  }
+}
+
+async function openCompanyShare(company: ShareCompany, provider: string, period: AnalystPeriod,
+  back: () => unknown, sent: () => Promise<void>) {
+  const delivery = companyShareDelivery();
+  const owner = current;
+  if (!owner) return;
+  let options: CompanyShareOptions;
+  try { options = await delivery.options(); }
+  catch (error) {
+    if (current === owner) await show({ kind: 'text', title: tr('shareDoc'), text: companyShareFailure(error), onBack: back, onClick: back });
+    return;
+  }
+  if (current !== owner) return;
+  const destinations = companyShareDestinations(options);
+  if (!destinations.length) {
+    await show({ kind: 'text', title: tr('shareDoc'), text: companyShareUnavailable(options).join('\n\n'), onBack: back, onClick: back });
+    return;
+  }
+  const formats = companyShareFormats(options.print);
+  let format = formats.includes(delivery.format()) ? delivery.format() : formats[0];
+  const attempts = companyShareAttempts(delivery, () => companyShareReport(document, company, provider, period));
+  const formatChoices = formats.length > 1 ? formats : [];
+  const firstDestination = formatChoices.length;
+  let sending = false;
+  const pickDestination = (selected = firstDestination, error?: string): Promise<void> => {
+    const heading = error ?? `${tr('shareDoc')} · ${companyShareFormatLabel(format)}`;
+    const labels = [...formatChoices.map(companyShareFormatLabel), ...destinations.map(companyShareLabel)];
+    return showTextPicker(owner, labels, selected, async i => {
+      if (sending) return;
+      if (i < firstDestination) {
+        try {
+          delivery.remember(formatChoices[i]);
+          format = formatChoices[i];
+          return pickDestination();
+        } catch (error) { return pickDestination(i, companyShareFailure(error)); }
+      }
+      const target = destinations[i - firstDestination];
+      if (!target || attempts.uncertain(target)) return;
+      sending = true;
+      const progress: TextScreen = { kind: 'text', title: tr('shareDoc'), text: companyShareLabel(target),
+        voice: true, voiceHint: tr('sending') };
+      try {
+        await show(progress);
+        await attempts.send(target, format);
+      } catch (error) {
+        if (current === progress) await pickDestination(i, companyShareFailure(error));
+        return;
+      } finally { sending = false; }
+      if (current === progress) await sent();
+    }, back, heading);
+  };
+  await pickDestination();
 }
 
 function marketLookupActions(screen: TextScreen, symbol: string, provider?: string): NonNullable<TextScreen['menuActions']> {
@@ -6267,7 +6581,8 @@ const AI_CALENDAR_MENU_ID = 1130, AI_EVENT_MENU_ID = 1131;
 function aiMailMenu(screen: TextScreen) {
   const chatId = screen.reader!.coding!.handle.slice(3);
   const view = aiMailView?.chatId === chatId ? aiMailView : null;
-  if (!aiMailOffered || !view || (!view.available && !view.on)) return [];
+  const offered = isPhoneAi(chatId) ? (!demoConnection && chesly.hasKey) : aiMailOffered;
+  if (!offered || !view || (!view.available && !view.on)) return [];
   return [{ id: AI_MAIL_MENU_ID, label: tr(view.on ? 'aiMailOn' : 'aiMailOff'), run: () => toggleAiMail(screen, chatId, !view.on) }];
 }
 const AI_MAIL_MENU_ID = 1134;
@@ -8346,7 +8661,9 @@ function glassesList(module: ListModule): GlassesList | null {
   const cursor = positions[module].cursor - 1;
   return {
     count: list.count ?? '',
-    rows: list.columns.flatMap((row, i) => row.marker === '*' ? [] : [{
+    ...(module === 'chat' && { search: chatSearch?.query ?? '', searchCursor: !!list.chatSearch && cursor === 0 }),
+    // Messaging keeps its Filter row (2026-12-18, as on the glasses: Search, Filter, chats; the field is the Search row).
+    rows: list.columns.flatMap((row, i) => row.marker === '*' && !(module === 'chat' && list.rowKeys?.[i] === CHAT_FILTER_KEY) ? [] : [{
       key: list.rowKeys?.[i], marker: row.marker, title: row.title, suffix: row.titleSuffix ?? '', right: row.right,
       busy: !!row.busy, cursor: i === cursor,
     }]),
@@ -8427,6 +8744,7 @@ async function toggleMailLabel(key: string, fromPhone = false) {
 
 async function applyMailFilter(storageKey: string, stored: string, fromPhone: boolean) {
   const revision = ++mailFilterRevision;
+  refreshHudFilter('mail');
   moduleCache.delete('email');
   positions.email.page = 0;
   phone?.render();
@@ -8657,12 +8975,18 @@ function thread(t: Thread, note = '', back: () => unknown = home) {
     const text = [readerContent(conversationText, snapshot.menu, snapshot.progress, state.state === 'working' && codingShowsProgress(t, snapshot.progress), tr('askTypeSomething')),
       snapshot.dialog ? tr('askDialogUnreadable') : ''].filter(Boolean).join('\n');
     if ('readOnly' in state && typeof state.readOnly === 'boolean') t.readOnly = state.readOnly;
+    if ('panelReplyBlocked' in state && typeof state.panelReplyBlocked === 'boolean') t.panelReplyBlocked = state.panelReplyBlocked;
     const codingReplyPending = state.state === 'working' && latestResponseStart(conversationText) >= 0;
     const model = codingReaderModel(t.agent, snapshot.model, useSaved ? saved!.model : undefined) || t.model;
     return { text, conversationText, codingReplyPending, choiceMenu: snapshot.menu, model, activityState: state.state, reportedSeconds: state.state === 'working' ? state.elapsedSeconds ?? null : null, activityLabel: activityLabel(state.state), savedHistory: useSaved };
   };
   const source = { title: `${t.title}${note ? `  ${note}` : ''}`, load, coding: t,
-    hold: () => { if (!t.readOnly) void record({ thread: t }, true); },
+    hold: () => {
+      if (t.panelReplyBlocked) {
+        const reopen = () => { void thread(t, note, back); };
+        void show({ kind: 'text', title: t.title, text: tr('closeClaudePanel'), onBack: reopen, onClick: reopen });
+      } else if (!t.readOnly) void record({ thread: t }, true);
+    },
     image: (n: number, request?: ImageRequest) => api.historyImage(t.handle, n, request) };
   return guard(t.title, async () => {
     const screen = await openReader(source, () => { void back(); }, () => {
@@ -8715,25 +9039,48 @@ async function openMail(thread: MailThread, returnTo?: () => void) {
   }
 }
 
+// Chats whose mark-read call is in flight: a second open meanwhile sends none (2026-12-18).
+const chatReadPending = new Set<string>();
 async function openChat(item: ChatItem, returnTo?: () => void) {
   if (!returnTo) visit({ key: `chat:${item.id}`, label: item.title, module: 'chat', open: () => openChat(item) }, true);
   const owner = current;
   const revision = moduleRevision;
   const back = returnTo ?? (() => chatHome());
-  let outcome: 'chatSent' | 'chatNotSent' | undefined;
+  let outcome: string | undefined;
   let readFailed = false;
-  const source = new ChatReader(item, activeChatTranslateTarget, onDemandTranslateTarget, () => chatTranslateMulti,
-    () => outcome ? tr(outcome) : readFailed ? tr('chatNotMarkedRead') : '',
+  const usingChesly = cheslyChatActive();
+  const chatApi = activeChatApi();
+  const sendReply = async (text: string) => {
+    try {
+      const res = await activeChatSend(item.id, text);
+      if (!res.ok) throw new Error(tr('chatNotSent'));
+    } catch (e) {
+      if (cheslyErrorCode(e) === 'insufficient_scope') throw new Error(tr('cheslyReadOnlyKey'));
+      throw e;
+    }
+  };
+  const source = new ChatReader(item, () => (usingChesly ? null : activeChatTranslateTarget()),
+    () => (usingChesly ? null : onDemandTranslateTarget()), () => chatTranslateMulti,
+    () => outcome ? outcome : readFailed ? tr('chatNotMarkedRead') : '',
     !item.readOnly ? () => {
       outcome = undefined;
       source.clearNotice();
-      void record({ reply: async text => (await api.chat.send(item.id, text)).ok,
-        onResult: sent => { outcome = sent ? 'chatSent' : 'chatNotSent'; } }, true);
-    } : undefined);
+      void record({
+        reply: async text => {
+          try { await sendReply(text); return true; }
+          catch (e) {
+            outcome = cheslyErrorCode(e) === 'insufficient_scope' || (e as Error)?.message === tr('cheslyReadOnlyKey')
+              ? tr('cheslyReadOnlyKey') : tr('chatNotSent');
+            return false;
+          }
+        },
+        onResult: sent => { if (sent) outcome = tr('chatSent'); else if (!outcome) outcome = tr('chatNotSent'); },
+      }, true);
+    } : undefined, chatApi);
   setReplyTarget(item.readOnly ? null : { key: `chat:${item.id}`, label: tr('replyTo', item.title, moduleLabel('chat')),
-    send: async text => { if (!(await api.chat.send(item.id, text)).ok) throw new Error(tr('chatNotSent')); } });
+    send: sendReply });
   // Re-read the features in the background: Ollama may have started since the app connected.
-  void api.capabilities().then(applyCapabilities, () => {});
+  if (!bridgeAway) void api.capabilities().then(applyCapabilities, () => {});
   try {
     const screen = await openReader(source, back, () => {
       if (current?.kind !== 'text' || current.reader !== source || current.pageWriting) return;
@@ -8785,20 +9132,26 @@ async function openChat(item: ChatItem, returnTo?: () => void) {
         source.hold?.();
       } : undefined);
     });
-    // Opening an unread chat on the glasses marks it read in Beeper (Eugene, 2026-11-27), once,
-    // after it is on screen; a failure shows in the status row and the chat stays unread.
-    if (screen && item.unread && !returnTo) {
-      void Promise.resolve().then(() => api.chat.read(item.id)).then(result => {
+    // Opening a chat on the glasses marks it read in Beeper (Eugene, 2026-11-27), once, after it is on screen; a failure
+    // shows in the status row and the chat stays unread. Read-state fix (2026-12-18): this ran only for a chat the list
+    // showed unread and only from the list; a chat that got a message after the list was read, or one opened from a
+    // search result, stayed unread until the next open (chatNeedsMarkRead). The HUD count drops at once (feed.chatRead).
+    if (screen && chatNeedsMarkRead(item, !!returnTo) && !chatReadPending.has(item.id)) {
+      const wasUnread = item.unread;
+      chatReadPending.add(item.id);
+      void Promise.resolve().then(() => activeChatRead(item.id)).then(result => {
         if (!result.ok) throw new Error('Mark read failed');
         item.unread = false;
         item.unreadCount = 0;
         moduleCache.delete('chat');
+        if (wasUnread) hudHome.feed.chatRead(hudMessageCache.get(item.id)?.message);
+        else refreshHudFilter('messages');
       }).catch(() => {
         readFailed = true;
         void syncChatStatus(screen);
-      });
+      }).finally(() => { chatReadPending.delete(item.id); });
     }
-    if (screen && current === screen) void translateChat(screen, source);
+    if (screen && current === screen && !usingChesly) void translateChat(screen, source);
   } catch {
     if (current === owner && revision === moduleRevision) await show({ kind: 'text', title: moduleLabel('chat'), text: tr('chatUnavailable'), onBack: back, onClick: back });
   }
@@ -8819,7 +9172,9 @@ async function openChat(item: ChatItem, returnTo?: () => void) {
 // slashOffered); none where '/name' would be sent as plain text.
 type Draft = {
   key: string; title: string; fields: ComposeFields; sendId: string; focus: ComposeField; signed?: boolean;
-  mail?: { account: string; mode: MailMode; threadId?: string };
+  // viaChesly (2026-12-18): a Chesly Reply all. Chesly sends to everyone on the thread, so To, Cc and Subject are shown and
+  // locked; only the body is typed (and sent, with the draft's send id as the idempotency key).
+  mail?: { account: string; mode: MailMode; threadId?: string; viaChesly?: boolean };
   send?: (text: string) => Promise<void>; // a Coding or Chat reply
   slashHandle?: string;
   loading?: boolean;
@@ -8930,7 +9285,7 @@ function typeIntoDraft(c: Composing, ev: KeyboardEvent): boolean {
   if (!edit) return false;
   focusComposeField(c, c.focus, false);
   const el = fieldElement(c.draft, c.focus);
-  if (!el) return true;
+  if (!el || el.readOnly) return true;
   const end = el.value.length;
   const start = typeof el.selectionStart === 'number' ? el.selectionStart : end;
   const stop = typeof el.selectionEnd === 'number' ? el.selectionEnd : start;
@@ -9066,9 +9421,18 @@ async function openCompose(draft: Draft) {
   if (draft.mail) {
     document.getElementById('mail-compose')!.hidden = false;
     document.getElementById('mail-compose-title')!.textContent = draft.title;
+    setComposeLocked(draft);
   }
   focusComposeField(c, draft.focus, true);
   await renderCompose();
+}
+
+// A Chesly Reply all shows To, Cc and Subject but cannot change them: Chesly picks the recipients itself.
+function setComposeLocked(draft: Draft) {
+  for (const field of ['to', 'cc', 'subject'] as const) {
+    const el = fieldElement(draft, field);
+    if (el) el.readOnly = !!draft.mail?.viaChesly;
+  }
 }
 
 function composeReview() {
@@ -9120,7 +9484,9 @@ async function composeSend() {
     try {
       if (draft.mail) {
         const { account, mode, threadId } = draft.mail;
-        const result = await api.mail.send({ account, mode, threadId, ...draft.fields, sendId: draft.sendId });
+        const result = draft.mail.viaChesly
+          ? await chesly.mail.sendReplyAll(threadId!, draft.fields.body.trim(), draft.sendId)
+          : await api.mail.send({ account, mode, threadId, ...draft.fields, sendId: draft.sendId });
         if (!result.ok) throw new Error('network');
       } else await draft.send!(draft.fields.body.trim());
       if (reply) document.getElementById('reply-status')!.textContent = tr('sentDone');
@@ -9153,7 +9519,10 @@ async function closeCompose(sent = false) {
   composing = null;
   if (!sent) drafts.set(c.draft.key, { ...c.draft, fields: { ...c.draft.fields }, focus: c.focus, loading: false });
   fieldElement(c.draft, c.focus)?.blur?.();
-  if (c.draft.mail) document.getElementById('mail-compose')!.hidden = true;
+  if (c.draft.mail) {
+    document.getElementById('mail-compose')!.hidden = true;
+    setComposeLocked({ ...c.draft, mail: { ...c.draft.mail, viaChesly: false } });
+  }
   await c.writes;
   // The draft page, or the '/' picker in its place.
   if (current !== c.screen && (!c.slash.screen || current !== c.slash.screen)) return;
@@ -9182,15 +9551,18 @@ async function startMailDraft(mode: MailMode, thread?: MailThread) {
   if (saved) { await openCompose(saved); return; }
   const where = thread ? thread.subject.replace(/\s+/g, ' ').trim() : mail.mailboxName();
   const label = tr(MAIL_MODE_LABEL[mode]);
+  // Chesly mail answers everyone on the thread: only Reply all exists there (never reply, forward or new).
+  const viaChesly = cheslyMailActive();
+  if (viaChesly && (mode !== 'replyAll' || !chesly.canReply())) return;
   const draft: Draft = {
     key, title: where ? tr('composeTitle', label, where) : label, fields: emptyFields(), sendId: newSendId(),
-    focus: mode === 'reply' || mode === 'replyAll' ? 'body' : 'to', mail: { account, mode, threadId: thread?.id }, loading: mode !== 'new',
+    focus: mode === 'reply' || mode === 'replyAll' ? 'body' : 'to', mail: { account, mode, threadId: thread?.id, ...(viaChesly && { viaChesly }) }, loading: mode !== 'new',
   };
   await openCompose(draft);
   if (mode === 'new') return;
   let failed = false;
   try {
-    const prefill = await api.mail.compose(account, thread!.id, mode);
+    const prefill = viaChesly ? await chesly.mail.replyAllInfo(thread!.id) : await api.mail.compose(account, thread!.id, mode);
     // Fill only what was not typed while the prefill was loading.
     for (const field of ['to', 'cc', 'subject'] as const) {
       const value = typeof prefill[field] === 'string' ? prefill[field] : '';
@@ -9358,6 +9730,13 @@ function previewGesture(g: PreviewGesture): PreviewAnswer | Promise<PreviewAnswe
       glassEvent(OsEventTypeList.DOUBLE_CLICK_EVENT);
       return;
     case 'hold': {
+      // The Messaging Search row dictates on a hold (2026-12-18); a hold on any other row opens the menu as before.
+      if (s.kind === 'list' && s.module === 'chat' && s.chatSearch && s.onHold && (previewRow(s, g.at)?.index ?? s.selected ?? 0) === 1) {
+        s.selected = 1;
+        previewHold = 'ring';
+        glassEvent(OsEventTypeList.LONG_PRESS_EVENT);
+        return;
+      }
       if (s.kind === 'list' && s.holdBoardRow) {
         const row = previewRow(s, g.at);
         s.holdBoardRow(row?.index ?? s.selected ?? 0);
@@ -9399,7 +9778,7 @@ function previewTap(s: Screen, at: GlassesPoint): PreviewAnswer {
   const band = { top: row.top, height: row.height };
   // A tap on the open strip picks its bracket. A tap elsewhere closes it and chooses that row.
   if (stripOpen(s)) {
-    if (row.index === (s.readerTabChoice === undefined ? 0 : 1)) {
+    if (row.index === (s.readerTabChoice === undefined && s.chatSearchChoice === undefined ? 0 : 1)) {
       glassEvent(OsEventTypeList.CLICK_EVENT);
       return { row: band };
     }
@@ -9528,8 +9907,8 @@ function historyStep(step: number) {
   goPlace(visited[at]);
 }
 
-// A list on the glasses that narrows as you type (Ctrl+P, Ctrl+Shift+P): row 0 shows the query,
-// then up to nine matches (every typed word must appear). Enter opens, Esc returns.
+// A list on the glasses that narrows as you type (Ctrl+P, Ctrl+Shift+P): row 0 shows the query.
+// Every typed word must appear. A swipe past the edge reveals the remaining matches.
 // run gets `up`, which reopens this list as it was (query kept): a page the item opens goes back
 // to it, one layer at a time. Places (a session, chat or thread) ignore it and keep their own back.
 type FinderItem = { label: string; run: (up: Up) => unknown };
@@ -9537,18 +9916,25 @@ type Finder = { title: string; query: string; items: FinderItem[] | null; back: 
 let finder: Finder | null = null;
 function finderMatches(f: Finder) {
   const words = f.query.toLowerCase().split(/\s+/).filter(Boolean);
-  return (f.items ?? []).filter(item => words.every(word => item.label.toLowerCase().includes(word))).slice(0, 9);
+  return (f.items ?? []).filter(item => words.every(word => item.label.toLowerCase().includes(word)));
 }
-function showFinder(f: Finder) {
-  const hits = finderMatches(f);
+function showFinder(f: Finder, selected = 0): Promise<void> {
+  const matches = finderMatches(f);
+  const size = textPickerRows(true) - 1; // One row on every page for the query.
+  const index = Math.max(0, Math.min(selected, matches.length - 1));
+  const start = Math.floor(index / size) * size;
+  const hits = matches.slice(start, start + size);
   const rows = [`${f.title}: ${f.query}|`, ...(f.items === null ? [tr('loadingShort')] : hits.length ? hits.map(hit => hit.label) : [tr('finderNoMatch')])];
+  const at = hits.length ? index - start + 1 : 0;
   const screen: Screen = {
-    kind: 'list', textPicker: true, title: ' ', items: rows, headings: hits.length ? [0] : [0, 1], selected: hits.length ? 1 : 0, paintedSelection: hits.length ? 1 : 0,
+    kind: 'list', textPicker: true, useListFont: true, title: ' ', items: rows, headings: hits.length ? [0] : [0, 1], selected: at, paintedSelection: at,
+    onPreviousPage: start > 0 ? () => showFinder(f, start - 1) : undefined,
+    onNextPage: start + size < matches.length ? () => showFinder(f, start + size) : undefined,
     onPick: i => {
       const hit = hits[i - 1];
       if (!hit || finder !== f) return;
       finder = null;
-      void Promise.resolve(hit.run(() => reopenFinder(f))).catch(e => diag((e as Error).message));
+      void Promise.resolve(hit.run(() => reopenFinder(f, start + i - 1))).catch(e => diag((e as Error).message));
     },
     onBack: () => { if (finder === f) finder = null; void Promise.resolve(f.back()).catch(e => diag((e as Error).message)); },
   };
@@ -9566,9 +9952,9 @@ function finderType(f: Finder, key: string): boolean {
 function backTo(origin: Screen) {
   return () => origin.kind === 'list' && origin.module ? showModule() : show(origin);
 }
-function reopenFinder(f: Finder) {
+function reopenFinder(f: Finder, selected: number) {
   finder = f;
-  return showFinder(f);
+  return showFinder(f, selected);
 }
 // back: where Esc goes; the origin screen unless another menu opened this one (Quick Open from the
 // command palette goes back to the palette).
@@ -9603,7 +9989,7 @@ async function quickOpenItems(): Promise<FinderItem[]> {
     const pages = await Promise.all([0, 1, 2, 3, 4].map(page => aiDesk.chats(page).catch(() => null)));
     return pages.flatMap(page => page?.items ?? []).map(item => ({ label: aiTitle(item), run: () => openAi(item.id, () => { void aiHome(); }) }));
   }
-  return (await api.threads()).map(t => ({ label: `${t.title} [${sessionAgentLabel(t.workspaceName || '', t.agent, t.worktreeName).replace(/^\[|\]$/g, '')}]`, run: () => thread(t) }));
+  return (await api.threads()).map(t => ({ label: `${t.title} ${sessionAgentLabel(t.workspaceName || '', t.agent, t.worktreeName, t.source)}`, run: () => thread(t) }));
 }
 
 // Ctrl+Shift+P: every action that makes sense from here.
@@ -9628,7 +10014,10 @@ function commandItems(origin: Screen): FinderItem[] {
     { label: tr('filterAgent'), run: up => { enterPage('agents', up); return viewOptions(); } },
     { label: tr('filterWorkspace'), run: up => { enterPage('workspaces', up); return workspaceOptions(); } });
   if (activeModule === 'email') items.push(
-    { label: tr('commandCompose'), run: after(() => startMailDraft('new')) },
+    // Chesly Email has no compose (its API sends only into an existing thread) and answers everyone: Reply all.
+    ...(cheslyMailActive()
+      ? (chesly.canReply() && reader?.reader?.mail ? [{ label: tr('composeReplyAll'), run: after(() => startMailDraft('replyAll', reader.reader!.mail!)) }] : [])
+      : [{ label: tr('commandCompose'), run: after(() => startMailDraft('new')) }]),
     { label: tr('mailFilter'), run: up => { enterPage('mailLabels', up); return mailLabels(0, 0, true); } });
   if (activeModule === 'chat') items.push({ label: tr('mailFilter'), run: up => { networksReturn = null; enterPage('chatNetworks', up); return chatNetworks(); } });
   if (reader) items.push({ label: tr('commandFind'), run: after(() => startFind()) });
@@ -9765,6 +10154,211 @@ function findFirst(s: TextScreen, query: string, missKey: 'findNotLoaded' | 'fin
   const offset = s.pageTarget ?? s.offset ?? 0;
   if (i !== offset) flipReader(s, i - offset);
   void writePanel(statusNote(tr('findFound', lastFind, i + 1, pages.length)), () => current === s);
+}
+
+// ---- Search in Messaging (2026-12-18; Eugene: "that is how most chat apps work"; app/src/chat-search.ts) ----
+// A Search row above Filter on the Messaging list, for every source (the PC bridge, Chesly). Three ways in:
+// - Bluetooth keyboard: Ctrl+F puts the cursor on the row and the typed text filters the list as it is typed (names,
+//   then last messages where the source sends them). Esc clears; Down or Enter moves into the filtered list.
+// - Tap on the row: the short dictation (the same tap-to-start, tap-to-stop recording the Email label search uses).
+//   Hold on the row: dictation while held (the same hold as the Email label search). The words are matched by sound
+//   (chat-search.ts): one clear chat filters the list on it; several close names become a numbered list of up to five
+//   (pick by scroll and tap, or say the number); spelled-out letters are matched exactly; no match says so, with Try again.
+// - The phone's Chats card has its own field (phone.ts), typed.
+// The chats are searched in one pool (up to CHAT_POOL_PAGES pages of the list as it is filtered by network and sort), so
+// a match on page 4 is found from page 1. The pool is dropped when the network filter, the order or the list is refreshed.
+type ChatSearch = { query: string; how: 'typed' | 'voice' | 'spelled' | 'pick'; typing: boolean; fixed?: ChatItem[] };
+let chatSearch: ChatSearch | null = null;
+let chatForceRow: number | undefined;
+// False while the bridge on screen ignores the page size (an old bridge): its list has no Search row.
+let chatSearchOffered = true;
+type ChatPool = { chats: ChatItem[]; filterColumn: string; unread: number; at: number };
+let chatPool: ChatPool | null = null;
+let chatPoolLoad: Promise<ChatPool> | null = null;
+// The bridge's largest page (beeper.mjs MAX_PAGE_SIZE) and how many pages one search reads (400 chats).
+const CHAT_POOL_PAGE = 40;
+const CHAT_POOL_PAGES = 10;
+const CHAT_POOL_TTL_MS = 30_000;
+
+// True while the list is filtered: a typed query, or a result fixed by a spoken search.
+const chatSearchActive = () => !!chatSearch && (chatSearch.fixed !== undefined || chatSearch.query.trim() !== '');
+function clearChatSearch() {
+  if (!chatSearch && !chatPool) return;
+  chatSearch = null;
+  chatPool = null;
+  moduleCache.delete('chat');
+}
+// The Search row's title: the hint, or the query ('|' while the keyboard types into it).
+// The longest query the row shows before it is cut with an ellipsis (the row also holds 'Search: ' and 'Clear').
+const CHAT_SEARCH_ROW_QUERY = 16;
+// While a search is active and not being typed: 'Search: <query>   Clear'. choice: the bracket shows the target a tap picks.
+function chatSearchRowTitle(choice?: 'search' | 'clear') {
+  if (!chatSearch || (!chatSearch.query && !chatSearch.typing)) return tr('chatSearchHint');
+  if (chatSearch.typing) return tr('chatSearchQuery', `${chatSearch.query}|`);
+  const chars = Array.from(chatSearch.query.replace(/\s+/g, ' ').trim());
+  const query = chars.length > CHAT_SEARCH_ROW_QUERY ? `${chars.slice(0, CHAT_SEARCH_ROW_QUERY - 1).join('')}…` : chars.join('');
+  const search = tr('chatSearchQuery', query);
+  const clear = tr('chatSearchClearRow');
+  return choice === undefined ? `${search}   ${clear}` : choice === 'search' ? `[${search}]   ${clear}` : `${search}   [${clear}]`;
+}
+
+async function loadChatPool(): Promise<ChatPool> {
+  if (chatPool && Date.now() - chatPool.at < CHAT_POOL_TTL_MS) return chatPool;
+  // One read at a time: a burst of typed keys shares it.
+  chatPoolLoad ??= (async () => {
+    const chats: ChatItem[] = [];
+    let first: Awaited<ReturnType<Chat['list']>> | undefined;
+    for (let page = 0; page < CHAT_POOL_PAGES; page++) {
+      const result = await chat.list(page, CHAT_POOL_PAGE);
+      first ??= result;
+      chats.push(...result.items);
+      if (!result.hasMore) break;
+    }
+    return chatPool = { chats, filterColumn: first?.filterColumn ?? '', unread: first?.unread ?? 0, at: Date.now() };
+  })().finally(() => { chatPoolLoad = null; });
+  return chatPoolLoad;
+}
+
+// The chats a search shows: typed text and spelled letters filter the pool; a spoken result is fixed.
+function chatSearchHits(pool: readonly ChatItem[], s: ChatSearch): ChatItem[] {
+  if (s.fixed) return s.fixed;
+  return s.how === 'spelled' ? filterSpelled(s.query, pool) : filterTyped(s.query, pool);
+}
+
+// One page of the Messaging list: the source's own page, or the search's chats from the pool (same shape).
+async function chatListPage(page: number, size: number): Promise<Awaited<ReturnType<Chat['list']>>> {
+  const s = chatSearch;
+  if (!s || !chatSearchActive()) return chat.list(page, size);
+  const pool = await loadChatPool();
+  const hits = chatSearchHits(pool.chats, s);
+  return { items: hits.slice(page * size, (page + 1) * size), hasMore: (page + 1) * size < hits.length, unread: pool.unread, size,
+    total: hits.length, totalExact: true, filterColumn: pool.filterColumn };
+}
+
+// The search changed: draw the list again from its first page (in place when it is on screen), the cursor on screen row
+// `selected` (1 = the Search row, 3 = the first chat). A newer change makes an older redraw stop (chatFilterRevision).
+function chatSearchChanged(selected = 1) {
+  chatFilterRevision++;
+  moduleCache.delete('chat');
+  positions.chat.page = 0;
+  phone?.renderLists();
+  const s = current;
+  const mounted = s?.kind === 'list' && s.module === 'chat' && s.chatSearch && !s.paging && !modulePending ? s : undefined;
+  // A redraw in place keeps the cursor where it is unless it is told a row (showModuleList: keepRow).
+  chatForceRow = selected;
+  return chatHome(0, selected, mounted);
+}
+
+// Clear on the glasses (the Search row's second target) or Esc: remove the filter, the full list is back with the cursor on
+// the Search row. chatSearchChanged also redraws the phone's list and field, so both sides are cleared.
+function clearChatSearchNow(screen?: SessionMenuScreen) {
+  if (screen) screen.chatSearchChoice = undefined;
+  chatSearch = null;
+  void chatSearchChanged(1);
+}
+
+// Ctrl+F on the Messaging list: the cursor goes to the Search row and the keyboard types into it.
+function focusChatSearch(): boolean {
+  const s = current;
+  if (s?.kind !== 'list' || s.module !== 'chat' || !s.chatSearch || modulePending || composing) return false;
+  chatSearch = { query: chatSearch?.query ?? '', how: 'typed', typing: true };
+  void chatSearchChanged(1);
+  return true;
+}
+// A key while the keyboard types into the Search row (Esc, Enter, Down, Backspace, printable keys; other keys keep their use).
+function chatSearchKey(ev: KeyboardEvent): boolean {
+  const s = chatSearch!;
+  const key = keyName(ev);
+  if (key === 'Escape') { chatSearch = null; void chatSearchChanged(1); return true; }
+  if (key === 'Enter' || key === 'ArrowDown' || key === 'Down') {
+    s.typing = false;
+    // Into the list: the first chat when there is one, else the Search row stays under the cursor.
+    const hits = chatPool ? chatSearchHits(chatPool.chats, s).length : 0;
+    void chatSearchChanged(hits ? 3 : 1);
+    return true;
+  }
+  if (key === 'Backspace') s.query = Array.from(s.query).slice(0, -1).join('');
+  else if (ev.key?.length === 1 && s.query.length < MAX_QUERY_CHARS) s.query += ev.key;
+  else return false;
+  s.fixed = undefined;
+  s.how = 'typed';
+  void chatSearchChanged(1);
+  return true;
+}
+// The phone's field: typed text, as on a keyboard (an empty field clears the search).
+function chatSearchFromPhone(query: string) {
+  if (!chatSearchOffered) return;
+  const text = query.slice(0, MAX_QUERY_CHARS);
+  chatSearch = text.trim() ? { query: text, how: 'typed', typing: false } : null;
+  const s = current;
+  if (s?.kind === 'list' && s.module === 'chat' && s.chatSearch && !modulePending) void chatSearchChanged(s.selected ?? 1);
+  else { moduleCache.delete('chat'); positions.chat.page = 0; phone?.renderLists(); }
+}
+
+// Tap (hold false) or hold on the Search row: dictate the name.
+// True from the tap or hold on the Search row until the voice page is on screen: a double tap in that window returns to
+// the chat list, not to the HUD (the list itself has no page to go back to).
+let chatDictationStarting = false;
+function chatSearchDictate(hold: boolean) {
+  if (!voiceAvailable) { listToast(tr('voiceOffOnPc')); return; }
+  chatDictationStarting = true;
+  void record({ search: (heard, live) => chatVoiceSearch(heard, live) }, hold).finally(() => { chatDictationStarting = false; });
+}
+// Back on the Messaging list: while a dictation is starting it cancels the dictation and stays on the list; otherwise the
+// HUD, as every module list does.
+function chatListBack() {
+  if (chatDictationStarting || recording !== null) { void cancelCapture?.(true); chatDictationStarting = false; return; }
+  void showHud();
+}
+async function chatVoiceSearch(heard: string, live: () => boolean = () => true) {
+  const text = heard.trim().replace(/[.!?。！？]+$/u, '').slice(0, MAX_QUERY_CHARS);
+  // A double tap (back) while the words were transcribed or the chats read: the dictation is cancelled, the list stays as it was.
+  if (!live()) return;
+  if (!text) { void chatSearchChanged(1); return; }
+  let pool: ChatPool;
+  try { pool = await loadChatPool(); }
+  catch (e) { diag((e as Error).message); if (live()) void chatSearchChanged(1); return; }
+  if (!live()) return;
+  // Spelled letters replace the fuzzy query and match exactly.
+  const spelled = parseSpelled(text);
+  if (spelled) {
+    const fixed = filterSpelled(spelled.text, pool.chats);
+    chatSearch = { query: spelled.text, how: 'spelled', typing: false, fixed };
+    void chatSearchChanged(fixed.length ? 3 : 1);
+    return;
+  }
+  const outcome = decideSearch(rankChats(text, pool.chats));
+  if (outcome.kind === 'choose') { await showChatChoices(text, outcome.choices, outcome.extra); return; }
+  const fixed = outcome.kind === 'one' ? [outcome.item] : outcome.kind === 'texts' ? outcome.items : [];
+  chatSearch = { query: text, how: 'voice', typing: false, fixed };
+  void chatSearchChanged(fixed.length ? 3 : 1);
+}
+
+// Several close names: a numbered list of at most five, "1. Veronika K…", picked by scroll and tap or by saying the
+// number. Hold dictates: a number picks, a new name (or its spelling) searches again. Back returns to the list as it was.
+async function showChatChoices(query: string, choices: ChatItem[], extra: number) {
+  const head = tr('chatSearchWhich');
+  const columns: SessionColumns[] = choices.map((item, i) => {
+    const row = chatColumns(item);
+    return { ...row, marker: '', title: `${i + 1}. ${row.title}` };
+  });
+  if (extra) columns.push({ marker: '', title: tr('chatSearchMore', extra), right: '' });
+  const items = [head, ...columns.map(compactRow)];
+  const pick = (item: ChatItem) => {
+    chatSearch = { query: item.title.replace(/\s+/g, ' ').trim() || query, how: 'pick', typing: false, fixed: [item] };
+    return chatSearchChanged(3);
+  };
+  const back = () => chatHome(positions.chat.page, 1);
+  const screen: SessionMenuScreen = { kind: 'list', title: ' ', pickHead: head, items, columns, headings: [0], selected: 1, paintedSelection: 1, count: '',
+    chatSearch: true,
+    onBack: back,
+    onHold: () => { if (voiceAvailable) void record({ search: async (heard, live) => {
+      const number = parseChoiceNumber(heard, choices.length);
+      if (number) { await pick(choices[number - 1]); return; }
+      await chatVoiceSearch(heard, live);
+    } }, true); },
+    onPick: i => { const item = choices[i - 1]; if (item) void pick(item); } };
+  await show(screen);
 }
 
 // ---- Find in a module list (2026-12-02; Eugene: "For BT keyboard shortcuts, I also want Ctrl F and F3 allow
@@ -9943,8 +10537,9 @@ async function loadFindPage(f: ListFind, page: number): Promise<FindPage | null>
     return { rows: rows(1 + mailLeadRows(result.mailbox, '').length, result.items.map(item => mailColumns(item))), hasMore: result.hasMore };
   }
   if (f.module === 'chat') {
-    const result = await chat.list(page, chatPageSize());
-    return { rows: rows(chatFirstRow, result.items.map(item => chatColumns(item))), hasMore: result.hasMore };
+    const first = chatSearchOffered ? chatListFirstRow : chatFirstRow;
+    const result = await chatListPage(page, listRows() - first);
+    return { rows: rows(first, result.items.map(item => chatColumns(item))), hasMore: result.hasMore };
   }
   if (f.module === 'reader') {
     const result = await readerDocs.list(page, readerPageSize());
@@ -10016,7 +10611,7 @@ async function loadSearchPage(state: SearchState, page: number): Promise<void> {
     state.exact = result.totalExact !== false;
     state.read = result.partial && typeof result.searched === 'number' && typeof result.of === 'number' ? { searched: result.searched, of: result.of } : undefined;
   };
-  if (state.module === 'email') take(await api.search.mail(mail.currentMailbox(), q, page, size), item => ({ columns: mailColumns(item), snippet: item.snippet ?? '',
+  if (state.module === 'email') take(await (cheslyMailActive() ? chesly.mail.search : api.search.mail)(mail.currentMailbox(), q, page, size), item => ({ columns: mailColumns(item), snippet: item.snippet ?? '',
     open: back => openMail(item, () => { void back(); }), miss: 'findNotLoaded' }));
   else if (state.module === 'chat') take(await chat.search(q, page, size), item => ({ columns: chatColumns(item), snippet: item.snippet ?? '',
     open: back => openChat(item, () => { void back(); }), miss: 'findOlderMessages' }));
@@ -10106,6 +10701,21 @@ function openSearchResult(state: SearchState, i: number) {
   }).catch(e => diag((e as Error).message));
 }
 
+// The font page of the screen in front (Ctrl+Shift+F). It is the page the screen's own menu opens for its font row:
+// a reader's Compare fonts, a module list's or News list's menu-font page; the HUD home has no font row of its own and
+// uses the menu font (its Ctrl+, list is drawn in it). Going back or choosing returns to the same screen, as from the
+// menu. Pages that are not a place for a font choice (the font page itself, voice pages, pickers, the compose
+// pages) do nothing.
+function openFontPage(s: Screen): boolean {
+  if (composing || (s.kind === 'text' && (s.comparison || s.voice)) || (s.kind === 'list' && s.textPicker)) return false;
+  if (s.kind === 'text' && s.hud) { void openListFonts(undefined, showHud); return true; }
+  const actions = s.kind === 'text' && s.reader ? readerMenu(s) : s.menuActions ?? [];
+  const action = actions.find(a => a.id === READER_FONT_ACTION || a.id === LIST_FONT_ACTION);
+  if (!action) return false;
+  void Promise.resolve(action.run()).catch(e => diag((e as Error).message));
+  return true;
+}
+
 // Keys with Ctrl or Alt. Returns true when used.
 function ideKey(ev: KeyboardEvent): boolean {
   const key = keyName(ev);
@@ -10138,8 +10748,12 @@ function ideKey(ev: KeyboardEvent): boolean {
     // Ctrl+E: the same recent list without holding Ctrl (j/k or arrows move, Enter opens).
     case 'e': void showRecent(1); return true;
     // Ctrl+F: find in a reader page, or (2026-12-02) in a module list.
+    // Ctrl+Shift+F (Eugene, 2026-12-18: as Word and Excel open their Font dialog): the font page of this screen.
     case 'f':
-      if (s.kind === 'list' && s.module) startListFind();
+      if (ev.shiftKey) { openFontPage(s); return true; }
+      // Messaging (2026-12-18): Ctrl+F is the Search row, which filters as it is typed.
+      if (s.kind === 'list' && s.module === 'chat' && s.chatSearch) focusChatSearch();
+      else if (s.kind === 'list' && s.module) startListFind();
       else if (s.kind === 'text' && s.reader instanceof DocReader && s.reader.structure) {
         const doc = s.reader;
         startFind(query => documentFind(s, doc, query));
@@ -10171,7 +10785,7 @@ function ideKey(ev: KeyboardEvent): boolean {
       return true;
     case 'n':
       if (activeModule === 'coding' && orcaAvailable) { enterPage('newSession'); void newSession(); }
-      else if (activeModule === 'email') void startMailDraft('new');
+      else if (activeModule === 'email' && !cheslyMailActive()) void startMailDraft('new');
       else if (s.kind === 'list' && s.module === 'ai') void startDefaultAiChat(() => { void aiHome(); });
       return true;
   }
@@ -10185,9 +10799,14 @@ function ideKey(ev: KeyboardEvent): boolean {
 // Esc/double-click returns to the screen. A page an action opens (Font, Background, Extra dimming,
 // New Session, Usage) goes back to this list, one layer at a time (Eugene, 2026-11-27), with the
 // cursor on that action.
-function showActionMenu(origin: Screen | null = current, selected = 0) {
+function canOpenActionMenu(s: Screen) {
+  return !!s.menuActions?.length && !composing && !(s.kind === 'list' && s.textPicker)
+    && !(s.kind === 'text' && s.voice && s !== marketDetailScreen);
+}
+
+function showActionMenu(origin: Screen | null = current, selected = 0): Promise<void> | undefined {
   const s = origin;
-  if (!s || composing || (s.kind === 'list' && s.textPicker) || (s.kind === 'text' && s.voice && s !== marketDetailScreen)) return;
+  if (!s || !canOpenActionMenu(s)) return;
   // A reader's labels name the current font and background: rebuild them, a page may have changed one.
   if (s.kind === 'text' && s.reader) s.menuActions = withKeysMenu(s, readerMenu(s));
   const redraw = s.kind === 'list' ? s.listRedraw : undefined;
@@ -10197,20 +10816,17 @@ function showActionMenu(origin: Screen | null = current, selected = 0) {
   const back = () => redraw ? redraw() : s.kind === 'list' && s.module ? showModule() : s.kind === 'text' && s.hud ? showHud() : show(s);
   if (s.kind === 'text') s.reading = true;
   let picked = false;
-  const at = Math.max(0, Math.min(selected, actions.length - 1));
-  return show({
-    kind: 'list', textPicker: true, title: tr('readerMoreActions'), items: actions.map(action => action.label), selected: at, paintedSelection: at,
+  return showTextPicker(s, actions.map(action => action.label), selected,
     // The action opens its own page straight from this list (G2 1.0.82: going back first flashed
     // the screen behind it). An action that opens nothing (Translate, Refresh) returns to the screen.
-    onPick: i => {
+    i => {
       if (picked || !actions[i]) return;
       picked = true;
       if (s.kind === 'text') s.reading = false;
       const list = current;
       return Promise.resolve(actions[i].run(() => showActionMenu(s, i))).then(() => { if (current === list) return back(); }).catch(e => diag((e as Error).message));
     },
-    onBack: () => { if (s.kind === 'text') s.reading = false; void back(); },
-  });
+    () => { if (s.kind === 'text') s.reading = false; return back(); }, undefined, undefined, true);
 }
 
 
@@ -10405,12 +11021,23 @@ function gmailKey(ev: KeyboardEvent, s: Screen, glassEvent: (type: OsEventTypeLi
   }
   const email = activeModule === 'email' && (!!moduleList || !!reader?.reader?.mail);
   if (!email) {
+    if (key === 'r' && reader?.reader && !(reader.reader instanceof DocReader) && replyTarget?.thread?.panelReplyBlocked) {
+      reader.reader.hold?.();
+      return true;
+    }
     if (key === 'r' && reader && replyTarget && !replyTarget.readOnly) { void startReplyDraft(); return true; }
     // '/' in a Coding session whose replies run slash commands (2026-12-03): the reply with '/' typed, and the picker.
     if (key === '/' && reader && replyTarget && !replyTarget.readOnly && slashOffered(replyTarget.thread, slashAgentsOffered)) {
       void startReplyDraft('/');
       return true;
     }
+    return false;
+  }
+  if (cheslyMailActive()) {
+    // Chesly Email (2026-12-18): Reply all only (r or a), with a Full access key and Allow replies. No compose,
+    // forward, archive, star: the API has no call for them.
+    const target = reader ? reader.reader!.mail : moduleList ? selectedMailThread(moduleList) : undefined;
+    if ((key === 'r' || key === 'a') && target && chesly.canReply()) { void startMailDraft('replyAll', target); return true; }
     return false;
   }
   if (key === 'c') { void startMailDraft('new'); return true; }
@@ -10459,7 +11086,7 @@ function runChatAction(screen: TextScreen, source: ChatReader, action: ChatPageA
   source.clearNotice();
   if (action === 'transcribe') {
     const ids = pageVoiceIds(screen);
-    if (ids.length && chatFeatures.transcribe) void transcribeChat(screen, source, ids);
+    if (ids.length && (chatFeatures.transcribe || cheslyChatActive())) void transcribeChat(screen, source, ids);
     return;
   }
   if (action === 'translate') {
@@ -10616,8 +11243,12 @@ function startReaderUpdates(screen: Screen | null): (() => Promise<void>) | unde
       return { state: 'unknown', elapsedSeconds: null };
     });
     if (current === screen) {
-      if ('readOnly' in activity && typeof activity.readOnly === 'boolean' && t.readOnly !== activity.readOnly) {
-        t.readOnly = activity.readOnly;
+      const readOnly = 'readOnly' in activity && typeof activity.readOnly === 'boolean' ? activity.readOnly : t.readOnly;
+      const panelReplyBlocked = 'panelReplyBlocked' in activity && typeof activity.panelReplyBlocked === 'boolean'
+        ? activity.panelReplyBlocked : t.panelReplyBlocked;
+      if (t.readOnly !== readOnly || t.panelReplyBlocked !== panelReplyBlocked) {
+        t.readOnly = readOnly;
+        t.panelReplyBlocked = panelReplyBlocked;
         selectThread(t);
       }
       if (chat) showAiReplyFailure(chat);
@@ -10834,12 +11465,98 @@ const MAX_REC_SEC = 60;
 
 const WAKE_WORD_KEY = 'wake-word-enabled';
 const WAKE_FOLLOW_UP_KEY = 'wake-follow-up';
+// "Wait for a command": 3, 5 (default), 10 or 15 s after the cue (wake-word.ts parseWakeWait).
+const WAKE_WAIT_KEY = 'wake-wait';
 const WAKE_IDLE_ANIM_KEY = 'wake-idle-anim';
 const POWER_LEVEL_SOUND_KEY = 'power-level-sound';
 const powerLevelSound = createPowerLevelSound(
   () => typeof window.AudioContext === 'function' ? new window.AudioContext() : undefined,
-  line => diag(line, true, POWER_LEVEL_SOUND_KEY),
+  line => powerSoundDiagnostic(line),
 );
+// Sound lines go to the phone diagnostics; during the 200M sequence also to the explosion log (and so the bridge log),
+// so a G2 run shows when and why the sound stopped next to the phase lines.
+function powerSoundDiagnostic(line: string) {
+  diag(line, true, POWER_LEVEL_SOUND_KEY);
+  if (powerSoundInExplosionLog) powerExplosionLog(line);
+}
+// From the sequence's build-up through its end phase (inclusive, so the final stop's reason is logged too).
+let powerSoundInExplosionLog = false;
+// Power level 200,000,000 (docs/power-explosion.md): overload, then the explosion, cancelled by 'exit', 'stop', 'back' or
+// 'cancel' without the wake word, or a ring double-click. The sequence covers the glasses through the screen timeout's
+// cover (screen-timeout.ts), so the app keeps painting its page underneath and that page comes back exactly.
+const powerExplosionSound = createPowerExplosionSound(() => powerLevelSound.context(), powerSoundDiagnostic);
+// Which sound plays when, from what the glasses have shown (power-level-explosion-sound.ts createPowerExplosionAudio).
+const powerExplosionAudio = createPowerExplosionAudio(
+  { start: () => powerLevelSound.start(POWER_LEVEL_MAX, POWER_BUILDUP_FRAME_MS), stopCommand: (fade, reason) => powerLevelSound.stopCommand(fade, reason) },
+  powerExplosionSound,
+);
+const powerExplosion = createPowerExplosion({
+  now: () => performance.now(),
+  sleep: ms => new Promise(resolve => setTimeout(resolve, ms)),
+  cover: layout => screenTimeout.cover(powerTakeoverPage(layout)),
+  async write(layout, index, pixels) {
+    const tile = TAKEOVER_TILES[layout][index];
+    const result = await screenTimeout.coverImage(new ImageRawDataUpdate({ containerID: tile.containerID,
+      containerName: tile.containerName, imageData: scaleGlassPixels(pixels, inkLevel) }));
+    return result === ImageRawDataUpdateResult.success;
+  },
+  uncover: restore => screenTimeout.uncover(restore),
+  phase: powerExplosionPhase,
+  buildupFrame: index => powerExplosionAudio.buildupShown(index),
+  shown: phase => powerExplosionAudio.shown(phase),
+  cancelExternal() {
+    cancelHudJarvisAnimations();
+    void clearWakeCaption(true, true);
+  },
+  log: powerExplosionLog,
+});
+// Phase lines go to the phone diagnostics, the console and the bridge log, so a G2 run can be lined up with the
+// bridge's [wake-word] capture lines (did the explosion sound reach the glasses microphone?).
+function powerExplosionLog(line: string) {
+  diag(line, true, 'power-explosion');
+  console.info(line);
+  if (!demoConnection) void api.diagPage(`[power-explosion] ${line}`).catch(() => {});
+}
+
+function powerTakeoverPage(layout: TakeoverLayout) {
+  const tiles = TAKEOVER_TILES[layout];
+  return new RebuildPageContainer({
+    containerTotalNum: 1 + tiles.length,
+    textObject: [new TextContainerProperty({ ...TAKEOVER_CAPTURE, content: ' ', textColor: 0, isEventCapture: 1 })],
+    imageObject: tiles.map(tile => new ImageContainerProperty({ ...tile })),
+  });
+}
+
+function powerExplosionPhase(phase: 'buildup' | 'explosion' | 'end', detail: { own: boolean; end?: string }) {
+  powerExplosionLog(`Power level explosion: ${phase}${detail.end ? ` (${detail.end})` : ''}`);
+  if (phase === 'buildup') {
+    // One cancel-only window for the whole run, with no wake word (wake-word.ts openWindow).
+    // The explosion's 10 s start when its first frame is on the glasses (up to POWER_FIRST_FRAME_GRACE_MS late).
+    wakeWord.openWindow(performance.now() + POWER_BUILDUP_MS + (detail.own ? 0 : POWER_EXTERNAL_BUILDUP_GRACE_MS)
+      + POWER_FIRST_FRAME_GRACE_MS + POWER_EXPLOSION_MS + 1000);
+    powerSoundInExplosionLog = true;
+    // Computing the 10 s of explosion samples takes a moment: after the first build-up frames are on their way.
+    setTimeout(() => { if (powerExplosion.active()) powerExplosionAudio.prepare(); }, 400);
+    powerExplosionAudio.phase(phase, detail);
+    return;
+  }
+  if (phase === 'explosion') {
+    // The build-up tone holds until the explosion's first frame is shown; then the boom starts (shown above).
+    powerExplosionAudio.phase(phase, detail);
+    // The HUD drew the build-up in its Jarvis panel: close it under the cover, so the restored page is the plain HUD.
+    if (!detail.own) void clearWakeCaption(true, true);
+    return;
+  }
+  powerExplosionAudio.phase(phase, detail);
+  powerSoundInExplosionLog = false;
+  wakeWord.closeWindow();
+}
+
+// Start the 200,000,000 sequence. ownBuildup false: the HUD's Jarvis panel animates the build-up and calls explode().
+function beginPowerExplosion(ownBuildup: boolean) {
+  if (powerExplosion.active()) return;
+  void powerExplosion.begin(ownBuildup)?.then(end => powerExplosionLog(`Power level explosion ended: ${end}`));
+}
 const WAKE_UNDERSTANDING_KEY = 'wake-understanding';
 let wakeUnderstanding: Understanding = 'local';
 let wakeIntentReady = false;
@@ -10854,6 +11571,9 @@ let wakeIdleAnimOn = true;
 let wakeReady = false;
 let wakeFollowUpReady = false;
 let wakeFollowUpSeconds = parseWakeFollowUp(null);
+// The paired bridge paces a wake capture by the wait (capabilities.wakeWait, bridges after 1.0.394).
+let wakeWaitReady = false;
+let wakeWaitSeconds = parseWakeWait(null);
 let wakeFollowSeconds: number | undefined;
 let wakeFollowCaptionTimer: ReturnType<typeof setTimeout> | undefined;
 let wakeLastResult: { heard: string; result: string; until: number } | undefined;
@@ -10870,11 +11590,18 @@ const WAKE_LIST_HOME = { containerID: 9, containerName: 'jarvis-caption', xPosit
   width: WAKE_HOME_LIST_NATIVE.width, height: NATIVE_LINE + 1, content: ' ', paddingLength: 0, isEventCapture: 0 };
 const WAKE_TEXT_HOME = { containerID: 9, containerName: 'jarvis-caption', xPosition: WAKE_HOME_TEXT_NATIVE.x, yPosition: WAKE_HOME_TEXT_NATIVE.y,
   width: WAKE_HOME_TEXT_NATIVE.width, height: NATIVE_LINE + 1, content: ' ', paddingLength: 0, isEventCapture: 0 };
-const WAKE_RESULT_MS = 1500;
+// The native Jarvis popup (phase 3): a black bordered image behind a borderless text, both mounted unwritten.
+const JARVIS_POPUP_BACKING = { containerID: 10, containerName: 'jarvis-pop-bg', xPosition: JARVIS_POPUP.x, yPosition: JARVIS_POPUP.y,
+  width: JARVIS_POPUP.width, height: JARVIS_POPUP.height };
+const JARVIS_POPUP_TEXT = { containerID: 11, containerName: 'jarvis-pop', xPosition: JARVIS_POPUP.x, yPosition: JARVIS_POPUP.y,
+  width: JARVIS_POPUP.width, height: JARVIS_POPUP.height, content: ' ', paddingLength: JARVIS_POPUP_NATIVE.padding,
+  borderWidth: 0, isEventCapture: 0 };const WAKE_RESULT_MS = 1500;
 const WAKE_CHATTER_MS = 800;
 type WakeCaption = {
   page: typeof glassesState.items; edits: WakeText[]; tiles?: WakeTile[];
   menuPowerFallbackRevision?: number;
+  // The popup on screen (phase 3): pixel pages hold its frames in tiles; native pages hold whether the backing is written.
+  popup?: { kind: 'pixel' | 'native'; view: JarvisView; backing?: boolean };
 };
 let wakeCaption: WakeCaption | undefined;
 let wakeCaptionWrites = Promise.resolve();
@@ -10883,10 +11610,12 @@ let wakeChatterTimer: ReturnType<typeof setTimeout> | undefined;
 let wakeChatterUntil = 0;
 const wakeReaderRows = new WeakMap<SessionColumns, { tabs: ReaderTab[]; selected: ReaderTab; counts: TabRowCounts; flags: Partial<PhoneOnly> }>();
 let wakePrompt: { owner: Screen; module: GlassModule; page: typeof glassesState.items; tiles: WakeTile[]; texts: WakeText[]; targets: WakeTarget[];
-  targetLabels: string[]; actionHint?: string; writes: Promise<void>; dispatching?: boolean; closing?: boolean } | undefined;
+  targetLabels: string[]; actionHint?: string; ringTarget?: number; manualPick?: boolean;
+  writes: Promise<void>; dispatching?: boolean; closing?: boolean } | undefined;
 type WakeChoice = { picker?: Screen; prompt: NonNullable<typeof wakePrompt>; timer?: ReturnType<typeof setTimeout>;
   run: (index: number, active: () => boolean) => Promise<boolean | void>; labels: string[] };
 let wakeChoice: WakeChoice | undefined;
+type WakePromptState = NonNullable<typeof wakePrompt>;
 const understandingName = { local: 'Ollama', jev: 'Jev', 'jev-openrouter': 'Jev Router' };
 let lastUnderstanding: { mode: ActiveUnderstanding; when: number; heard: string; ranking?: IntentRanking; failure?: IntentFailure } | undefined;
 
@@ -11133,6 +11862,10 @@ function closeManualMic() {
   });
 }
 
+// The transcriber prompt when no screen is mounted yet (voice-funnel.ts): the module names and the always-valid commands,
+// so the first utterance after the wake word is biased too. Free dictation (AI Chat text, mail replies) never uses it.
+const WAKE_DEFAULT_COMMANDS: ReadonlySet<string> = new Set(['coding', 'email', 'chat', 'reader', 'ai', 'markets', 'hud', 'menu', 'recent', 'commands']);
+
 const wakeWord = createWakeWord({
   mic: wakeMic,
   packet: (...args) => api.wakeWord(...args),
@@ -11140,16 +11873,17 @@ const wakeWord = createWakeWord({
     await wakeCue;
     if (!wakeReady && !pcm.some(sample => sample !== 0)) return '';
     const prompt = wakeChoice ? wakeVocabulary(new Set(['stop']), wakeChoice.labels.length)
-      : wakePrompt ? wakeVocabulary(wakeIntentScreen(wakePrompt).commands, wakePrompt.targets.length) : undefined;
+      : wakeVocabulary(wakePrompt ? wakeIntentScreen(wakePrompt).commands : WAKE_DEFAULT_COMMANDS, wakePrompt?.targets.length ?? 0);
     return (wakeReady ? (await api.transcribe(pcm, 'en', preview ? 1600 : 25_000, prompt)).text
       : await wakeDeadline(phoneAi.transcribe(pcm, prompt), 25_000, 'Phone transcription timed out')).trim();
   },
   followUpMs: () => wakeChoice ? 12_000 : wakeFollowUpReady ? wakeFollowUpSeconds * 1000 : 0,
+  waitMs: () => wakeWaitReady ? wakeWaitSeconds * 1000 : 0,
   followTick: updateWakeFollowCaption,
   caption: text => {
     const ready = wakeCue;
     void ready?.then(() => {
-      if (ready === wakeCue && wakePrompt && (wakeWord.phase() === 'command' || wakeWord.phase() === 'followup')) void showWakeCaption(text);
+      if (ready === wakeCue && wakePrompt && (wakeWord.phase() === 'command' || wakeWord.phase() === 'followup')) void showWakeCaption({ phase: 'heard', words: text });
     }).catch(() => {});
   },
   phaseChanged: wakePhaseChanged,
@@ -11303,6 +12037,7 @@ function wakeForegroundPause(): Key | undefined {
 function setWakeGlassesForeground(state: typeof wakeGlassesForeground, cause: string) {
   if (wakeGlassesForeground === state) return;
   wakeGlassesForeground = state;
+  hudHome.feed.syncLive();
   diag(`Hey Jarvis foreground: glasses ${state} (${cause})`, true);
 }
 function confirmWakeForeground(cause: string, revision = wakeForegroundRevision) {
@@ -11315,6 +12050,7 @@ function confirmWakeForeground(cause: string, revision = wakeForegroundRevision)
 function setWakePageActive(active: boolean, cause: string) {
   if (wakePageActive === active) return;
   wakePageActive = active;
+  hudHome.feed.syncLive();
   diag(`Hey Jarvis foreground: page ${active ? 'shown' : 'hidden'} (${cause})`, true);
 }
 function refreshWakePhoneForeground(cause: string, pageShown = false) {
@@ -11326,6 +12062,7 @@ function refreshWakePhoneForeground(cause: string, pageShown = false) {
   const pageResumed = !wakePageActive && visible && cause !== 'pagehide' && (visibilityChanged || pageShown);
   if (pageResumed) wakePageActive = true;
   if (visibilityChanged || pageResumed) {
+    hudHome.feed.syncLive();
     const state = visibilityChanged ? `phone ${visible ? 'visible' : 'hidden'}` : 'page shown';
     diag(`Hey Jarvis foreground: ${state} (${cause})`, true);
   }
@@ -11532,8 +12269,8 @@ function wakeTextActions(screen: TextScreen, add: (run: WakeTarget, label?: stri
   if (reader instanceof ChatReader && actions.length) {
     for (const action of actions) addAction(chatActionWord(action), () => runChatAction(screen, reader, action));
   } else if (screen.onClick) addAction(tr('commandQuickOpenTitle'), screen.onClick);
-  if (screen.menuActions?.length) addAction(tr('readerMoreActions'), () => showActionMenu(screen));
-  return labels.join('   ');
+  if (canOpenActionMenu(screen)) addAction(tr('readerMoreActions'), () => showActionMenu(screen));
+  return labels.length ? `> ${labels.join('   ')}` : '';
 }
 
 function sameWakePixels(a: ArrayLike<number>, b: ArrayLike<number>) {
@@ -11567,7 +12304,7 @@ async function paintWakeTargets(prompt: NonNullable<typeof wakePrompt>) {
   } else if (owner.hud && prompt.tiles.length === 4) {
     tiles = wakeHudTiles(prompt.tiles.map(tile => tile.base!), add);
   } else {
-    // Text pages & Markets detail: keep actions inside the bottom status bar home (no y230 overlay over text).
+    // The awake popup carries text-page actions. The standby caption has no action hints.
     prompt.actionHint = wakeTextActions(owner, add);
   }
   for (const [name, painted] of texts) {
@@ -11598,54 +12335,66 @@ function queueWakeCaption(write: () => Promise<void>) {
   return wakeCaptionWrites;
 }
 
-function wakePageRightCounter(screen: TextScreen): string {
-  if (!screen.reader) return '';
-  if (screen.fine) {
-    const page = screen.offset ?? 0;
-    const where = screen.refreshing ? tr('refreshing') : tr('pageCounter', page + 1, readerLayout(screen).length);
-    return documentLocation(screen, page, text => fineCells(text, screen.fine!) <= fineLayout(screen.fine!).columns) ?? where;
-  }
-  return readerHint(screen, screen.reportedSeconds, true).trim();
+// The HUD panel draws the shared view: row 1 the state, row 2 the newest words, and the right tag ("LIVE" while
+// listening, the seconds in the follow-up window).
+function hudStateFor(view: JarvisView): HudJarvisState {
+  const state = hudJarvisStateOf(view);
+  const right = view.phase === 'followup' ? (view.right ?? '').toUpperCase()
+    : state.mode === 'live' && !state.status ? 'LIVE' : '';
+  return { ...state, right: right || undefined };
 }
 
-function formatWakeHomeText(heard: string, result: string | undefined, maxPx: number, measure: (s: string) => number, actionHint = ''): string {
-  const status = result?.replace(/\s+/g, ' ').trim();
-  const message = heard.trim().replace(/\s+/g, ' ');
-  if (!message && !status) {
-    const idle = actionHint ? `Jarvis · ${actionHint}` : tr('wakeAwake');
-    return clipToWidth(idle, maxPx, measure);
-  }
-  if (!message && status) {
-    const scored = Object.values(understandingName).some(name => status.startsWith(name + ' ')
-      && /^\d+% · /.test(status.slice(name.length + 1)));
-    if (scored) return clipToWidth(status, maxPx, measure);
-    // Follow-up countdown ('Listening · 8s' -> 'Jarvis · 8s') or plain status ('Not a command' -> 'Jarvis: Not a command').
-    const prefix = status.startsWith('·') || /^\d/.test(status) || status.startsWith('…') ? 'Jarvis · ' : 'Jarvis: ';
-    const clean = status.replace(/^·\s*/, '');
-    // A status that fits only without the prefix ("Not a navigation command" in the 280 px list home) drops it
-    // rather than losing its end.
-    if (measure(prefix + clean) > maxPx && measure(clean) <= maxPx) return clean;
-    return clipToWidth(prefix + clean, maxPx, measure);
-  }
-  const label = 'Jarvis: ';
-  const suffix = status ? ` · ${status}` : '';
-  const room = maxPx - measure(label + suffix);
-  if (room >= measure('aaa…')) {
-    return clipToWidth(label + clipToWidth(message, room, measure) + suffix, maxPx, measure);
-  }
-  return clipToWidth(label + (status || message), maxPx, measure);
+// The pixel font of the popup on a pixel-drawn page: the page's own font, else the reader or list font the user chose
+// for pixel pages, else Terminus (Markets detail, help pages).
+function jarvisPopupFont(owner: Screen | null): FineFont {
+  if (owner?.fine) return owner.fine;
+  if (readerText !== 'native') return readerText;
+  if (listText !== 'native') return listText;
+  return 'terminus';
+}
+
+// Close the native popup: its backing image cannot be removed in place (docs/jarvis-popup-spike.md section 2), so the
+// same screen is rebuilt; the screen object keeps its scroll position and selection, and the rebuilt page mounts the
+// popup containers unwritten again. A live wake prompt (follow-up window) gets its numbered targets painted again.
+async function closeNativeJarvisPopup(owner: Screen) {
+  const prompt = wakePrompt?.owner === owner && !wakePrompt.closing ? wakePrompt : undefined;
+  // show() leaves a screen with a live wake prompt alone; the prompt is reopened on the rebuilt page below.
+  if (prompt) { prompt.closing = true; wakePrompt = undefined; }
+  await show(owner, false, true);
+  if (!prompt || current !== owner || wakePrompt) return;
+  const phase = wakeWord.phase();
+  if (phase !== 'command' && phase !== 'followup') return;
+  const fresh: WakePromptState = { owner, module: prompt.module, page: glassesState.items, tiles: [], texts: [],
+    targets: [], targetLabels: [], writes: Promise.resolve() };
+  wakePrompt = fresh;
+  fresh.writes = paintWakeTargets(fresh);
+  await fresh.writes.catch(error => diag((error as Error).message));
 }
 
 function clearWakeCaption(restoreSteady = true, immediate = false) {
-  powerLevelSound.stopCommand();
+  // During the power level explosion the sound belongs to the sequence (powerExplosionAudio): closing the HUD's Jarvis
+  // panel under the explosion cover must not stop it. Before 2026-12-16 this cut the 200M build-up tone at the start of
+  // the explosion phase, before the explosion was on the glasses.
+  if (!powerExplosion.active()) powerLevelSound.stopCommand(0, 'wake caption cleared');
   clearTimeout(wakeCaptionTimer);
   clearTimeout(wakeChatterTimer);
+  wakeCaptionPending = undefined;
   return queueWakeCaption(async () => {
     const caption = wakeCaption;
     wakeCaption = undefined;
     if (!caption || glassesState.items !== caption.page) return;
     const owner = current;
-    // Restore any temporarily yielded text containers (VOICE / HINT on native text pages).
+    if (caption.popup?.kind === 'native' && owner) {
+      if (caption.popup.backing) {
+        await closeNativeJarvisPopup(owner);
+        return;
+      }
+      const popText = caption.page.find(item => item.name === JARVIS_POPUP_TEXT.containerName);
+      if (popText?.kind === 'text' && popText.content.trim()) {
+        await upgradeText(new TextContainerUpgrade({ containerID: popText.id, containerName: popText.name, content: ' ' }));
+      }
+    }
+    // Restore the native slot texts this caption changed.
     for (const edit of caption.edits.reverse()) {
       if (glassesState.items !== caption.page) return;
       if (edit.name === WAKE_LIST_HOME.containerName) continue;
@@ -11798,33 +12547,39 @@ function paintWakeSteadyHome() {
   });
 }
 
-function showWakeCaption(heard: string, result?: string, expires = false, dim = false) {
+// One Jarvis frame on the surface on screen (phase 3 of docs/jarvis-navigation.md). The HUD draws it in its style's
+// panel; every other surface opens the centred popup (pixel pages paint it into their tiles, native pages write the
+// pre-mounted backing image and text). The follow-up countdown without words stays in the small standby slot.
+let wakeCaptionPending: object | undefined;
+function showWakeCaption(view: JarvisView, expires = false) {
+  if (powerExplosion.active()) return Promise.resolve();
   clearTimeout(wakeCaptionTimer);
   const owner = current, page = glassesState.items;
-  const actionHint = wakePrompt?.owner === owner ? wakePrompt.actionHint ?? '' : '';
+  const prompt = wakePrompt;
+  const hint = view.phase === 'awake' && prompt?.owner === owner
+    ? prompt.ringTarget === undefined ? prompt.actionHint : `> ${prompt.ringTarget + 1} ${prompt.targetLabels[prompt.ringTarget]}`
+    : undefined;
+  const shown: JarvisView = hint ? { ...view, hint } : view;
+  const request = {};
+  wakeCaptionPending = request;
   return queueWakeCaption(async () => {
+    // Coalesce transcript updates: a newer frame queued behind this one replaces it (a G2 tile write takes ~150 ms).
+    if (wakeCaptionPending !== request) return;
+    wakeCaptionPending = undefined;
     if (current !== owner || glassesState.items !== page) return;
     if (owner?.kind === 'list' && hideListWakeHome(owner)) return;
     if (owner?.kind === 'text' && owner.hud && owner.hudPage !== page) return;
     const caption: WakeCaption = wakeCaption?.page === page ? wakeCaption : wakeCaption = { page, edits: [] };
+    const armExpiry = () => {
+      if (expires) wakeCaptionTimer = setTimeout(() => { if (wakeCaption === caption) void clearWakeCaption(); }, WAKE_RESULT_MS);
+    };
+    const hud = owner?.kind === 'text' && !!owner.hud;
 
     // 0. Two-band HUD caption animation updates only the fast image container.
     if (owner?.kind === 'text' && owner.hud && isTwoBandHud(owner)) {
       const fastImg = page.find(item => item.kind === 'image' && item.name === 'hud-fast');
       if (fastImg?.kind === 'image' && fastImg.data) {
-        const msg = heard.trim().replace(/\s+/g, ' ');
-        const st = result?.replace(/\s+/g, ' ').trim();
-        const isFollow = wakeWord.phase() === 'followup' && !msg;
-        const rightTag = isFollow && wakeFollowSeconds !== undefined
-          ? wakeFollowSecondsUnit(wakeFollowSeconds).toUpperCase()
-          : !expires && !st ? 'LIVE' : undefined;
-        const body = msg ? (st ? `${msg} · ${st}` : msg) : (isFollow ? (dim ? '…' : tr('wakeFollowNext')) : st ?? tr('wakeSpeak'));
-        const jarvisState: HudJarvisState = {
-          mode: isFollow ? 'followup' : expires ? 'final' : 'live',
-          text: body,
-          right: rightTag,
-          dim,
-        };
+        const jarvisState = hudStateFor(shown);
         owner.twinJarvisState = jarvisState;
         owner.twinJarvisBeat = (owner.twinJarvisBeat ?? 0) + 1;
         const animator = ensureTwinFastAnimator(owner);
@@ -11843,37 +12598,27 @@ function showWakeCaption(heard: string, result?: string, expires = false, dim = 
         }
         caption.tiles = [{ ...fastImg, base: Array.from(fastImg.data), painted: finalFast }];
         syncTwinIrisLoop();
-        if (expires) wakeCaptionTimer = setTimeout(() => { if (wakeCaption === caption) void clearWakeCaption(); }, WAKE_RESULT_MS);
+        armExpiry();
         return;
       }
     }
 
-    // 1. Pixel pages (pixel lists, pixel text pages, Markets detail, HUD)
-    const customHud = owner?.kind === 'text' && !!owner.hud && isCustomTileHud();
+    // 1. Pixel pages (HUD, pixel lists and readers, Markets detail, help and utility pages)
+    const customHud = hud && isCustomTileHud();
     const captionDefs = customHud ? hudTileDefs() : FINE_TILE_IDS;
     const images = captionDefs.map(tile => page.find(item => item.name === tile.containerName));
     if (images.every(img => img?.kind === 'image' && img.data)) {
       const fineImgs = images as (Extract<typeof page[number], { kind: 'image' }> & { data: number[] })[];
       const oldMap = new Map((caption.tiles ?? []).map(t => [t.name, t]));
+      // The latest underlying frame: a tile still showing what this caption painted keeps its base; a tile the page
+      // repainted since is the new base.
       const bases = fineImgs.map(img => {
         const old = oldMap.get(img.name);
         return old?.painted && sameWakePixels(img.data, old.painted) ? old.base! : Array.from(img.data);
       });
       let nextTiles: number[][] | undefined;
       if (owner?.kind === 'text' && owner.hud) {
-        const msg = heard.trim().replace(/\s+/g, ' ');
-        const st = result?.replace(/\s+/g, ' ').trim();
-        const isFollow = wakeWord.phase() === 'followup' && !msg;
-        const rightTag = isFollow && wakeFollowSeconds !== undefined
-          ? wakeFollowSecondsUnit(wakeFollowSeconds).toUpperCase()
-          : !expires && !st ? 'LIVE' : undefined;
-        const body = msg ? (st ? `${msg} · ${st}` : msg) : (isFollow ? (dim ? '…' : tr('wakeFollowNext')) : st ?? tr('wakeSpeak'));
-        const jarvisState: HudJarvisState = {
-          mode: isFollow ? 'followup' : expires ? 'final' : 'live',
-          text: body,
-          right: rightTag,
-          dim,
-        };
+        const jarvisState = hudStateFor(shown);
         // The animator serializes the iris tile and the steady Prism companion tile.
         if (isSingleTileJarvis(owner)) {
           owner.singleTileJarvisState = jarvisState;
@@ -11883,7 +12628,7 @@ function showWakeCaption(heard: string, result?: string, expires = false, dim = 
             const clean = singleTileJarvisBases(owner);
             const painted = showPrismJarvis(owner, page, jarvisState);
             caption.tiles = [2, 3].map(i => ({ ...fineImgs[i], base: clean[i], painted: painted[i] }));
-            if (expires) wakeCaptionTimer = setTimeout(() => { if (wakeCaption === caption) void clearWakeCaption(); }, WAKE_RESULT_MS);
+            armExpiry();
             return;
           }
           const jIdx = singleTileJarvisIndex();
@@ -11918,24 +12663,24 @@ function showWakeCaption(heard: string, result?: string, expires = false, dim = 
           }
           syncSingleTileJarvisLoop();
           caption.tiles = [{ ...fineImgs[jIdx], base: owner.jarvisBaseTile2 ?? cleanMounted[jIdx], painted: finalTile2 }];
-          if (expires) wakeCaptionTimer = setTimeout(() => { if (wakeCaption === caption) void clearWakeCaption(); }, WAKE_RESULT_MS);
+          armExpiry();
           return;
         }
         const painted = hudHome.paintJarvis(customHud ? composeHudTiles(bases, captionDefs) : bases, jarvisState, undefined, inkLevel, false, undefined, undefined, tr('wakeStandby'), tr('wakeStandbyShort'));
         nextTiles = customHud ? sliceHudTiles(painted, captionDefs) : painted;
-      } else if (owner?.kind === 'list' && owner.fine) {
-        const line = formatWakeHomeText(heard, result, 256, fineMeasure(owner.fine));
-        nextTiles = paintPixelListWakeHome(bases, owner.fine, line, inkByte(), dim, inkLevel);
-      } else if (owner?.kind === 'text' && owner.tickerView) {
-        const line = formatWakeHomeText(heard, result, 560, s => s.length * 6, actionHint);
-        nextTiles = paintMarketWakeHome(bases, line, inkByte(), dim, false, inkLevel);
-      } else if (owner?.kind === 'text' && owner.fine && owner.reader) {
-        const right = wakePageRightCounter(owner);
-        const layout = fineLayout(owner.fine);
-        const unit = Math.round(layout.textWidth / layout.columns);
-        const avail = Math.max(40, layout.textWidth - (right ? (fineCells(right, owner.fine) + 1) * unit : 0));
-        const line = formatWakeHomeText(heard, result, avail, fineMeasure(owner.fine), actionHint);
-        nextTiles = paintPixelTextWakeHome(bases, owner.fine, line, right, inkByte(), dim, false, inkLevel);
+      } else if (shown.phase === 'followup' && !shown.words) {
+        // The follow-up countdown stays in the small standby slot; painting it over the bases also closes a popup.
+        caption.popup = undefined;
+        const text = followupSlotText(shown);
+        if (owner?.kind === 'list' && owner.fine) nextTiles = paintPixelListWakeHome(bases, owner.fine, text, inkByte(), !!shown.dim, inkLevel);
+        else if (owner?.kind === 'text' && owner.tickerView) nextTiles = paintMarketWakeHome(bases, text, inkByte(), !!shown.dim, true, inkLevel);
+        else if (owner?.kind === 'text' && owner.fine && owner.reader) nextTiles = paintPixelTextWakeHome(bases, owner.fine, text, '', inkByte(), !!shown.dim, true, inkLevel);
+        else nextTiles = bases;
+      } else {
+        const font = jarvisPopupFont(owner);
+        const lines = jarvisPopupLines(shown, JARVIS_POPUP_PIXEL_TEXT.width, fineMeasure(font));
+        nextTiles = paintJarvisPopupTiles(bases, lines, font, inkByte(), inkLevel, !!shown.dim);
+        caption.popup = { kind: 'pixel', view: shown };
       }
       if (nextTiles) {
         const updated: WakeTile[] = [];
@@ -11948,52 +12693,75 @@ function showWakeCaption(heard: string, result?: string, expires = false, dim = 
             if (outcome === ImageRawDataUpdateResult.success) updated.push({ ...img, base: bases[i], painted: nextTiles[i] });
             else if (prev) updated.push(prev);
           } else if (prev) {
-            updated.push(prev);
+            updated.push({ ...prev, base: bases[i], painted: nextTiles[i] });
+          } else {
+            updated.push({ ...img, base: bases[i], painted: nextTiles[i] });
           }
         }
         caption.tiles = updated;
       }
-      if (expires) wakeCaptionTimer = setTimeout(() => { if (wakeCaption === caption) void clearWakeCaption(); }, WAKE_RESULT_MS);
+      armExpiry();
       return;
     }
 
-    // 2. Native pages (lists/Action Menu: Row 0 middle; text pages: bottom status bar)
+    // 2. Native pages: the pre-mounted popup (black bordered image + borderless text); the slot keeps standby and the
+    // follow-up countdown.
     const homeItem = page.find(item => item.name === WAKE_LIST_HOME.containerName);
-    if (!homeItem || homeItem.kind !== 'text') return;
-    const isNativeReader = owner?.kind === 'text' && !!owner.reader && !owner.fine && !owner.voice;
-    if (isNativeReader) {
-      // Yield VOICE and shorten HINT to Pg X/Y once per active caption (body lines 1..9 & head stay 100% untouched!).
-      const voiceItem = page.find(item => item.kind === 'text' && item.name === VOICE.containerName);
-      if (voiceItem?.kind === 'text' && voiceItem.content.trim() && !caption.edits.some(e => e.name === VOICE.containerName)) {
-        const before = voiceItem.content;
-        if (await upgradeText(new TextContainerUpgrade({ containerID: voiceItem.id, containerName: voiceItem.name, content: ' ' }))) {
-          caption.edits.push({ id: voiceItem.id, name: voiceItem.name, before, painted: ' ' });
-        }
+    const popText = page.find(item => item.name === JARVIS_POPUP_TEXT.containerName);
+    const popImage = page.find(item => item.name === JARVIS_POPUP_BACKING.containerName);
+    if (shown.phase === 'followup' && !shown.words) {
+      if (caption.popup?.kind === 'native' && caption.popup.backing && owner) {
+        wakeCaption = undefined;
+        await closeNativeJarvisPopup(owner);
+        if (current === owner) void showWakeCaption(shown, expires);
+        return;
       }
-      const hintItem = page.find(item => item.kind === 'text' && item.name === HINT.containerName);
-      if (hintItem?.kind === 'text' && !caption.edits.some(e => e.name === HINT.containerName)) {
-        const compact = readerHint(owner, owner.reportedSeconds, true);
-        if (compact !== hintItem.content) {
-          const before = hintItem.content;
-          if (await upgradeText(new TextContainerUpgrade({ containerID: hintItem.id, containerName: hintItem.name, content: compact }))) {
-            caption.edits.push({ id: hintItem.id, name: hintItem.name, before, painted: compact });
-          }
-        }
+      if (homeItem?.kind !== 'text') return;
+      const room = owner?.kind === 'text' && owner.reader && !owner.fine && !owner.voice ? WAKE_HOME_TEXT_SLOT_NATIVE.width : wakeListHomeRoom(owner);
+      const slot = clipToWidth(followupSlotText(shown), room, glassWidth);
+      const content = owner?.kind === 'text' && owner.reader && !owner.fine && !owner.voice ? wakeSlotCentered(slot) : wakeCentered(slot, room);
+      const before = homeItem.content;
+      if (content !== before && await upgradeText(new TextContainerUpgrade({ containerID: homeItem.id, containerName: homeItem.name, content }))) {
+        const existing = caption.edits.find(e => e.name === homeItem.name);
+        if (existing) existing.painted = content;
+        else caption.edits.push({ id: homeItem.id, name: homeItem.name, before, painted: content });
       }
+      armExpiry();
+      return;
     }
-    if (current !== owner || glassesState.items !== page) return;
-    const maxPx = isNativeReader
-      ? Math.max(120, VOICE.width - (glassWidth(readerHint(owner, owner.reportedSeconds, true).trim()) + 14))
-      : wakeListHomeRoom(owner);
-    const content = formatWakeHomeText(heard, result, maxPx, glassWidth, isNativeReader ? actionHint : '');
+    if (popText?.kind === 'text' && popImage?.kind === 'image') {
+      if (!(caption.popup?.kind === 'native' && caption.popup.backing)) {
+        const outcome = await glassesTransport.updateImageRawData(new ImageRawDataUpdate({ containerID: popImage.id,
+          containerName: popImage.name, imageData: jarvisPopupBacking(inkByte(), inkLevel) }), page);
+        if (outcome !== ImageRawDataUpdateResult.success) return;
+        caption.popup = { kind: 'native', view: shown, backing: true };
+      }
+      if (current !== owner || glassesState.items !== page) return;
+      const content = jarvisPopupLines(shown, JARVIS_POPUP_NATIVE.maxPx, glassWidth, JARVIS_POPUP_NATIVE.lines).join('\n');
+      if (popText.content !== content) await upgradeText(new TextContainerUpgrade({ containerID: popText.id, containerName: popText.name, content }));
+      if (caption.popup) caption.popup.view = shown;
+      armExpiry();
+      return;
+    }
+    // A native page without room for the popup keeps one line in its slot.
+    if (homeItem?.kind !== 'text') return;
+    const room = owner?.kind === 'text' && owner.reader && !owner.fine && !owner.voice ? VOICE.width - 14 : wakeListHomeRoom(owner);
+    const content = jarvisOneLine(shown, room, glassWidth);
     const before = homeItem.content;
     if (content !== before && await upgradeText(new TextContainerUpgrade({ containerID: homeItem.id, containerName: homeItem.name, content }))) {
       const existing = caption.edits.find(e => e.name === homeItem.name);
       if (existing) existing.painted = content;
       else caption.edits.push({ id: homeItem.id, name: homeItem.name, before, painted: content });
     }
-    if (expires) wakeCaptionTimer = setTimeout(() => { if (wakeCaption === caption) void clearWakeCaption(); }, WAKE_RESULT_MS);
+    armExpiry();
   });
+}
+
+// The standby slot of a native reader, centred on x 288 (wakeInitialHomeContent uses the same placement).
+function wakeSlotCentered(label: string): string {
+  const targetX = WAKE_HOME_TEXT_SLOT_NATIVE.x + Math.floor((WAKE_HOME_TEXT_SLOT_NATIVE.width - glassWidth(label)) / 2);
+  const offset = Math.max(0, targetX - WAKE_TEXT_HOME.xPosition);
+  return ' '.repeat(Math.floor(offset / glassWidth(' '))) + label;
 }
 
 function wakeFollowSecondsUnit(seconds: number) {
@@ -12008,6 +12776,7 @@ function wakeFollowLabel(seconds: number) {
 type HudMenuPower = { owner: TextScreen; timer: ReturnType<typeof setTimeout> };
 let pendingHudMenuPower: HudMenuPower | undefined;
 let hudForegroundRepaint: { owner: TextScreen; ready: Promise<void> } | undefined;
+let powerLevelStarting = false;
 
 function queueHudMenuPower(owner: TextScreen) {
   clearTimeout(pendingHudMenuPower?.timer);
@@ -12025,7 +12794,45 @@ function startHudMenuPower(pending: HudMenuPower, fallbackRevision?: number) {
   if (pendingHudMenuPower !== pending) return;
   pendingHudMenuPower = undefined;
   clearTimeout(pending.timer);
-  if (current === pending.owner) return runPowerLevelEasterEgg(pending.owner, randomPowerLevel(), fallbackRevision);
+  return startPowerLevelScan(pending.owner, { menu: { fallbackRevision } });
+}
+
+async function startPowerLevelScan(owner: Screen, options: {
+  force?: boolean;
+  active?: () => boolean;
+  menu?: { fallbackRevision?: number };
+  announce?: (result: string) => void;
+  keyboard?: boolean;
+} = {}): Promise<boolean> {
+  if (current !== owner || powerLevelStarting || powerExplosion.active() || options.active?.() === false) return false;
+  powerLevelStarting = true;
+  try {
+    const value = await nextPowerLevelReading(options.force);
+    // A late foreground event can start remounting the HUD while the fallback reads phone storage.
+    if (options.menu && hudForegroundRepaint?.owner === owner) await hudForegroundRepaint.ready;
+    if (current !== owner || options.active?.() === false) return false;
+    if (owner.kind === 'text' && owner.hud && (options.menu || isTwoBandHud(owner)
+      || isSingleTileJarvis(owner) && hudJarvisSupportsPower(hudHome.style().id))) {
+      await runPowerLevelEasterEgg(owner, value, options.menu?.fallbackRevision);
+    } else if (value === POWER_LEVEL_MAX) {
+      // On any other surface, the takeover draws the build-up too.
+      wakeLastResult = undefined;
+      void clearWakeCaption();
+      beginPowerExplosion(true);
+    } else if (options.keyboard && !wakeHomeOn() && !(owner.kind === 'text' && owner.hud)) {
+      // Native pages can omit the Jarvis caption when wake is off. Use the HUD's scan there.
+      await showHud();
+      if (current?.kind === 'text' && current.hud) await runPowerLevelEasterEgg(current, value);
+    } else {
+      const formatted = value.toLocaleString('en-US');
+      const label = value >= POWER_LEVEL_OVERLOAD ? `POWER LEVEL ${formatted} · OVERLOAD` : `POWER LEVEL ${formatted}`;
+      if (options.announce) options.announce(label);
+      else void showWakeResult('', label);
+    }
+    return true;
+  } finally {
+    powerLevelStarting = false;
+  }
 }
 
 function runPowerLevelEasterEgg(owner: TextScreen, value: number, menuPowerFallbackRevision?: number) {
@@ -12034,7 +12841,9 @@ function runPowerLevelEasterEgg(owner: TextScreen, value: number, menuPowerFallb
   return queueWakeCaption(async () => {
     if (current !== owner || glassesState.items !== page || owner.hudPage !== page) return;
     const styleId = hudHome.style().id;
-    const timeline = buildPowerLevelTimeline(value);
+    // The run's frames, pace and length come from the one plan the phone's run uses too (power-level-explosion.ts).
+    const plan = powerLevelRunPlan(value, isTwoBandHud(owner) ? hudBands().frameMs : hudJarvisFrameMs(styleId));
+    const timeline = plan.timeline;
     const stateAt = (index: number): HudJarvisState => {
       const f = timeline[index];
       return {
@@ -12050,8 +12859,10 @@ function runPowerLevelEasterEgg(owner: TextScreen, value: number, menuPowerFallb
       };
     };
     const finalState = stateAt(timeline.length - 1);
+    const explodes = value >= POWER_LEVEL_MAX;
     const scheduleAutoHide = (caption: WakeCaption) => {
-      powerLevelSound.stopCommand();
+      if (explodes) { powerExplosion.explode(); return; }
+      powerLevelSound.stopCommand(0, 'power level scan finished');
       if (wakeCaption === caption && current === owner && glassesState.items === page) {
         clearTimeout(wakeCaptionTimer);
         wakeCaptionTimer = setTimeout(() => { if (wakeCaption === caption) void clearWakeCaption(); }, POWER_LEVEL_HOLD_MS);
@@ -12060,7 +12871,8 @@ function runPowerLevelEasterEgg(owner: TextScreen, value: number, menuPowerFallb
 
     if (isTwoBandHud(owner)) {
       const fastImg = page.find(item => item.kind === 'image' && item.name === 'hud-fast');
-      if (!fastImg || fastImg.kind !== 'image' || !fastImg.data) return;
+      if (!fastImg || fastImg.kind !== 'image' || !fastImg.data) { if (explodes) beginPowerExplosion(true); return; }
+      if (explodes) beginPowerExplosion(false);
       owner.twinJarvisOpen = true;
       owner.twinJarvisState = finalState;
       const caption: WakeCaption = wakeCaption?.page === page ? wakeCaption : wakeCaption = { page, edits: [] };
@@ -12070,12 +12882,11 @@ function runPowerLevelEasterEgg(owner: TextScreen, value: number, menuPowerFallb
       animator.stopLoop();
       twinLoopMode = undefined;
       animator.noteExternalTile(Array.from(fastImg.data));
-      const frameMs = hudBands().frameMs;
+      const frameMs = plan.frameMs;
       const soundFrame = powerLevelSound.start(value, frameMs);
       animator.animate({
         length: timeline.length,
         at: index => {
-          soundFrame?.(index);
           owner.twinJarvisBeat = (owner.twinJarvisBeat ?? 0) + 1;
           const tile = hudHome.renderFastBox({
             jarvis: twinJarvisFrameOf(owner, stateAt(index), 1, true),
@@ -12085,15 +12896,17 @@ function runPowerLevelEasterEgg(owner: TextScreen, value: number, menuPowerFallb
           if (caption.tiles?.[0]) caption.tiles[0].painted = tile;
           return tile;
         },
-      }, { frameMs, onComplete: () => scheduleAutoHide(caption) });
+      }, { frameMs, onComplete: () => scheduleAutoHide(caption), onShown: index => soundFrame?.(index) });
       return;
     }
 
-    if (!isSingleTileJarvis(owner) || !hudJarvisSupportsPower(styleId)) return;
+    // A HUD with no power readout still explodes at 200M, with the takeover's own build-up.
+    if (!isSingleTileJarvis(owner) || !hudJarvisSupportsPower(styleId)) { if (explodes) beginPowerExplosion(true); return; }
     const customHud = isCustomTileHud();
     const defs = customHud ? hudTileDefs() : FINE_TILE_IDS;
     const images = defs.map(tile => page.find(item => item.name === tile.containerName));
-    if (!images.every(img => img?.kind === 'image' && img.data)) return;
+    if (!images.every(img => img?.kind === 'image' && img.data)) { if (explodes) beginPowerExplosion(true); return; }
+    if (explodes) beginPowerExplosion(false);
     const fineImgs = images as (Extract<typeof page[number], { kind: 'image' }> & { data: number[] })[];
     const jIdx = singleTileJarvisIndex();
     const cleanMounted = fineImgs.map((img, i) => (i === jIdx && owner.jarvisBaseTile2 ? owner.jarvisBaseTile2 : Array.from(img.data)));
@@ -12105,7 +12918,7 @@ function runPowerLevelEasterEgg(owner: TextScreen, value: number, menuPowerFallb
     }
     const cleanFull = customHud ? composeHudTiles(cleanMounted, defs) : cleanMounted;
     const pickTile = (painted: number[][]) => (customHud ? sliceHudTiles(painted, defs)[jIdx] : painted[2]);
-    const frameMs = hudJarvisFrameMs(styleId);
+    const frameMs = plan.frameMs;
     const wasOpen = !!owner.singleTileJarvisOpen;
     owner.singleTileJarvisOpen = true;
     owner.singleTileJarvisState = finalState;
@@ -12126,7 +12939,6 @@ function runPowerLevelEasterEgg(owner: TextScreen, value: number, menuPowerFallb
     animator.animate({
       length: timeline.length,
       at: index => {
-        soundFrame?.(index);
         const progress = !wasOpen && index < expandCurve.length ? expandCurve[index] : 1;
         const painted = hudHome.paintJarvis(cleanFull, stateAt(index), progress, inkLevel, false, ++jarvisIrisFrame, true, standbyLabel, tr('wakeStandbyShort'));
         const tile = pickTile(painted);
@@ -12143,13 +12955,14 @@ function runPowerLevelEasterEgg(owner: TextScreen, value: number, menuPowerFallb
         }
         return tile;
       },
-    }, { frameMs, onComplete: () => scheduleAutoHide(caption) });
+    // The sound steps with the frames the glasses have shown (write acknowledged), not the ones being drawn.
+    }, { frameMs, onComplete: () => scheduleAutoHide(caption), onShown: index => soundFrame?.(index) });
   });
 }
 
 function showWakeResult(heard: string, result: string) {
   wakeLastResult = { heard, result, until: performance.now() + WAKE_RESULT_MS };
-  return showWakeCaption(heard, result, true);
+  return showWakeCaption({ phase: 'result', words: heard, result }, true);
 }
 
 function showWakeFollowChatter() {
@@ -12157,8 +12970,7 @@ function showWakeFollowChatter() {
   wakeLastResult = undefined;
   wakeChatterUntil = performance.now() + WAKE_CHATTER_MS;
   const seconds = wakeFollowSeconds;
-  const tag = seconds !== undefined ? `… · ${wakeFollowSecondsUnit(seconds)}` : '…';
-  void showWakeCaption('', tag, false, true);
+  void showWakeCaption({ phase: 'followup', dim: true, right: seconds !== undefined ? wakeFollowSecondsUnit(seconds) : '' });
   wakeChatterTimer = setTimeout(() => {
     wakeChatterUntil = 0;
     if (wakeWord.phase() === 'followup' && wakeFollowSeconds !== undefined) updateWakeFollowCaption(wakeFollowSeconds);
@@ -12169,19 +12981,19 @@ function updateWakeFollowCaption(seconds?: number) {
   clearTimeout(wakeFollowCaptionTimer);
   wakeFollowSeconds = seconds;
   renderWakeStatus();
-  if (seconds === undefined) return;
+  if (seconds === undefined || powerExplosion.active()) return;
   const ready = wakeCue;
   void ready?.then(() => {
     if (ready !== wakeCue || wakeWord.phase() !== 'followup' || wakeFollowSeconds !== seconds) return;
     const result = wakeLastResult;
     const remaining = (result?.until ?? 0) - performance.now();
     if (result && remaining > 0) {
-      void showWakeCaption(result.heard, result.result);
+      void showWakeCaption({ phase: 'result', words: result.heard, result: result.result });
       wakeFollowCaptionTimer = setTimeout(() => updateWakeFollowCaption(seconds), Math.ceil(remaining));
     } else if (wakeChatterUntil > performance.now()) {
-      void showWakeCaption('', `… · ${wakeFollowSecondsUnit(seconds)}`, false, true);
+      void showWakeCaption({ phase: 'followup', dim: true, right: wakeFollowSecondsUnit(seconds) });
     } else {
-      void showWakeCaption('', wakeFollowLabel(seconds));
+      void showWakeCaption({ phase: 'followup', state: tr('wakeFollowNext'), right: wakeFollowSecondsUnit(seconds) });
     }
   }).catch(() => {});
 }
@@ -12197,8 +13009,26 @@ async function closeWakePrompt(prompt: NonNullable<typeof wakePrompt>, keepCapti
   if (!keepCaption && prompt.owner === current && current.kind === 'list' && current.fine) void paintWakeSteadyHome();
 }
 
+// A pixel popup drawn over numbered tiles holds the numbered frame as its base. Hand it the clean frame instead, so the
+// popup's next frame and its close restore the page without the numbers (the marks under the box are not visible
+// until then).
+function rebaseJarvisPopup(prompt: WakePromptState) {
+  return queueWakeCaption(async () => {
+    const caption = wakeCaption;
+    if (!caption || caption.page !== prompt.page || caption.popup?.kind !== 'pixel') return;
+    for (const tile of prompt.tiles) {
+      const entry = caption.tiles?.find(t => t.name === tile.name);
+      if (entry?.base && tile.painted && tile.base && sameWakePixels(entry.base, tile.painted)) {
+        entry.base = tile.base;
+        tile.painted = undefined;
+      }
+    }
+  });
+}
+
 async function clearWakeMarks(prompt: NonNullable<typeof wakePrompt>) {
   const isMounted = () => current === prompt.owner && glassesState.items === prompt.page;
+  await rebaseJarvisPopup(prompt);
   if (prompt.owner.kind === 'text' && prompt.owner.hud && hudHome.style().id === 'prism-chassis') {
     if (isMounted()) {
       const state = prompt.owner.singleTileJarvisState
@@ -12236,6 +13066,15 @@ async function clearWakeMarks(prompt: NonNullable<typeof wakePrompt>) {
 }
 
 function wakePhaseChanged(phase: WakePhase) {
+  // The power level explosion's cancel window: no prompt, numbers or popup on the page underneath (it is restored as
+  // it was), only the phone's status line.
+  if (powerExplosion.active()) {
+    if (phase !== 'followup' && phase !== 'command') { wakeCueRevision++; wakeCue = undefined; }
+    clearTimeout(wakeFollowCaptionTimer);
+    clearTimeout(wakeChatterTimer);
+    renderWakeStatus();
+    return;
+  }
   const openingCue = phase === 'command' || phase === 'followup';
   // Restore before Jarvis targets and the transcribed command use the mounted page.
   const restored = phase === 'command' ? screenTimeout.activity() : undefined;
@@ -12264,7 +13103,12 @@ function wakePhaseChanged(phase: WakePhase) {
     const revision = ++wakeCueRevision;
     const opening = (async () => {
       if (restored) await restored;
-      if (wakeCaption && phase === 'command') await clearWakeCaption(false);
+      // A native popup still open on this page (the acknowledgement of a repeated wake word) is reused by the new
+      // command window: closing it would rebuild the page only to open it again. Pixel popups close first, because the
+      // numbered tiles are painted from the page's current pixels.
+      const keepNativePopup = wakeCaption?.popup?.kind === 'native' && wakeCaption.page === glassesState.items;
+      if (keepNativePopup) clearTimeout(wakeCaptionTimer);
+      else if (wakeCaption && phase === 'command') await clearWakeCaption(false);
       await wakeDeadline(pending, 12_000, 'Previous page load timed out');
       if (revision !== wakeCueRevision || !current) return;
       const owner = current;
@@ -12290,7 +13134,11 @@ function wakePhaseChanged(phase: WakePhase) {
       wakePrompt = prompt;
       prompt.writes = paintWakeTargets(prompt);
       await prompt.writes;
-      if (wakePrompt === prompt && wakeWord.phase() === 'command') void showWakeCaption('');
+      if (wakePrompt === prompt && wakeWord.phase() === 'command') {
+        // Right after an acknowledgement of a repeated wake word, the popup keeps it under the prompt (1.0.392).
+        const ack = wakeLastResult && wakeLastResult.until > performance.now() ? wakeLastResult.result : '';
+        void showWakeCaption({ phase: 'awake', state: tr('wakeSpeak'), ...(ack && { hint: ack }) });
+      }
     })();
     return wakeCue = opening;
   } else if (phase === 'idle' || phase === 'unavailable') {
@@ -12310,11 +13158,22 @@ function wakeOwnsTargets(screen: Screen) {
   return wakePrompt?.owner === screen && !wakePrompt.dispatching && !wakePrompt.closing;
 }
 
+function pickWakeTarget(prompt: WakePromptState, index: number) {
+  if (wakePrompt !== prompt || prompt.manualPick || !wakeOwnsTargets(prompt.owner) || !prompt.targets[index]) return;
+  prompt.manualPick = true;
+  const revision = wakeCueRevision;
+  const connection = connectionRevision;
+  const active = () => revision === wakeCueRevision && connection === connectionRevision;
+  void runWakeCommand({ select: index + 1 }, active, false, '').then(result => {
+    if (result !== undefined && active() && (!wakePrompt || wakePrompt === prompt)) wakeWord.interrupt();
+  }).catch(error => diag((error as Error).message));
+}
+
 function wakeIntentScreen(prompt: NonNullable<typeof wakePrompt>): IntentScreen {
   const s = prompt.owner;
   const allowed = new Set<VoiceJarvisId>(['recent', 'stop']);
   if (s.kind !== 'text' || !s.keysPage || !s.keysVoice) allowed.add('commands');
-  if (s.menuActions?.length && !(s.kind === 'list' && s.textPicker)) allowed.add('menu');
+  if (canOpenActionMenu(s)) allowed.add('menu');
   const hud = s.kind === 'text' && !!s.hud;
   if (!hud) { allowed.add('back'); allowed.add('hud'); }
   for (const id of modules) allowed.add(id);
@@ -12345,7 +13204,7 @@ function wakeIntentScreen(prompt: NonNullable<typeof wakePrompt>): IntentScreen 
   }
   if (lastPage && lastPage > 1) allowed.add('page');
   const targets = prompt.targetLabels;
-  return { module: hud ? 'hud' : prompt.module, page, commands: allowed, targets, lastPage };
+  return { module: hud ? 'hud' : prompt.module, page, commands: allowed, targets, lastPage, answers: true };
 }
 
 function clearWakeChoice(choice: WakeChoice) {
@@ -12413,6 +13272,15 @@ function nextWakeAck() {
 
 async function runWakeCommand(command: WakeCommand | undefined, active: () => boolean, failed: boolean, heard: string,
   inFollowUp = false, resolved = false, intentBadge = ''): Promise<boolean | void> {
+  // During the power level explosion only the cancel words act; everything else heard (the explosion sound itself if the
+  // glasses microphone picks it up) is ignored and the cancel window stays open.
+  if (powerExplosion.active()) {
+    if (isPowerExplosionCancel(heard)) {
+      powerExplosionLog(`Power level explosion: cancelled by voice ("${heard.trim()}")`);
+      void powerExplosion.cancel();
+    } else powerExplosionLog(`Power level explosion: heard "${heard.trim()}" (ignored, ${powerExplosion.phase() ?? 'ending'})`);
+    return false;
+  }
   await wakeCue;
   if (wakeChoice && current === wakeChoice.picker) {
     const choice = wakeChoice;
@@ -12425,7 +13293,7 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
     return false;
   }
   const prompt = wakePrompt;
-  if (!prompt || !active() || prompt.closing || current !== prompt.owner) return;
+  if (!prompt || !active() || prompt.dispatching || prompt.closing || current !== prompt.owner) return;
   // The wake word said again while Jarvis listens (Eugene, 2026-12-16): an acknowledgement, then a fresh command
   // window (wake-word.ts finishCommand); never Understanding or "Not a navigation command".
   if (command === 'ack') {
@@ -12439,10 +13307,31 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
     await closeWakePrompt(prompt);
     return false;
   }
+  // The personal answers (jarvis-answers.ts, Eugene 2026-12-18): fixed phrases after the navigation grammar missed, before
+  // the number correction, the funnel and Understanding. No model sees these words.
+  // "ask AI" / "ask AI <words>" (jarvis-ask-ai.ts): the exact prefix only, never Understanding's guess.
+  if (!command && !failed && !resolved) {
+    const ask = matchAskAi(heard);
+    const answer = ask ? undefined : matchJarvisAnswer(heard);
+    if (ask) command = { askAi: ask };
+    else if (answer) command = { answer };
+  }
   if (!command && !failed) {
     const target = wakeNumberCorrection(heard, prompt.targets.length);
     if (target) return offerWakeChoice(prompt, [String(target)], active,
       (_index, valid) => runWakeCommand({ select: target }, valid, false, '', false, true));
+  }
+  // The speech-error funnel (voice-funnel.ts): a mishearing of a command word ("ai chet") is repaired before any
+  // Understanding provider sees it. Outside a follow-up window a sure match runs like a grammar match; in one (chatter
+  // is likely) it is only context for Understanding, "ai chet (likely: ai chat)".
+  let likely: string | undefined;
+  if (!command && !failed && !resolved && heard.trim()) {
+    const funnel = funnelTranscript(heard, wakeIntentScreen(prompt).commands);
+    likely = funnel.hint;
+    if (funnel.match && !inFollowUp) {
+      command = funnel.match.command;
+      diag(`Hey Jarvis funnel ${funnel.match.via} -> ${funnel.match.command}`, true, 'wake-word-timing');
+    }
   }
   let understood = false;
   const parsed = command;
@@ -12464,9 +13353,9 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
       && glassesState.items === prompt.page && activeModule === prompt.module && mode === wakeUnderstanding && !wakePauseReason();
     const start = performance.now();
     // A slow provider must not look like a missed command: the transcript and "Understanding…" until it answers.
-    void showWakeCaption(heard, tr('wakeIntentThinking'));
+    void showWakeCaption({ phase: 'understanding', state: tr('wakeIntentThinking'), words: heard });
     try {
-      const verdict = await timeWakeWork('understand', understandVoice(heard, wakeIntentScreen(prompt), understand, inFollowUp, voiceIntentAutoRunScore[mode]));
+      const verdict = await timeWakeWork('understand', understandVoice(heard, wakeIntentScreen(prompt), understand, inFollowUp, voiceIntentAutoRunScore[mode], likely));
       if (!stillCurrent()) return;
       recordUnderstanding(mode, heard, { ranking: verdict.ranking, failure: verdict.kind === 'retry' ? verdict.failure : undefined });
       if (verdict.ranking) intentBadge = badgeFor(verdict.ranking[0].score);
@@ -12487,20 +13376,30 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
     try {
       await prompt.writes;
       if (!active() || prompt.closing || current !== prompt.owner) return;
+      if (command === 'powerLevel' || command === 'maximumPowerLevel') {
+        await closeWakePrompt(prompt, true);
+        return await startPowerLevelScan(prompt.owner, {
+          force: command === 'maximumPowerLevel',
+          active,
+          announce: label => { void showWakeResult(intentBadge ? '' : heard, withBadge(label)); },
+        });
+      }
       const changed = await wakeDeadline(dispatchWakeCommand(command, prompt, active), 15_000, 'Command page load timed out');
       if (!active() || wakePrompt !== prompt) return;
       if (changed || changed === 0) {
         await closeWakePrompt(prompt, true);
         if (!active()) return false;
-        if (command === 'powerLevel' && prompt.owner.kind === 'text' && prompt.owner.hud
-          && isSingleTileJarvis(prompt.owner) && hudJarvisSupportsPower(hudHome.style().id)
-          && typeof changed === 'number') {
-          void runPowerLevelEasterEgg(prompt.owner, changed);
-          return true;
-        }
         const label = typeof changed === 'string' ? changed : intentBadge ? wakeIntentLabel(command) : wakeCommandLabel(command);
-        void showWakeResult(intentBadge ? '' : heard, withBadge(label));
+        // Phase 3: the HUD shows the result in its panel. Elsewhere a navigation replaces the popup with the new page,
+        // and a command that stays on the page closes it, unless it returns a note to read ("Page 5 (last page)").
+        if (current?.kind === 'text' && current.hud || typeof changed === 'string') void showWakeResult(intentBadge ? '' : heard, withBadge(label));
+        else {
+          wakeLastResult = undefined;
+          void clearWakeCaption();
+        }
         if (command === 'stop' && parsed !== 'stop') wakeWord.interrupt();
+        // Learn from use: a command that followed a miss within 10 s names what the miss meant.
+        if (typeof command === 'string' && command !== 'stop') mishearings.resolved(command, 'voice', heard);
         return true;
       }
       failed = true;
@@ -12520,6 +13419,7 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
   if (activeModule !== prompt.module) { selectModule(prompt.module); cancelModuleSwitch(); }
   // In the follow-up window, unrecognised nearby speech never flashes "Not a navigation command" and never closes
   // targets; a sentence Understanding read and rejected does.
+  if (heard.trim() && !failed && !resolved) mishearings.miss(heard);
   if (inFollowUp && !failed) {
     if (understood) void showWakeResult('', tr('wakeNotNavigation'));
     else showWakeFollowChatter();
@@ -12613,7 +13513,8 @@ async function waitForWakeChange(changed: () => boolean, ms: number) {
   return changed();
 }
 
-async function dispatchWakeCommand(command: WakeCommand, prompt: NonNullable<typeof wakePrompt>, active: () => boolean): Promise<boolean | string | number> {
+async function dispatchWakeCommand(command: Exclude<WakeCommand, 'powerLevel' | 'maximumPowerLevel'>, prompt: NonNullable<typeof wakePrompt>,
+  active: () => boolean): Promise<boolean | string | number> {
   const s = prompt.owner;
   const changed = () => current !== s || glassesState.items !== prompt.page;
   const remount = async () => {
@@ -12625,6 +13526,8 @@ async function dispatchWakeCommand(command: WakeCommand, prompt: NonNullable<typ
       return true;
     }
     if ('page' in command) return jumpWakePage(s, command.page, active);
+    if ('answer' in command) return runJarvisAnswer(command.answer, s, active);
+    if ('askAi' in command) return runAskAiByVoice(command.askAi, s);
     if (s.kind !== 'text' || !(s.reader instanceof DocReader) || !s.reader.real || !s.reader.structure) return false;
     const offset = goToOffset(String(command.percent), s.text.length, []);
     if (offset === null) return false;
@@ -12635,12 +13538,6 @@ async function dispatchWakeCommand(command: WakeCommand, prompt: NonNullable<typ
     case 'stop': return true;
     // runWakeCommand answers a repeated wake word before dispatch; nothing changes on the page.
     case 'ack': return false;
-    case 'powerLevel': {
-      const value = randomPowerLevel();
-      if (s.kind === 'text' && s.hud && (isSingleTileJarvis(s) || isTwoBandHud(s))) return value;
-      const formatted = value.toLocaleString('en-US');
-      return value >= POWER_LEVEL_OVERLOAD ? `POWER LEVEL ${formatted} · OVERLOAD` : `POWER LEVEL ${formatted}`;
-    }
     case 'hud': await showHud(); return true;
     case 'next': case 'previous': {
       const step = command === 'next' ? 1 : -1;
@@ -12697,6 +13594,263 @@ async function dispatchWakeCommand(command: WakeCommand, prompt: NonNullable<typ
   }
 }
 
+// ---- Hey Jarvis personal answers (Eugene, 2026-12-18: "Yes add", NO AI and NO tokens; app/src/jarvis-answers.ts) ----
+// Each answer reads data the app already reads (the usage dials' /api/usage, the Messaging and Email modules, the email
+// search) and shows fixed-wording rows on a Jarvis answer page: row 0 'JARVIS · <answer>', the rows in the list font,
+// swipe pages, a tap (or the number key, or "number N" while Jarvis listens) opens the chat or email, double tap returns
+// to the page Jarvis was called from. Nothing is sent to a model; reading a chat here does not mark it read.
+const JARVIS_ANSWER_READ_MS = 10_000;
+const jarvisRead = <T,>(work: Promise<T>, what: string) => wakeDeadline(work, JARVIS_ANSWER_READ_MS, `${what} timed out`);
+
+async function runJarvisAnswer(answer: JarvisAnswer, owner: Screen, active: () => boolean): Promise<boolean> {
+  // The popup says Jarvis is reading while the data comes in (a list read can take a second or two).
+  void showWakeCaption({ phase: 'understanding', state: tr('jarvisLooking') });
+  let view: AnswerView;
+  try { view = await jarvisAnswerView(answer, owner); }
+  catch (error) {
+    diag(`Hey Jarvis answer ${answer.kind}: ${(error as Error).message}`, true, 'wake-word');
+    return false;
+  }
+  if (!active() || current !== owner) return false;
+  await showJarvisAnswer(owner, view);
+  return current !== owner;
+}
+
+function jarvisAnswerView(answer: JarvisAnswer, owner: Screen): Promise<AnswerView> {
+  switch (answer.kind) {
+    case 'usage': return jarvisUsageView(answer);
+    case 'catchUp': return jarvisCatchUpView();
+    case 'mailFrom': return jarvisMailFromView(answer, owner);
+    case 'latestFrom': return jarvisLatestView(answer, owner);
+  }
+}
+
+// Usage: a fresh read through the PC bridge; without the bridge (or when the read fails) the last read of this app
+// session, marked 'Saved <time> · PC not connected'; with neither, 'Usage needs the PC bridge'.
+async function jarvisUsageView(answer: Extract<JarvisAnswer, { kind: 'usage' }>): Promise<AnswerView> {
+  let usage: Usage | undefined;
+  let saved: string | undefined;
+  if (hudBridgeUp || demoConnection) {
+    try { usage = await jarvisRead(readUsage(), 'Usage'); }
+    catch (error) { diag(`Hey Jarvis usage: ${(error as Error).message}`); }
+  }
+  if (!usage && lastUsage) { usage = lastUsage.usage; saved = chatTime(lastUsage.at); }
+  return usageAnswer(answer, usage, limit => formatReset(limit, usageResetMode), saved);
+}
+
+// The newest message's text of an unread chat for its catch-up row (the HUD's own read and cache, hudMessages).
+async function jarvisChatPreview(item: ChatItem): Promise<string> {
+  if (item.last) return item.last;
+  const kept = hudMessageCache.get(item.id);
+  if (kept && kept.date === item.date) return kept.message.text;
+  const conversation = await activeChatApi().messages(item.id).catch(() => null);
+  const last = conversation?.messages.filter(message => !message.own).at(-1);
+  return last ? last.text || last.voice?.transcript || (last.media ? `[${last.media.toLowerCase()}]` : '') : '';
+}
+
+async function jarvisUnreadChats(): Promise<CatchUpChats> {
+  if (!chat || !modules.includes('chat')) return 'off';
+  try {
+    const page = await jarvisRead(chat.list(0, 15, true), 'Messaging');
+    const unread = page.items.filter(item => item.unread).sort((a, b) => b.date - a.date).slice(0, CATCH_UP_ITEMS);
+    const items = await Promise.all(unread.map(async item => ({ chat: item, preview: await jarvisChatPreview(item), time: chatTime(item.date) })));
+    return { unread: Math.max(page.unread ?? 0, unread.length), items };
+  } catch (error) {
+    diag(`Hey Jarvis catch up, Messaging: ${(error as Error).message}`);
+    return 'failed';
+  }
+}
+
+async function jarvisUnreadMail(): Promise<CatchUpMail> {
+  if (!mail || !modules.includes('email')) return 'off';
+  try {
+    const page = await jarvisRead(mail.list(0, 9), 'Email');
+    const items = page.items.filter(thread => thread.unread).sort((a, b) => b.date - a.date).slice(0, CATCH_UP_ITEMS)
+      .map(thread => ({ thread, time: chatTime(thread.date) }));
+    // Chesly: the unread thread count of its own read (a list page counts only the threads on it; 2026-12-18 fix).
+    const count = cheslyMailActive() ? await chesly.hud.mailUnread().catch(() => null) : page.unread;
+    return { unread: Math.max(typeof count === 'number' ? count : 0, items.length), items };
+  } catch (error) {
+    diag(`Hey Jarvis catch up, Email: ${(error as Error).message}`);
+    return 'failed';
+  }
+}
+
+async function jarvisCatchUpView(): Promise<AnswerView> {
+  const [chats, mails] = await Promise.all([jarvisUnreadChats(), jarvisUnreadMail()]);
+  return catchUpAnswer(chats, mails);
+}
+
+// Email from <name>: the senders of the newest Inbox threads (two pages) and of an email search for the spoken name,
+// matched by name like the Messaging search (sound-alike names, spelled letters); several close senders make a numbered
+// choice. The answer is the sender's newest threads, at most MAIL_FROM_ITEMS.
+async function jarvisMailFromView(answer: Extract<JarvisAnswer, { kind: 'mailFrom' }>, owner: Screen): Promise<AnswerView> {
+  const shown = displayName(answer.name);
+  if (!mail || !modules.includes('email')) return { title: tr('jarvisMailFromTitle', shown), rows: [{ text: tr('jarvisMailOff') }] };
+  // The email search (Ctrl+F's). A source without one (an older bridge) leaves the Inbox senders only.
+  const searchMail = cheslyMailActive() ? chesly.mail.search : api.search?.mail;
+  const search = async (q: string): Promise<MailThread[]> => {
+    if (!searchMail) return [];
+    try { return (await jarvisRead(searchMail(mail.currentMailbox(), q, 0, 20), 'Email search')).items; }
+    catch (error) { diag(`Hey Jarvis email from: ${(error as Error).message}`); return []; }
+  };
+  const recent = async () => {
+    const first = await jarvisRead(mail.list(0, 9), 'Email');
+    return first.hasMore ? [...first.items, ...(await jarvisRead(mail.list(1, 9), 'Email')).items] : first.items;
+  };
+  const [hits, inbox] = await Promise.all([search(answer.name), recent().catch(() => [] as MailThread[])]);
+  const outcome = matchName(answer.name, answer.spelled, sendersOf([...hits, ...inbox]), sender => sender.name);
+  if (outcome.kind === 'none') return mailFromAnswer(shown, []);
+  const senderView = async (sender: ReturnType<typeof sendersOf>[number]) => {
+    // A sender found under another spelling ("Veronica" heard, "Veronika" in the Inbox): search the sender's own name too.
+    const more = sender.name.toLowerCase() === answer.name.toLowerCase() ? [] : await search(sender.name);
+    const own = sendersOf([...sender.threads, ...more]).find(other => other.key === sender.key)?.threads ?? sender.threads;
+    return mailFromAnswer(sender.name, own.slice(0, MAIL_FROM_ITEMS).map(thread => ({ thread, time: chatTime(thread.date) })));
+  };
+  if (outcome.kind === 'one') return senderView(outcome.item);
+  return choiceAnswer(tr('jarvisMailFromTitle', shown), outcome.choices, outcome.extra, sender => sender.name,
+    async sender => showJarvisAnswer(owner, await senderView(sender)));
+}
+
+// Latest from <name>: the chat the name means in the Messaging list (the search pool: 400 chats, 30 s), then its newest
+// message, who and when. Reading the messages does not mark the chat read; opening it from the answer does.
+async function jarvisLatestView(answer: Extract<JarvisAnswer, { kind: 'latestFrom' }>, owner: Screen): Promise<AnswerView> {
+  const shown = displayName(answer.name);
+  if (!chat || !modules.includes('chat')) return { title: tr('jarvisLatestTitle', shown), rows: [{ text: tr('jarvisChatsOff') }] };
+  const pool = await jarvisRead(loadChatPool(), 'Messaging');
+  const outcome = matchName(answer.name, answer.spelled, pool.chats, item => item.title);
+  if (outcome.kind === 'none') return { title: tr('jarvisLatestTitle', shown), rows: [{ text: tr('chatSearchNone', shown) }] };
+  const latest = async (item: ChatItem) => {
+    const conversation = await jarvisRead(activeChatApi().messages(item.id), 'Messaging');
+    return latestAnswer(item, conversation.messages, date => chatTime(date));
+  };
+  if (outcome.kind === 'one') return latest(outcome.item);
+  return choiceAnswer(tr('jarvisLatestTitle', shown), outcome.choices, outcome.extra, item => item.title,
+    async item => showJarvisAnswer(owner, await latest(item)));
+}
+
+// The width an answer row's text may use, and its measure, in the list font (native text: the body's title width and
+// its 60-byte cut, session-list.ts menuTitle; a pixel font: the module rows' title column).
+function jarvisAnswerMetrics() {
+  if (listText !== 'native') {
+    const L = fineListLayout(listText);
+    const measure = fineMeasure(listText);
+    // Row 0 left of the Jarvis standby slot while Hey Jarvis is on (wakePixelButton), else the whole row.
+    return { maxPx: L.right - L.titleX, measure, gap: L.space * 2, headPx: wakeHomeOn() ? 162 - L.titleX : L.right - L.titleX };
+  }
+  const bytes = (text: string) => new TextEncoder().encode(text).length;
+  const measure = (text: string) => bytes(text) > 56 ? Number.POSITIVE_INFINITY : glassWidth(` ${text}`);
+  return { maxPx: MENU_LEFT.width - 4, measure, gap: 8,
+    headPx: wakeHomeOn() ? WAKE_LIST_HOME.xPosition - MENU_HEAD.xPosition - 6 : MENU_HEAD.width - 6 };
+}
+
+// The answer page. page: the page to show (swipes turn pages, as on every list).
+async function showJarvisAnswer(owner: Screen, view: AnswerView, page = 0): Promise<void> {
+  const { maxPx, measure, gap, headPx } = jarvisAnswerMetrics();
+  // Row 0 is 'JARVIS · <title>' where it fits (beside the Jarvis standby slot it often does not: "Latest from Veronika
+  // Kern"); otherwise row 0 says JARVIS and the title is the first row, so the name is never cut.
+  const full = answerHead(view.title, Number.POSITIVE_INFINITY, measure);
+  const headFits = measure(full) <= headPx;
+  const lines = layoutAnswer(headFits ? view : { ...view, rows: [{ text: view.title, heading: true }, ...view.rows] }, maxPx, measure, gap);
+  const pages = answerPages(lines, Math.max(2, listRows() - 1));
+  const at = Math.max(0, Math.min(page, pages.length - 1));
+  const shown: AnswerLine[] = pages[at];
+  const head = headFits ? full : 'JARVIS';
+  const columns: SessionColumns[] = shown.map(line => ({ marker: line.marker ?? '', title: line.text, right: line.right, preserveSuffix: false }));
+  const headings = [0, ...shown.flatMap((line, i) => line.heading ? [i + 1] : [])];
+  const first = shown.findIndex(line => !line.heading);
+  // The items a number picks: each row's open target once, in the answer's order (a choice's number is its own).
+  const opens: AnswerOpen[] = [];
+  for (const line of lines) if (line.open && !opens.includes(line.open)) opens.push(line.open);
+  const open = (target: AnswerOpen | undefined) => target ? openJarvisAnswerItem(owner, view, at, target) : undefined;
+  const screen: SessionMenuScreen = { kind: 'list', title: ' ', pickHead: head, items: [head, ...columns.map(compactRow)], columns, headings,
+    selected: first < 0 ? -1 : first + 1, paintedSelection: first < 0 ? -1 : first + 1,
+    count: pages.length > 1 ? `${at + 1}/${pages.length}` : '',
+    onBack: () => { void leaveJarvisAnswer(owner); },
+    onPick: i => { void open(shown[i - 1]?.open); },
+    numberPick: n => open(opens[n - 1]),
+    onPreviousPage: at > 0 ? () => showJarvisAnswer(owner, view, at - 1) : undefined,
+    onNextPage: at + 1 < pages.length ? () => showJarvisAnswer(owner, view, at + 1) : undefined };
+  await show(screen);
+}
+
+// Back from an answer: the page Jarvis was called from (the HUD restarts its feed).
+async function leaveJarvisAnswer(owner: Screen) {
+  if (owner.kind === 'text' && owner.hud) { await showHud(); return; }
+  await show(owner, false, true);
+}
+
+function openJarvisAnswerItem(owner: Screen, view: AnswerView, page: number, target: AnswerOpen): unknown {
+  const back = () => { void showJarvisAnswer(owner, view, page); };
+  if ('chat' in target) return openChat(target.chat, back);
+  if ('mail' in target) return openMail(target.mail, back);
+  if ('usage' in target) {
+    // The Usage page reads the bridge; without it the answer already shows what the app has.
+    if (!hudBridgeUp && !demoConnection) return;
+    enterPage('usage', back);
+    return usage();
+  }
+  return target.run();
+}
+
+// ---- "Hey Jarvis, ask AI" (Eugene approved 2026-12-18; app/src/jarvis-ask-ai.ts) ----
+// Ask AI is offered where the long-press menu offers it: a chat, email or Reader document page (aiSource), with the AI
+// Chat module on and the PC bridge reachable or the phone's own AI set up. Anywhere else Jarvis says so.
+// Uses the reader's existing Ask AI path (askAi, startDefaultAiChat): the ask-ai worker's openAskAi({ context, prompt })
+// was not on main when this was written (2026-12-18).
+const ASK_AI_CANCEL_MS = 3000;
+function askAiOffered(s: Screen): s is TextScreen {
+  return s.kind === 'text' && !!aiSource(s) && modules.includes('ai') && (!bridgeAway || phoneAiAvailable());
+}
+
+async function runAskAiByVoice(ask: AskAiCommand, s: Screen): Promise<boolean | string> {
+  if (!askAiOffered(s)) return tr('wakeAskAiUnavailable');
+  // "ask AI": the screen's Ask AI as the long-press menu opens it (a new chat, or New and Continue).
+  if (!ask.prompt) {
+    await askAi(s);
+    return current !== s;
+  }
+  await confirmAskAiPrompt(s, ask.prompt);
+  return current !== s;
+}
+
+// "ask AI <words>": the prompt on a Jarvis page for ASK_AI_CANCEL_MS, then sent in a new Ask AI chat about this screen.
+// Decision (2026-12-18): a cancel window rather than a confirm tap, as the coordinator's brief offered; the words were
+// said on purpose after a fixed prefix, so the common case needs no second step. Send now skips the wait; Cancel, a
+// double tap or "Hey Jarvis, cancel" stop it and return to the page. Leaving the page in any other way stops it too.
+async function confirmAskAiPrompt(owner: TextScreen, prompt: string) {
+  const source = aiSource(owner);
+  if (!source) return;
+  const reply = replyTarget;
+  const back = () => { selectThread(null); setReplyTarget(reply); void show(owner); };
+  let settled = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const send = async () => {
+    if (settled) return;
+    settled = true;
+    clearTimeout(timer);
+    if (phoneAiAvailable()) {
+      const copy = source.item.kind === 'reader' ? await (await openOffline())?.getDoc(source.item.id) : null;
+      source.phoneText = copy?.text || owner.conversationText || owner.text;
+    }
+    await startDefaultAiChat(back, source, back, prompt);
+  };
+  const cancel = () => {
+    if (settled) return;
+    settled = true;
+    clearTimeout(timer);
+    void show(owner, false, true);
+  };
+  await showJarvisAnswer(owner, { title: tr('jarvisAskAiTitle'), rows: [
+    { text: `“${prompt}”`, heading: true, maxLines: 6 },
+    { text: tr('jarvisAskAiSending', ASK_AI_CANCEL_MS / 1000), heading: true },
+    { text: tr('jarvisAskAiSendNow'), open: { run: send } },
+    { text: tr('jarvisAskAiCancel'), open: { run: cancel } },
+  ] });
+  const page = current;
+  timer = setTimeout(() => { if (current === page) void send().catch(error => diag((error as Error).message)); else settled = true; }, ASK_AI_CANCEL_MS);
+}
+
 function resetGlassHold() {
   // Drop a pending or active Space hold with the glasses hold (no leftover recording / timer).
   if (spaceDown) {
@@ -12715,7 +13869,8 @@ function resetGlassHold() {
 const voiceReview = () => tr('voiceReview');
 const voiceReturn = () => tr('voiceReturn');
 
-type VoiceTarget = { thread: Thread } | { search: (text: string) => Promise<void>; readerInput?: boolean } |
+// search(text, live): live() turns false when the user backs out (double tap) while the words are being transcribed or searched.
+type VoiceTarget = { thread: Thread } | { search: (text: string, live: () => boolean) => Promise<void>; readerInput?: boolean } |
   { reply: (text: string) => Promise<boolean>; onResult: (sent: boolean) => void };
 async function record(target: VoiceTarget, hold = false) {
   if ((hold && !holding) || recording !== null || cancelCapture || voiceClosing) return;
@@ -12734,7 +13889,7 @@ async function recordVoice(target: VoiceTarget, hold: boolean) {
   const background = current;
   const search = 'search' in target ? target.search : undefined;
   const voiceListening = () => hold ? tr(search ? 'voiceSearchListening' : 'voiceListening') : tr('recordingHint').split('\n')[0];
-  if (search ? background?.kind !== 'list' || !(background.mailPicker || ('readerInput' in target && target.readerInput && background.textPicker))
+  if (search ? background?.kind !== 'list' || !(background.mailPicker || background.chatSearch || ('readerInput' in target && target.readerInput && background.textPicker))
     : background?.kind !== 'text' || !background.reader) return;
   if (!background) return;
   const phoneId = 'thread' in target && isAiHandle(target.thread.handle) && isPhoneAi(target.thread.handle.slice(3))
@@ -12862,7 +14017,10 @@ async function recordVoice(target: VoiceTarget, hold: boolean) {
     } finally { sending = false; }
   };
   const stop = async (finish: boolean) => {
-    if (stopped) return;
+    // Root cause of "back goes too far" (2026-12-18): a double tap between the release (stopped) and the 'transcribing'
+    // page (which brings the back handler) used to return here and do nothing, so the dictation finished and its result
+    // replaced the list. Back after the release now cancels the dictation too.
+    if (stopped) { if (!finish && !cancelled) back(); return; }
     if (!finish) { back(); return; }
     stopped = true;
     cleanup();
@@ -12886,7 +14044,7 @@ async function recordVoice(target: VoiceTarget, hold: boolean) {
       if (!text) {
         await voiceShow(tr('notHeard'), voiceReturn(), { onClick: () => { void closeVoice(); }, onBack: () => { void closeVoice(); } });
       } else if (search) {
-        if (current === voiceScreen) await search(text);
+        if (current === voiceScreen) await search(text, () => !cancelled);
         overlayActive = false;
       } else {
         cancelCapture = cancel;
@@ -12970,7 +14128,7 @@ function usagePage(u: Usage, mode: ResetMode): UsagePage {
 function usage() {
   const leave = () => { void leavePage('usage', home); };
   return guard(tr('usageTitle'), async () => {
-    const u = await api.usage();
+    const u = await readUsage();
     let writing = false;
     const screen: Extract<Screen, { kind: 'text' }> = { kind: 'text', title: tr('usageTitle'), text: '',
       fine: smallFont, usagePage: usagePage(u, usageResetMode), onBack: leave,
@@ -13266,6 +14424,13 @@ function onEvent(e: EvenHubEvent, fromGlasses = true) {
   const type = ev?.eventType ?? OsEventTypeList.CLICK_EVENT;
   const physicalInput = !!e.menuItemClickEvent || (!!ev && (
     type <= OsEventTypeList.DOUBLE_CLICK_EVENT || type === OsEventTypeList.LONG_PRESS_EVENT || type === OsEventTypeList.LONG_PRESS_RELEASE_EVENT));
+  if (fromGlasses && !e.audioEvent && physicalInput && powerExplosion.active()) {
+    if ([e.sysEvent, e.textEvent, e.listEvent].some(event => event?.eventType === OsEventTypeList.DOUBLE_CLICK_EVENT)) {
+      powerExplosionLog('Power level explosion: cancelled by double-click');
+      void powerExplosion.cancel();
+    }
+    return;
+  }
   if (fromGlasses && !e.audioEvent && physicalInput && screenTimeout.consumeInput()) return;
   if (headMotionSession) {
     if (systemType === OsEventTypeList.SYSTEM_EXIT_EVENT || systemType === OsEventTypeList.ABNORMAL_EXIT_EVENT
@@ -13289,6 +14454,7 @@ function onEvent(e: EvenHubEvent, fromGlasses = true) {
     }
   }
   if (systemType === OsEventTypeList.SYSTEM_EXIT_EVENT || systemType === OsEventTypeList.ABNORMAL_EXIT_EVENT) {
+    void powerExplosion.cancel(false);
     screenTimeout.stop();
     wakeForegroundRevision++;
     setWakeGlassesForeground('exited', systemType === OsEventTypeList.SYSTEM_EXIT_EVENT ? 'SYSTEM_EXIT' : 'ABNORMAL_EXIT');
@@ -13309,6 +14475,8 @@ function onEvent(e: EvenHubEvent, fromGlasses = true) {
     return;
   }
   if (systemType === OsEventTypeList.FOREGROUND_EXIT_EVENT) {
+    // Another app takes the glasses: end the sequence; FOREGROUND_ENTER repaints the page as usual.
+    void powerExplosion.cancel(false);
     wakeForegroundRevision++;
     if (wakeGlassesForeground !== 'exited') setWakeGlassesForeground('background', 'FOREGROUND_EXIT');
     wakeHoldPending = false;
@@ -13401,6 +14569,15 @@ function onEvent(e: EvenHubEvent, fromGlasses = true) {
     return;
   }
   if (prompt?.owner === s && !prompt.closing) {
+    if (!prompt.dispatching && prompt.actionHint && wakeCaption?.popup?.view.phase === 'awake') {
+      if (type === OsEventTypeList.CLICK_EVENT) pickWakeTarget(prompt, prompt.ringTarget ?? 0);
+      if (type === OsEventTypeList.SCROLL_TOP_EVENT || type === OsEventTypeList.SCROLL_BOTTOM_EVENT) {
+        const step = type === OsEventTypeList.SCROLL_TOP_EVENT ? -1 : 1;
+        const count = prompt.targets.length;
+        prompt.ringTarget = ((prompt.ringTarget ?? 0) + step + count) % count;
+        void showWakeCaption({ phase: 'awake', state: tr('wakeSpeak') });
+      }
+    }
     if (type === OsEventTypeList.DOUBLE_CLICK_EVENT) {
       if (prompt.dispatching) cancelModuleSwitch();
       wakeWord.interrupt();
@@ -13531,6 +14708,12 @@ function onEvent(e: EvenHubEvent, fromGlasses = true) {
 async function pickGlassListRow(screen: SessionMenuScreen, index: number) {
   if (current !== screen || !listRowSelectable(screen, index)) return;
   if (screen.module && index === 0) { openStrip(screen); return; }
+  // An active search: a tap on its row offers the two targets, the search box and Clear.
+  if (index === 1 && screen.chatSearch && screen.module === 'chat' && chatSearchActive() && !chatSearch!.typing && !modulePending) {
+    screen.chatSearchChoice = 'search';
+    paintReaderTabStrip(screen);
+    return;
+  }
   const tabs = index === 1 && listReaderTabs(screen);
   if (tabs && !modulePending) {
     screen.readerTabChoice = selectedReaderTab(tabs, readerTab);
@@ -13922,6 +15105,7 @@ function updateGlassesStatus(status: DeviceStatus) {
   }
   const wasAway = glassesAway();
   glassesStatus = next;
+  hudHome.feed.syncLive();
   reconcileWakeWord();
   renderGlassesStatus();
   diag(`Glasses status: ${next.connectType}, battery=${next.batteryLevel ?? '?'}, worn=${next.isWearing ?? '?'}, in case=${next.isInCase ?? '?'}`, true);
@@ -13967,12 +15151,113 @@ const pairingStore: PairingStore = {
   get: key => bridge.getLocalStorage(key),
   set: (key, value) => bridge.setLocalStorage(key, value),
 };
+const powerLevelSecret = createPowerLevelSecret(pairingStore, randomPowerLevel);
+async function nextPowerLevelReading(force = false) {
+  try {
+    return await powerLevelSecret.nextReading(force);
+  } catch (error) {
+    diag((error as Error).message, true, 'power-level');
+    return force ? POWER_LEVEL_MAX : randomPowerLevel();
+  }
+}
 const phoneAi = new PhoneAi({ get: key => bridge.getLocalStorage(key), set: (key, value) => bridge.setLocalStorage(key, value) });
+let bridgeHasChat = false;
+let bridgeHasMail = false;
+let cheslyEventTimer: ReturnType<typeof setTimeout> | undefined;
+const chesly = new CheslyClient({
+  prefs: pairingStore,
+  onStatus: () => { phone?.render(); },
+  onEvent: event => onCheslyEvent(event),
+});
+const cheslyChatActive = () => !demoConnection && chesly.hasKey &&
+  (chesly.chatSource === 'chesly' || (chesly.chatSource === 'auto' && (!hudBridgeUp || !bridgeHasChat)));
+const cheslyMailActive = () => !demoConnection && chesly.hasKey &&
+  (chesly.mailSource === 'chesly' || (chesly.mailSource === 'auto' && (!hudBridgeUp || !bridgeHasMail)));
+const activeChatApi = (): ChatApi => cheslyChatActive() ? { ...chesly.chat, imageWithoutReadout: true } : api.chat;
+const activeMailApi = (): MailApi => cheslyMailActive() ? { ...chesly.mail, imageWithoutReadout: true } : api.mail;
+const activeChatSend = (chatId: string, text: string) => cheslyChatActive() ? chesly.chat.send(chatId, text) : api.chat.send(chatId, text);
+const activeChatRead = (chatId: string) => cheslyChatActive() ? chesly.chat.read(chatId) : api.chat.read(chatId);
+const withCheslyModules = (offered: GlassModule[]): GlassModule[] => {
+  if (demoConnection || !chesly.hasKey) return offered;
+  const set = new Set<GlassModule>(offered);
+  if (cheslyChatActive()) set.add('chat');
+  if (cheslyMailActive()) set.add('email');
+  return offeredModules([...set], set.has('coding'));
+};
+function syncCheslyStream() {
+  if (!demoConnection && (cheslyChatActive() || cheslyMailActive())) {
+    if (typeof document === 'undefined' || document.visibilityState !== 'hidden') chesly.startStream();
+  } else {
+    chesly.stopStream();
+  }
+}
+function onCheslyEvent(event: CheslyEvent) {
+  if (demoConnection) return;
+  const chatObj = event.data?.chat as { id?: string; network?: string } | undefined;
+  const isEmailEvt = chatObj?.network === 'email';
+  moduleCache.delete(isEmailEvt ? 'email' : 'chat');
+  // A new message while a search is active: the 30 s search pool would hide it.
+  if (!isEmailEvt) chatPool = null;
+  if (isEmailEvt) hudHome.feed.forget('mail');
+  else hudHome.feed.forget('messages');
+  clearTimeout(cheslyEventTimer);
+  cheslyEventTimer = setTimeout(() => {
+    if (current?.kind === 'text' && current.hud) {
+      void hudHome.feed.tick();
+      return;
+    }
+    if (current?.kind === 'list' && current.module === 'chat' && cheslyChatActive() && !current.paging) {
+      void chatHome(positions.chat.page, undefined, current);
+    } else if (current?.kind === 'list' && current.module === 'email' && cheslyMailActive() && !current.paging) {
+      void mailHome(positions.email.page, undefined, current);
+    } else if (current?.kind === 'text' && current.reader instanceof ChatReader && cheslyChatActive()) {
+      const targetChatId = chatObj?.id || (typeof event.data?.chat_id === 'string' ? event.data.chat_id : '');
+      if (targetChatId && current.reader.chat.id === targetChatId) {
+        void current.reader.load().then(() => { if (current?.kind === 'text') void repaintChat(current); }).catch(() => {});
+      }
+    }
+  }, 350);
+}
+async function applyCheslyChange() {
+  const base = hudBridgeUp
+    ? withPhoneAiModule(phoneMarketsModules(offeredModules([
+      ...(bridgeHasChat ? ['chat'] : []),
+      ...(bridgeHasMail ? ['email'] : []),
+      ...modules.filter(m => m !== 'chat' && m !== 'email'),
+    ]), !demoConnection), bridgeAiAvailable)
+    : awayModules();
+  modules = withCheslyModules(base);
+  if (cheslyChatActive()) searchModules.add('chat');
+  if (cheslyMailActive()) searchModules.add('email');
+  chat?.setSortOffered(cheslyChatActive() ? true : chatSortBridge);
+  mail?.resetCatalog();
+  // A new chat source (bridge, Chesly): the search pool of the old one is wrong; the query itself stays.
+  chatPool = null;
+  moduleCache.delete('chat');
+  moduleCache.delete('email');
+  positions.chat.page = 0;
+  positions.email.page = 0;
+  hudHome.feed.forget('messages');
+  hudHome.feed.forget('mail');
+  syncCheslyStream();
+  if (!modules.includes(activeModule)) {
+    activeModule = modules[0] ?? 'reader';
+  }
+  phone?.refreshChesly?.();
+  if (current?.kind === 'list' && current.module === 'chat' && modules.includes('chat')) {
+    void chatHome(0);
+  } else if (current?.kind === 'list' && current.module === 'email' && modules.includes('email')) {
+    void mailHome(0);
+  } else if (current?.kind === 'text' && current.hud) {
+    void hudHome.feed.tick();
+  }
+}
 const phoneAiSendOptions = () => ({
   bridgeReachable: aiConnection === 'connected' && aiCalendarOffered,
   calendarContext: (zone: string) => api.ai.calendarContext(zone),
+  mailContext: !demoConnection && chesly.hasKey ? (question: string) => chesly.aiContext(question) : undefined,
 });
-const aiDesk = deskAi(api.ai, phoneAi, () => aiConnection, () => aiCalendarOffered);
+const aiDesk = deskAi(api.ai, phoneAi, () => aiConnection, () => aiCalendarOffered, () => !demoConnection && chesly.hasKey);
 const realPrefs = preferenceStore(pairingStore, false);
 const demoPrefs = preferenceStore(pairingStore, true);
 let prefs = realPrefs;
@@ -13981,12 +15266,21 @@ let demoBusy = false;
 const glassesState = emptyMirror();
 const screenTimeout = createScreenTimeout(glassesState, () => strip?.changed(), error => diag(String(error)));
 let strip: ReturnType<typeof createGlassesStrip> | undefined;
+// Phone extras (2026-12-16, phone-extras.ts): private phone-side features, switched by the licence; told when a power
+// level starts, reads, ends. None in a public build.
+// The frame pace the glasses' run uses on the active HUD style (the two-band styles' bands, else the single tile's Jarvis).
+function powerRunFrameMs(): number {
+  const id = hudHome.style().id;
+  return privateHudStyle(id)?.bands?.frameMs ?? hudJarvisFrameMs(id);
+}
+let phoneExtras: PhoneExtras | null = null;
+let phoneExplosionScene: ReturnType<typeof explosionScene> | null = null;
 // Phone-only choices the phone page reads synchronously (loaded once at start).
 // 'phone-closed' (2026-12-01): the collapsible module-page cards closed on this phone.
 // 'phone-open' (2026-12-03): the closed-by-default cards (Filters, Mailbox, Add to Reader) opened on this phone.
 // 'phone-settings-open' (2026-12-07): the Settings cards and Reader parts opened on this phone (all start folded).
 // 'phone-share-footer' (2026-12-01): the HUD Desk line on shared documents (share.ts; 'off' leaves it off).
-const PHONE_PREF_KEYS = ['phone-ai-open', 'phone-closed', 'phone-open', 'phone-settings-open', SHARE_FOOTER_KEY] as const;
+const PHONE_PREF_KEYS = ['phone-ai-open', 'phone-closed', 'phone-open', 'phone-settings-open', SHARE_FOOTER_KEY, COMPANY_SHARE_FORMAT_KEY] as const;
 const phonePrefs = new Map<string, string>();
 let demoNote: 'demoKept' | 'demoNoSlot' | null = null;
 
@@ -14014,6 +15308,25 @@ function showNoPcTest() {
   layoutHeader();
 }
 
+// Not while Demo mode is on: its preferences live in the 'demo:' namespace and the real sources must not change.
+async function applyNoPcProfile(on: boolean) {
+  try {
+    if (isDemoCode(await pairingStore.get('code'))) return;
+    if (on) await enterNoPcProfile(pairingStore);
+    else await leaveNoPcProfile(pairingStore);
+    // Read the changed sources into memory: Chesly, Markets and the AI Chat default engine.
+    await chesly.load();
+    await deskMarkets.init();
+    aiDefaultEngine = parseAiDefaultEngine(await pairingStore.get(AI_DEFAULT_ENGINE_KEY));
+    refreshAiHomeDefault();
+    // Settings' "Now using" lines follow the new sources.
+    phone?.render();
+    phone?.refreshChesly?.();
+  } catch (e) {
+    diag(tr('noPcProfileFailed', (e as Error).message));
+  }
+}
+
 async function setNoPcTest(toggle: HTMLInputElement) {
   const on = toggle.checked;
   toggle.disabled = true;
@@ -14032,6 +15345,9 @@ async function setNoPcTest(toggle: HTMLInputElement) {
     noPcTest = !on;
     diag((e as Error).message);
   }
+  // The switch is a profile (no-pc-profile.ts): On saves the sources and picks each module's no-PC provider,
+  // Off puts the saved sources back. Done before connect(), which builds the module list from them.
+  if (noPcTest === on) await applyNoPcProfile(on);
   try {
     await connect();
   } finally {
@@ -14079,10 +15395,10 @@ async function pointBridge(pairing: Pairing, typedOrigin: string, revision = con
 async function awayStartModule(): Promise<GlassModule> {
   const saved = await prefs.get('module') as GlassModule;
   if (modules.includes(saved)) return saved;
-  return phoneAiCanOpen() ? 'ai' : deskMarkets.phoneSelected() ? 'markets' : 'reader';
+  return cheslyChatActive() ? 'chat' : phoneAiCanOpen() ? 'ai' : deskMarkets.phoneSelected() ? 'markets' : 'reader';
 }
 
-const awayModules = () => withPhoneAiModule(offeredModules(['reader', 'markets'], false), false);
+const awayModules = () => withCheslyModules(withPhoneAiModule(offeredModules(['reader', 'markets'], false), false));
 
 type ConnectionScreen = 'hud' | 'list' | 'resume';
 
@@ -14127,7 +15443,7 @@ async function connect(reason: 'open' | 'reconnect' = 'reconnect') {
   bridgeAiEngines = [];
   aiDefaultChoice = null;
   lastAiSettingsEngines = [];
-  await phoneAi.load().catch(() => {});
+  await Promise.all([phoneAi.load().catch(() => {}), chesly.load().catch(() => {})]);
   if (!active()) return;
   // In demo mode the form shows the kept pairing, never the word 'demo': Save and reconnect then leaves
   // the demo with it (or with what the user typed instead).
@@ -14177,10 +15493,14 @@ async function connect(reason: 'open' | 'reconnect' = 'reconnect') {
   showNoPcTest();
   const originInput = document.getElementById('bridge-origin') as HTMLInputElement | null;
   if (originInput) originInput.value = typedOrigin;
+  // A saved override stays visible; otherwise the override section stays folded.
+  const addressAdvanced = document.getElementById('conn-address-advanced') as HTMLDetailsElement | null;
+  if (addressAdvanced && typedOrigin) addressAdvanced.open = true;
   const t0 = Date.now();
   setDemo(demoOn);
   demoConnection = demoOn;
   if (demoOn) {
+    chesly.stopStream();
     // Retained: later ephemeral diags (compact-menu fallback, etc.) must not erase the startup line.
     diag(tr('diagOk', 0, tr('viaDemo'), '-', 3, 0, 0, 0, 0), true, 'connection');
     return openSavedOrHome({ state: 'demo' }, screen, undefined, undefined, reason === 'open');
@@ -14220,13 +15540,19 @@ async function connect(reason: 'open' | 'reconnect' = 'reconnect') {
     if (!active()) return;
     diag(tr(noPcTest ? 'connNoPcTest' : 'notPairedDiag'), true, 'connection');
     voiceAvailable = false;
-    hudAgendaOffered = hudCodingMessagesOffered = false;
+    hudAgendaOffered = hudCodingMessagesOffered = hudChangesOffered = false;
     hudHome.feed.reset();
     readerDocs.cloudProxy = undefined;
     applyCapabilities({ chatFeatures: { transcribe: true, translate: true } });
+    bridgeHasChat = false;
+    bridgeHasMail = false;
     marketsBridgeOffered = false;
+    mail = new Mail(await prefs.get(MAIL_LABELS_KEY), await prefs.get(MAIL_ACCOUNTS_KEY), (key, value) => { void saveMailPref(key, value, prefs); }, activeMailApi);
+    chat = new Chat(await prefs.get(CHAT_NETWORKS_KEY), value => enqueueChatPref(prefs, value), await prefs.get(CHAT_SORT_KEY), activeChatApi);
+    chat.setSortOffered(cheslyChatActive());
     modules = awayModules();
     activeModule = await awayStartModule();
+    syncCheslyStream();
     if (!active()) return;
     phone?.connection({ state: 'unpaired', test: noPcTest });
     if (reason === 'open' && screen === 'hud') phone?.showSettingsWithPreview?.();
@@ -14298,8 +15624,14 @@ async function connect(reason: 'open' | 'reconnect' = 'reconnect') {
     wakeReady = false;
     reconcileWakeWord();
     bridgeAiAvailable = false;
+    bridgeHasChat = false;
+    bridgeHasMail = false;
     bridgeAway = true;
+    mail = new Mail(await prefs.get(MAIL_LABELS_KEY), await prefs.get(MAIL_ACCOUNTS_KEY), (key, value) => { void saveMailPref(key, value, prefs); }, activeMailApi);
+    chat = new Chat(await prefs.get(CHAT_NETWORKS_KEY), value => enqueueChatPref(prefs, value), await prefs.get(CHAT_SORT_KEY), activeChatApi);
+    chat.setSortOffered(cheslyChatActive());
     modules = awayModules();
+    syncCheslyStream();
     visited.length = recentPlaces.length = 0;
     visitedAt = -1;
     activeModule = await awayStartModule();
@@ -14322,10 +15654,14 @@ async function openSavedOrHome(connection: Connection, screen: ConnectionScreen,
   wakeJevReady = !demoConnection && wakeReady && capabilities?.wakeJev === true;
   if (wakeJevReady && wakeUnderstanding === 'jev') void updateWakeJevKey();
   wakeFollowUpReady = wakeReady && capabilities?.wakeFollowUp === true;
+  wakeWaitReady = wakeReady && capabilities?.wakeWait === true;
   marketsBridgeOffered = connection.state === 'connected' && capabilities?.modules?.includes('markets') === true;
+  bridgeHasChat = connection.state === 'connected' && capabilities?.modules?.includes('chat') === true;
+  bridgeHasMail = connection.state === 'connected' && capabilities?.modules?.includes('email') === true;
   marketsProviders = capabilities?.markets?.providers ?? [];
-  modules = withPhoneAiModule(phoneMarketsModules(offeredModules(capabilities?.modules), !demoConnection),
-    capabilities?.modules?.includes('ai') === true);
+  hudBridgeUp = connection.state === 'connected';
+  modules = withCheslyModules(withPhoneAiModule(phoneMarketsModules(offeredModules(capabilities?.modules), !demoConnection),
+    capabilities?.modules?.includes('ai') === true));
   applyCapabilities(capabilities);
   // Reading without the PC (2026-12-07): the bridge answered, so the phone copy syncs in the background soon.
   bridgeAway = false;
@@ -14350,17 +15686,20 @@ async function openSavedOrHome(connection: Connection, screen: ConnectionScreen,
   const store = prefs;
   const stored = await store.get('module') as GlassModule;
   activeModule = modules.includes(stored) ? stored : 'coding';
-  mail = new Mail(await store.get(MAIL_LABELS_KEY), await store.get(MAIL_ACCOUNTS_KEY), (key, value) => { void saveMailPref(key, value, store); });
-  chat = new Chat(await store.get(CHAT_NETWORKS_KEY), value => enqueueChatPref(store, value), await store.get(CHAT_SORT_KEY));
-  chat.setSortOffered(chatSortBridge);
+  mail = new Mail(await store.get(MAIL_LABELS_KEY), await store.get(MAIL_ACCOUNTS_KEY), (key, value) => { void saveMailPref(key, value, store); }, activeMailApi);
+  chat = new Chat(await store.get(CHAT_NETWORKS_KEY), value => enqueueChatPref(store, value), await store.get(CHAT_SORT_KEY), activeChatApi);
+  chat.setSortOffered(cheslyChatActive() ? true : chatSortBridge);
+  syncCheslyStream();
   if (modules.includes('email') && !demoConnection) scheduleMailPreload(MAIL_PRELOAD_FIRST_MS);
   chatTranslate = parseChatTranslate(await prefs.get(CHAT_TRANSLATE_KEY));
   if (!active()) return;
   phone?.connection(connection);
   if (coldOpen && screen === 'hud') phone?.showSettingsWithPreview?.();
+  if (coldOpen) await lastPage?.restore(); // after the HUD preview page: the saved place wins
   hudBridgeUp = connection.state === 'connected';
   hudAgendaOffered = capabilities?.hudAgenda === true;
   hudCodingMessagesOffered = capabilities?.hudCodingMessages === true;
+  hudChangesOffered = capabilities?.hudChanges === true;
   hudHome.feed.reset();
   if (screen === 'hud') return showHud();
   if (screen === 'list') return showModule(undefined, true);
@@ -14394,6 +15733,7 @@ function useLang(saved: string | null | undefined) {
   setLang(l);
   setApiLang(l);
   applyPage();
+  phoneExtras?.relabel();
   renderGlassesStatus();
   renderWakeStatus();
   renderWakeJevKey();
@@ -14409,6 +15749,8 @@ function useLang(saved: string | null | undefined) {
   syncPickRows();
   showKeyFocus(); // its aria-label, title and hint are not data-i18n texts
   showKeyAwake(); // Settings > Bluetooth keyboard's status line
+  whatsNew?.render(); // the note's text and the 'listed in English' line
+  helpLinks?.render(); // the Help rows' note line
   theme?.render(); // the Appearance card's "Following your phone: ..." line
   strip?.render(); // its caption and the canvas's description
   phoneHud?.render(); // Settings > HUD home's translated selects and slot labels
@@ -14417,13 +15759,15 @@ function useLang(saved: string | null | undefined) {
 // The page title: the name on its first line, the version under it in small text (D Lens, 2026-12-01).
 // A host without DOM building (the controller tests' stub page) gets the plain heading.
 function showHeading() {
+  const helpVersion = document.getElementById('help-version');
+  if (helpVersion && typeof __APP_VERSION__ === 'string') helpVersion.textContent = `${PHONE_APP_NAME} ${__APP_VERSION__}`;
   const heading = document.getElementById('app-heading');
   if (!heading) return;
-  if (typeof document.createElement !== 'function' || typeof heading.replaceChildren !== 'function') { heading.textContent = sessionHeading(); return; }
+  if (typeof document.createElement !== 'function' || typeof heading.replaceChildren !== 'function') { heading.textContent = `${PHONE_APP_NAME} ${__APP_VERSION__}`; return; }
   const version = document.createElement('span');
   version.className = 'ver';
   version.textContent = __APP_VERSION__;
-  heading.replaceChildren('HUD Desk', version);
+  heading.replaceChildren(PHONE_APP_NAME, version);
 }
 
 // Phone Settings language change: redraw the glasses screen that shows
@@ -14499,6 +15843,9 @@ async function loadPreferences() {
   bootAnimOn = bootAnimEnabled(await prefs.get(BOOT_ANIM_KEY));
   setBatteryLog((await prefs.get(BATTERY_LOG_KEY)) === 'on');
   wakeFollowUpSeconds = parseWakeFollowUp(await prefs.get(WAKE_FOLLOW_UP_KEY));
+  wakeWaitSeconds = parseWakeWait(await prefs.get(WAKE_WAIT_KEY));
+  const wakeWaitSelect = $('wake-wait');
+  if (wakeWaitSelect) wakeWaitSelect.value = String(wakeWaitSeconds);
   const wakeFollowSelect = $('wake-follow-up');
   if (wakeFollowSelect) wakeFollowSelect.value = wakeFollowUpSeconds ? String(wakeFollowUpSeconds) : 'off';
   const wakeSwitch = $('wake-word-enabled');
@@ -14510,7 +15857,7 @@ async function loadPreferences() {
   hudStart = hudStartOn(await prefs.get(HUD_START_KEY));
   hudLicenceResult = null;
   hudLicencePicks = [];
-  if (hasPremiumHudStyles()) {
+  if (usesPremiumLicences()) {
     try {
       const savedLicence = (await prefs.get(HUD_LICENCE_KEY))?.trim() ?? '';
       hudLicencePicks = parseLicencePicks(await prefs.get(HUD_LICENCE_PICKS_KEY));
@@ -14526,12 +15873,15 @@ async function loadPreferences() {
       hudLicenceResult = { ok: false, error: 'unavailable' };
     }
   }
-  hudHome.setUnlockedPremiumStyles(hudLicenceResult?.ok ? hudLicenceResult.unlockedStyles : []);
+  hudHome.setUnlockedPremiumStyles(hudEntitledIds());
+  phoneExtras?.setEntitlements(hudEntitledIds());
   await restoreHudStylePrefs(prefs, hudHome.installedStyles(), {
     setOverridesFor: (id, raw, style) => hudHome.setOverridesFor(id, parseOverrides(raw, style.design, hudHome.hud)),
     setStyle: id => { hudHome.setStyle(id); },
   }, e => diag((e as Error).message), hudHome.styles());
   hudHome.setTextSize(parseHudTextSize(await prefs.get(HUD_TEXT_SIZE_KEY)));
+  hudHome.setNames(parseHudNames(await prefs.get(HUD_NAMES_KEY)));
+  hudHome.setCodeLabel(parseHudCodeLabel(await prefs.get(HUD_CODE_LABEL_KEY)));
   hudHome.setNightMode(parseHudNightMode(await prefs.get(HUD_NIGHT_MODE_KEY)));
   headMotionOn = privateHudStyles.some(style => style.motion) && await prefs.get(HEAD_MOTION_KEY) === 'on';
   syncHeadMotionHud(false);
@@ -14554,11 +15904,22 @@ function setPowerLevelSound(enabled: boolean) {
 }
 
 async function main() {
+  // An in-place link (support, feedback, key sign-ups, premium) leaves the WebView: save the page first (last-page.ts).
+  installExternalUrls(document, () => lastPage?.save());
   // A trusted tap can unlock Web Audio even when it lands outside the Jarvis settings.
   document.addEventListener('click', event => {
     // The switch's change handler sees the new value before deciding whether to unlock.
     if (event.isTrusted && !(event.target as Element | null)?.closest?.('#power-level-sound-row')) void powerLevelSound.unlock();
   }, true);
+  // The phone's audio context is suspended again after the Even app's camera or album UI, a lock or another app
+  // (2026-12-18: "sometimes there is sound, sometimes not"). Resume it at each touch and each return to the page, so a
+  // run from the glasses finds it running. (Where the WebView refuses a resume without a touch, the first touch does it.)
+  for (const type of ['pointerdown', 'touchend', 'keydown']) {
+    document.addEventListener(type, event => { if (event.isTrusted) void powerLevelSound.unlock(); }, true);
+  }
+  document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') void powerLevelSound.unlock(); });
+  window.addEventListener('pageshow', () => { void powerLevelSound.unlock(); });
+  window.addEventListener('focus', () => { void powerLevelSound.unlock(); });
   showHeading();
   layoutHeader(); // the title and its version; English until the saved language loads
   window.addEventListener('resize', layoutHeader); // rotation, or a WebView that changes width
@@ -14587,7 +15948,7 @@ async function main() {
     }
   });
   const wakeCommands = $('wake-command-list');
-  if (wakeCommands) wakeCommands.textContent = [...WAKE_COMMAND_PHRASES, ...Object.values(WAKE_NUMBER_PHRASES)].join(' · ');
+  if (wakeCommands) wakeCommands.textContent = [...WAKE_COMMAND_PHRASES, ...Object.values(WAKE_NUMBER_PHRASES), ...Object.values(ASK_AI_PHRASES), ...Object.values(JARVIS_ANSWER_PHRASES)].join(' · ');
   $('battery-log-enabled')?.addEventListener('change', () => {
     const enabled = $('battery-log-enabled').checked;
     setBatteryLog(enabled);
@@ -14599,6 +15960,12 @@ async function main() {
   document.getElementById('phone-diagnostics')?.addEventListener('toggle', () => void renderBatteryLog());
   $('battery-log-copy')?.addEventListener('click', () => void copyBatteryLog());
   void batteryStore.prune().catch(() => undefined);
+  // Applies from the next wake; a command already waiting keeps its wait.
+  $('wake-wait')?.addEventListener('change', () => {
+    const selected = $('wake-wait').value;
+    wakeWaitSeconds = parseWakeWait(selected);
+    void prefs.set(WAKE_WAIT_KEY, String(wakeWaitSeconds)).catch(error => diag((error as Error).message));
+  });
   $('wake-follow-up')?.addEventListener('change', () => {
     const selected = $('wake-follow-up').value;
     wakeFollowUpSeconds = parseWakeFollowUp(selected);
@@ -14690,7 +16057,7 @@ async function main() {
     save: saveHudOverrides,
     styles: () => hudHome.styles().map(s => ({ id: s.id, name: s.name, resetLabel: s.resetLabel, perspective: s.perspective, twoBand: s.twoBand })),
     allStyles: () => {
-      if (!hasPremiumHudStyles()) {
+      if (!usesPremiumLicences()) {
         return hudHome.styles().map(s => ({ id: s.id, name: s.name, resetLabel: s.resetLabel, perspective: s.perspective, twoBand: s.twoBand }));
       }
       const unlocked = new Set(hudHome.styles().map(s => s.id));
@@ -14706,7 +16073,7 @@ async function main() {
         };
       });
     },
-    previewStyle: id => (hasPremiumHudStyles() ? hudHome.previewStyle(id) : null),
+    previewStyle: id => (usesPremiumLicences() ? hudHome.previewStyle(id) : null),
     licence: phoneHudLicenceView,
     activateLicence: activateHudLicence,
     removeLicence: removeHudLicence,
@@ -14716,6 +16083,13 @@ async function main() {
     setStyle: setHudStyle,
     textSize: () => hudHome.textSize(),
     setTextSize: setHudTextSize,
+    names: () => hudHome.names(),
+    setNames: setHudNames,
+    codeLabel: () => hudHome.codeLabel(),
+    setCodeLabel: async value => {
+      hudHome.setCodeLabel(value);
+      await saveHudLabelPreference(HUD_CODE_LABEL_KEY, value);
+    },
     nightMode: () => hudHome.nightMode(),
     setNightMode: setHudNightMode,
     headMotion: () => headMotionOn,
@@ -14757,6 +16131,14 @@ async function main() {
     save: pref => prefs.set(THEME_KEY, pref),
   });
   void theme.start().catch(e => diag((e as Error).message));
+  // The colour theme (Settings > Appearance; app/src/colour-theme.ts): only html[data-palette], the CSS is in the page.
+  void createColourTheme({
+    doc: document,
+    win: typeof window === 'undefined' ? undefined : window,
+    load: () => prefs.get(COLOUR_THEME_KEY),
+    save: id => prefs.set(COLOUR_THEME_KEY, id),
+    changed: () => syncPickRows(),
+  }).start().catch(e => diag((e as Error).message));
   strip = createGlassesStrip({
     doc: document,
     sceneUrl,
@@ -14771,8 +16153,72 @@ async function main() {
     label: key => tr(key),
   });
   void strip.start().catch(e => diag((e as Error).message));
+  // Phone extras (phone-extras.ts): none in a public build. An extra mounts only once the build or licence entitles it
+  // (hudEntitledIds); a failing one must not stop the app starting.
+  if (privatePhoneExtras.length) {
+    try {
+      phoneExtras = createPhoneExtras(privatePhoneExtras, {
+        load: async key => (await prefs.get(key)) ?? '',
+        save: (key, value) => prefs.set(key, value),
+        log: line => {
+          diag(line, true, 'phone-extra');
+          if (!demoConnection) void api.diagPage(`[extra] ${line}`).catch(() => {});
+        },
+        exportOffered: () => readerExport && !demoConnection,
+        exportImage: (name, png) => api.reader.exportImage(name, png),
+        // One photo through the Even app's camera or album UI (SDK 0.0.16; permissions 'camera' / 'album' in
+        // app.json). A host without the call (browser preview) throws, and the extra falls back to a file input.
+        photos: {
+          camera: () => phoneImage('captureImageFromCamera'),
+          album: () => phoneImage('pickImageFromAlbum'),
+        },
+        // The glasses' modules in the phone bar's order, the active one marked.
+        modules: () => ({ labels: modules.map(moduleShortLabel), active: modules.indexOf(activeModule) }),
+        // The reading for an extra's own power level run: the same function as the glasses' runs, so the saved prime
+        // (seven taps on the version) gives the maximum on either path and is used up once (2026-12-18).
+        nextReading: () => nextPowerLevelReading(),
+        // The power level sound for an extra's own short run (only while the power level sound is on). unlock() inside
+        // the tap resumes the shared audio context; play() resolves false when the sound was skipped.
+        sound: {
+          play: (value, frameMs) => powerLevelSound.play(value, frameMs),
+          stop: () => powerLevelSound.stop('phone extra closed'),
+          unlock: () => powerLevelSound.unlock(),
+        },
+        // The run's plan for an extra's own run: the glasses' function and the active style's pace (powerRunFrameMs).
+        powerRun: { plan: value => powerLevelRunPlan(value, powerRunFrameMs()) },
+        // The 200,000,000 explosion for an extra's own run: the glasses' own frames (one grey picture) and sound.
+        explosion: {
+          durationMs: POWER_EXPLOSION_MS,
+          prepare: () => { phoneExplosionScene = explosionScene(); powerExplosionSound.prepare(); },
+          frame: ms => renderExplosionGray(phoneExplosionScene ??= explosionScene(), ms),
+          boom: () => powerExplosionSound.play('explosion'),
+          stop: () => powerExplosionSound.stop('phone extra closed'),
+        },
+        // A picture to a chat: the phone's own picker, review and Send (phone-chat.ts), the same bridge call as the
+        // glasses picture's sheet (api.chat.shareImage, image/png).
+        chat: {
+          offered: () => canSendToChat(),
+          picker: (png, name, done, close) => sendToChatView({
+            chats: async page => withSelfTitles(await api.chat.list([], page, PHONE_CHAT_PAGE, chat?.sort() ?? 'recent')),
+            what: async () => ({ message: '', file: { name: `${name}.png`, size: png.length } }),
+            send: async (target, sendId) => {
+              if (target.readOnly) throw new Error('chat-read-only');
+              const result = await api.chat.shareImage(target.id, png, sendId, name);
+              if (!result.ok) throw new Error(tr('readerNotDone'));
+            },
+            done: (result, target) => done(result, target ? chatTarget(target) : undefined),
+            leaveOnSent: true,
+            close,
+          }),
+        },
+      });
+      phoneExtras.setEntitlements(hudEntitledIds());
+    } catch (e) {
+      console.warn('Phone extras not mounted', e);
+    }
+  }
   phone = createPhone({
-    onPageChange: () => powerLevelSound.stop(),
+    onPageChange: () => powerLevelSound.stop('phone page changed'),
     phonePref: key => phonePrefs.get(key) ?? '',
     setPhonePref: async (key, value) => { phonePrefs.set(key, value); await prefs.set(key, value); },
     mailAccounts: () => mail?.accounts() ?? Promise.resolve([]),
@@ -14815,6 +16261,7 @@ async function main() {
     },
     glassesList,
     openGlassesRow: (module, key) => openRowFromPhone(module, key),
+    chatSearch: chatSearchFromPhone,
     aiSupported: () => aiSupported,
     // Google Calendar (2026-12-02): Settings > Calendars, and the event the open AI chat proposed, reviewed with the
     // glasses page (one review and one send ID for both screens).
@@ -14986,6 +16433,16 @@ async function main() {
     marketsSetThreshold: setMarketThreshold,
     marketsSeenOnPhone: recordMarketOpen,
     marketsChoiceSource: () => deskMarkets.source,
+    // Settings > Markets 'Cached on your PC / phone' (docs/markets.md 'Markets cache'): the bridge's cache for a PC
+    // source, this phone's IndexedDB cache for Twelve Data and FMP.
+    marketsCacheStats: async where => where === 'phone' ? marketsCache.stats() : api.markets.cacheStats(),
+    marketsClearCache: async where => {
+      if (where !== 'phone') return api.markets.clearCache();
+      marketsCache.clearAll();
+      marketSecurities.clear();
+      await marketsCache.flush();
+      return marketsCache.stats();
+    },
     marketsOpenOnGlasses: (symbol, request) => openMarketFromPhone(symbol, request),
     openLibraryFile: openLibraryFromPhone,
     readerFilesOffered: () => readerDocs.files && modules.includes('reader'),
@@ -15025,6 +16482,7 @@ async function main() {
     // one) in Messaging's saved order (Unread first too, where the bridge sorts); a send is one bridge call,
     // once per send id.
     chatShareOffered: () => canSendToChat(),
+    marketsMountShare: (panel, company, provider) => addCompanyShare(panel, company, provider, companyShareDelivery),
     // The owner's own chat as '<name> (You)' (2026-12-02), as on the glasses.
     recentChats: async page => withSelfTitles(await api.chat.list([], page, PHONE_CHAT_PAGE, chat?.sort() ?? 'recent')),
     shareSource: id => api.reader.share(id),
@@ -15044,7 +16502,71 @@ async function main() {
       await store.set(MAIL_SIGNATURE_KEY, on ? 'on' : 'off');
       if (store === prefs) mailSignatureOn = on;
     },
+    chesly: {
+      status: () => chesly.status(),
+      chatSource: () => chesly.chatSource,
+      mailSource: () => chesly.mailSource,
+      chatUsingChesly: cheslyChatActive,
+      mailUsingChesly: cheslyMailActive,
+      bridgeConnected: () => hudBridgeUp,
+      bridgeHasChat: () => bridgeHasChat,
+      bridgeHasMail: () => bridgeHasMail,
+      demo: () => demoConnection,
+      setKey: async key => { await chesly.setKey(key); await applyCheslyChange(); },
+      setChatSource: async (source: CheslyModuleSource) => { await chesly.setChatSource(source); await applyCheslyChange(); },
+      setMailSource: async (source: CheslyModuleSource) => { await chesly.setMailSource(source); await applyCheslyChange(); },
+      setAllowReplies: async on => { await chesly.setAllowReplies(on); await applyCheslyChange(); },
+    },
   });
+  // What's new (Eugene, 2026-12-16): the last-seen version lives in the phone's storage, outside the demo namespace;
+  // a stored pairing code marks a phone that used HUD Desk before this note existed.
+  whatsNew = createWhatsNew(document, {
+    // typeof: the controller tests run main.ts without Vite's define (an undeclared name would throw).
+    version: typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '',
+    store: pairingStore,
+    previousInstall: async () => Boolean(await pairingStore.get('code')),
+    open: () => phone?.revealSetting('whats-new') ?? false,
+  });
+  void whatsNew.check();
+  helpLinks = createHelpLinks({
+    doc: document,
+    context: () => ({
+      appVersion: typeof __APP_VERSION__ === 'string' ? __APP_VERSION__ : '',
+      bridgeVersion: bridgeVersionSeen,
+      phoneOs: phoneOsFromUserAgent(typeof navigator === 'object' ? navigator.userAgent ?? '' : ''),
+      evenApp: '', // the Even app does not report its version to the page
+      module: activeModule,
+      language: getLang(),
+    }),
+  });
+  helpLinks.render();
+  // Return to where the user left (last-page.ts): the phone page and scroll; the glasses module is the 'module' pref.
+  lastPage = createLastPage({
+    doc: document,
+    win: window,
+    store: pairingStore,
+    now: () => Date.now(),
+    page: () => phone?.page?.(),
+    showPage: page => { if (page === 'settings') phone?.showSettings?.(); else phone?.showModulePage?.(); },
+  });
+  const versionStatus = document.getElementById('help-version-status');
+  if (versionStatus) {
+    let clearVersionStatus: ReturnType<typeof setTimeout> | undefined;
+    $('help-version')?.addEventListener('click', async () => {
+      try {
+        const hint = await powerLevelSecret.tapVersion();
+        clearTimeout(clearVersionStatus);
+        versionStatus.textContent = hint === undefined ? ''
+          : hint === 'primed' ? tr('powerLevelPrimed')
+          : hint === 'already-primed' ? tr('powerLevelAlreadyPrimed')
+          : hint === 1 ? tr('powerLevelOneTap') : tr('powerLevelTapsAway', hint);
+        clearVersionStatus = setTimeout(() => { versionStatus.textContent = ''; },
+          typeof hint === 'number' ? POWER_LEVEL_TAP_WINDOW_MS : 2500);
+      } catch (error) {
+        diag((error as Error).message, true, 'power-level');
+      }
+    });
+  }
   const langSelect = document.getElementById('lang') as HTMLSelectElement;
   langSelect.value = langPref;
   syncPickRows();
@@ -15173,8 +16695,12 @@ async function main() {
   // Capture the wake key ahead of both the glasses shortcuts and the phone's own controls.
   window.addEventListener('keydown', wakeOnKey, true);
   window.addEventListener('keyup', wakeOnKey, true);
+  // Leave Escape, Tab, and button activation to the phone dialogs while they have focus.
+  const inHelpDialog = (ev: KeyboardEvent) =>
+    (ev.target as Element | null)?.closest?.('#full-changelog[open], .external-url-sheet[open]');
   window.addEventListener('keyup', (ev: KeyboardEvent) => {
     keyArrived(); // a key reached the page: the phone button turns green and the screen stays on
+    if (inHelpDialog(ev)) return;
     const key = keyName(ev);
     // Space: short press pages (Reader); a hold that already started releases through LONG_PRESS_RELEASE.
     if (key === ' ' || key === 'Spacebar') {
@@ -15204,6 +16730,7 @@ async function main() {
   });
   window.addEventListener('keydown', (ev: KeyboardEvent) => {
     keyArrived();
+    if (inHelpDialog(ev)) return;
     const target = ev.target as HTMLElement | null;
     const arrow = keyName(ev);
     if (ARROWS.has(arrow)) { arrowsDown.add(arrow); diag(`Key: ${arrow} (${ev.key || '-'}/${ev.code || '-'}/${ev.keyCode ?? '-'})`); }
@@ -15211,8 +16738,16 @@ async function main() {
     // filter checkbox on the phone page must not swallow the arrows).
     const editing = !!target && (['TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable === true ||
       (target.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'submit'].includes((target as HTMLInputElement).type)));
-    if (!editing && wakePrompt?.owner === current && !wakePrompt.closing) {
+    const prompt = wakePrompt;
+    const digit = !ev.ctrlKey && !ev.metaKey && !ev.altKey && !ev.shiftKey && !ev.repeat && /^[1-9]$/.test(arrow) ? Number(arrow) : 0;
+    if (!editing && digit && wakeChoice?.picker === current && wakeChoice.labels[digit - 1]) {
+      ev.preventDefault();
+      void finishWakeChoice(wakeChoice, digit - 1).catch(error => diag((error as Error).message));
+      return;
+    }
+    if (!editing && prompt?.owner === current && !prompt.closing) {
       if (arrow === 'Escape') wakeWord.interrupt();
+      else if (digit) pickWakeTarget(prompt, digit - 1);
       ev.preventDefault();
       return;
     }
@@ -15271,6 +16806,15 @@ async function main() {
       if (!(ev.ctrlKey || ev.metaKey || ev.altKey || ev.shiftKey) && stripKey(strip, stripName)) { ev.preventDefault(); return; }
       closeListStrip(strip);
     }
+    if (ev.ctrlKey && !ev.metaKey && !ev.altKey
+      && (ev.code === 'Digit9' || (!ev.code || ev.code === 'Unidentified') && (ev.key === '9' || ev.keyCode === 57))) {
+      ev.preventDefault();
+      const owner = current;
+      if (ev.repeat || !owner || pendingHudMenuPower || powerExplosion.active()) return;
+      if (owner.kind === 'text' && (owner.singleTileJarvisState?.power || owner.twinJarvisState?.power)) return;
+      void startPowerLevelScan(owner, { force: ev.shiftKey, keyboard: true }).catch(e => diag((e as Error).message));
+      return;
+    }
     if (ideKey(ev)) { ev.preventDefault(); return; }
     if (ev.ctrlKey || ev.metaKey || ev.altKey) return;
     const s = current;
@@ -15286,6 +16830,21 @@ async function main() {
       ev.preventDefault();
       setFindMarks(s, undefined);
       void writePanel(s.activityLabel ?? ' ', () => current === s);
+      return;
+    }
+    // Typing into the Messaging Search row (2026-12-18): it ends when the Messaging list is no longer on screen.
+    if (chatSearch?.typing && !(s.kind === 'list' && s.module === 'chat' && s.chatSearch)) chatSearch.typing = false;
+    if (chatSearch?.typing && chatSearchKey(ev)) { ev.preventDefault(); return; }
+    // A Jarvis answer page (2026-12-18): the number keys 1-9 pick the numbered choice or the nth item, as saying the number does.
+    if (s.kind === 'list' && s.numberPick && /^[1-9]$/.test(ev.key ?? '') && !ev.shiftKey) {
+      ev.preventDefault();
+      void Promise.resolve(s.numberPick(Number(ev.key))).catch(error => diag((error as Error).message));
+      return;
+    }
+    // Esc on the Messaging list with a search active (not typed): clear it, as the Clear target does.
+    if (keyName(ev) === 'Escape' && chatSearchActive() && s.kind === 'list' && s.module === 'chat' && s.chatSearch && !modulePending) {
+      ev.preventDefault();
+      clearChatSearchNow(s);
       return;
     }
     // Find in a module list (2026-12-02): it ends when its list is no longer on screen.
@@ -15392,18 +16951,21 @@ async function main() {
     // asks for a tap anywhere (a touch gives the focus back). A key that arrives first hides it.
     if (visible) {
       ensureKeyFocus();
+      chesly.resumeStream();
       if (keysLost) { showReconnect(true); diag('Keyboard: tap to reconnect (shown again after keys were in use)'); }
     } else {
       // The phone can hide while the glasses are still foregrounded.
       bootPhoneEvents?.add(`visibility-${document.visibilityState}`);
+      chesly.pauseStream();
       resetGlassHold();
       loseKeys(); // the phone locked or the Even app in the background: no keys reach the page
       cover?.close(); // whoever comes back to the phone sees the page, not a black screen
     }
     awake.visibilityChanged(visible);
   });
+  window.addEventListener('online', () => { chesly.resumeStream(); });
   window.addEventListener('pagehide', () => {
-    powerLevelSound.stop();
+    powerLevelSound.stop('phone page hidden');
     bootPhoneEvents?.add('pagehide');
     setWakePageActive(false, 'pagehide');
     wakeHoldPending = false;
@@ -15421,6 +16983,7 @@ async function main() {
   // way Workout Glass's countdown keeps ticking. Clearing the polls here made
   // chats stop until the phone was opened again. A real exit still stops them.
   await connect('open');
+  void lastPage?.restore(); // no-op when the open already restored it; covers an open without a bridge
 }
 
 main();

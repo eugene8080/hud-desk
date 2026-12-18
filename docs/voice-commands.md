@@ -1,11 +1,14 @@
 # Voice commands: Hey Jarvis, Hey Even, and the keyboard-to-voice review
 
-> **2026-12-16: Hey Jarvis is navigation only** (phase 2 of [jarvis-navigation.md](jarvis-navigation.md)). Stock
-> lookup, price questions, archive / star mail, new chat, "ask Claude …" and every AI Chat path were removed. Anything
-> that is not a navigation command answers **Not a navigation command** and sends nothing anywhere. Sections marked
-> *history* describe 1.0.388 and earlier and are kept for their measurements.
+> **Hey Jarvis does navigation and personal answers, with no AI** (navigation only since 2026-12-16, phase 2 of
+> [jarvis-navigation.md](jarvis-navigation.md); four personal answers added 2026-12-18, see
+> [Personal answers](#personal-answers-2026-12-18)). Stock lookup, price questions, archive / star mail, new chat
+> and "ask Claude …" were removed; the one way into AI is the exact prefix **"ask AI"**
+> ([Ask AI by voice](#ask-ai-by-voice-2026-12-18)), which opens the screen's own Ask AI. Anything that is neither a
+> navigation command, a personal answer nor "ask AI" answers **Not a navigation command** and sends nothing anywhere. Sections marked *history* describe 1.0.388
+> and earlier and are kept for their measurements.
 
-Generated: 2026-12-16
+Generated: 2026-12-16 (Speech errors section: 2026-12-18; Personal answers: 2026-12-18)
 
 The glasses' **?** page has two pages. Page 1 lists the keys (`keysAll` in `app/src/i18n/*.ts`). Page 2 lists the
 voice commands (`app/src/voice-commands.ts`). A swipe, **Right** / **PgDn** or a short **Space** turns to page 2;
@@ -55,9 +58,8 @@ low score, an invalid result, a timeout or any other error answer **Not a naviga
 nine languages) on one line and end the command; nothing is sent to AI Chat, a Claude or Codex session or Markets.
 The 1.0.388 setting **Send unmatched questions to AI Chat** was removed; a stored value is ignored.
 
-The glasses show the Understanding provider and its score when it runs a command. **Not a navigation command**
-carries no score: in the 280 px home of a native list it fits only on its own (its "Jarvis: " prefix is dropped there).
-The confirmation picker shows each offered choice's score. **Last result** in Hey Jarvis Settings shows the latest
+Since phase 3 (2026-12-16) the glasses show no score: a navigation closes the Jarvis popup (the new page replaces it)
+and **Not a navigation command** shows in the popup without one. The confirmation picker shows each offered choice's score. **Last result** in Hey Jarvis Settings shows the latest
 unmatched utterance checked during the current app session, the provider and time, and the top two choices with
 scores or a short reason why classification was unavailable. The phone keeps that line in memory.
 
@@ -133,6 +135,144 @@ token file in `HUD_BENCHMARK_BRIDGE_TOKEN_FILE`. It connects over loopback and r
 before classification. `--legacy-labels` sends the original choice labels and `--legacy-threshold` applies the old
 94-point cutoff. Both flags use the current unit check.
 
+## Speech errors (2026-12-18)
+
+Eugene, 2026-12-18: "when I voice ... ai chat I might hear chet or check instead of chat. and Jev does not assign a high
+probability that that might be chat. so it's really more of a voice to text problem ... is jev even the right tool for
+the job?" Jev, Ollama and OpenRouter Understanding are text classifiers: they judge what a sentence means and assume the
+words are right. A sound error ("ai chet") is a transcription error, so it is repaired before Understanding, the same
+way for every choice (PC Jev, phone Jev, the local model, Off). Jev stays for paraphrases ("take me back to where I
+saw my holdings"), which the grammar and the funnel cannot know.
+
+The layers, in the order a command goes through them:
+
+1. **Transcriber prompt.** Every command utterance after the wake word, the first one too, goes to the transcriber
+   with a short vocabulary prompt: the command phrases valid on the current screen and the visible row numbers
+   (`wakeVocabulary` in `app/src/wake-word.ts`, `Glasses commands: coding, email, messaging, ai chat, ...`). Before a screen
+   is mounted the prompt names the module commands (`WAKE_DEFAULT_COMMANDS` in `app/src/main.ts`). The prompt goes to the
+   local Whisper server, the cloud engines (`bridge/local-cloud-dispatch.mjs`, "Possible vocabulary, only when heard")
+   and the phone's OpenRouter transcription. Free dictation (AI Chat message text, mail replies) never gets it. The command part stays
+   short (about 150 characters with ten commands): a long Whisper prompt makes the model write words nobody said.
+2. **Whole-phrase grammar** (`matchWakeCommand`): exact phrases, one edit in a word of five letters or more.
+3. **Funnel** (`app/src/voice-funnel.ts`), only when the grammar missed and the transcript is at most five words with no
+   digits:
+   * **Alias table** (`MISHEARING_ALIASES`): a heard word in a command slot becomes the command word, and the result
+     must be exactly one of that command's accepted phrases. "open ai chet", "ai check", "open ai jet" give
+     "open ai chat". "check my mail" has no such phrase and is left alone, as is any sentence that only mentions a command
+     word. `star` and `stop` are not aliases of each other: "star this mail" heard as "stop" closed the session.
+   * **Sound key** (`soundKey`, the Markets voice directory's approach with ch/sh/j merged and voiced stops merged with
+     voiceless ones): the phrase and every accepted phrase valid on this screen become consonant skeletons ("chat",
+     "chet", "chad", "shat", "jet" are all `Xt`). A command wins with an exact key match and no other command at that
+     distance, or one edit when the key has at least five letters and no other command is within one edit. "Open
+     masseging" opens Messaging; "ai chuck" matches nothing and falls through.
+   * The funnel runs only the module commands, home, menu, recent, commands, next / previous module and refresh. It never
+     runs stop, back, next, previous, page, percent or the power level commands, and only a command valid on the mounted
+     screen. A sure match runs like a grammar match (`Hey Jarvis funnel alias -> ai` in the bridge's timing log). In the
+     follow-up window, where chatter is likely, a funnel match is context only, never a run.
+4. **Understanding.** When the funnel found a candidate but did not run it, Understanding gets the original words plus
+   the candidate: `open AI chet (likely: open ai chat)`. Page numbers and the page / percent unit are still read from the
+   original words.
+
+### Learning from use
+
+When a command misses and, within 10 seconds, the user says it again and it matches, or opens that module by hand, the
+phone reports `heard -> meant` to the PC bridge (`POST /api/voice-mishearing`). The bridge appends one line of text
+(`heard`, `meant`, `via`, time) to `bridge/.voice-mishearings.jsonl`: gitignored, no audio, only phrases of at most six
+words, nothing that contains an address, link or long number, at most 64 KB (the oldest lines go first). The words
+are on the PC only. `node scripts/voice-mishearings.mjs` summarises the file (`--min <n>`, default 2) and prints
+proposed `MISHEARING_ALIASES` rows for pairs the grammar and funnel still miss. A person reads the proposals and adds the
+accepted ones by hand; nothing is ever added automatically.
+
+### Measurement (2026-12-18, invented transcripts)
+
+`tests/fixtures/voice-intent.json` has 115 rows: the 83 earlier paraphrase and negative rows, and 32 new ones (16
+mishearings of command words, 16 sentences that only contain a command-sounding word: "check my mail", "what did Chad
+say", "cody is coding"). Every row misses the grammar by construction (`tests/voice-intent.test.mjs`). The new
+mishearings that the grammar's one-edit rule already catches ("massaging", "open market", "open mail") are not rows.
+`node scripts/benchmark-voice-intent.mjs --offline` is the grammar alone; add `--funnel` for the funnel.
+
+| Stage                       | Rows run | Correct | False actions | Mishearing rows fixed |
+|-----------------------------|---------:|--------:|--------------:|----------------------:|
+| Grammar alone               |        0 |       0 |             0 |                0 of 16 |
+| Grammar plus funnel         |       15 |      15 |             0 |               15 of 16 |
+
+Left over: "go to chad" (Messaging or AI Chat is not knowable from "chat" alone). The 83 earlier rows and the 16 negatives
+produce no funnel run. Not measured with a provider: Understanding still decides the other rows, and its numbers in
+"Classifier measurement" are unchanged.
+
+To check on the glasses: say "Hey Jarvis" and then "AI chat" a few times, "open messaging", "open email" and "check my
+mail" (it must stay **Not a navigation command**). Mishearings of AI chat as "chet" or "check" should now open AI Chat;
+the bridge timing log shows `Hey Jarvis funnel alias -> ai` for them.
+
+## Personal answers (2026-12-18)
+
+Eugene, 2026-12-18: "Yes add" four answers to Hey Jarvis, with **no AI and no tokens**: fixed phrases, data the app
+already reads, and fixed-wording answers. Code: `app/src/jarvis-answers.ts` (grammar, name matching, answer rows),
+`runJarvisAnswer` / `showJarvisAnswer` in `app/src/main.ts`. Tests: `tests/jarvis-answers.test.mjs` and the
+`Jarvis answers:` tests in `tests/ui.test.mjs`.
+
+| Answer | Phrases (English, as every Jarvis phrase) | What it shows | Data |
+| --- | --- | --- | --- |
+| Usage | claude usage, codex usage, my usage, usage, how much usage left, how much usage do I have left, what's my Claude usage, how much is left on codex | Per provider a heading, then one row per window: `5h 12% used · resets 3:00 PM`, `week 39% used · resets Thu 9:00 AM` ("left" questions show `88% left`). A named provider shows only that one; "my usage" shows every provider of the usage dials. | `GET /api/usage` (the usage dials and the Usage page). Reset times in the Usage page's chosen form. Without the PC bridge: the last read of this app session, under `Saved 14:05 · PC not connected`; with none, `Usage needs the PC bridge`. Kept in memory only. |
+| Catch me up | catch me up, catch up, catch me up on everything, what did I miss | `Chats · 5 unread`, the newest three unread chats (`title: newest message`, time), `Email · 12 unread`, the newest three unread threads (`sender: subject`, time). One row each. | The Messaging and Email modules of the active source (PC bridge or Chesly), as the HUD tiles read them. A module that is not set up: `Messaging is not connected` / `Email is not connected`. |
+| Email from &lt;name&gt; | email from &lt;name&gt;, emails / mail from &lt;name&gt;, any email from &lt;name&gt;, show me the latest mail from &lt;name&gt; | The sender's newest three threads: subject, time, `/` in the gutter when unread. | The senders of the newest Inbox threads (two list pages) plus the email search (Ctrl+F's search: Gmail, IMAP or Chesly) for the spoken name, grouped by address and matched by name. A sender found under another spelling is searched again under its own name. |
+| Latest from &lt;name&gt; | latest from &lt;name&gt;, the latest / last message from &lt;name&gt;, what did &lt;name&gt; say | Who said it (`You` for your own message) and when, then the message text wrapped onto as many rows as it needs (at most 12, then pages). | The Messaging search pool (up to 400 chats, kept 30 s) and that chat's messages. Reading them does not mark the chat read. |
+
+Rules:
+
+- **Grammar first.** `matchJarvisAnswer` runs after the navigation grammar (`matchWakeCommand`) missed and before the
+  number correction, the funnel and Understanding. The navigation grammar is unchanged: it never returns an answer.
+- **Mishearings.** The key words are repaired by the funnel's `ANSWER_MISHEARINGS` (`app/src/voice-funnel.ts`): "cloud
+  usage", "codecs usage", "ketch me up", "male from Sam", "lettest from Ben", "e mail form Dana". Only the words before
+  the name are repaired, never the name ("latest from Cloud Nine" keeps Cloud).
+- **Names** use the Messaging search's matcher (`app/src/chat-search.ts`: phonetic key and edit distance per word,
+  0.70 minimum, close = within 0.15 of the best). One clear match answers at once; several close ones give a numbered
+  choice (at most five, `+N more: say more of the name`) picked by tap, by the number key 1-9, or by saying the
+  number while Jarvis listens. Spelled-out names work as in the search: "latest from Eiden spelled E I D E N", "email
+  from E-I-D-E-N", "... veronika with a K". No match: `No chat matches <name>` / `No email from <name>`.
+- **Understanding** (the closed-list classifier) gets two more choices, `answer_usage` and `answer_catch_up`, so a
+  paraphrase ("how am I doing on my limits") can reach them. Never a name answer: a classifier cannot fill a name, and
+  no text-generating model is ever used. The benchmark scripts do not offer these choices, so the measurements above
+  are unchanged; they were not re-run with them.
+- **Display.** A Jarvis answer page in the list font (native or pixel): row 0 `JARVIS · <answer>` where it fits beside
+  the Jarvis standby slot, otherwise row 0 `JARVIS` and the answer's title as the first row, so a name is never cut.
+  Rows are wrapped to the row width in that font (tested in the narrowest pixel list font in all nine languages);
+  longer answers turn pages with a swipe (`1/2` in row 0's right). A tap on a row (or its number) opens that chat,
+  email or, for usage, the Usage page; back from it returns to the answer, and a double tap on the answer returns to the
+  page Jarvis was called from. The popup shows `Looking it up…` while the data is read (at most 10 s per read).
+- **Privacy.** The timing line and the bridge log name only the kind (`answer latest from`), never the name.
+- Labels and answer text are in nine languages (translations by the worker, not native-reviewed). The `?` voice page
+  has a **Jarvis answers** section; the phone's Hey Jarvis card lists the phrases.
+
+Not done: no live check on glasses or against a real Beeper, Gmail or Chesly account (fixtures only); the usage
+fallback does not survive an app restart; "anything from &lt;name&gt;" (mail or chat) is not a phrase, as it is ambiguous.
+
+## Ask AI by voice (2026-12-18)
+
+Eugene approved, 2026-12-18, after the personal answers: Ask AI is "the precise instrument", so Jarvis opens it rather
+than replacing it. Code: `app/src/jarvis-ask-ai.ts` (grammar), `runAskAiByVoice` / `confirmAskAiPrompt` in
+`app/src/main.ts`. Tests: the `ask AI` test in `tests/jarvis-answers.test.mjs`, the `Jarvis ask AI` tests in
+`tests/ui.test.mjs`.
+
+- **"ask AI"** (also "open Ask AI"): navigation. Opens the screen's Ask AI exactly as the long-press menu's **Ask AI…**
+  does: a new chat about the page, or **New chat** and the earlier chats about it. Tap and hold to talk, cancel and
+  re-record, and the model choice are Ask AI's own.
+- **"ask AI &lt;words&gt;"**, **"ask AI to &lt;words&gt;"**, "ask AI: &lt;words&gt;": one voice prompt. A Jarvis page shows the words
+  (`JARVIS · Ask AI`, the prompt in quotes, `Sends in 3 s · double tap cancels`, **Send now**, **Cancel**). After 3 s the
+  words go to a new Ask AI chat about the page, with the default model, as typed text. **Send now** sends at once;
+  **Cancel**, a double tap or "Hey Jarvis, cancel" return to the page and send nothing. Decision: a cancel window
+  rather than a confirm tap, because the words follow a fixed prefix said on purpose; the window covers a mishearing.
+  The prompt keeps the words as heard (case and punctuation), at most 500 characters.
+- **The prefix must match exactly**: "ask AI", "ask the AI", and Whisper's spellings of it ("Ask A.I.", "ask a eye",
+  "ask hey I", "asked AI"; `ASK_AI_PREFIXES` in `app/src/voice-funnel.ts`). Understanding has no Ask AI choice: a
+  classifier never guesses into AI. "ask Claude what time it is" is still **Not a navigation command**.
+- **Where:** a Messaging chat, an email or a Reader document (the pages whose long-press menu has Ask AI…), with the AI
+  Chat module on and the PC bridge reachable or the phone's own AI set up. Anywhere else: **Ask AI is not available
+  here** (`wakeAskAiUnavailable`, nine languages).
+- The timing line says `ask ai` or `ask ai prompt`, never the words.
+- Built on the reader's existing Ask AI path (`askAi`, `startDefaultAiChat`). The ask-ai worker's
+  `openAskAi({ context, prompt })` (docs/ai-chat.md) was not on main on 2026-12-18; switch to it when it merges.
+
 ## Stocks by voice (removed 2026-12-16)
 
 Jarvis no longer opens stocks or answers price questions (Eugene, 2026-12-16: "not even to open stock pages").
@@ -144,18 +284,38 @@ measurements are in this file's git history (before commit `7c676f4c`).
 
 ## What the glasses show (since 2026-12-16)
 
-Idle, the wake detector is waiting: **Standby · say Hey Jarvis**, or **Jarvis standby** where that does not fit. After
-the wake word: **Jarvis: say a command**. In the follow-up window, when no wake word is needed: **Next command? 8s**.
-The idle label never says "listening": people read "Jarvis listening" as "speak now" and said a navigation word
-without the wake word (Eugene, 2026-12-16). Details: [jarvis-navigation.md](jarvis-navigation.md), "One display on
-every surface".
+Idle, the wake detector is waiting: **Standby · say Hey Jarvis**, or **Jarvis standby** where that does not fit, in
+each surface's small standby slot. The idle label never says "listening": people read "Jarvis listening" as "speak
+now" and said a navigation word without the wake word (Eugene, 2026-12-16).
 
+After the wake word (phase 3 of [jarvis-navigation.md](jarvis-navigation.md), 2026-12-16):
+
+- **Every surface except the HUD: a centred popup**, a bordered box over the page (276 x 96 px at x 150, y 96). Line 1
+  is **JARVIS · Say a command**, then **JARVIS** with the words heard so far on lines 2 and 3: the newest words, with a
+  left ellipsis when older words no longer fit, so a long sentence always shows what Jarvis heard last. With
+  Understanding running, line 1 reads **JARVIS · Understanding…**. A result replaces the words: **Not a navigation
+  command**, **Could not run command**, or a note such as **Page 5 (last page)**; it shows for 1.5 s, then the popup
+  closes. A command that opens another page closes the popup at once (the new page replaces it); a command that stays
+  on the page closes it too. Numbered rows stay visible to the left of the box. Say a displayed number or press its
+  number key (1–9). When the popup itself offers actions, a ring swipe moves the `>` marker and a tap picks that
+  action. **More actions** appears during the command prompt on pages that have an action menu.
+- **The HUD: each style's Jarvis panel**, row 1 **JARVIS** and the state (LIVE, Understanding…, the follow-up seconds),
+  row 2 the newest words with a left ellipsis; a result takes the panel. Prism Chassis shows the same on its one-line
+  dock.
+- **Follow-up window** (no wake word needed): **Next command? 8s** in the standby slot; words spoken in the window open
+  the popup.
+
+Pixel pages paint the popup into their own image tiles and resend the tiles underneath to close it. Native-text pages
+show it with a black image behind a text box (both mounted, unwritten, with the page) and are rebuilt at the same
+position and selection to close it. Screenshots: [jarvis-display/](jarvis-display/).
 ## Capture since 2026-12-16 (navigation only)
 
 Commands are one to three words, so capture is short (`bridge/wake-word.mjs` createEndpoint, `app/src/wake-word.ts`):
 
 - **End of speech:** 440 ms of silence (22 VAD frames of 20 ms), for every command.
-- **Longest command:** 2.5 s from the wake word (`COMMAND_MS`, bridge `MAX_CAPTURE_FRAMES` 125).
+- **Longest command:** 2.5 s from the speech onset (`COMMAND_MS`, bridge `MAX_CAPTURE_FRAMES` 125; the bridge ends
+  the command there, end `cap`). Until 1.0.394 it counted from the wake word, which cut a late start short (1.0.393:
+  onset at 1.4 s, cut at 2.4 s). A bridge or app of 1.0.394 or older keeps the count from the wake.
 - **No hold:** the unfinished-phrase hold (`WAKE_HOLD_MS`, `wakeNeedsMore`) and the bridge's `resume` flag were
   removed; no navigation command has a pause inside it. An end that an older bridge still marks `resume` runs at once.
 - **Follow-up reply:** keeps 400 ms before the detected onset, as before.
@@ -166,9 +326,17 @@ Commands are one to three words, so capture is short (`bridge/wake-word.mjs` cre
   started at 25 RMS and learned only from frames under the threshold, so a room level of 90 RMS or more (the G2) held
   it there: no command ever ended on silence (0 of 90 timing lines had `speechEnd`), and room noise opened follow-up
   "replies" (all 39 empty transcripts were follow-ups).
-- **No speech after a wake:** no onset within 1.5 s ends the capture at once with no audio (`noSpeech`, timing line
+- **Wait for a command (setting, Hey Jarvis card, 2026-12-16):** 3 s, **5 s** (default), 10 s or 15 s, counted from the
+  moment the "say a command" cue is shown on the glasses; if the cue paint is skipped, from the wake plus the last
+  measured cue delay. No onset by then ends the capture at once with no audio (`noSpeech`, timing line
   `audio=0ms words=0`) and goes back to standby with nothing shown; a transcript with no words after a wake does the
-  same. 1.5 s rather than 1.2 s: the "say a command" cue reached the glasses up to 844 ms after a wake in the log.
+  same. The app sends the deadline with each capture packet (`wait`, a byte offset in its command buffer, 0 until the
+  cue shows); a bridge that supports it says `capabilities.wakeWait`. Safety cap in the app: cue + wait + 2.5 s.
+  Why (Eugene, beta 1.0.393: "it only listens for about 2 seconds then goes back to stand by"): 1.0.392 gave 1.5 s
+  from the wake word; the cue took 120-895 ms and he waits for it, so 8 of 9 wakes in the log ended `no-speech` at
+  1.52 s with no speech at all (peak 480-618 against a floor of 320-438). Without `wakeWait` (an older bridge) the
+  1.5 s from the wake still applies.
+- **Follow-up window:** unchanged: it waits for its own countdown, and a reply is capped 2.5 s after its onset.
 - **Repeated wake word:** a transcript that is only the wake word ("Hey Jarvis.", "Jarvis?", "OK Jarvis", "Hey Jarvis,
   hey Jarvis", Whisper's near spellings) is command `ack`: a random acknowledgement (`wakeAcks`: "Yes?", "I'm here",
   "Ready and waiting", "At your service", "More work, master?", "Still here", "Go ahead", "All ears", "Listening, sir",
@@ -183,7 +351,8 @@ or words (frame RMS of 16-bit PCM, full scale 32767):
 ```
 
 kind: `wake` (after the wake word) or `follow` (follow-up window); end: `silence` (440 ms end), `no-speech` (no onset
-in 1.5 s), `cap` (2.5 s reached) or `closed` (the app ended it: a follow-up window that ran out, or the cap timer);
+by the wait), `cap` (2.5 s after the onset) or `closed` (the app ended it: a follow-up window that ran out, or the
+safety cap); wait (paced wake captures only): the no-onset deadline from the capture start, `pending` before the cue;
 floor: the room level when the capture began > when the line was written; peak: the loudest 20 ms; onset: where
 speech began after the start; speech: onset to the last speech frame; heard: audio the bridge examined. With
 `HUD_DESK_WAKE_LEVELS=1` in the bridge's environment the line ends with `levels=`: the loudest frame of each 80 ms,
@@ -339,6 +508,8 @@ Decision: **K** keyboard-only, **J** Hey Jarvis (built in this change unless mar
 | Negative | n | K | Rare, visual toggle. |
 | Menu | Ctrl+, | J | **"open menu"**, "menu" (new): the action list, whose rows the follow-up window then numbers. |
 | Quick open | Ctrl+P | K | The query is free text. |
+| Menu, Quick open (one row on the ? page) | Ctrl+, · Ctrl+P | see the two rows above | Merged on 2026-12-18 so the page keeps fitting Departure 7x14. |
+| Font page | Ctrl+Shift+F | K | Opens the font page of the screen in front (2026-12-18); "menu" then the Font row reaches the same page by voice. |
 | Commands | Ctrl+Shift+P | K | A filtered list; "menu" covers the screen's own actions. |
 | Recent | Ctrl+E · Ctrl+Tab | J | **"recent"**, "recent places" (new); its rows are then numbered. |
 | Find, next | Ctrl+F · F3 | K | The query is free text. |
