@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.425 — 2026-12-18
+
+- Shared company analysis: one consistent small type size, clearer table spacing, and a divider between the last year and LTM in charts. Pairing is easier: a Start menu shortcut shows the code and a QR code.
+
 ## 1.0.424 — 2026-12-18
 
 - Pairing is simpler: one pairing code field, clearer messages, and exact PC steps in the setup guide.

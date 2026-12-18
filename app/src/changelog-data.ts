@@ -12,6 +12,15 @@ export const RECENT_CHANGELOG_COUNT = 10;
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "1.0.425",
+    "date": "2026-12-18",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "Shared company analysis: one consistent small type size, clearer table spacing, and a divider between the last year and LTM in charts. Pairing is easier: a Start menu shortcut shows the code and a QR code."
+    ]
+  },
+  {
     "version": "1.0.424",
     "date": "2026-12-18",
     "publicRelease": false,
