@@ -12,6 +12,15 @@ export const RECENT_CHANGELOG_COUNT = 10;
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "1.0.436",
+    "date": "2026-12-18",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "Dogi fonts have more space between lines. Command menus show every row. Number keys and the ring now pick choices in the Jarvis popup."
+    ]
+  },
+  {
     "version": "1.0.435",
     "date": "2026-12-18",
     "publicRelease": false,
