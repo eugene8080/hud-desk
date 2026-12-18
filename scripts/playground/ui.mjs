@@ -19,7 +19,8 @@ export const SCREENS = [
   { id: 'settings', label: 'Settings rows' }, { id: 'ai', label: 'AI settings' }, { id: 'components', label: 'Components' },
   { id: 'type', label: 'Type specimen' }, { id: 'share', label: 'PDF / image share' },
 ];
-const SYSTEM_GROUP = { Type: 'type', Buttons: 'button', Cards: 'card', Spacing: 'spacing', Charts: 'chart', Share: 'share' };
+// The Share menu holds the share theme and the print type scale's one base size.
+const SYSTEM_GROUP = [['Type', 'type'], ['Buttons', 'button'], ['Cards', 'card'], ['Spacing', 'spacing'], ['Charts', 'chart'], ['Share', 'share'], ['Share', 'print']];
 // The colour-theme dropdown's sections, in order (colour-themes.mjs 'source').
 const THEME_GROUPS = [['palette', 'Design system'], ['widget', 'From claude-usage-widget'], ['new', 'Blade Runner, Cyberpunk, VS Code, Bloomberg']];
 const clone = value => JSON.parse(JSON.stringify(value));
@@ -140,7 +141,7 @@ export function controlsFor(tokens, state, options = [], themes = []) {
     out.push({ group: 'Colour', id: `colour-${token}`, label: token, colour: true,
       get: () => state.colours[state.mode][token], set: v => { state.colours[state.mode][token] = v; state.colourTheme = 'custom'; } });
   }
-  for (const [group, key] of Object.entries(SYSTEM_GROUP)) {
+  for (const [group, key] of SYSTEM_GROUP) {
     for (const [name, rule] of Object.entries(tokens.SYSTEM_SCHEMA[key])) {
       const fonts = name === 'uiFont' || name === 'valueFont';
       out.push({ group, id: `${key}-${name}`, label: rule.label, rule, choices: rule.choices,

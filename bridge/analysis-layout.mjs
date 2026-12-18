@@ -71,16 +71,22 @@ const chartRules = chartRulesFrom(appStyle), fontFaces = fontFacesCss(shareFonts
 // One stylesheet per colour theme, made when first asked for. A report names the phone's theme (report.palette, checked
 // against APP_THEMES by bridge/analysis-share.mjs); a report without one prints in the default theme.
 const sheets = new Map();
-export function shareSheet(palette) {
+export function shareSheet(palette, printBase = SYSTEM.print.base) {
   const id = APP_THEMES.includes(palette) ? palette : DEFAULT_THEME;
-  if (!sheets.has(id)) sheets.set(id, shareCss({ declarations: shareDeclarations(PALETTES[id], SYSTEM), theme: SYSTEM.share.theme, chartRules, fontFaces }));
-  return sheets.get(id);
+  // printBase: the print type scale's one size (pt). Only a layout built in code can set it (the bridge route accepts no
+  // such field), for the scale test and the playground; a share from the phone prints at the shipped SYSTEM.print.base.
+  const key = `${id}|${printBase}`;
+  if (!sheets.has(key)) {
+    const system = { ...SYSTEM, print: { ...SYSTEM.print, base: printBase } };
+    sheets.set(key, shareCss({ declarations: shareDeclarations(PALETTES[id], system), theme: SYSTEM.share.theme, chartRules, fontFaces }));
+  }
+  return sheets.get(key);
 }
 
 export function analysisHtml(layout) {
   return `<!doctype html><html data-theme="${SYSTEM.share.theme}"><head><meta charset="utf-8">
     <meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; font-src data:">
-    <title>${esc(layout.title)}</title><style>${shareSheet(layout.palette)}</style></head><body>
+    <title>${esc(layout.title)}</title><style>${shareSheet(layout.palette, layout.printBase)}</style></head><body>
     <template id="sheet"><article class="sheet"><header><h1>${esc(layout.title)}</h1><p>${esc(layout.subtitle)}</p></header>
       <main class="cv"></main><footer><span>${esc(layout.source)}</span><span>24 / 24</span></footer></article></template>
     <template id="content">${layout.content}</template></body></html>`;
@@ -162,7 +168,7 @@ export function paginateAnalysis() {
     ...row([forward, quarters, years]),
     ...row(charts.filter(node => !node.querySelector('.cv-legend-rows'))),
     ...row(charts.filter(node => node.querySelector('.cv-legend-rows'))),
-    ...numbers,
+    ...row(numbers),
     ...(analysts ? [analysts] : []),
     ...sections.filter(node => !used.has(node) && !node.matches('p')),
   ];
@@ -234,6 +240,15 @@ export function paginateAnalysis() {
       main.prepend(tail);
       if (!fits() || fill(previous) < 0.30) previous.append(tail);
     }
+  }
+  // Chart text follows the print type scale: an SVG's text is in its own units, so its CSS size is divided by the scale
+  // the page gives the SVG (rendered width / viewBox width). The share stylesheet reads --svg-k.
+  for (const chart of document.querySelectorAll('.sheet svg[viewBox]')) {
+    const box = chart.viewBox.baseVal;
+    const rect = chart.getBoundingClientRect();
+    // preserveAspectRatio 'meet' (the default): a max-height clamp scales the drawing by the smaller of the two ratios.
+    const scale = Math.min(rect.width / box.width, rect.height / box.height);
+    if (box?.width > 0 && box.height > 0 && scale > 0) chart.style.setProperty('--svg-k', String(1 / scale));
   }
   // The phone chooses labels by bar spacing. On paper a wide label can still cross an axis
   // or a taller neighbouring bar, so check the actual glyph bounds at the print font size.

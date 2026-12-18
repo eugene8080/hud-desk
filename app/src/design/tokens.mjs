@@ -392,7 +392,21 @@ export const SYSTEM_SCHEMA = {
   share: {
     theme: { choices: ['light', 'dark'], label: 'PDF and image share theme' },
   },
+  // The print type scale (A4 shares): ONE base size; the steps below it are derived (PRINT_STEPS), so changing the base
+  // resizes the whole document, as selecting everything in Excel or Word and changing the font size does.
+  print: {
+    base: { min: 7, max: 12, step: 0.5, big: 1, unit: 'pt', label: 'Print body size (the one base; Excel-like 9)' },
+  },
 };
+
+/**
+ * The print type scale's steps, all derived from print.base (Eugene, 2026-12-18: "In Excel or Word I just select
+ * everything and change the font size ... maybe we need to extend our design system"; "ONE unified standard: one size for
+ * titles, one for body, one for labels"). Three sizes: title (page title and section heads), base = body (tables, text),
+ * small = labels (chart values, axis ticks, notes, footers); offsets in pt from the base; gap is a multiple of the base: the vertical and horizontal space between stacked or side-by-side
+ * tables, a bit more than one body line.
+ */
+export const PRINT_STEPS = { small: -1.5, title: 2, gap: 1.6 };
 
 /**
  * The system the app ships: Option 1 (docs/design-system/options/option-1.json, Eugene's export of 2026-12-17, picked
@@ -414,6 +428,7 @@ export const SYSTEM = {
   // phone, in the palette's light theme by default (paper) or its dark one. Eugene, 2026-12-18: "we need a design
   // system for the market module pdf and image shares too ... it should be one integrated system".
   share: { theme: 'light' },
+  print: { base: 9 },
 };
 
 /** The system as it shipped in 1.0.406 (the compact passes of 2026-12-12..15), before Option 1. */
@@ -425,6 +440,7 @@ export const LEGACY_SYSTEM = {
   chart: { barRadius: 4, barWidth: 60, gridWeight: 1, labels: 'above', anr: 'grey', estLine: 1.5 },
   chip: { style: 'g2' },
   share: { theme: 'light' },
+  print: { base: 9 },
 };
 
 /**
@@ -515,6 +531,23 @@ export function systemDeclarations(system = SYSTEM) {
   return out;
 }
 
+/**
+ * The print type scale as CSS (share pages only, so the phone's :root does not carry it): --pt-base (the one size) and
+ * the derived --pt-small, --pt-title and --pt-gap, then the phone's --s1..--s4 pointed at them so every rule
+ * the share shares with the phone (the .cv-* chart and table rules) prints in the scale.
+ */
+export function printDeclarations(system = SYSTEM) {
+  const { base } = normalizeSystem(system).print;
+  const pt = n => `${Math.round(n * 100) / 100}pt`;
+  return [
+    `--pt-base: ${pt(base)};`,
+    `--pt-small: calc(var(--pt-base) - ${pt(-PRINT_STEPS.small)});`,
+    `--pt-title: calc(var(--pt-base) + ${pt(PRINT_STEPS.title)});`,
+    `--pt-gap: calc(var(--pt-base) * ${PRINT_STEPS.gap});`,
+    '--s1: var(--pt-small);', '--s2: var(--pt-base);', '--s3: var(--pt-title);', '--s4: var(--pt-title);',
+  ];
+}
+
 /** :root's declarations: the palette's dark colours and the system tokens. */
 export function rootDeclarations(id = ACTIVE_PALETTE, system = SYSTEM) {
   return [...themeDeclarations('dark', id), ...systemDeclarations(system)];
@@ -527,5 +560,6 @@ export function rootDeclarations(id = ACTIVE_PALETTE, system = SYSTEM) {
  */
 export function shareDeclarations(pal = PALETTES[ACTIVE_PALETTE], system = SYSTEM) {
   const full = normalizeSystem(system);
-  return [...paletteDeclarations('dark', pal), ...systemDeclarations(full), ...(full.share.theme === 'light' ? paletteDeclarations('light', pal) : [])];
+  return [...paletteDeclarations('dark', pal), ...systemDeclarations(full), ...printDeclarations(full),
+    ...(full.share.theme === 'light' ? paletteDeclarations('light', pal) : [])];
 }

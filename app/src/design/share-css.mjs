@@ -39,24 +39,25 @@ export function shareCss({ declarations, theme, chartRules, fontFaces = '' }) {
   footer { flex: none; display: flex; align-items: flex-end; justify-content: space-between; gap: 14px;
     border-top: 1px solid var(--ctl-line); padding-top: 6px; margin-top: 8px; overflow-wrap: anywhere; }
   footer span:last-child { white-space: nowrap; }
-  .print-block { display: flow-root; margin-bottom: 9px; }
+  .print-block { display: flow-root; margin-bottom: var(--pt-gap); }
   /* A4 columns (bridge paginateAnalysis, Eugene 2026-12-17): the intraday chart beside valuation; forward multiples,
      quarterly EPS and fiscal years in one row; the charts two by two; the analysts' table beside their chart, as
      Bloomberg's ANR page does. The script falls back to one column when a row does not fit. */
-  .print-row { display: grid; grid-template-columns: repeat(var(--columns, 2), minmax(0, 1fr)); gap: 16px; align-items: start; }
+  .print-row { display: grid; grid-template-columns: repeat(var(--columns, 2), minmax(0, 1fr)); gap: var(--pt-gap); align-items: start; }
   .print-row-three { --columns: 3; }
-  .print-row-three .cv-table { font-family: var(--font-head); font-size: var(--s2); line-height: 1.14; }
-  .print-row-three .cv-table :is(th, td) { padding-inline-end: 0; }
   .print-row > *, .print-anr > * { min-width: 0; }
-  .print-row .cv-table + p { margin-top: 8px; }
-  .print-anr { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 6fr); gap: 4px 16px; align-items: start; }
+  .print-row .cv-table + p { margin-top: var(--pt-gap); }
+  .print-anr { display: grid; grid-template-columns: minmax(0, 4fr) minmax(0, 6fr); gap: 4px var(--pt-gap); align-items: start; }
   .print-anr > :is(h5, p) { grid-column: 1 / -1; }
   .print-anr .cv-anr-chart { margin-top: 0; }
-  /* Print text sizes: s3 for section titles, tables and keys, s1 for chart ticks and values. Cells in a
+  /* Print type scale (tokens.mjs printDeclarations, docs/design-system.md 'Print type scale'): THREE sizes for every
+     block, no per-table exceptions. Titles (page title, section heads) = --pt-title; body (tables, valuation, multiples,
+     legends, text) = --pt-base; labels (chart values and ticks, notes, footers) = --pt-small. printDeclarations points the
+     phone's --s1..--s4 at them, so the shared .cv-* rules follow too. Cells in a
      column row never break inside a word: an overflowing cell makes paginateAnalysis's fit check fail, and the row falls
      back to fewer columns, instead of '2026Q1' printing as '202 / 6Q / 1'. */
   .cv h5, .cv-intraday figcaption { margin-top: 4px; font: var(--head-weight) var(--s3)/1.3 var(--font-head); }
-  .cv-table { font-size: var(--s3); line-height: 1.18; }
+  .cv-table { font-size: var(--s2); line-height: 1.25; }
   .cv-table :is(th, td) { padding-block: 1px; padding-inline-end: 3px; white-space: normal; overflow-wrap: anywhere; vertical-align: top; }
   .cv-table :is(th, td):last-child { padding-inline-end: 0; }
   .print-row .cv-table td.num, .print-anr .cv-table td.num { white-space: nowrap; }
@@ -67,10 +68,14 @@ export function shareCss({ declarations, theme, chartRules, fontFaces = '' }) {
   .cv-scroll, .cv-brokers-scroll { max-height: none; overflow: visible; }
   figcaption { font-weight: var(--w-strong); }
   .cv-svg { max-height: 290px; }
-  .cv-svg text { font-size: var(--s1); }
+  /* Chart text: an SVG is drawn in its own units and scaled to its column, so its text size is the label size divided by
+     that scale. paginateAnalysis measures each chart and sets --svg-k (user units per CSS px); the phone's 0.82 tick
+     shrink is dropped, the tick IS the label size. */
+  .cv svg text { font-size: calc(var(--s1) * var(--svg-k, 1)); }
+  .cv .cv-tick, .cv .cv-y { transform: none; }
   .cv-svg .cv-val { paint-order: stroke; stroke: var(--surface); stroke-width: 1.5px; stroke-linejoin: round; }
   .cv-anr-svg { max-height: 360px; }
-  .cv .cv-legend { font-size: var(--s3); font-weight: var(--w-body); }
+  .cv .cv-legend { font-size: var(--s2); font-weight: var(--w-body); }
   .cv .cv-legend.cv-legend-rows { display: flex; gap: 3px 12px; align-items: baseline; }
   .cv .cv-legend-rows li { display: flex; gap: 4px; }
   .cv-key { display: inline-block; margin-right: 3px; }
