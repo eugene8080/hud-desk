@@ -976,7 +976,7 @@ export const ko: Record<Key, string> = {
   evenAgentSetup: "PC에서 npm run even-agent:key -- new를 실행하세요. Even AI > 설정 > 에이전트 구성 > 사용자 지정 에이전트에서 URL과 토큰을 붙여넣고 저장한 뒤 에이전트를 선택하세요. 예시 URL이 표시되면 브리지의 비공개 HTTPS 주소로 바꾸세요.",
   evenAgentSwitch: "이 에이전트를 선택하면 Even의 기본 음성 명령이 꺼집니다. 안경 대시보드에서 길게 누른 뒤 에이전트 전환 메뉴에서 Even Agent를 선택하면 다시 사용할 수 있습니다.",
   diagTitle: '진단',
-  pairHelp: "PC에서 PowerShell을 (관리자 권한 없이) 열고 <code>cd</code>로 HUD Desk 폴더로 이동한 다음 <code>npm run pair</code>를 실행해 출력된 코드를 붙여넣으세요. <button type=\"button\" data-external-url=\"https://eugene8080.github.io/hud-desk/#setup\">설정 안내</button>",
+  pairHelp: "PC에서 <b>HUD Desk - pairing code</b>(시작 메뉴)를 열고 표시된 코드를 붙여넣으세요. 바로 가기가 없다면 PowerShell에서 <code>npm run pair</code>를 실행하세요. <button type=\"button\" data-external-url=\"https://eugene8080.github.io/hud-desk/#setup\">설정 안내</button>",
   pairPlaceholder: '코드 붙여넣기',
   docConvertLabel: '변환:',
   docLocalEngine: '{0} (로컬)',

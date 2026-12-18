@@ -52,7 +52,7 @@ covers Android's share sheet and the desktop Chrome extension in `extension/`.
    to open **Settings**.
 3. Paste the `eho3` pairing code into **Pairing code** and save. If the Mac and
    phone do not share a clipboard, transfer the code privately. It grants
-   access to the bridge. To get it again, open Terminal, `cd` to the checkout (the `hud-desk` folder) and run `npm run pair`.
+   access to the bridge. To get it again, double-click `HUD Desk - pairing code.command` (setup puts it in `~/Applications` and on the Desktop). It runs `npm run pair` in the checkout, copies the code and prints a QR code that the phone camera or Google Lens can read. By hand: open Terminal, `cd` to the checkout (the `hud-desk` folder; `npm run pair:where` prints its path) and run `npm run pair`. Pairing needs no administrator.
 4. Check that HUD Desk shows a connected bridge.
 
 ## Update the bridge
