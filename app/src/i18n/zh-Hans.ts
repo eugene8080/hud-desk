@@ -84,6 +84,8 @@ export const zhHans: Record<Key, string> = {
   demoMode: '演示模式（示例数据，无需电脑）',
   noPcTest: '模拟无电脑桥接',
   noPcTestNote: '用于测试：关闭前，HUD Desk 会忽略已配对的电脑。',
+  noPcTestProfile: '已设置的 Chesly、Twelve Data/FMP 和 OpenRouter 将被使用；关闭后恢复之前的来源。',
+  noPcProfileFailed: '未能更改来源：{0}',
   noPcTestMarker: '无电脑测试',
   connNoPcTest: '电脑桥接已关闭（测试）',
   offlineReaderIntake: '电脑连接时打开一次，或从 Android 分享链接。',

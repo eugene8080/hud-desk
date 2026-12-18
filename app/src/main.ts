@@ -25,6 +25,7 @@ import {
 import { api, currentBase, isAiHandle, setApiLang, setConnection, setDemo, type ReaderDocument, type AiDetail, type AiEngine, type AiEngineId, type AiEvent, type AiItem, type AiSummary, type ChatFeatures, type ChatItem, type GlassImage, type ImageAnswer, type ImageRequest, type ChoiceMenu, type ChoiceOption, type MailAction, type MailThread, type Provider, type ReaderConvertEngine, type ReaderItem, type ReaderPdfSetting, type ReaderShareSource, type LibraryPage, type LibraryRecent, type LibraryRoot, type LibrarySort, type NewsFeed, type NewsHeadline, type NewsList, type SearchPage, type Thread, type Usage, type Workspace } from './api';
 import { CheslyClient, cheslyErrorCode, type CheslyEvent, type CheslyModuleSource } from './chesly';
 import { parseCode, parseOrigin, resolveBase, type Pairing } from './pairing';
+import { enterNoPcProfile, leaveNoPcProfile } from './no-pc-profile';
 import { AI_DEFAULT_ENGINE_KEY, aiColumns, aiContextLabel, aiContextSources, aiContinue, aiDefaultFallbackLine, aiEffortName, aiEfforts, aiEngineIdsInOrder, aiEngineName, aiEngineRows, aiError, aiModelId, aiModelName, aiModels, aiNewColumns, aiPhoneFailure, aiSelectModelsColumns, aiStatusModel, aiTitle, aiTranscript, aiTurnFailure, parseAiDefaultEngine, resolveAiDefault, type AiContextSource } from './ai-chat';
 import type { AiEngineChoice, NewsOverview, PictureEngine, ProcessingModel } from './api';
 import { calendarError, eventReviewLines, pendingEvent } from './ai-calendar';
@@ -14857,6 +14858,25 @@ function showNoPcTest() {
   layoutHeader();
 }
 
+// Not while Demo mode is on: its preferences live in the 'demo:' namespace and the real sources must not change.
+async function applyNoPcProfile(on: boolean) {
+  try {
+    if (isDemoCode(await pairingStore.get('code'))) return;
+    if (on) await enterNoPcProfile(pairingStore);
+    else await leaveNoPcProfile(pairingStore);
+    // Read the changed sources into memory: Chesly, Markets and the AI Chat default engine.
+    await chesly.load();
+    await deskMarkets.init();
+    aiDefaultEngine = parseAiDefaultEngine(await pairingStore.get(AI_DEFAULT_ENGINE_KEY));
+    refreshAiHomeDefault();
+    // Settings' "Now using" lines follow the new sources.
+    phone?.render();
+    phone?.refreshChesly?.();
+  } catch (e) {
+    diag(tr('noPcProfileFailed', (e as Error).message));
+  }
+}
+
 async function setNoPcTest(toggle: HTMLInputElement) {
   const on = toggle.checked;
   toggle.disabled = true;
@@ -14875,6 +14895,9 @@ async function setNoPcTest(toggle: HTMLInputElement) {
     noPcTest = !on;
     diag((e as Error).message);
   }
+  // The switch is a profile (no-pc-profile.ts): On saves the sources and picks each module's no-PC provider,
+  // Off puts the saved sources back. Done before connect(), which builds the module list from them.
+  if (noPcTest === on) await applyNoPcProfile(on);
   try {
     await connect();
   } finally {

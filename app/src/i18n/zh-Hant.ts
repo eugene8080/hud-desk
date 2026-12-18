@@ -85,6 +85,8 @@ export const zhHant: Record<Key, string> = {
   demoMode: '示範模式（範例資料，不需要電腦）',
   noPcTest: '模擬無電腦橋接',
   noPcTestNote: '用於測試：關閉前，HUD Desk 會忽略已配對的電腦。',
+  noPcTestProfile: '會使用已設定的 Chesly、Twelve Data/FMP 和 OpenRouter；關閉後恢復先前的來源。',
+  noPcProfileFailed: '未能變更來源：{0}',
   noPcTestMarker: '無電腦測試',
   connNoPcTest: '電腦橋接已關閉（測試）',
   offlineReaderIntake: '電腦連線時開啟一次，或從 Android 分享連結。',

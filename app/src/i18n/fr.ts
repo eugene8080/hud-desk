@@ -83,6 +83,8 @@ export const fr: Record<Key, string> = {
   demoMode: 'Mode démo (données fictives, sans PC)',
   noPcTest: 'Simuler l’absence de passerelle PC',
   noPcTestNote: 'Pour les tests, HUD Desk ignore le PC associé tant que cette option est activée.',
+  noPcTestProfile: 'Utilise Chesly, Twelve Data/FMP et OpenRouter là où ils sont configurés ; la désactivation rétablit vos sources précédentes.',
+  noPcProfileFailed: 'Sources non modifiées : {0}',
   noPcTestMarker: 'Test sans PC',
   connNoPcTest: 'Passerelle PC désactivée (test)',
   offlineReaderIntake: 'PC connecté : ouvrez une fois ou partagez un lien Android.',
