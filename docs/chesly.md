@@ -1,6 +1,6 @@
 # Chesly phone-side Messaging and Email
 
-Updated: 2026-12-17
+Updated: 2026-12-18
 
 HUD Desk can read your connected chats and email directly from the phone through your own
 [Chesly](https://chesly.app/) account and API key, with or without a PC bridge.
@@ -20,8 +20,12 @@ HUD Desk can read your connected chats and email directly from the phone through
 
 Each user uses their own Chesly account, plan and key under the
 [Chesly API Terms](https://chesly.app/api-terms) (no spam, no selling or sharing others' data, no reselling access, and
-each connected network's own rules apply). When a HUD Desk first-year 20% discount code is issued, set
-`CHESLY_DISCOUNT_CODE` in `app/src/chesly.ts` to show it in Settings.
+each connected network's own rules apply).
+
+**Discount code (Chesly, 2026-12-18):** `HUDDESK` gives 20% off any Chesly API plan for the first year, monthly or
+yearly, on top of the 7-day trial. The user enters it at checkout. It is `CHESLY_DISCOUNT_CODE` in
+`app/src/chesly.ts`; Settings shows it in the line `cheslyDiscount` (nine languages) with the code in its own
+selectable span (one tap selects it). Chesly's order of billing steps is not changed by HUD Desk.
 
 ## Security and privacy
 
@@ -34,10 +38,16 @@ each connected network's own rules apply). When a HUD Desk first-year 20% discou
   **Read-only key**. Mark-read (`POST /v1/chats/{id}/read`) is skipped in read-only mode so read-only usage stays
   strictly `GET`-only.
 
-- **What Chesly keeps (its privacy policy, <https://chesly.app/privacy>, read 2026-12-17):** Chesly stores a readable copy
-  of the chats and email you connect on its servers; it is not end-to-end encrypted. The setup screen says so in nine
-  languages (`cheslyPrivacyNote`) and offers the policy address through the Copy dialog (`cheslyPrivacyLink`, not a
-  money link). Connect only accounts you are comfortable sharing with Chesly.
+- **What Chesly keeps (its privacy policy, <https://chesly.app/privacy>; facts confirmed by Chesly 2026-12-18):**
+  - Chesly is a third-party service run by Chesly, Inc. (Delaware, USA); its servers run on AWS in the US.
+  - It stores a readable copy of the chats and email you connect; it is not end-to-end encrypted. Data is encrypted in
+    transit and at rest. There is no third-party audit or certification yet.
+  - API request logs hold metadata only (method, path, status, timing) and are kept 7 days.
+  - The live event stream's log DOES hold message text; it is kept 3 days on the Read and Starter plans.
+  - The most private option is Messaging through your own PC (Beeper Desktop via the HUD Desk bridge).
+  The setup screen says this in nine languages (`cheslyPrivacyNote`, `cheslyPrivacyPc`) and offers the policy address
+  through the Copy dialog (`cheslyPrivacyLink`, not a money link). Connect only accounts you are comfortable sharing
+  with Chesly.
 - **Key choice:** create a **Read only** key by default. Use a **Full access** key only if you want replies (and then also
   turn on Allow replies in HUD Desk).
 - **Revoke:** delete the key at [web.chesly.app/api/keys](https://web.chesly.app/api/keys) (HUD Desk then shows Invalid
@@ -64,6 +74,15 @@ against `agents.chesly.app/docs/api.md`, `events.md` and `errors.md`: every endp
   both modules. Resumes with `Last-Event-ID`, deduplicates event IDs, pauses when hidden and reconnects on resume,
   recovers from `410 events_expired` via `GET /v1/catch_up`, and falls back to `GET /v1/events?after=` polling with
   exponential backoff on `429 too_many_streams` or repeated stream drops.
+- **Event stream limits (Chesly, 2026-12-18):** one stream per user is fine; the Starter plan allows 2 open at once. A
+  dropped stream frees its slot within 45 seconds. `Last-Event-ID` resume covers up to a day back. HUD Desk follows this:
+  - A resume (visibility return, reconnect) aborts the old fetch (`AbortController`, `abortTransport()`) before the new
+    one opens, so one app never holds two streams.
+  - On `429 too_many_streams` it waits at least 45 s (`TOO_MANY_STREAMS_MIN_MS`, or longer if `Retry-After` says so),
+    then polls `GET /v1/events?after=` instead of retrying the stream in a tight loop.
+  - A cursor older than a day (`410 events_expired`) clears the cursor, calls `GET /v1/catch_up` and reconnects without
+    `Last-Event-ID`.
+  Tests: `tests/chesly.test.mjs` (the three `Chesly stream:` tests).
 - **No-PC mode, HUD, and AI Chat:** With a Chesly key saved, Messaging and Email become available with no PC bridge
   (unpaired, offline, or No-PC test). The HUD home can read message previews, message unread counts, and mail unread
   counts directly from Chesly without a bridge. Phone OpenRouter AI Chat can also enable read-only **Mail & chats**

@@ -17,8 +17,9 @@ export const CHESLY_KEYS_URL = 'https://web.chesly.app/api/keys';
 export const CHESLY_BILLING_URL = 'https://web.chesly.app/api/billing';
 export const CHESLY_TERMS_URL = 'https://chesly.app/api-terms';
 export const CHESLY_PRIVACY_URL = 'https://chesly.app/privacy';
-// 20% first-year discount code for HUD Desk users; empty until Chesly issues it.
-export const CHESLY_DISCOUNT_CODE = '';
+// Chesly (2026-12-18): 20% off any API plan for the first year, monthly or yearly, on top of the 7-day trial;
+// entered at checkout.
+export const CHESLY_DISCOUNT_CODE = 'HUDDESK';
 
 export const CHESLY_KEY_STORAGE = 'chesly-api-key';
 export const CHESLY_CHAT_SOURCE_KEY = 'chat-source';
@@ -482,6 +483,9 @@ export async function decodeImageToGlass(bytes: Uint8Array, mimeType: string, re
 const STREAM_RETRY_MIN_MS = 3_000;
 const STREAM_RETRY_MAX_MS = 30_000;
 const POLL_MIN_MS = 10_000;
+// Starter allows 2 open streams; Chesly frees a dropped stream's slot within 45 s, so a too_many_streams answer is
+// not retried sooner than that.
+const TOO_MANY_STREAMS_MIN_MS = 45_000;
 const POLL_MAX_MS = 60_000;
 const MAX_SEEN_EVENTS = 256;
 const AI_CONTEXT_MAX_CHARS = 7_500;
@@ -1347,7 +1351,7 @@ export class CheslyClient {
         }
         if (err.code === 'too_many_streams') {
           this.setStreamState('polling');
-          const wait = Math.max(POLL_MIN_MS, (err.retryAfter ?? 10) * 1000);
+          const wait = Math.max(TOO_MANY_STREAMS_MIN_MS, (err.retryAfter ?? 0) * 1000);
           this.scheduleReconnect(gen, wait, 'poll');
           return;
         }
