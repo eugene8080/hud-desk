@@ -57,7 +57,7 @@ import { createHeadMotionTest, mountHeadMotionTest } from './head-motion-test';
 import { createImuControl, DEFAULT_G2_IMU, IMU_CALIBRATION_KEY, IMU_CENTER,
   imuHudAvailability, imuVector, restoreImuConfig, type ImuHudStreamFactory, type ImuConfig, type ImuHudStatus, type ImuVector } from './imu';
 import { checkPage, describePage, fitPage, PAGE_LIMITS, type PageLike } from './page-limits';
-import { clipBytes, tailBytes, textSections, readerPages, ROW_BREAK, NO_ROWS, latestResponseStart, choiceNumber, readerContent, askOptionRow, glassTextWidth, type ReaderPage } from './text';
+import { clipBytes, tailBytes, textSections, plainMarkdown, readerPages, ROW_BREAK, NO_ROWS, latestResponseStart, choiceNumber, readerContent, askOptionRow, glassTextWidth, type ReaderPage } from './text';
 import { readerStatus, statusPixels, SPINNER, workingLabels } from './reader-status';
 import { statusRight } from './footer-hint';
 import { formatReset, RESET_MODES, resetModeLabel, usageProviders, usageSectionLabel, usageSections, type ResetMode } from './usage-reset';
@@ -947,7 +947,10 @@ function readerLayout(s: TextScreen) {
   // the page is fitted to it, in every module, font and in native text (fine-text.ts
   // fitMarkdownTables). Chat had no table alignment before; the fitting keeps the text's line count,
   // so Chat's voice-note and PDF line indexes still hold.
-  const transform = (text: string) => redditThread ? marked(text) : fitMarkdownTables(marked(text), tables);
+  // A Coding session's replies are Markdown the glasses cannot style: the emphasis and code markers go, the words stay
+  // (text.ts plainMarkdown). AI Chat answers (an AI handle) keep their own handling.
+  const plain = (text: string) => s.reader?.coding && !aiScreen ? plainMarkdown(text) : text;
+  const transform = (text: string) => redditThread ? marked(text) : fitMarkdownTables(marked(plain(text)), tables);
   if (s.reader instanceof DocReader) {
     // A Reader document (2026-11-30): the whole text, page after page from the top, in the current
     // font (its Markdown tables aligned or fitted, as Email's). It has no turns: a line starting
@@ -1070,6 +1073,21 @@ function clipToWidth(text: string, maxWidth: number, measure: (value: string) =>
   return chars.join('').trimEnd() + '…';
 }
 
+// The left status of a Coding page where the Jarvis standby slot leaves little room (ui-guards, 2026-12-18): shorter
+// forms in order of what matters least, and an ellipsis only when nothing fits. First the animated dots go
+// ('Processing...' -> 'Processing'), then the second word ('Burning Tokens' -> 'Burning'), then the model name; the
+// spinner and the state word always stay whole. `cost` is the width of a form with a model in the caller's unit (px
+// or cells). Returns the form and the model to show (undefined: none).
+function fitStatusLeft(label: string, model: string | undefined, room: number, cost: (label: string, model?: string) => number): { label: string; model?: string } {
+  const stem = label.replace(/\.+$/, '');
+  // A working label is '<spinner> <words>': keep the spinner and the first word.
+  const first = stem.split(' ').slice(0, 2).join(' ');
+  for (const m of model ? [model, undefined] : [undefined]) {
+    for (const form of [label, stem, first]) if (cost(form, m) <= room) return { label: form, model: m };
+  }
+  return { label: first };
+}
+
 function pageVoiceIds(s: TextScreen, pageIndex = s.offset ?? 0): string[] {
   const page = readerLayout(s)[pageIndex];
   return page ? (s.voiceLines ?? []).filter(({ line }) => line >= page.firstLine && line <= page.lastLine).map(({ id }) => id) : [];
@@ -1158,7 +1176,12 @@ const clipNativeStatusLeft = (text: string) => (wakeHomeOn() && text.trim() ? cl
 
 function readerStatusLeft(s: TextScreen, label?: string) {
   if (voiceOffNotice?.screen === s && voiceOffNotice.full) return clipNativeStatusLeft(voiceOffNotice.note);
-  if (s.reader?.coding) return clipNativeStatusLeft(statusLeft(label ?? s.activityLabel!, s.model));
+  if (s.reader?.coding) {
+    const text = label ?? s.activityLabel!;
+    if (!wakeHomeOn()) return statusLeft(text, s.model);
+    const fit = fitStatusLeft(text, s.model, wakeNativeStatusLeftMax(), (form, m) => glassWidth(statusLeft(form, m)));
+    return clipNativeStatusLeft(statusLeft(fit.label, fit.model));
+  }
   if (s.reader instanceof ChatReader) {
     if (voiceOffNotice?.screen === s) return clipNativeStatusLeft(voiceOffNotice.note);
     if (label !== undefined && label.trim()) return clipNativeStatusLeft(label);
@@ -1798,9 +1821,19 @@ function fineStatus(s: TextScreen, page: number): FineStatus {
   const working = label[0] !== '/' && label.length > 2;
   const rawWords = working ? label.slice(2) : label;
   const scannerUnits = working ? scannerCells(font) : 0;
-  const modelCells = s.model ? fineCells(`${s.model} `, font) : 0;
-  const words = wakeSlot && working ? clipLeft(rawWords, Math.max(0, wakeSlot.leftMaxCells - modelCells - scannerUnits)) : rawWords;
-  const idleLeft = s.model ? `${s.model} ${label}` : label;
+  // Beside the standby slot the working words shed the dots and the second word, then the model name goes
+  // (fitStatusLeft); the state word itself is never cut.
+  const fitWords = wakeSlot && working ? (() => {
+    const fit = fitStatusLeft(label, s.model, wakeSlot.leftMaxCells,
+      (form, m) => (m ? fineCells(`${m} `, font) : 0) + scannerUnits + fineCells(form.slice(2), font));
+    return { words: fit.label.slice(2), model: fit.model };
+  })() : { words: rawWords, model: s.model };
+  const shownModel = fitWords.model;
+  const modelCells = shownModel ? fineCells(`${shownModel} `, font) : 0;
+  const words = fitWords.words;
+  const idleFit = wakeSlot && !working
+    ? fitStatusLeft(label, s.model, wakeSlot.leftMaxCells, (form, m) => fineCells(m ? `${m} ${form}` : form, font)) : { label, model: s.model };
+  const idleLeft = idleFit.model ? `${idleFit.model} ${idleFit.label}` : idleFit.label;
   const shownIdleLeft = wakeSlot && !working ? clipLeft(idleLeft) : idleLeft;
   const leftCells = working ? modelCells + scannerUnits + fineCells(words, font) : fineCells(shownIdleLeft, font);
   const pages = readerLayout(s).length;
@@ -1819,7 +1852,7 @@ function fineStatus(s: TextScreen, page: number): FineStatus {
     return statusRight(null, !!s.choiceMenu, where, fits, readOnly);
   })();
   const right = [minutes, rightPart].filter(Boolean).join(' ');
-  return working ? { model: s.model, scanner: s.statusFrame || 0, left: words, right }
+  return working ? { model: shownModel, scanner: s.statusFrame || 0, left: words, right }
     : { left: shownIdleLeft, right };
 }
 
@@ -11392,6 +11425,8 @@ function history(t: Thread) {
   }, () => thread(t));
 }
 
+// The keyboard digits of the list on screen that numbers its rows (replies() below); valid only while `owner` is shown.
+let choiceDigits: { owner: Screen | null; pick: (digit: number) => boolean } | null = null;
 function replies(t: Thread) {
   return guard(t.title, async () => {
     const { menu } = await api.thread(t.handle);
@@ -11400,11 +11435,9 @@ function replies(t: Thread) {
       // 'Type something' row opens the reply flow (askFreeText); the list opens on the PC's cursor.
       const ask = menu.kind === 'ask';
       const cursorRow = ask ? menu.options.findIndex(o => o.value === menu.highlighted) : -1;
-      await show({
-        kind: 'list', title: ask && menu.header ? menu.header : t.title,
-        items: menu.options.map(o => ask ? askOptionRow(o, menu.highlighted, tr('askTypeSomething')) : `${o.value}. ${o.label}`),
-        ...(cursorRow >= 0 ? { selected: cursorRow } : {}),
-        onPick: (i) => {
+      // The rows are numbered ('1. Index data'): the keyboard's digit picks the row with that number (ui-guards, 2026-12-18),
+      // exactly as a tap on it does; the option's own page still asks for the confirming click.
+      const pickRow = (i: number) => {
           const option = menu.options[i];
           if (!option) return;
           if (ask && option.freeText) { void askFreeText(t, menu, option); return; }
@@ -11422,9 +11455,21 @@ function replies(t: Thread) {
               } finally { sending = false; }
             }, () => thread(t)),
           });
-        },
+      };
+      await show({
+        kind: 'list', title: ask && menu.header ? menu.header : t.title,
+        items: menu.options.map(o => ask ? askOptionRow(o, menu.highlighted, tr('askTypeSomething')) : `${o.value}. ${o.label}`),
+        ...(cursorRow >= 0 ? { selected: cursorRow } : {}),
+        onPick: pickRow,
         onBack: () => thread(t),
       });
+      // The screen object the glasses now show (a pixel font wraps the list in its own object), keyed to this list only.
+      choiceDigits = { owner: current, pick: digit => {
+        const i = menu.options.findIndex(o => o.value === String(digit));
+        if (i < 0) return false;
+        pickRow(i);
+        return true;
+      } };
       return;
     }
     await thread(t);
@@ -16750,6 +16795,8 @@ async function main() {
       void finishWakeChoice(wakeChoice, digit - 1).catch(error => diag((error as Error).message));
       return;
     }
+    // A numbered list (the Claude question dialog's options) picks its row by digit.
+    if (!editing && digit && !prompt && choiceDigits && choiceDigits.owner === current && choiceDigits.pick(digit)) { ev.preventDefault(); return; }
     if (!editing && prompt?.owner === current && !prompt.closing) {
       if (arrow === 'Escape') wakeWord.interrupt();
       else if (digit) pickWakeTarget(prompt, digit - 1);
