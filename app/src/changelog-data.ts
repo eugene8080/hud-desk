@@ -12,6 +12,15 @@ export const RECENT_CHANGELOG_COUNT = 10;
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "1.0.434",
+    "date": "2026-12-18",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "Some fonts and themes have new names: Helv, Sans Serif 20, Pony and Code Dark Modern."
+    ]
+  },
+  {
     "version": "1.0.433",
     "date": "2026-12-18",
     "publicRelease": false,

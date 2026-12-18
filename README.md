@@ -8,7 +8,7 @@ This is Eugene's Windows/Android fork of [2ero20ne's Orca Glass](https://github.
 
 ## Availability
 
-As of 2026-12-15 the Even Hub **public build is 1.0.300** ( install it from [Even Hub](https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass)) and the **beta is 1.0.433**. Each public version is also on [GitHub Releases](https://github.com/eugene8080/hud-desk/releases) with its notes and the exact package Even Hub serves.
+As of 2026-12-15 the Even Hub **public build is 1.0.300** ( install it from [Even Hub](https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass)) and the **beta is 1.0.434**. Each public version is also on [GitHub Releases](https://github.com/eugene8080/hud-desk/releases) with its notes and the exact package Even Hub serves.
 
 **Newer builds:** betas come out often and go to Even Hub's Testing group. To join, email quietsignal.apps@gmail.com with the email address of your Even Realities account; the beta then appears in the Even app under Me > Beta tester. Even Hub's "Upload a build" adds versions to an app in your own developer account, so to run your own copy, build it from source under your own package ID.
 
@@ -19,6 +19,10 @@ See [current work](TODOS.md), [beta setup and release history](docs/beta-install
 ## What's new
 
 <!-- changelog:start -->
+### 1.0.434 (2026-12-18)
+
+- Some fonts and themes have new names: Helv, Sans Serif 20, Pony and Code Dark Modern.
+
 ### 1.0.433 (2026-12-18)
 
 - Chats you read now stay read straight away, and the HUD unread count drops at once. Colour themes have new names: Terminal Amber, Terminal Navy, Noir Gold, Neon Magenta and Editor Dark.
@@ -26,10 +30,6 @@ See [current work](TODOS.md), [beta setup and release history](docs/beta-install
 ### 1.0.432 (2026-12-18)
 
 - HUD home menu: switch names between full names and initials.
-
-### 1.0.431 (2026-12-18)
-
-- Messaging search: clear a search from the glasses or the phone, the phone shows the Filter row, and going back from a voice search returns to your chats.
 
 Every version: [CHANGELOG.md](CHANGELOG.md) and the [changelog on the website](https://eugene8080.github.io/hud-desk/changelog.html).
 <!-- changelog:end -->
