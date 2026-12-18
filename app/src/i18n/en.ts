@@ -287,6 +287,14 @@ export const en = {
   chatErrBeeper: 'Beeper unavailable',
   chatErrUnknown: 'error',
   mailFilter: 'Filter',
+  chatSearchHint: 'Search [Tap or Tap & Hold to Dictate]',
+  chatSearchQuery: 'Search: {0}',
+  chatSearchNone: 'No chat matches {0}',
+  chatSearchRetry: 'Try again',
+  chatSearchWhich: 'Which chat? Tap one or say its number',
+  chatSearchMore: '+{0} more: say more of the name',
+  chatSearchPlaceholder: 'Search chats',
+  chatSearchClear: 'Clear search',
   mailNoLabels: 'None',
   mailFrom: 'From: {0}',
   mailDate: 'Date: {0}',
@@ -551,7 +559,7 @@ export const en = {
   findNotLoaded: 'Find: {0} · not on these pages',
   findOlderMessages: 'Find: {0} · in older messages',
   // The keys page, drawn in the pixel font: '# Group' headings, 'action<TAB>keys' rows.
-  keysAll: '# Move\nRow down, up\tj k · Down Up\nPage, talk\tSpace · hold Space\nPage down, up\tRight Left · PgDn PgUp\nFirst, last page\tCtrl+Home · Ctrl+End\nOpen, back\to Enter · u Esc\nModule strip\tEnter on row 0\nNext / previous module\tTab / Shift+Tab\nHUD, Modules, Settings\tCtrl+0-5 · 6\nDelete in Reader / AI Chat\tDel\n# Email\nCompose\tc\nReply, reply all\tr · a\nForward\tf\nArchive, delete\te · # · Del\nUnread, read\tShift+U · Shift+I\nStar, undo\ts · z\n# Drafts\nNext box\tTab\nReview mail\tCtrl+Enter\nReview reply\tEnter\nSend, close\tEnter · Esc\n# Coding, Messaging and AI Chat\nReply, command\tr · /\nOpen picture, link\tEnter\n# Pictures\nNext view\tEnter\nSection, picture\tswipe · j k\nNegative\tn\n# IDE\nMenu\tCtrl+,\nQuick open\tCtrl+P\nCommands\tCtrl+Shift+P\nRecent\tCtrl+E · Ctrl+Tab\nFind, next\tCtrl+F · F3\nPrevious match\tShift+F3 · Shift+Enter\nSearch content\tCtrl+F, Enter\nRefresh, new\tCtrl+R · Ctrl+N\nBack, forward\tAlt+Left · Alt+Right\nKeys, voice commands\t? · Right',
+  keysAll: '# Move\nRow down, up\tj k · Down Up\nPage, talk\tSpace · hold Space\nPage down, up\tRight Left · PgDn PgUp\nFirst, last page\tCtrl+Home · Ctrl+End\nOpen, back\to Enter · u Esc\nModule strip\tEnter on row 0\nNext / previous module\tTab / Shift+Tab\nHUD, Modules, Settings\tCtrl+0-5 · 6\nDelete in Reader / AI Chat\tDel\n# Email\nCompose\tc\nReply, reply all\tr · a\nForward\tf\nArchive, delete\te · # · Del\nUnread, read\tShift+U · Shift+I\nStar, undo\ts · z\n# Drafts\nNext box\tTab\nReview mail\tCtrl+Enter\nReview reply\tEnter\nSend, close\tEnter · Esc\n# Coding, Messaging and AI Chat\nReply, command\tr · /\nOpen picture, link\tEnter\n# Pictures\nNext view\tEnter\nSection, picture\tswipe · j k\nNegative\tn\n# IDE\nMenu\tCtrl+,\nQuick open\tCtrl+P\nCommands\tCtrl+Shift+P\nRecent\tCtrl+E · Ctrl+Tab\nFind, next, chats\tCtrl+F · F3\nPrevious match\tShift+F3 · Shift+Enter\nSearch content\tCtrl+F, Enter\nRefresh, new\tCtrl+R · Ctrl+N\nBack, forward\tAlt+Left · Alt+Right\nKeys, voice commands\t? · Right',
   // '?' page 2 (voice-commands.ts): one label per Hey Jarvis row, in VOICE_JARVIS_ORDER. The spoken phrase beside it
   // comes from wake-word.ts and stays English (the matcher is English).
   // Long-press menu item opening the '?' page (keys, then voice commands); at most 32 bytes (firmware menu).

@@ -106,3 +106,55 @@ Find in the list keeps working.
   `bridge/server.mjs` for Coding).
 - Tests: `tests/list-find.test.mjs`, `tests/content-search.test.mjs`, `tests/local-agents.test.mjs` (Coding's
   route), `tests/ui.test.mjs` ('List find', 'Search'), `tests/ui-languages.test.mjs` (the labels in nine languages).
+
+## Messaging: the Search row (2026-12-18)
+
+Generated: 2026-12-18. Eugene, 2026-12-18: "that is how most chat apps work" (WhatsApp: a search field above the filter
+chips). The Messaging list has a **Search** row above Filter, on the glasses and on the phone, for every source (the PC
+bridge and Chesly). It replaces Ctrl+F's "Find" on the Messaging list only; the other lists keep Find.
+
+| Where | What it does |
+|---|---|
+| Row 1, idle | `Search [Tap or Tap & Hold to Dictate]`. |
+| Tap on the row | The short dictation (tap to start, tap to stop), the same one the Email label search uses. |
+| Hold on the row | Dictation while held, the same as the Email label search. A hold on any other row does what it did before. |
+| Ctrl+F (Bluetooth keyboard) | The cursor goes to the row and the row shows `Search: <query>\|`. Each typed key filters the list: chats whose name holds every typed word (a part of a name word, so `ver` finds `Veronika`), then chats whose last message does, where the source sends it. |
+| Esc | Clears the search and leaves the row. |
+| Down or Enter | Leaves the row and moves the cursor to the first chat of the filtered list. |
+| Phone | A field above the chat list on the Chats card. It is the same search: typing there filters the glasses' list, and a search made on the glasses shows in the field. |
+
+The search reads a pool of up to ten pages of 40 chats (the list as the network filter and the order give it), so a
+match on page 4 is found from page 1. The pool is dropped after 30 s, on a change of network filter or order, and on
+Refresh. The last message is searched only where the source sends it (`last` on a chat; the bridge sends it for
+watch and Even Agent lists only), so on an ordinary list the typed search is a name search.
+
+### Spoken names (`app/src/chat-search.ts`)
+
+Names are hard by voice (Veronika and Veronica, Aiden and Eiden, can be different people). Dictation goes to
+`parseSpelled`; if it is not spelled out, to the phonetic ranking.
+
+- **Phonetic key**: a simplified Metaphone (own code, no package). Veronika, Veronica -> `frnk`; Jon, John -> `jn`; Aiden,
+  Eiden -> `Atn`; Catherine, Kathryn -> `ktrn`. Voicing is merged (b/p, d/t, g/k, v/f, z/s).
+- **Word similarity** of a spoken word to one name word (first name, last name, each on its own): 1.00 the same word;
+  0.95 the start of the name word (two letters or more); 0.90 less 0.02 per letter of spelling distance: the same
+  phonetic key; 0.80 the key is the start of the name word's key (three characters or more); 0.70 keys one edit apart
+  (four characters or more); spelling alone from 0.75 similarity, scaled by 0.85. Below **0.70** a word does not
+  match. Every spoken word needs its own name word; the name's score is the mean.
+- **Decision**: the names within **0.15** of the best score are "close". One close name: the list filtered on it, the
+  cursor on that chat. Several: a numbered list `1. Veronika K…  2. Veronica chat`, at most **5**, `+N more` when there
+  are more. Pick by scroll and tap, or hold and say the number (`one`, `1`, `number two`, and the numbers 1 to 9 in
+  English, German, Spanish, French, Italian, Japanese, Korean and Chinese). On that screen, saying a new name searches
+  again. No name but last messages match: the chats of those messages. Nothing: `No chat matches <query>` and `Try again`.
+- **Spelled out**, parsed with fixed rules (no model): `E I D E N`, `E-I-D-E-N`, `E.I.D.E.N.`, `eiden spelled
+  E-I-D-E-N`, `j dash o dash h dash n`, `e double l a`, `j o h n space s m i t h`, and `veronika with a K` (the
+  letter replaces the letter that sounds like it: `veronica with a K` -> `veronika`). The spelled text replaces the fuzzy
+  query and must match a name word exactly (case and accents ignored): as the start of a name word or the whole word,
+  in the name's order. The spelling words (`spelled`, `double`, `dash`, `space`, `with a`) are English; the letters
+  themselves work in any language.
+
+The `?` page names the shortcut in its row `Find, next, chats  Ctrl+F · F3` (one row, because the page has no room for another in the
+largest pixel font). The old Messaging content search (Ctrl+F, then Enter) is gone from the Messaging list: Enter now moves into the
+filtered list. The bridge route stays, for the other lists.
+
+Tests: `tests/chat-search.test.mjs` (ranking, decision, typed filter, spelled parser, numbers) and `tests/ui.test.mjs`
+('Messaging Search').

@@ -284,6 +284,14 @@ export const es: Record<Key, string> = {
   chatErrBeeper: 'Beeper no disponible',
   chatErrUnknown: 'error',
   mailFilter: 'Filtro',
+  chatSearchHint: 'Buscar [Toca o mantén para dictar]',
+  chatSearchQuery: 'Buscar: {0}',
+  chatSearchNone: 'Ningún chat coincide con {0}',
+  chatSearchRetry: 'Intentar de nuevo',
+  chatSearchWhich: '¿Qué chat? Toca uno o di su número',
+  chatSearchMore: '+{0} más: di más del nombre',
+  chatSearchPlaceholder: 'Buscar chats',
+  chatSearchClear: 'Borrar búsqueda',
   mailNoLabels: 'Ninguna',
   mailFrom: 'De: {0}',
   mailDate: 'Fecha: {0}',
@@ -536,7 +544,7 @@ export const es: Record<Key, string> = {
   findNotLoaded: 'Buscar: {0} · no en estas páginas',
   findOlderMessages: 'Buscar: {0} · en mensajes anteriores',
   // The keys page, drawn in the pixel font: '# Group' headings, 'action<TAB>keys' rows.
-  keysAll: '# Moverse\nFila abajo, arriba\tj k · ↓ ↑\nPágina, hablar\tSpace · hold Space\nPágina abajo, arriba\t→ ← · PgDn PgUp\nInicio, final\tCtrl+Home · Ctrl+End\nAbrir, volver\to Enter · u Esc\nBarra módulos\tEnter fila 0\nMódulo sig. / anterior\tTab / Shift+Tab\nHUD, Módulos, Ajustes\tCtrl+0-5 · 6\nEliminar en Lector / Chat IA\tDel\n# Correo\nRedactar\tc\nResponder, a todos\tr · a\nReenviar\tf\nArchivar, eliminar\te · # · Del\nNo leído, leído\tShift+U · Shift+I\nDestacar, deshacer\ts · z\n# Borradores\nCampo siguiente\tTab\nRevisar correo\tCtrl+Enter\nRevisar respuesta\tEnter\nEnviar, cerrar\tEnter · Esc\n# Código, Mensajes y Chat IA\nResponder, comando\tr · /\nAbrir imagen, enlace\tEnter\n# Imágenes\nVista siguiente\tEnter\nSección, imagen\tdeslizar · j k\nNegativo\tn\n# IDE\nMenú\tCtrl+,\nApertura rápida\tCtrl+P\nComandos\tCtrl+Shift+P\nRecientes\tCtrl+E · Ctrl+Tab\nBuscar, siguiente\tCtrl+F · F3\nAnterior\tShift+F3 · Shift+Enter\nBuscar contenido\tCtrl+F, Enter\nActualizar, nuevo\tCtrl+R · Ctrl+N\nAtrás, adelante\tAlt+← · Alt+→\nTeclas, voz\t? · →',
+  keysAll: '# Moverse\nFila abajo, arriba\tj k · ↓ ↑\nPágina, hablar\tSpace · hold Space\nPágina abajo, arriba\t→ ← · PgDn PgUp\nInicio, final\tCtrl+Home · Ctrl+End\nAbrir, volver\to Enter · u Esc\nBarra módulos\tEnter fila 0\nMódulo sig. / anterior\tTab / Shift+Tab\nHUD, Módulos, Ajustes\tCtrl+0-5 · 6\nEliminar en Lector / Chat IA\tDel\n# Correo\nRedactar\tc\nResponder, a todos\tr · a\nReenviar\tf\nArchivar, eliminar\te · # · Del\nNo leído, leído\tShift+U · Shift+I\nDestacar, deshacer\ts · z\n# Borradores\nCampo siguiente\tTab\nRevisar correo\tCtrl+Enter\nRevisar respuesta\tEnter\nEnviar, cerrar\tEnter · Esc\n# Código, Mensajes y Chat IA\nResponder, comando\tr · /\nAbrir imagen, enlace\tEnter\n# Imágenes\nVista siguiente\tEnter\nSección, imagen\tdeslizar · j k\nNegativo\tn\n# IDE\nMenú\tCtrl+,\nApertura rápida\tCtrl+P\nComandos\tCtrl+Shift+P\nRecientes\tCtrl+E · Ctrl+Tab\nBuscar, siguiente, chats\tCtrl+F · F3\nAnterior\tShift+F3 · Shift+Enter\nBuscar contenido\tCtrl+F, Enter\nActualizar, nuevo\tCtrl+R · Ctrl+N\nAtrás, adelante\tAlt+← · Alt+→\nTeclas, voz\t? · →',
   // '?' page 2 (voice-commands.ts): one label per Hey Jarvis row, in VOICE_JARVIS_ORDER. The spoken phrase beside it
   // comes from wake-word.ts and stays English (the matcher is English).
   // Long-press menu item opening the '?' page (keys, then voice commands); at most 32 bytes (firmware menu).

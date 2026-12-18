@@ -12,6 +12,15 @@ export const RECENT_CHANGELOG_COUNT = 10;
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "1.0.428",
+    "date": "2026-12-18",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "Messaging has a Search row at the top: type with Ctrl+F on a keyboard, or tap and hold to say a name. Similar names show as a numbered list to pick from, and you can spell a name out."
+    ]
+  },
+  {
     "version": "1.0.427",
     "date": "2026-12-18",
     "publicRelease": false,

@@ -263,7 +263,7 @@ export type ChatFeatures = { transcribe: boolean; translate: boolean };
 export type ChatShareLimit = { text: number; caption: number };
 // selfName (2026-12-02, bridges after beta 1.0.156): the owner's own chat (WhatsApp's 'Message yourself'), titled by
 // Beeper with the owner's phone number: the owner's name, shown with ' (You)' (chat.ts chatSelfTitle).
-export type ChatItem = { id: string; title: string; date: number; unread: boolean; readOnly?: boolean; network?: string; unreadCount?: number; hasPdf?: boolean; shareLimit?: ChatShareLimit;
+export type ChatItem = { id: string; title: string; date: number; unread: boolean; last?: string; readOnly?: boolean; network?: string; unreadCount?: number; hasPdf?: boolean; shareLimit?: ChatShareLimit;
   selfName?: string };
 // Bridges from beta 1.0.113 until their next restart also send timeZone (the PC's zone); the app
 // ignores it: the time labels use the phone's zone (Eugene, 2026-11-29).

@@ -92,6 +92,7 @@ import { agentLabel, sessionRow, sessionHeading, moduleHeading, moduleButton, mo
 import { markSeen, parseSeen, readMarker, withBaseline, type SeenMap } from './coding-read';
 import { boardLaneLabel } from './coding-board';
 import type { BoardCard, CodingBoard } from './api';
+import { decideSearch, filterSpelled, filterTyped, parseChoiceNumber, parseSpelled, rankChats } from './chat-search';
 import { fitFindLabel, findStep, isHit, rowText, type FindPage, type FindResult, type FindRow } from './list-find';
 import { MAX_QUERY_CHARS, markMatches, matchesWords, matchRanges, queryWords } from './text-match.mjs';
 import { Mail, mailColumns, imageNumbers, MAIL_ACCOUNTS_KEY, MAIL_LABELS_KEY, type MailApi, type ReaderContent, type ReaderLink, type ReaderPdf, type ReaderSource } from './mail';
@@ -191,7 +192,7 @@ const POLL_MS = 1000;
 const GLASSES_AWAY_POLL_MS = 30_000;
 
 type Screen = (
-  | { kind: 'list'; title: string; items: string[]; module?: GlassModule; pickHead?: string; workspacePicker?: boolean; mailPicker?: { page: number; search: string }; chatPicker?: { page: number; networks: string[] }; agentPicker?: boolean; textPicker?: boolean; dimmingSaved?: number; twoColLeftRows?: number; paintedRightCol?: string; headings?: number[]; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; listRedraw?: () => unknown; compat?: boolean; columns?: SessionColumns[]; count?: string; unread?: number; omitUnread?: boolean; firstItem?: number; mailItems?: MailThread[]; rowKeys?: (string | undefined)[]; selected?: number; paintedSelection?: number; menuFrame?: number; paintedCursor?: string; cursorWriting?: boolean; paging?: boolean; fine?: FineFont; tiles?: number[][]; fineBase?: { key: string; pixels: Uint8ClampedArray }; toast?: string; nativeOnly?: boolean; onPreviousPage?: () => unknown; onNextPage?: () => unknown; onPick: (i: number) => void; onBack?: () => void; onHold?: () => void; keepRow?: number;
+  | { kind: 'list'; title: string; items: string[]; module?: GlassModule; pickHead?: string; workspacePicker?: boolean; mailPicker?: { page: number; search: string }; chatPicker?: { page: number; networks: string[] }; agentPicker?: boolean; textPicker?: boolean; dimmingSaved?: number; twoColLeftRows?: number; paintedRightCol?: string; headings?: number[]; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; listRedraw?: () => unknown; compat?: boolean; columns?: SessionColumns[]; count?: string; unread?: number; omitUnread?: boolean; firstItem?: number; mailItems?: MailThread[]; rowKeys?: (string | undefined)[]; selected?: number; paintedSelection?: number; menuFrame?: number; paintedCursor?: string; cursorWriting?: boolean; paging?: boolean; fine?: FineFont; tiles?: number[][]; fineBase?: { key: string; pixels: Uint8ClampedArray }; toast?: string; nativeOnly?: boolean; onPreviousPage?: () => unknown; onNextPage?: () => unknown; onPick: (i: number) => void; onBack?: () => void; onHold?: () => void; chatSearch?: boolean; keepRow?: number;
       // Find in the list (2026-12-02): find = row 0's right label while Ctrl+F is on (else the range); itemCount = the
       // module's own rows on this page (from firstItem). statusRow: a results list's last row, the snippet of the row
       // under the cursor (paintedStatus: the native body text last written with it).
@@ -482,9 +483,13 @@ const NATIVE_LIST_ROWS = 10;
 const listRows = (font: ReaderText = listText) => font === 'native' ? NATIVE_LIST_ROWS : fineListLayout(font).rows;
 // The module lists use edge swipes for paging, leaving every row after the fixed controls usable.
 const chatFirstRow = 2, readerFirstRow = 1, aiFirstRow = 3;
+// Messaging's own list (2026-12-18): row 1 Search, row 2 Filter, the chats from row 3. The Send to a chat picker has no
+// Search row and keeps chatFirstRow.
+const chatListFirstRow = 3;
 const codingFirstRow = () => codingBoardOffered ? 4 : 3;
 const codingPageSize = (font: ReaderText = listText) => listRows(font) - codingFirstRow();
 const chatPageSize = (font: ReaderText = listText) => listRows(font) - chatFirstRow;
+const chatListPageSize = (font: ReaderText = listText) => listRows(font) - chatListFirstRow;
 const aiPageSize = (font: ReaderText = listText) => listRows(font) - aiFirstRow;
 // Markets (2026-12-10): one ticker per row under row 0, nine in native text.
 const marketsFirstRow = 1;
@@ -2766,6 +2771,7 @@ function selectModule(next: GlassModule) {
   cancelModuleSwitch();
   if (next !== 'markets') marketPrefetcher.stop();
   activeModule = next;
+  if (next !== 'chat') clearChatSearch();
   modulePending = true;
   const store = prefs;
   moduleStorageWrites = moduleStorageWrites.then(async () => { await store.set('module', next); }).catch(e => diag((e as Error).message));
@@ -3011,7 +3017,7 @@ async function setListText(mode: ReaderText) {
   const email = moduleStrides.email;
   if (email) resize('email', email, Math.min(email.limit, listRows(mode) - email.first));
   const chat = moduleStrides.chat;
-  if (chat) resize('chat', chat, Math.min(chat.limit, chatPageSize(mode)));
+  if (chat) resize('chat', chat, Math.min(chat.limit, listRows(mode) - chat.first));
   const reader = moduleStrides.reader;
   if (reader) resize('reader', reader, Math.min(reader.limit, readerPageSize(mode), listRows(mode) - reader.first));
   const ai = moduleStrides.ai;
@@ -3514,38 +3520,60 @@ let chatRetryTimer: ReturnType<typeof setTimeout> | undefined;
 async function chatHome(page = positions.chat.page, selected = positions.chat.cursor, mounted?: SessionMenuScreen, retry = 0) {
   clearTimeout(chatRetryTimer);
   selectThread(null);
+  const forcedRow = chatForceRow;
+  chatForceRow = undefined;
   const owner = current;
   const revision = moduleRevision;
   const filterRevision = chatFilterRevision;
   const fontRevision = listFontRevision;
-  const size = chatPageSize();
+  const size = chatListPageSize();
   const active = () => current === owner && revision === moduleRevision && filterRevision === chatFilterRevision && fontRevision === listFontRevision;
   const filter = { marker: '*', title: tr('mailFilter'), right: '' };
+  // The Search row (2026-12-18) above Filter. Marker '*' keeps it off the phone's Chats card, which has its own field.
+  const searchRow = { marker: '*', title: chatSearchRowTitle(), right: '' };
   const pickFilter = () => { networksReturn = null; enterPage('chatNetworks'); void chatNetworks(); };
-  const menuActions = [{ id: 1001, label: tr('refresh'), run: () => chatHome() }];
+  const menuActions = [{ id: 1001, label: tr('refresh'), run: () => { chatPool = null; return chatHome(); } }];
   try {
-    let result = await chat.list(page, size);
-    while (page > 0 && !result.items.length && !result.hasMore && result.totalExact !== false && active()) result = await chat.list(--page, size);
+    let result = await chatListPage(page, size);
+    while (page > 0 && !result.items.length && !result.hasMore && result.totalExact !== false && active()) result = await chatListPage(--page, size);
     if (!active()) return;
-    const stride = bridgeStride(result.size, chatFirstRow);
+    // A bridge from before 2026-11-30 ignores the page size and sends eight chats a page: with the Search row they would
+    // not fit the screen, so such a bridge keeps the old list (Filter, then eight chats) and Ctrl+F stays Find. With every
+    // network off there is nothing to search: Filter only, as before.
+    const offered = result.size !== undefined && !chat.isNone();
+    chatSearchOffered = offered;
+    const lead = offered ? 2 : 1;
+    const stride = bridgeStride(result.size, lead + 1);
+    // A search that matched nothing: the sentence and Try again follow the (empty) chat rows.
+    const noMatch = chatSearchActive() && !result.items.length;
+    const tryAgain = noMatch ? [{ marker: '', title: tr('chatSearchNone', chatSearch!.query), right: '' }, { marker: '*', title: tr('chatSearchRetry'), right: '' }] : [];
     const scanning = result.size !== undefined && result.totalExact === false;
     // Time labels in the phone's zone at this redraw, WhatsApp Desktop style (chat.ts chatTime).
-    const columns = [{ ...filter, right: result.filterColumn }, ...result.items.map(item => chatColumns(item))];
+    const columns = [...(offered ? [searchRow] : []), { ...filter, right: result.filterColumn }, ...result.items.map(item => chatColumns(item)), ...tryAgain];
     // Row 0 (2026-11-30): '[Messaging {3}]' and '1-8 of 56', the chats of the network filter ('56+' while the
     // bridge is still reading Beeper's chat list).
     const shown = await showModuleList('chat', page, selected, { columns, stride, count: rangeLabel(page * stride.size, result.items.length, result.total, result.totalExact ?? true),
       pageJump: listPageJump(page, stride.size, result.totalExact === false ? undefined : result.total,
-        target => chatHome(target, 1), async target => {
-          const candidate = await chat.list(target, size);
+        target => chatHome(target, lead), async target => {
+          const candidate = await chatListPage(target, size);
           return !!(candidate.items.length || candidate.hasMore);
         }),
-      unread: result.unread, firstItem: 1, itemCount: result.items.length, rowKeys: [undefined, ...result.items.map(item => item.id)],
+      unread: result.unread, firstItem: lead, itemCount: result.items.length, rowKeys: [...Array<undefined>(lead).fill(undefined), ...result.items.map(item => item.id)],
+      ...(offered && { chatSearch: true }), ...(forcedRow !== undefined && { keepRow: forcedRow }),
       // compactRow: the compact menu shortens the title and keeps '{N}' and [time|network].
       items: columns.map(compactRow),
       onPreviousPage: page > 0 ? () => chatHome(page - 1, -1) : undefined,
-      onNextPage: result.hasMore && (!scanning || result.items.length === stride.size) ? () => chatHome(page + 1, 1) : undefined,
+      onNextPage: result.hasMore && (!scanning || result.items.length === stride.size) ? () => chatHome(page + 1, lead) : undefined,
       menuActions,
-      onPick: i => { if (i === 0) return pickFilter(); if (result.items[i - 1]) return openChat(result.items[i - 1]); },
+      // Hold on the Search row dictates (screen row 1: row 0 is the module button); a hold elsewhere does nothing here.
+      onHold: () => { if (current?.kind === 'list' && current.chatSearch && current.selected === 1) chatSearchDictate(true); },
+      onPick: i => {
+        if (offered && i === 0) return chatSearchDictate(false);
+        if (i === lead - 1) return pickFilter();
+        if (result.items[i - lead]) return openChat(result.items[i - lead]);
+        // The row after the "No chat matches" sentence.
+        if (noMatch && i === lead + 1) return chatSearchDictate(false);
+      },
     }, mounted);
     // A cold scan may still be filling this page or counting the remaining chats.
     if (scanning && retry < LIST_RETRIES) {
@@ -3565,6 +3593,7 @@ async function chatHome(page = positions.chat.page, selected = positions.chat.cu
 
 async function toggleChatNetwork(name: string | null, networks: string[], fromPhone = false) {
   const value = chat.toggle(name, networks);
+  chatPool = null;
   refreshHudFilter('messages');
   const revision = ++chatFilterRevision;
   const owner = current;
@@ -3591,6 +3620,7 @@ function enqueueChatPref(store: PairingStore, value: string, key = CHAT_NETWORKS
 // network change from the phone does.
 async function setChatSort(sort?: ChatSort, fromPhone = false) {
   const value = chat.setSort(sort);
+  chatPool = null;
   refreshHudFilter('messages');
   const revision = ++chatFilterRevision;
   const owner = current;
@@ -3616,11 +3646,11 @@ async function chatNetworks(page = 0, selected?: number, catalog?: string[]) {
   const done = () => {
     delete pageUp.chatNetworks;
     if (returnTo) { networksReturn = null; return returnTo(); }
-    return chatHome(positions.chat.page, 1);
+    return chatHome(positions.chat.page, chatSearchOffered ? 2 : 1);
   };
   const back = () => {
     if (returnTo) { networksReturn = null; delete pageUp.chatNetworks; return returnTo(); }
-    return leavePage('chatNetworks', () => chatHome(positions.chat.page, 1));
+    return leavePage('chatNetworks', () => chatHome(positions.chat.page, chatSearchOffered ? 2 : 1));
   };
   const owner = current;
   const revision = moduleRevision;
@@ -8565,6 +8595,7 @@ function glassesList(module: ListModule): GlassesList | null {
   const cursor = positions[module].cursor - 1;
   return {
     count: list.count ?? '',
+    ...(module === 'chat' && { search: chatSearch?.query ?? '' }),
     rows: list.columns.flatMap((row, i) => row.marker === '*' ? [] : [{
       key: list.rowKeys?.[i], marker: row.marker, title: row.title, suffix: row.titleSuffix ?? '', right: row.right,
       busy: !!row.busy, cursor: i === cursor,
@@ -9618,6 +9649,13 @@ function previewGesture(g: PreviewGesture): PreviewAnswer | Promise<PreviewAnswe
       glassEvent(OsEventTypeList.DOUBLE_CLICK_EVENT);
       return;
     case 'hold': {
+      // The Messaging Search row dictates on a hold (2026-12-18); a hold on any other row opens the menu as before.
+      if (s.kind === 'list' && s.module === 'chat' && s.chatSearch && s.onHold && (previewRow(s, g.at)?.index ?? s.selected ?? 0) === 1) {
+        s.selected = 1;
+        previewHold = 'ring';
+        glassEvent(OsEventTypeList.LONG_PRESS_EVENT);
+        return;
+      }
       if (s.kind === 'list' && s.holdBoardRow) {
         const row = previewRow(s, g.at);
         s.holdBoardRow(row?.index ?? s.selected ?? 0);
@@ -10030,6 +10068,182 @@ function findFirst(s: TextScreen, query: string, missKey: 'findNotLoaded' | 'fin
   void writePanel(statusNote(tr('findFound', lastFind, i + 1, pages.length)), () => current === s);
 }
 
+// ---- Search in Messaging (2026-12-18; Eugene: "that is how most chat apps work"; app/src/chat-search.ts) ----
+// A Search row above Filter on the Messaging list, for every source (the PC bridge, Chesly). Three ways in:
+// - Bluetooth keyboard: Ctrl+F puts the cursor on the row and the typed text filters the list as it is typed (names,
+//   then last messages where the source sends them). Esc clears; Down or Enter moves into the filtered list.
+// - Tap on the row: the short dictation (the same tap-to-start, tap-to-stop recording the Email label search uses).
+//   Hold on the row: dictation while held (the same hold as the Email label search). The words are matched by sound
+//   (chat-search.ts): one clear chat filters the list on it; several close names become a numbered list of up to five
+//   (pick by scroll and tap, or say the number); spelled-out letters are matched exactly; no match says so, with Try again.
+// - The phone's Chats card has its own field (phone.ts), typed.
+// The chats are searched in one pool (up to CHAT_POOL_PAGES pages of the list as it is filtered by network and sort), so
+// a match on page 4 is found from page 1. The pool is dropped when the network filter, the order or the list is refreshed.
+type ChatSearch = { query: string; how: 'typed' | 'voice' | 'spelled' | 'pick'; typing: boolean; fixed?: ChatItem[] };
+let chatSearch: ChatSearch | null = null;
+let chatForceRow: number | undefined;
+// False while the bridge on screen ignores the page size (an old bridge): its list has no Search row.
+let chatSearchOffered = true;
+type ChatPool = { chats: ChatItem[]; filterColumn: string; unread: number; at: number };
+let chatPool: ChatPool | null = null;
+let chatPoolLoad: Promise<ChatPool> | null = null;
+// The bridge's largest page (beeper.mjs MAX_PAGE_SIZE) and how many pages one search reads (400 chats).
+const CHAT_POOL_PAGE = 40;
+const CHAT_POOL_PAGES = 10;
+const CHAT_POOL_TTL_MS = 30_000;
+
+// True while the list is filtered: a typed query, or a result fixed by a spoken search.
+const chatSearchActive = () => !!chatSearch && (chatSearch.fixed !== undefined || chatSearch.query.trim() !== '');
+function clearChatSearch() {
+  if (!chatSearch && !chatPool) return;
+  chatSearch = null;
+  chatPool = null;
+  moduleCache.delete('chat');
+}
+// The Search row's title: the hint, or the query ('|' while the keyboard types into it).
+function chatSearchRowTitle() {
+  if (!chatSearch || (!chatSearch.query && !chatSearch.typing)) return tr('chatSearchHint');
+  return tr('chatSearchQuery', `${chatSearch.query}${chatSearch.typing ? '|' : ''}`);
+}
+
+async function loadChatPool(): Promise<ChatPool> {
+  if (chatPool && Date.now() - chatPool.at < CHAT_POOL_TTL_MS) return chatPool;
+  // One read at a time: a burst of typed keys shares it.
+  chatPoolLoad ??= (async () => {
+    const chats: ChatItem[] = [];
+    let first: Awaited<ReturnType<Chat['list']>> | undefined;
+    for (let page = 0; page < CHAT_POOL_PAGES; page++) {
+      const result = await chat.list(page, CHAT_POOL_PAGE);
+      first ??= result;
+      chats.push(...result.items);
+      if (!result.hasMore) break;
+    }
+    return chatPool = { chats, filterColumn: first?.filterColumn ?? '', unread: first?.unread ?? 0, at: Date.now() };
+  })().finally(() => { chatPoolLoad = null; });
+  return chatPoolLoad;
+}
+
+// The chats a search shows: typed text and spelled letters filter the pool; a spoken result is fixed.
+function chatSearchHits(pool: readonly ChatItem[], s: ChatSearch): ChatItem[] {
+  if (s.fixed) return s.fixed;
+  return s.how === 'spelled' ? filterSpelled(s.query, pool) : filterTyped(s.query, pool);
+}
+
+// One page of the Messaging list: the source's own page, or the search's chats from the pool (same shape).
+async function chatListPage(page: number, size: number): Promise<Awaited<ReturnType<Chat['list']>>> {
+  const s = chatSearch;
+  if (!s || !chatSearchActive()) return chat.list(page, size);
+  const pool = await loadChatPool();
+  const hits = chatSearchHits(pool.chats, s);
+  return { items: hits.slice(page * size, (page + 1) * size), hasMore: (page + 1) * size < hits.length, unread: pool.unread, size,
+    total: hits.length, totalExact: true, filterColumn: pool.filterColumn };
+}
+
+// The search changed: draw the list again from its first page (in place when it is on screen), the cursor on screen row
+// `selected` (1 = the Search row, 3 = the first chat). A newer change makes an older redraw stop (chatFilterRevision).
+function chatSearchChanged(selected = 1) {
+  chatFilterRevision++;
+  moduleCache.delete('chat');
+  positions.chat.page = 0;
+  phone?.renderLists();
+  const s = current;
+  const mounted = s?.kind === 'list' && s.module === 'chat' && s.chatSearch && !s.paging && !modulePending ? s : undefined;
+  // A redraw in place keeps the cursor where it is unless it is told a row (showModuleList: keepRow).
+  chatForceRow = selected;
+  return chatHome(0, selected, mounted);
+}
+
+// Ctrl+F on the Messaging list: the cursor goes to the Search row and the keyboard types into it.
+function focusChatSearch(): boolean {
+  const s = current;
+  if (s?.kind !== 'list' || s.module !== 'chat' || !s.chatSearch || modulePending || composing) return false;
+  chatSearch = { query: chatSearch?.query ?? '', how: 'typed', typing: true };
+  void chatSearchChanged(1);
+  return true;
+}
+// A key while the keyboard types into the Search row (Esc, Enter, Down, Backspace, printable keys; other keys keep their use).
+function chatSearchKey(ev: KeyboardEvent): boolean {
+  const s = chatSearch!;
+  const key = keyName(ev);
+  if (key === 'Escape') { chatSearch = null; void chatSearchChanged(1); return true; }
+  if (key === 'Enter' || key === 'ArrowDown' || key === 'Down') {
+    s.typing = false;
+    // Into the list: the first chat when there is one, else the Search row stays under the cursor.
+    const hits = chatPool ? chatSearchHits(chatPool.chats, s).length : 0;
+    void chatSearchChanged(hits ? 3 : 1);
+    return true;
+  }
+  if (key === 'Backspace') s.query = Array.from(s.query).slice(0, -1).join('');
+  else if (ev.key?.length === 1 && s.query.length < MAX_QUERY_CHARS) s.query += ev.key;
+  else return false;
+  s.fixed = undefined;
+  s.how = 'typed';
+  void chatSearchChanged(1);
+  return true;
+}
+// The phone's field: typed text, as on a keyboard (an empty field clears the search).
+function chatSearchFromPhone(query: string) {
+  if (!chatSearchOffered) return;
+  const text = query.slice(0, MAX_QUERY_CHARS);
+  chatSearch = text.trim() ? { query: text, how: 'typed', typing: false } : null;
+  const s = current;
+  if (s?.kind === 'list' && s.module === 'chat' && s.chatSearch && !modulePending) void chatSearchChanged(s.selected ?? 1);
+  else { moduleCache.delete('chat'); positions.chat.page = 0; phone?.renderLists(); }
+}
+
+// Tap (hold false) or hold on the Search row: dictate the name.
+function chatSearchDictate(hold: boolean) {
+  if (!voiceAvailable) { listToast(tr('voiceOffOnPc')); return; }
+  void record({ search: heard => chatVoiceSearch(heard) }, hold);
+}
+async function chatVoiceSearch(heard: string) {
+  const text = heard.trim().replace(/[.!?。！？]+$/u, '').slice(0, MAX_QUERY_CHARS);
+  if (!text) { void chatSearchChanged(1); return; }
+  let pool: ChatPool;
+  try { pool = await loadChatPool(); }
+  catch (e) { diag((e as Error).message); void chatSearchChanged(1); return; }
+  // Spelled letters replace the fuzzy query and match exactly.
+  const spelled = parseSpelled(text);
+  if (spelled) {
+    const fixed = filterSpelled(spelled.text, pool.chats);
+    chatSearch = { query: spelled.text, how: 'spelled', typing: false, fixed };
+    void chatSearchChanged(fixed.length ? 3 : 1);
+    return;
+  }
+  const outcome = decideSearch(rankChats(text, pool.chats));
+  if (outcome.kind === 'choose') { await showChatChoices(text, outcome.choices, outcome.extra); return; }
+  const fixed = outcome.kind === 'one' ? [outcome.item] : outcome.kind === 'texts' ? outcome.items : [];
+  chatSearch = { query: text, how: 'voice', typing: false, fixed };
+  void chatSearchChanged(fixed.length ? 3 : 1);
+}
+
+// Several close names: a numbered list of at most five, "1. Veronika K…", picked by scroll and tap or by saying the
+// number. Hold dictates: a number picks, a new name (or its spelling) searches again. Back returns to the list as it was.
+async function showChatChoices(query: string, choices: ChatItem[], extra: number) {
+  const head = tr('chatSearchWhich');
+  const columns: SessionColumns[] = choices.map((item, i) => {
+    const row = chatColumns(item);
+    return { ...row, marker: '', title: `${i + 1}. ${row.title}` };
+  });
+  if (extra) columns.push({ marker: '', title: tr('chatSearchMore', extra), right: '' });
+  const items = [head, ...columns.map(compactRow)];
+  const pick = (item: ChatItem) => {
+    chatSearch = { query: item.title.replace(/\s+/g, ' ').trim() || query, how: 'pick', typing: false, fixed: [item] };
+    return chatSearchChanged(3);
+  };
+  const back = () => chatHome(positions.chat.page, 1);
+  const screen: SessionMenuScreen = { kind: 'list', title: ' ', pickHead: head, items, columns, headings: [0], selected: 1, paintedSelection: 1, count: '',
+    chatSearch: true,
+    onBack: back,
+    onHold: () => { if (voiceAvailable) void record({ search: async heard => {
+      const number = parseChoiceNumber(heard, choices.length);
+      if (number) { await pick(choices[number - 1]); return; }
+      await chatVoiceSearch(heard);
+    } }, true); },
+    onPick: i => { const item = choices[i - 1]; if (item) void pick(item); } };
+  await show(screen);
+}
+
 // ---- Find in a module list (2026-12-02; Eugene: "For BT keyboard shortcuts, I also want Ctrl F and F3 allow
 // searching on the main Code/message/email/reader/AI chat menus. Not sure if I should allow the search to allow
 // searching just the titles of the content as well."; app/src/list-find.ts) ----
@@ -10206,8 +10420,9 @@ async function loadFindPage(f: ListFind, page: number): Promise<FindPage | null>
     return { rows: rows(1 + mailLeadRows(result.mailbox, '').length, result.items.map(item => mailColumns(item))), hasMore: result.hasMore };
   }
   if (f.module === 'chat') {
-    const result = await chat.list(page, chatPageSize());
-    return { rows: rows(chatFirstRow, result.items.map(item => chatColumns(item))), hasMore: result.hasMore };
+    const first = chatSearchOffered ? chatListFirstRow : chatFirstRow;
+    const result = await chatListPage(page, listRows() - first);
+    return { rows: rows(first, result.items.map(item => chatColumns(item))), hasMore: result.hasMore };
   }
   if (f.module === 'reader') {
     const result = await readerDocs.list(page, readerPageSize());
@@ -10402,7 +10617,9 @@ function ideKey(ev: KeyboardEvent): boolean {
     case 'e': void showRecent(1); return true;
     // Ctrl+F: find in a reader page, or (2026-12-02) in a module list.
     case 'f':
-      if (s.kind === 'list' && s.module) startListFind();
+      // Messaging (2026-12-18): Ctrl+F is the Search row, which filters as it is typed.
+      if (s.kind === 'list' && s.module === 'chat' && s.chatSearch) focusChatSearch();
+      else if (s.kind === 'list' && s.module) startListFind();
       else if (s.kind === 'text' && s.reader instanceof DocReader && s.reader.structure) {
         const doc = s.reader;
         startFind(query => documentFind(s, doc, query));
@@ -13244,7 +13461,7 @@ async function recordVoice(target: VoiceTarget, hold: boolean) {
   const background = current;
   const search = 'search' in target ? target.search : undefined;
   const voiceListening = () => hold ? tr(search ? 'voiceSearchListening' : 'voiceListening') : tr('recordingHint').split('\n')[0];
-  if (search ? background?.kind !== 'list' || !(background.mailPicker || ('readerInput' in target && target.readerInput && background.textPicker))
+  if (search ? background?.kind !== 'list' || !(background.mailPicker || background.chatSearch || ('readerInput' in target && target.readerInput && background.textPicker))
     : background?.kind !== 'text' || !background.reader) return;
   if (!background) return;
   const phoneId = 'thread' in target && isAiHandle(target.thread.handle) && isPhoneAi(target.thread.handle.slice(3))
@@ -15597,6 +15814,7 @@ async function main() {
     },
     glassesList,
     openGlassesRow: (module, key) => openRowFromPhone(module, key),
+    chatSearch: chatSearchFromPhone,
     aiSupported: () => aiSupported,
     // Google Calendar (2026-12-02): Settings > Calendars, and the event the open AI chat proposed, reviewed with the
     // glasses page (one review and one send ID for both screens).
@@ -16159,6 +16377,9 @@ async function main() {
       void writePanel(s.activityLabel ?? ' ', () => current === s);
       return;
     }
+    // Typing into the Messaging Search row (2026-12-18): it ends when the Messaging list is no longer on screen.
+    if (chatSearch?.typing && !(s.kind === 'list' && s.module === 'chat' && s.chatSearch)) chatSearch.typing = false;
+    if (chatSearch?.typing && chatSearchKey(ev)) { ev.preventDefault(); return; }
     // Find in a module list (2026-12-02): it ends when its list is no longer on screen.
     if (listFinding && !listFindScreen(listFinding)) { clearTimeout(listFinding.timer); listFinding = null; }
     if (listFinding && listFindType(ev)) { ev.preventDefault(); return; }

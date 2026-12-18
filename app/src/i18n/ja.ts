@@ -282,6 +282,14 @@ export const ja: Record<Key, string> = {
   chatErrBeeper: 'Beeper に接続できません',
   chatErrUnknown: 'エラー',
   mailFilter: 'フィルター',
+  chatSearchHint: '検索 [タップまたは長押しで音声入力]',
+  chatSearchQuery: '検索: {0}',
+  chatSearchNone: '{0} に一致するチャットはありません',
+  chatSearchRetry: 'もう一度',
+  chatSearchWhich: 'どのチャット？ タップするか番号を言ってください',
+  chatSearchMore: '他 {0} 件: 名前をもっと詳しく',
+  chatSearchPlaceholder: 'チャットを検索',
+  chatSearchClear: '検索を消去',
   mailNoLabels: 'なし',
   mailFrom: '差出人: {0}',
   mailDate: '日時: {0}',
@@ -529,7 +537,7 @@ export const ja: Record<Key, string> = {
   searchFailed: '検索できませんでした',
   findNotLoaded: '検索: {0} · このページにはありません',
   findOlderMessages: '検索: {0} · 古いメッセージ内',
-  keysAll: '# 移動\n次・前の行\tj k · ↓ ↑\nページ・話す\tSpace · hold Space\n次・前のページ\t→ ← · PgDn PgUp\n最初・最後のページ\tCtrl+Home · End\n開く・戻る\to Enter · u Esc\nモジュール列\t0行目 Enter\n次 / 前のモジュール\tTab / Shift+Tab\nHUD、モジュール、設定\tCtrl+0-5 · 6\nリーダー・AIチャット削除\tDel\n# メール\n作成\tc\n返信・全員に返信\tr · a\n転送\tf\nアーカイブ・削除\te · # · Del\n未読・既読\tShift+U · Shift+I\nスター・元に戻す\ts · z\n# 下書き\n次の欄\tTab\nメールを確認\tCtrl+Enter\n返信を確認\tEnter\n送信・閉じる\tEnter · Esc\n# コード・メッセージ・AIチャット\n返信・コマンド\tr · /\n画像・リンクを開く\tEnter\n# 画像\n次の表示\tEnter\n区画・画像\tスワイプ · j k\n反転\tn\n# IDE\nメニュー\tCtrl+,\nクイックオープン\tCtrl+P\nコマンド\tCtrl+Shift+P\n最近\tCtrl+E · Ctrl+Tab\n検索・次\tCtrl+F · F3\n前の一致\tShift+F3 · Shift+Enter\n内容を検索\tCtrl+F, Enter\n更新・新規\tCtrl+R · Ctrl+N\n戻る・進む\tAlt+← · Alt+→\nキー・音声コマンド\t? · →',
+  keysAll: '# 移動\n次・前の行\tj k · ↓ ↑\nページ・話す\tSpace · hold Space\n次・前のページ\t→ ← · PgDn PgUp\n最初・最後のページ\tCtrl+Home · End\n開く・戻る\to Enter · u Esc\nモジュール列\t0行目 Enter\n次 / 前のモジュール\tTab / Shift+Tab\nHUD、モジュール、設定\tCtrl+0-5 · 6\nリーダー・AIチャット削除\tDel\n# メール\n作成\tc\n返信・全員に返信\tr · a\n転送\tf\nアーカイブ・削除\te · # · Del\n未読・既読\tShift+U · Shift+I\nスター・元に戻す\ts · z\n# 下書き\n次の欄\tTab\nメールを確認\tCtrl+Enter\n返信を確認\tEnter\n送信・閉じる\tEnter · Esc\n# コード・メッセージ・AIチャット\n返信・コマンド\tr · /\n画像・リンクを開く\tEnter\n# 画像\n次の表示\tEnter\n区画・画像\tスワイプ · j k\n反転\tn\n# IDE\nメニュー\tCtrl+,\nクイックオープン\tCtrl+P\nコマンド\tCtrl+Shift+P\n最近\tCtrl+E · Ctrl+Tab\n検索・次・チャット\tCtrl+F · F3\n前の一致\tShift+F3 · Shift+Enter\n内容を検索\tCtrl+F, Enter\n更新・新規\tCtrl+R · Ctrl+N\n戻る・進む\tAlt+← · Alt+→\nキー・音声コマンド\t? · →',
   // '?' page 2 (voice-commands.ts): one label per Hey Jarvis row, in VOICE_JARVIS_ORDER. The spoken phrase beside it
   // comes from wake-word.ts and stays English (the matcher is English).
   // Long-press menu item opening the '?' page (keys, then voice commands); at most 32 bytes (firmware menu).
