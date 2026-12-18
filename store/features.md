@@ -59,10 +59,10 @@ Rule for every agent: each beta release updates this file in the release commit:
 - Reader shared by every module: nine text rows, whole-page swipes with `Pg X/Y` in the status row,
   hanging indents on wrapped lines, one Font list (Native ~10x27; single-pixel proportional pixel
   fonts that wrap by pixel width like Native text: Galmuri14, Helvetica 17 and Cronyx 17, and on
-  trial since 1.0.105 Sony 8x16 (monospace), MS Sans Serif 20, Roboto 8x19 (Roboto Mono ExtraLight),
+  trial since 1.0.105 MS Sans Serif 20, Roboto 8x19 (Roboto Mono ExtraLight),
   Ark Pixel 16, Galmuri11 and Helvetica 14, and since 1.0.106 Blex 8x19 (IBM Plex Mono ExtraLight,
   strokes drawn 1 px); then the monospace pixel fonts UW ttyp0 8x15, Misc Fixed 7x14, Departure
-  7x14, Misc Fixed 6x13, Terminus 6x12, GohuFont 6x11, Scientifica 5x11; Compare fonts screen,
+  7x14, Misc Fixed 6x13, Terminus 6x12, GohuFont 6x11, Dogi 8x8 and Dogi Pixel (Dogica by Roberto Mocci, SIL OFL 1.1), Scientifica 5x11; Compare fonts screen,
   where every monospace font's name ends in 'mono'), App
   Brightness 15 down to 1. Both lists wrap at the ends.
 - With a pixel font, the user's turns sit on a dim background so they stand out. The reader's
@@ -678,7 +678,7 @@ Rule for every agent: each beta release updates this file in the release commit:
 - Typing in the Email label picker searches labels. Hold Space (or the glasses' tap-and-hold) talks
   and opens long-press menus; Space in a text box or draft still types a space.
 - IDE keys (VS Code style): Ctrl+, the long-press menu's actions, Ctrl+P quick open (type to filter
-  sessions, chats or mail), Ctrl+Shift+P command palette, Ctrl+Tab recent conversations (release
+  sessions, chats or mail), Ctrl+Shift+P command palette, Ctrl+Shift+F the font page of the screen in front (reader, lists, HUD home), Ctrl+Tab recent conversations (release
   Ctrl to open), Ctrl+F find in the conversation (Enter or F3 next), Ctrl+1/2/3/4/5 modules,
   Ctrl+6 the phone's Settings page,
   Ctrl+Home/End first and last page, Ctrl+R refresh, Ctrl+N new session or mail, Alt+Left/Right

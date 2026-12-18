@@ -434,6 +434,8 @@ Decision: **K** keyboard-only, **J** Hey Jarvis (built in this change unless mar
 | Negative | n | K | Rare, visual toggle. |
 | Menu | Ctrl+, | J | **"open menu"**, "menu" (new): the action list, whose rows the follow-up window then numbers. |
 | Quick open | Ctrl+P | K | The query is free text. |
+| Menu, Quick open (one row on the ? page) | Ctrl+, · Ctrl+P | see the two rows above | Merged on 2026-12-18 so the page keeps fitting Departure 7x14. |
+| Font page | Ctrl+Shift+F | K | Opens the font page of the screen in front (2026-12-18); "menu" then the Font row reaches the same page by voice. |
 | Commands | Ctrl+Shift+P | K | A filtered list; "menu" covers the screen's own actions. |
 | Recent | Ctrl+E · Ctrl+Tab | J | **"recent"**, "recent places" (new); its rows are then numbered. |
 | Find, next | Ctrl+F · F3 | K | The query is free text. |

@@ -153,7 +153,8 @@ test('every ticker opens on the intraday chart, or one line when that series is 
   assert.deepEqual([...missing[0].lines], ['Intraday unavailable: no data']);
   assert.equal(missing[1].kind, 'overview');
   assert.ok(fine.fontHeight('scientifica') < fine.fontHeight('terminus'));
-  assert.ok(fine.fontHeight('scientifica') <= Math.min(...fine.FINE_FONTS.map(font => fine.fontHeight(font))));
+  // Dogi and Dogi Pixel (8 px lines) are shorter, but the chart labels never use them: Scientifica is the axis font.
+  assert.ok(fine.fontHeight('scientifica') <= Math.min(...fine.FINE_FONTS.filter(font => !font.startsWith('dogi')).map(font => fine.fontHeight(font))));
   const { document } = parseHTML('<html><body></body></html>');
   const phone = phoneCompany.renderCompanyPanel(document, view, 'demo', 320, Date.now(), { intraday: series });
   assert.ok(phone.firstElementChild.classList.contains('cv-intraday'), 'the session chart is the first phone section');

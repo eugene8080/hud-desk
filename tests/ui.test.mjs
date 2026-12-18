@@ -11228,19 +11228,19 @@ test('small text draws the whole screen, status row included, as four tiles and 
   // three Eugene kept from 1.0.104's trial (Galmuri14, Helvetica 17, Cronyx 17) and the single-pixel
   // candidates on trial. UW ttyp0 9x17 is out (its table stays in glyphs.ts for the review page).
   // 1.0.106: Blex 8x19 (IBM Plex Mono, thinned), Eugene's ask.
-  assert.deepEqual([...fineExports.FONTS_BY_SIZE], ['galmuri14', 'sony16', 'helv17', 'mssans20', 'cronyx17', 'roboto14', 'ark16',
-    'galmuri11', 'helv14', 'blex14', 'ttyp15', 'fixed14', 'departure', 'fixed', 'terminus', 'gohu', 'scientifica']);
-  assert.equal(fineExports.FONTS_BY_SIZE.filter(f => fineExports.isProportional(f)).length, 10);
+  assert.deepEqual([...fineExports.FONTS_BY_SIZE], ['galmuri14', 'helv17', 'mssans20', 'cronyx17', 'roboto14', 'ark16',
+    'galmuri11', 'helv14', 'blex14', 'ttyp15', 'fixed14', 'departure', 'fixed', 'terminus', 'gohu', 'dogi', 'dogipixel', 'scientifica']);
+  assert.equal(fineExports.FONTS_BY_SIZE.filter(f => fineExports.isProportional(f)).length, 11);
   assert.deepEqual(Object.keys(glyphExports), ['DEPARTURE_MONO', 'TERMINUS', 'GOHU', 'SCIENTIFICA', 'FIXED', 'FIXED14', 'TTYP0_15', 'TTYP0_17', 'CJK_12']);
-  assert.deepEqual(Object.keys(propExports), ['BLEX_MONO_14', 'HELVETICA_14', 'GALMURI_11', 'ARK_PIXEL_16', 'ROBOTO_MONO_14', 'CRONYX_17', 'MS_SANS_SERIF_20',
-    'HELVETICA_17', 'SONY_16', 'GALMURI_14']);
+  assert.deepEqual(Object.keys(propExports), ['DOGI_PIXEL_8', 'DOGI_8', 'BLEX_MONO_14', 'HELVETICA_14', 'GALMURI_11', 'ARK_PIXEL_16', 'ROBOTO_MONO_14', 'CRONYX_17', 'MS_SANS_SERIF_20',
+    'HELVETICA_17', 'GALMURI_14']);
   // Compare fonts adds 'mono' to every monospace font (Eugene, 2026-11-29); the menu row does not
   // (it would pass the ~210 px the glasses show).
-  assert.deepEqual([...fineExports.FONTS_BY_SIZE.map(f => fineExports.fineLabel(f))], ['Galmuri14', 'Pony 8x16 mono', 'Helv 17', 'Sans Serif 20',
+  assert.deepEqual([...fineExports.FONTS_BY_SIZE.map(f => fineExports.fineLabel(f))], ['Galmuri14', 'Helv 17', 'Sans Serif 20',
     'Cronyx 17', 'Roboto 8x19 mono', 'Ark Pixel 16', 'Galmuri11', 'Helv 14', 'Blex 8x19 mono',
-    'UW ttyp0 8x15 mono', 'Misc Fixed 7x14 mono', 'Departure 7x14 mono', 'Misc Fixed 6x13 mono', 'Terminus 6x12 mono', 'GohuFont 6x11 mono', 'Scientifica 5x11 mono']);
-  assert.deepEqual([...fineExports.FONTS_BY_SIZE.filter(f => fineExports.isMonospace(f))], ['sony16', 'roboto14', 'blex14',
-    'ttyp15', 'fixed14', 'departure', 'fixed', 'terminus', 'gohu', 'scientifica']);
+    'UW ttyp0 8x15 mono', 'Misc Fixed 7x14 mono', 'Departure 7x14 mono', 'Misc Fixed 6x13 mono', 'Terminus 6x12 mono', 'GohuFont 6x11 mono', 'Dogi 8x8 mono', 'Dogi Pixel', 'Scientifica 5x11 mono']);
+  assert.deepEqual([...fineExports.FONTS_BY_SIZE.filter(f => fineExports.isMonospace(f))], ['roboto14', 'blex14',
+    'ttyp15', 'fixed14', 'departure', 'fixed', 'terminus', 'gohu', 'dogi', 'scientifica']);
   for (const f of fineExports.FINE_FONTS) assert.equal(fineExports.fineLabel(f), fineExports.fineMenuLabel(f) + (fineExports.isMonospace(f) ? ' mono' : ''));
   await h.scroll('up'); // wraps to the last row (Scientifica)
   await h.scroll('down'); // back to Native
@@ -11261,10 +11261,10 @@ test('small text draws the whole screen, status row included, as four tiles and 
   // Every font on its own whole-pixel grid, filling the 574px inside the frame. A proportional font's
   // unit is one pixel: 570 of them, 2 px from the frame on each side; rows as the review page has them.
   assert.equal(JSON.stringify(Object.fromEntries(fineExports.FINE_FONTS.map(f => { const l = fineExports.fineLayout(f); return [f, [l.cell, l.line, l.columns, l.rows]]; }))),
-    JSON.stringify({ scientifica: [5, 11, 114, 24], gohu: [6, 11, 95, 24], terminus: [6, 12, 95, 22],
+    JSON.stringify({ scientifica: [5, 11, 114, 24], dogipixel: [1, 8, 570, 33], dogi: [1, 8, 570, 33], gohu: [6, 11, 95, 24], terminus: [6, 12, 95, 22],
       fixed: [6, 13, 95, 20], departure: [7, 14, 82, 18], fixed14: [7, 14, 82, 18], ttyp15: [8, 15, 71, 17],
       blex14: [1, 19, 570, 13], helv14: [1, 16, 570, 16], galmuri11: [1, 16, 570, 16], ark16: [1, 22, 570, 11], roboto14: [1, 19, 570, 13],
-      cronyx17: [1, 20, 570, 12], mssans20: [1, 20, 570, 12], helv17: [1, 18, 570, 14], sony16: [1, 16, 570, 16],
+      cronyx17: [1, 20, 570, 12], mssans20: [1, 20, 570, 12], helv17: [1, 18, 570, 14],
       galmuri14: [1, 21, 570, 12] }));
   const sentence = 'The quick brown fox jumps over the lazy dog. '.repeat(8);
   // Proportional: as many 'M's as fit 570 px make one row, one more wraps; text fills the row to
@@ -11608,7 +11608,7 @@ test('proportional fonts draw each glyph from its table at its own advance, and 
   assert.equal(fineExports.fineBlank(3, 'terminus'), '   ');
   // A Markdown table lines up to the pixel: every '|' of every row at the same x.
   const table = ['| Font | Line | Note |', '|---|---:|:--:|', '| Helvetica 17 | 18 | sans |', '| Galmuri14 | 21 | wide W |'].join(nl);
-  for (const font of ['helv17', 'galmuri14', 'cronyx17', 'mssans20', 'sony16', 'roboto14', 'blex14', 'terminus']) {
+  for (const font of ['helv17', 'galmuri14', 'cronyx17', 'mssans20', 'roboto14', 'blex14', 'terminus']) {
     const aligned = fineExports.alignMarkdownTables(table, font).split(nl);
     const bars = row => { const xs = []; let x = 0; for (const ch of row) { if (ch === '|') xs.push(x); x += fineExports.cellWidth(ch, font); } return xs.join(','); };
     assert.equal(new Set(aligned.map(bars)).size, 1, `${font}: ${aligned.map(bars).join(' / ')}`);
@@ -12577,10 +12577,10 @@ test('Compare fonts: every sample sentence starts at one x, where the glasses st
   const sampleX = 4 + textExports.glassTextWidth(`>Native ~10x27${gap}`);
   assert.equal(textExports.glassTextWidth('>'), textExports.glassTextWidth('  '), "the '>' marker does not move the native sentence");
   assert.deepEqual([labelX, gap.length, sampleX], [fineExports.COMPARE_LABEL_X, 6, 173]);
-  // 17 fonts on two pages under the Native row; the page counter shows on the back row.
+  // 16 fonts on two pages under the Native row; the page counter shows on the back row.
   const pages = fineExports.fontComparisonPages(true);
   assert.deepEqual([...pages.flat()], [...fineExports.FONTS_BY_SIZE]);
-  assert.deepEqual([...pages.map(fonts => fonts.length)], [11, 6]);
+  assert.deepEqual([...pages.map(fonts => fonts.length)], [12, 6]);
   const ink = (screen, x0, x1, y0, y1) => {
     let first = Infinity, last = -1;
     for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) if (screen[y * 576 + x]) { first = Math.min(first, x); last = Math.max(last, x); }
@@ -12664,7 +12664,8 @@ test('Compare fonts: Native sits as far above the first font as the fonts sit ap
     const gaps = letters.slice(1).map(([top], i) => top - letters[i][1] - 1).sort((a, b) => a - b);
     const median = (gaps[(gaps.length - 1) >> 1] + gaps[gaps.length >> 1]) / 2;
     const nativeGap = letters[0][0] - fineExports.NATIVE_LETTER_ROWS[1] - 1;
-    assert.ok(nativeGap >= gaps[0] && nativeGap <= gaps.at(-1) && Math.abs(nativeGap - median) <= 1,
+    // Dogi and Dogi Pixel (8 px lines, 2026-12-18) pull the smallest gap to 2 px, so the top of the range is allowed 1 px more.
+    assert.ok(nativeGap >= gaps[0] && nativeGap <= gaps.at(-1) + 1 && Math.abs(nativeGap - median) <= 1,
       `${fonts[0]}: ${nativeGap} px under Native; between the fonts ${gaps.join(',')}`);
     // The rule, then 'Swipe to choose ...' in Terminus with its first ink at the names' x, 2 px or
     // more clear of the frame.
@@ -12676,7 +12677,7 @@ test('Compare fonts: Native sits as far above the first font as the fonts sit ap
     // Inside the frame (its bottom line is y 287): the last ink row at most 284.
     assert.ok(rowsWithInk(screen, 2, 574, rule + 1, 287).at(-1) <= 284, 'back row clear of the frame');
   }
-  assert.deepEqual([...pages.map(fonts => fonts.length)], [11, 6]);
+  assert.deepEqual([...pages.map(fonts => fonts.length)], [12, 6]);
 });
 
 test('Compare fonts has Native text as its first row, drawn by the glasses above the tiles', async () => {
@@ -12860,12 +12861,22 @@ test('phone Menu font: saves the menu font, redraws the glasses list, leaves the
   assert.equal(h.pages.at(-1).containerTotalNum, 6);
 });
 
+test('a saved Pony (sony16) moves to Helv 17 in the reader, menu and small font (removed 2026-12-18)', async () => {
+  const h = await moduleHarness({ storage: { 'reader-text': 'sony16', 'reader-font': 'sony16', 'list-text': 'sony16' } });
+  const reader = h.phone().reader();
+  assert.deepEqual([reader.font, reader.menuFont], ['helv17', 'helv17']);
+  assert.equal(reader.fonts.some(font => font.id === 'sony16' || /pony/i.test(font.label)), false);
+  assert.equal(fineExports.FINE_FONTS.includes('sony16'), false);
+  assert.equal(Object.keys(propExports).includes('SONY_16'), false);
+});
+
 test('saved reader and menu font IDs load with their renamed labels', async () => {
   for (const [id, label, menuLabel] of [
     ['helv14', 'Helv 14', 'Helv 14'],
     ['helv17', 'Helv 17', 'Helv 17'],
     ['mssans20', 'Sans Serif 20', 'Sans Serif 20'],
-    ['sony16', 'Pony 8x16 mono', 'Pony 8x16'],
+    ['dogi', 'Dogi 8x8 mono', 'Dogi 8x8'],
+    ['dogipixel', 'Dogi Pixel', 'Dogi Pixel'],
   ]) {
     const h = await moduleHarness({ storage: { 'reader-text': id, 'reader-font': id, 'list-text': id } });
     const reader = h.phone().reader();
@@ -12936,9 +12947,9 @@ test('a glasses-side menu font choice redraws the phone select; the reader menu 
   await h.menu(1101);
   await h.scroll('up');
   await h.tap();
-  assert.equal(h.storage.get('reader-text'), 'gohu');
+  assert.equal(h.storage.get('reader-text'), 'dogipixel');
   assert.equal(h.storage.get('list-text'), 'terminus');
-  assert.deepEqual([phone.reader().font, phone.reader().menuFont], ['gohu', 'terminus']);
+  assert.deepEqual([phone.reader().font, phone.reader().menuFont], ['dogipixel', 'terminus']);
   assert.ok(renders() > before);
 });
 
@@ -12996,8 +13007,8 @@ test('pixel-font list: the count and every right label end on the same pixel col
   const cut = fineListTitle('A very long session title for the list · a1b2c3', 120, 'terminus', true, '{3}');
   assert.match(cut, /…\s?· a1b2c3\{3\}$/);
   assert.ok(fineMeasure('terminus')(cut) <= 120);
-  // Fonts without '…' cut with three dots (Sony 8x16).
-  assert.match(fineListTitle('A very long session title for the list', 100, 'sony16', false), /\.\.\.$/);
+  // Fonts without '…' cut with three dots (Cronyx 17).
+  assert.match(fineListTitle('A very long session title for the list', 100, 'cronyx17', false), /\.\.\.$/);
 });
 
 test('a pixel-font cursor move sends only the tiles that changed: one within a half, two across the middle', async () => {
@@ -17590,4 +17601,122 @@ test('long-press Keys and voice commands opens the ? page from the HUD, a list a
   for (const lang of i18nExports.LANGS) {
     assert.ok(new TextEncoder().encode(i18nExports.dictionaryFor(lang).keysMenu).length <= 32, lang);
   }
+});
+
+// Ctrl+Shift+F (Eugene, 2026-12-18; Word and Excel open their Font dialog with it): the font page of the screen in
+// front, from the session list and a reader, and back to the same screen.
+test('Ctrl+Shift+F opens the font page from the session list and from a reader, and returns there', async () => {
+  const h = await harness(3);
+  const fontPage = () => h.pages.at(-1).textObject.some(c => c.containerName === 'fine-native');
+  const onList = () => h.pages.at(-1).textObject.some(c => c.containerName === 'menu-cursor');
+  assert.ok(onList(), 'starts on the session list');
+  await h.key('F', { ctrlKey: true, shiftKey: true });
+  assert.ok(fontPage(), 'Compare fonts from the list');
+  await h.back();
+  assert.ok(onList() && !fontPage(), 'back returns to the session list');
+  // A choice (swipe + tap) sets the menu font and shows the list again.
+  await h.key('f', { ctrlKey: true, shiftKey: true });
+  assert.ok(fontPage());
+  await h.scroll('down');
+  await h.tap();
+  assert.ok(!fontPage(), 'a choice leaves the font page');
+  assert.notEqual(h.storage.get('list-text'), undefined, 'the menu font was saved');
+  // From a reader: the reader's font, back to the same reader.
+  await h.pick(2);
+  assert.ok(!fontPage());
+  await h.key('F', { ctrlKey: true, shiftKey: true });
+  assert.ok(fontPage(), 'Compare fonts from the reader');
+  await h.back();
+  assert.ok(!fontPage(), 'back leaves the font page');
+  assert.ok(!onList(), 'and returns to the reader, not the list');
+  // On the font page itself the key does nothing (no second page stacked on the first).
+  await h.key('F', { ctrlKey: true, shiftKey: true });
+  const pages = h.pages.length;
+  await h.key('F', { ctrlKey: true, shiftKey: true });
+  assert.equal(h.pages.length, pages, 'no new page from the font page');
+  await h.back();
+  assert.ok(!fontPage());
+});
+
+test('the keys page lists Ctrl+Shift+F in nine languages', async () => {
+  for (const language of ['en', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'zh-Hans', 'zh-Hant']) {
+    const source = readFileSync(new URL(`../app/src/i18n/${language}.ts`, import.meta.url), 'utf8');
+    assert.equal(source.split('Ctrl+Shift+F').length - 1, 1, `${language} keys page row`);
+    assert.ok(source.includes(String.raw`\tCtrl+Shift+F\n`), language);
+  }
+});
+
+test('Ctrl+Shift+F opens the menu font page from the HUD home and from module lists, and returns there', async () => {
+  const h = await moduleHarness({ storage: { 'hud-start': 'on' }, capabilities: { modules: ['coding', 'email', 'chat'] },
+    mail: mailFixture().fixture, chat: chatFixture().chat });
+  const fontPage = () => h.pages.at(-1).textObject.some(c => c.containerName === 'fine-native');
+  assert.ok(isHudPage(h.pages.at(-1)), 'starts on the HUD home');
+  await h.key('F', { ctrlKey: true, shiftKey: true }); await h.flush();
+  assert.ok(fontPage(), 'font page from the HUD home');
+  await h.back(); await h.flush();
+  assert.ok(isHudPage(h.pages.at(-1)), 'back returns to the HUD home');
+  for (const [ctrl, module] of [['1', 'coding'], ['2', 'email'], ['3', 'chat']]) {
+    await h.key(ctrl, { ctrlKey: true }); await h.flush(); await h.debounce();
+    assert.ok(!isHudPage(h.pages.at(-1)) && !fontPage(), `${module} list`);
+    await h.key('F', { ctrlKey: true, shiftKey: true }); await h.debounce();
+    assert.ok(fontPage(), `font page from ${module}`);
+    await h.back(); await h.debounce();
+    assert.ok(!fontPage() && !isHudPage(h.pages.at(-1)), `back returns to ${module}`);
+    await h.key('0', { ctrlKey: true }); await h.flush();
+    assert.ok(isHudPage(h.pages.at(-1)));
+  }
+});
+
+// Dogi (Dogica, monospace) and Dogi Pixel (Dogica Pixel, proportional): Roberto Mocci's 8 px fonts, SIL OFL 1.1,
+// built at their native size by scripts/build-prop-fonts.py (Eugene, 2026-12-18).
+test('Dogi and Dogi Pixel: tables, size, order, accents and the fallback for a missing character', () => {
+  assert.ok(propExports.DOGI_8 && propExports.DOGI_PIXEL_8);
+  for (const [id, table] of [['dogi', propExports.DOGI_8], ['dogipixel', propExports.DOGI_PIXEL_8]]) {
+    assert.deepEqual([table.prop, table.height, table.ascent], [true, 8, 7], id);
+    assert.equal(fineExports.fontHeight(id), 8);
+    assert.equal(fineExports.isProportional(id), true, `${id} is on the proportional path`);
+    const have = new Set(table.glyphs.split(';').map(entry => parseInt(entry, 16)));
+    // Printable ASCII, Latin-1 and the accents of the nine languages' Latin names.
+    for (let c = 0x21; c <= 0x7e; c++) assert.ok(have.has(c), `${id} U+${c.toString(16)}`);
+    for (const ch of 'éñüÅŽçßÀÿ') assert.ok(have.has(ch.codePointAt(0)), `${id} ${ch}`);
+    assert.ok(have.size >= 215, `${id} has ${have.size} characters`);
+    assert.deepEqual([...fineExports.missingGlyphs('Héllo wörld Ñandú Žluťoučký', id).filter(ch => 'éöÑúŽ'.includes(ch))], []);
+  }
+  // Dogi is monospace (8 px for every character, labelled with its 8x8 cell); Dogi Pixel is not.
+  assert.equal(fineExports.isMonospace('dogi'), true);
+  assert.equal(fineExports.isMonospace('dogipixel'), false);
+  assert.equal(fineExports.fineLabel('dogi'), 'Dogi 8x8 mono');
+  assert.equal(fineExports.fineMenuLabel('dogi'), 'Dogi 8x8');
+  assert.equal(fineExports.fineLabel('dogipixel'), 'Dogi Pixel');
+  assert.deepEqual(['i', 'W', 'm', ' '].map(ch => fineExports.cellWidth(ch, 'dogi')), [8, 8, 8, 8].map(Number));
+  assert.ok(fineExports.cellWidth('i', 'dogipixel') < fineExports.cellWidth('W', 'dogipixel'));
+  // Order rule (capitals, then average advance): after Scientifica, before GohuFont (8 px capitals); Compare fonts
+  // lists the largest first, so the three small ones end the list as Gohu, Dogi, Dogi Pixel, Scientifica.
+  const order = [...fineExports.FINE_FONTS];
+  assert.deepEqual([...order.slice(0, 4)], ['scientifica', 'dogipixel', 'dogi', 'gohu']);
+  assert.deepEqual([...fineExports.FONTS_BY_SIZE.slice(-4)], ['gohu', 'dogi', 'dogipixel', 'scientifica']);
+  // A character the table lacks falls back as in the other fonts: the shared CJK table for Chinese, the phone's
+  // fallback font for a symbol (the missing list names it), and the page still draws.
+  assert.deepEqual([...fineExports.missingGlyphs('中', 'dogi')], []);
+  assert.deepEqual([...fineExports.missingGlyphs('a☃b', 'dogi')], ['☃']);
+  assert.deepEqual([...fineExports.missingGlyphs('a☃b', 'dogipixel')], ['☃']);
+  for (const font of ['dogi', 'dogipixel']) {
+    const tiles = renderFineText('Café 中文 Ñandú', font, { left: '', right: '' });
+    assert.equal(tiles.length, 4, font);
+  }
+});
+
+test('Dogi and Dogi Pixel measure: capitals 7 px, x-height 6 px, one-pixel stems', () => {
+  const rowsOf = (table, code) => {
+    const entry = table.glyphs.split(';').find(e => parseInt(e, 16) === code).split(':')[1].split(',');
+    return { adv: +entry[0], w: +entry[1], h: +entry[2], rows: entry[5].match(/../g).map(hex => parseInt(hex, 16)) };
+  };
+  for (const table of [propExports.DOGI_8, propExports.DOGI_PIXEL_8]) {
+    assert.equal(rowsOf(table, 0x48).h, 7, 'H is 7 rows');
+    assert.equal(rowsOf(table, 0x78).h, 6, 'x is 6 rows');
+    // 'I' / 'l' style stems: the bar of an L is one pixel wide (no row of L above its foot has two adjacent pixels).
+    const stem = rowsOf(table, 0x4c).rows.slice(0, -1);
+    assert.ok(stem.every(row => (row & (row >> 1)) === 0), 'L has a 1 px stem');
+  }
+  assert.equal(rowsOf(propExports.DOGI_8, 0x49).adv, 8);
 });

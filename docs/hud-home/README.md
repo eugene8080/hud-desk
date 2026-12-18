@@ -145,11 +145,11 @@ Value formats: durations `45M`, `3H12`, `2D12`; percentages `42%` (`42` inside r
   `weight` per slot, 0 = global). Widths come from each font's own advance table (kerning off), so a layout
   measures the same in the browser and in the Node test. A value too wide for its ring or tape shrinks (to 70 %)
   before it is clipped.
-- **Pixel fonts**: HUD Desk's own 17, the ones the glasses' small-text pages use (Scientifica 5x11, GohuFont 6x11,
-  Terminus 6x12, Misc Fixed 6x13 and 7x14, Departure 7x14, UW ttyp0 8x15, Blex, Helvetica 14 and 17, Galmuri11
-  and 14, Ark Pixel 16, Roboto, Cronyx 17, MS Sans Serif 20, Sony 8x16), copied from `app/src/fonts/`. Ids:
-  `scientifica`, `gohu`, `terminus`, `fixed`, `departure`, `fixed14`, `ttyp15`, `blex14`, `helv14`, `galmuri11`,
-  `ark16`, `roboto14`, `cronyx17`, `mssans20`, `helv17`, `sony16`, `galmuri14`. Drawn pixel for pixel at
+- **Pixel fonts**: HUD Desk's own 18, the ones the glasses' small-text pages use (Scientifica 5x11, GohuFont 6x11,
+  Terminus 6x12, Misc Fixed 6x13 and 7x14, Departure 7x14, UW ttyp0 8x15, Blex, Dogi 8x8 and Dogi Pixel (Dogica by Roberto Mocci, SIL OFL 1.1), Helvetica 14 and 17, Galmuri11
+  and 14, Ark Pixel 16, Roboto, Cronyx 17, MS Sans Serif 20), copied from `app/src/fonts/`. Ids:
+  `scientifica`, `gohu`, `terminus`, `fixed`, `departure`, `fixed14`, `ttyp15`, `dogipixel`, `dogi`, `blex14`, `helv14`, `galmuri11`,
+  `ark16`, `roboto14`, `cronyx17`, `mssans20`, `helv17`, `galmuri14` (a saved `sony16`, removed 2026-12-18, draws as `helv17`). Drawn pixel for pixel at
   whole-number sizes (a 2.5x text size draws 3x). The glasses' native firmware font is not offered: no glyph data
   for it exists outside the glasses, and the HUD home is one drawn image.
 - `global.font` is the value font, `global.labelFont` the font of labels and scale numbers; each slot can override

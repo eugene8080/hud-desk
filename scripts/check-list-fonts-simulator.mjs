@@ -19,7 +19,7 @@ import { mkdir, writeFile } from 'node:fs/promises';
 const sim = `http://127.0.0.1:${process.env.ORCA_GLASS_SIMULATOR_PORT || 9899}`;
 const fixture = `http://127.0.0.1:${process.env.ORCA_GLASS_SIM_PORT || 8791}`;
 const out = process.env.ORCA_GLASS_LIST_FONTS_OUT || '.local/list-fonts';
-const FONTS_BY_SIZE = ['galmuri14', 'sony16', 'helv17', 'mssans20', 'cronyx17', 'roboto14', 'ark16', 'galmuri11', 'helv14', 'blex14',
+const FONTS_BY_SIZE = ['galmuri14', 'helv17', 'mssans20', 'cronyx17', 'roboto14', 'ark16', 'galmuri11', 'helv14', 'blex14',
   'ttyp15', 'fixed14', 'departure', 'fixed', 'terminus', 'gohu', 'scientifica']; // app/src/fine-text.ts FONTS_BY_SIZE
 const compareIndex = font => font === 'native' ? 0 : FONTS_BY_SIZE.indexOf(font) + 1;
 const wait = ms => new Promise(resolve => setTimeout(resolve, ms));
