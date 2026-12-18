@@ -13340,13 +13340,14 @@ const headText = h => container(h, 'head').content;
 
 test('module lists fill their menu font, page both ways and keep the position on a font change', async () => {
   const expected = {
-    chat: { native: 8, terminus: 20, scientifica: 22 },
+    // Messaging: one row fewer than before the Search row (2026-12-18).
+    chat: { native: 7, terminus: 19, scientifica: 21 },
     reader: { native: 8, terminus: 21, scientifica: 23 },
     email: { native: 7, terminus: 19, scientifica: 21 },
     ai: { native: 7, terminus: 19, scientifica: 21 },
   };
   for (const [module, sizes] of Object.entries(expected)) {
-    const total = 1040, first = { chat: 2, reader: 1, email: 3, ai: 3 }[module];
+    const total = 1040, first = { chat: 3, reader: 1, email: 3, ai: 3 }[module];
     const { chat } = chatFixture(), { reader } = readerFixture(), { fixture: mail } = mailFixture();
     mail.accounts = async () => [{ id: 'work', short: 'W', ok: true }, { id: 'home', short: 'H', ok: true }];
     const calls = [], reads = [];
@@ -13395,14 +13396,14 @@ test('module lists fill their menu font, page both ways and keep the position on
     assert.deepEqual(calls.at(-1), [0, sizes.scientifica], module);
     expectPixels('scientifica', `1-${sizes.scientifica} of 1,040`);
     // Reader and AI Chat land on the first item of page two. Chat and Email land on a control.
-    const remappedCursor = module === 'reader' || module === 'ai' ? first + sizes.terminus : 1;
+    const remappedCursor = module === 'reader' || module === 'ai' ? first + sizes.terminus : module === 'chat' ? 2 : 1;
     assert.deepEqual(cursorRows(listScreen(h), 'scientifica'), [remappedCursor], module);
     await h.menu(1001);
     assert.deepEqual(calls.at(-1), [0, sizes.scientifica], module);
     assert.deepEqual(cursorRows(listScreen(h), 'scientifica'), [remappedCursor], module);
     for (let i = 0; i < 24 && calls.at(-1)[0] === 0; i++) await h.scroll('down');
     assert.deepEqual(calls.at(-1), [1, sizes.scientifica], module);
-    for (let i = 0; i < (module === 'ai' ? 4 : 2); i++) await h.scroll('up');
+    for (let i = 0; i < (module === 'ai' ? 4 : module === 'chat' ? 3 : 2); i++) await h.scroll('up');
     assert.deepEqual(calls.at(-1), [0, sizes.scientifica], module);
     assert.deepEqual(cursorRows(listScreen(h), 'scientifica'), [23], module);
     assert.deepEqual(reads, []);
@@ -13420,18 +13421,18 @@ test('a partial Chat page fills in place before swipes can skip its missing rows
       total: complete ? 25 : 3, unread: 3, totalExact: complete };
   };
   const h = await moduleHarness({ capabilities: { modules: ['coding', 'chat'] }, storage: { module: 'chat', 'list-text': 'scientifica' }, chat });
-  assert.deepEqual(requests, [[0, 22]]);
+  assert.deepEqual(requests, [[0, 21]]);
   for (let i = 0; i < 5; i++) await h.scroll('down');
-  assert.deepEqual(requests, [[0, 22]]);
-  assert.deepEqual(cursorRows(listScreen(h), 'scientifica'), [4]);
+  assert.deepEqual(requests, [[0, 21]]);
+  assert.deepEqual(cursorRows(listScreen(h), 'scientifica'), [5]);
   const pages = h.pages.length;
   complete = true;
   await h.debounce();
-  assert.deepEqual(requests, [[0, 22], [0, 22]]);
+  assert.deepEqual(requests, [[0, 21], [0, 21]]);
   assert.equal(h.pages.length, pages, 'filled the mounted list');
-  assert.deepEqual(cursorRows(listScreen(h), 'scientifica'), [4]);
+  assert.deepEqual(cursorRows(listScreen(h), 'scientifica'), [5]);
   for (let i = 0; i < 20; i++) await h.scroll('down');
-  assert.deepEqual(requests.at(-1), [1, 22]);
+  assert.deepEqual(requests.at(-1), [1, 21]);
 });
 
 test('older bridges keep their page stride in a pixel font and in the row-zero range', async () => {
