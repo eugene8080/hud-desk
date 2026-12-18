@@ -25,6 +25,12 @@ export function createBeeperFixture() {
         ? Response.json({ items: rows.slice(6), hasMore: false })
         : Response.json({ items: rows.slice(0, 6), hasMore: true, oldestCursor: 'older' });
     }
+    const read = /^\/v1\/chats\/([^/]+)\/read$/.exec(pathname);
+    if (options.method === 'POST' && read && rows.some(row => row.id === decodeURIComponent(read[1]))) {
+      // Keep returning the old unread count, as a provider snapshot can while
+      // a read receipt is propagating. The bridge owns the local read marker.
+      return Response.json({ ok: true });
+    }
     const match = /^\/v1\/chats\/([^/]+)\/messages$/.exec(pathname);
     const id = match && decodeURIComponent(match[1]);
     if (rows.some(row => row.id === id)) {
