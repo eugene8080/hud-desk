@@ -598,6 +598,108 @@ test('Chesly live event stream uses fetch() with Authorization, Last-Event-ID re
   }
 });
 
+// Chesly (2026-12-18): one stream per app (Starter allows 2 open); a dropped stream frees its slot within 45 s;
+// Last-Event-ID resume covers up to a day.
+test('Chesly stream: the old fetch is aborted before a new stream opens (one app never holds two)', async () => {
+  const signals = [];
+  const abortedAtOpen = [];
+  const fake = await startFakeChesly({
+    streamHandler(req, res) {
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
+      res.write('id: evt_1\n\n'); // stays open on purpose
+    },
+  });
+  try {
+    const client = new CheslyClient({
+      prefs: makePrefs(),
+      origin: fake.origin,
+      fetch: (input, init) => {
+        if (String(input).includes('/v1/events/stream')) {
+          abortedAtOpen.push(signals.map(sig => sig.aborted));
+          signals.push(init.signal);
+        }
+        return fetch(input, init);
+      },
+      setTimer: (fn, ms) => setTimeout(fn, Math.min(ms, 20)),
+      clearTimer: h => clearTimeout(h),
+    });
+    await client.setKey(FULL_KEY);
+    client.startStream();
+    for (let i = 0; i < 40 && client.status().streamState !== 'streaming'; i++) await new Promise(r => setTimeout(r, 20));
+    assert.equal(client.status().streamState, 'streaming');
+    // Visibility return and a forced reconnect, with the first stream still open on the server.
+    client.pauseStream();
+    client.resumeStream();
+    for (let i = 0; i < 40 && signals.length < 2; i++) await new Promise(r => setTimeout(r, 20));
+    client.resumeStream(); // reconnect without a pause in between
+    for (let i = 0; i < 40 && signals.length < 3; i++) await new Promise(r => setTimeout(r, 20));
+    assert.equal(signals.length, 3);
+    assert.deepEqual(abortedAtOpen[1], [true], 'stream 1 aborted before stream 2 opened');
+    assert.deepEqual(abortedAtOpen[2], [true, true], 'streams 1 and 2 aborted before stream 3 opened');
+    client.stopStream();
+  } finally {
+    await fake.close();
+  }
+});
+
+test('Chesly stream: too_many_streams backs off at least 45 s, then polls', async () => {
+  const waits = [];
+  const fake = await startFakeChesly({
+    streamHandler(req, res, attempt, { problem }) {
+      return problem(res, 429, 'too_many_streams', 'Too many streams.', 'Max 2 open.', {});
+    },
+  });
+  try {
+    const client = new CheslyClient({
+      prefs: makePrefs(),
+      origin: fake.origin,
+      // Record the delay and never fire it: the test only reads what the client asked for.
+      setTimer: (fn, ms) => { waits.push(ms); return waits.length; },
+      clearTimer: () => {},
+    });
+    await client.setKey(FULL_KEY);
+    client.startStream();
+    for (let i = 0; i < 40 && waits.length < 1; i++) await new Promise(r => setTimeout(r, 20));
+    assert.equal(waits.length, 1);
+    assert.ok(waits[0] >= 45_000, `waited ${waits[0]} ms`);
+    assert.equal(client.status().streamState, 'polling');
+    assert.equal(fake.calls.filter(c => c.path === '/v1/events/stream').length, 1, 'no tight retry loop');
+    client.stopStream();
+  } finally {
+    await fake.close();
+  }
+});
+
+test('Chesly stream: events_expired (cursor older than a day) clears the cursor and resyncs', async () => {
+  const fake = await startFakeChesly({
+    streamHandler(req, res, attempt, { problem }) {
+      if (attempt === 2) return problem(res, 410, 'events_expired', 'Cursor expired.', 'Older than 1 day.', {});
+      res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache' });
+      res.write('id: evt_old\n\n');
+      if (attempt === 1) res.end(); // drop: the client resumes with Last-Event-ID
+    },
+  });
+  try {
+    const client = new CheslyClient({
+      prefs: makePrefs(),
+      origin: fake.origin,
+      setTimer: (fn, ms) => setTimeout(fn, Math.min(ms, 20)),
+      clearTimer: h => clearTimeout(h),
+    });
+    await client.setKey(FULL_KEY);
+    client.startStream();
+    for (let i = 0; i < 60 && fake.calls.filter(c => c.path === '/v1/events/stream').length < 3; i++) await new Promise(r => setTimeout(r, 25));
+    const streamCalls = fake.calls.filter(c => c.path === '/v1/events/stream');
+    assert.equal(streamCalls.length >= 3, true);
+    assert.equal(streamCalls[1].lastEventId, 'evt_old', 'resume used the cursor');
+    assert.equal(streamCalls[2].lastEventId, null, 'expired cursor cleared before reconnecting');
+    assert.ok(fake.calls.some(c => c.path === '/v1/catch_up'), 'resynced through catch_up');
+    client.stopStream();
+  } finally {
+    await fake.close();
+  }
+});
+
 test('Settings Chesly UI renders saved-key pattern, Get a key link, optional discount code, and Read-only key reply guard', async () => {
   const { document } = parseHTML(INDEX);
   let state = {
@@ -628,9 +730,12 @@ test('Settings Chesly UI renders saved-key pattern, Get a key link, optional dis
   assert.ok(chatHost.querySelector(`button[data-external-url="${CHESLY_KEYS_URL}"]`), 'Get a key button points to web.chesly.app/api/keys');
   assert.ok(chatHost.querySelector('button[data-external-url="https://chesly.app/privacy"]'), 'privacy policy button');
   assert.match(chatHost.querySelector('.chesly-privacy').textContent, /not end-to-end encrypted/);
+  const privacyText = chatHost.querySelector('.chesly-privacy').textContent;
+  for (const fact of ['Chesly, Inc.', 'AWS', 'encrypted in transit and at rest', '7 days', '3 days', 'Read and Starter']) assert.ok(privacyText.includes(fact), fact);
+  assert.match(chatHost.querySelector('.chesly-privacy-pc').textContent, /Beeper Desktop/);
   assert.equal(chatHost.querySelector('a'), null);
   assert.equal(chatHost.querySelector('.chesly-discount').hidden, true, 'discount line hidden when constant is empty');
-  assert.equal(CHESLY_DISCOUNT_CODE, '', 'production discount constant starts empty');
+  assert.equal(CHESLY_DISCOUNT_CODE, 'HUDDESK', 'production discount code');
   assert.ok(chatHost.querySelector('input[type="password"]'));
 
   // Saved read-only key: no password input, masked hint, Allow replies disabled with Read-only note.
@@ -676,7 +781,8 @@ test('Settings Chesly UI renders saved-key pattern, Get a key link, optional dis
   uiPromo.render();
   const promo = document.getElementById('chat-chesly-host').querySelector('.chesly-discount');
   assert.equal(promo.hidden, false);
-  assert.match(promo.textContent, /20%.*HUDDESK20/);
+  assert.match(promo.textContent, /HUDDESK20.*20%|20%.*HUDDESK20/);
+  assert.equal(promo.querySelector('.chesly-code').textContent, 'HUDDESK20', 'code in its own selectable span');
 });
 
 test('HUD feed and phone AI Chat Mail context work with Chesly when PC bridge is away', async () => {

@@ -79,6 +79,7 @@ type PanelRefs = {
   termsLink: HTMLButtonElement;
   privacyLink: HTMLButtonElement;
   privacyNote: HTMLParagraphElement;
+  privacyPc: HTMLParagraphElement;
   discountNote: HTMLParagraphElement;
   repliesRow?: HTMLLabelElement;
   repliesInput?: HTMLInputElement;
@@ -141,6 +142,7 @@ export function createPhoneChesly(deps: PhoneCheslyDeps, doc: Document = documen
     termsWrap.append(termsLink, ' ', privacyLink);
     // Chesly keeps a readable copy of what is connected (Eugene's review of its privacy policy, 2026-12-17).
     const privacyNote = el(doc, 'p', 'note chesly-privacy');
+    const privacyPc = el(doc, 'p', 'note chesly-privacy-pc');
 
     const discountNote = el(doc, 'p', 'note chesly-discount');
     discountNote.hidden = true;
@@ -148,7 +150,7 @@ export function createPhoneChesly(deps: PhoneCheslyDeps, doc: Document = documen
     const refs: PanelRefs = {
       root, sourceBox, bridgeRadio, bridgeRow, bridgeLabel, cheslyRadio, cheslyRow, cheslyLabel,
       panel, keyLabel, getKeyLink, keyField: null as unknown as KeyFieldHandle,
-      statusNote, explainer, termsLink, privacyLink, privacyNote, discountNote, replacing: false,
+      statusNote, explainer, termsLink, privacyLink, privacyNote, privacyPc, discountNote, replacing: false,
     };
 
     const toggleReplace = (replacing: boolean) => {
@@ -181,7 +183,7 @@ export function createPhoneChesly(deps: PhoneCheslyDeps, doc: Document = documen
       onCancel: () => toggleReplace(false),
     });
 
-    panel.append(keyHead, refs.keyField.root, statusNote, explainer, privacyNote, discountNote, termsWrap);
+    panel.append(keyHead, refs.keyField.root, statusNote, explainer, privacyNote, privacyPc, discountNote, termsWrap);
 
     if (kind === 'chat') {
       const repliesRow = el(doc, 'label', 'check chesly-replies-row');
@@ -260,11 +262,19 @@ export function createPhoneChesly(deps: PhoneCheslyDeps, doc: Document = documen
     refs.termsLink.textContent = tr('cheslyTermsLink');
     refs.privacyLink.textContent = tr('cheslyPrivacyLink');
     refs.privacyNote.textContent = tr('cheslyPrivacyNote');
+    refs.privacyPc.textContent = tr('cheslyPrivacyPc');
     refs.explainer.textContent = tr(kind === 'chat' ? 'cheslyExplainer' : 'cheslyEmailExplainer');
 
     const code = discountCode();
     refs.discountNote.hidden = !code;
-    refs.discountNote.textContent = code ? tr('cheslyDiscount', code) : '';
+    // The code sits in its own span (user-select: all in external-url.css) so one tap selects it for copying.
+    const discountText = code ? tr('cheslyDiscount', code) : '';
+    const at = code ? discountText.indexOf(code) : -1;
+    if (at < 0) refs.discountNote.textContent = discountText;
+    else {
+      const span = el(doc, 'span', 'key-short-url chesly-code', code);
+      refs.discountNote.replaceChildren(discountText.slice(0, at), span, discountText.slice(at + code.length));
+    }
 
     refs.keyField.update({
       saved: st.keySaved,
