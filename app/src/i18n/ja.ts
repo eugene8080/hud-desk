@@ -349,6 +349,7 @@ export const ja: Record<Key, string> = {
   hintTapShort: '[長押し]',
   hintTapTiny: '[T&H]',
   hintReadOnly: '[閲覧のみ]',
+  closeClaudePanel: '返信する前に、エディターのClaudeパネルを閉じてください。',
   hintChoices: '[クリック:選択]',
   hintChoicesShort: '[選択]',
   pageCounter: 'P{0}/{1}',

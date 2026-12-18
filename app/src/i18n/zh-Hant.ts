@@ -354,6 +354,7 @@ export const zhHant: Record<Key, string> = {
   hintTapShort: '[長按]',
   hintTapTiny: '[T&H]',
   hintReadOnly: '[唯讀]',
+  closeClaudePanel: '請先關閉編輯器中的 Claude 面板，再回覆。',
   hintChoices: '[點一下選擇]',
   hintChoicesShort: '[選擇]',
   pageCounter: '{0}/{1}頁',

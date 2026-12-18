@@ -353,6 +353,7 @@ export const zhHans: Record<Key, string> = {
   hintTapShort: '[长按]',
   hintTapTiny: '[T&H]',
   hintReadOnly: '[只读]',
+  closeClaudePanel: '请先关闭编辑器中的 Claude 面板，再回复。',
   hintChoices: '[单击选择]',
   hintChoicesShort: '[选择]',
   pageCounter: '{0}/{1}页',

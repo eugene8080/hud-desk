@@ -4,6 +4,7 @@ import { articlePlainText } from '../app/src/chat-article.mjs';
 import { BeeperError, WATCH_REACTION_KEYS } from './beeper.mjs';
 import { BRIDGE_VERSION } from './version.mjs';
 import { WatchError, WATCH_AUDIO_BYTES } from './watch-audio.mjs';
+import { CLAUDE_PANEL_OPEN } from './local-agents.mjs';
 import { INLINE_PNG_BYTES, parseCrop, PHOTO_PATH } from './watch-photo.mjs';
 
 const JSON_BYTES = 8 * 1024;
@@ -35,6 +36,7 @@ const ERROR_STATUS = {
   'menu-open': 409,
   'terminal-closed': 409,
   'read-only': 409,
+  [CLAUDE_PANEL_OPEN]: 409,
   'unknown-choice': 400,
   // The watch has no free-text flow: its click on Claude Code's 'Type something' row is refused.
   'text-required': 400,

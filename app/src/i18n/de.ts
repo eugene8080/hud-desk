@@ -351,6 +351,7 @@ export const de: Record<Key, string> = {
   hintTapShort: '[Halten]',
   hintTapTiny: '[T&H]',
   hintReadOnly: '[Nur lesen]',
+  closeClaudePanel: 'Schließe vor dem Antworten das Claude-Panel in deinem Editor.',
   hintChoices: '[Auswahl]',
   hintChoicesShort: '[Tippen]',
   pageCounter: 'S.{0}/{1}',

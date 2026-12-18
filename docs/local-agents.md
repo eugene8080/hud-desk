@@ -1,7 +1,10 @@
 # Coding with Claude Code and Codex CLI
 
-Start a session in Claude Code or Codex CLI on the bridge computer. Open Coding
-in HUD Desk to find the saved conversation. Orca is optional. When Orca is
+Start a session in Claude Code or Codex CLI on the bridge computer. Claude Code
+can run in a terminal or in the Claude Code extension's side panel in VS Code
+and compatible editors such as Antigravity, Cursor and Windsurf. Open Coding
+in HUD Desk to find the saved conversation. Update the bridge and HUD Desk for
+editor panel support. Orca is optional. When Orca is
 available, its rows keep their existing behavior. The bridge skips a plain row
 when it can match the exact provider session ID to an Orca row.
 
@@ -9,8 +12,11 @@ when it can match the exact provider session ID to an Orca row.
 
 - Claude Code uses `~/.claude/projects/*/*.jsonl`. Codex CLI uses
   `~/.codex/sessions/**/rollout-*.jsonl`. The bridge honors `CLAUDE_CONFIG_DIR`
-  and `CODEX_HOME` when set. Known IDE, SDK and subagent records are excluded.
+  and `CODEX_HOME` when set. The Claude Code editor extension records
+  `entrypoint: "claude-vscode"` in the same transcript directory. SDK sessions
+  and subagent transcripts are excluded.
 - Rows show `[workspace/Agent]` using the session's recorded working directory.
+  Panel sessions have an IDE tag, for example `[workspace/Claude IDE]`.
   A Claude Code title is Claude's own session title (the newest `ai-title` record,
   the name Orca shows; 2026-11-29). Otherwise the title uses the first visible user
   message or a saved summary when available.
@@ -58,6 +64,14 @@ ownership and file changes, and allows one reply per provider at a time.
 An external terminal can still open after the check, so leave it closed until
 the reply finishes. If sending times out or the CLI exits with an error,
 reopen the conversation and check for the prompt before trying again.
+
+**Close the Claude panel in your editor before replying to an IDE session.**
+You can read the session while the panel is open. Finish the current turn in
+the editor, close the panel and wait at least 30 seconds after the last
+transcript write. A running Claude process or a turn whose completion the
+bridge cannot verify keeps replies blocked. When the checks pass, HUD Desk
+resumes the same session through the Claude CLI. Keep the panel closed until
+the reply finishes.
 
 On Windows, the bridge supports executables on PATH and the standard npm
 packages behind the Windows shims. On other platforms it checks PATH and common
