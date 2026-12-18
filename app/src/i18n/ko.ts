@@ -292,6 +292,7 @@ export const ko: Record<Key, string> = {
   chatSearchMore: '{0}개 더: 이름을 더 말해 주세요',
   chatSearchPlaceholder: '채팅 검색',
   chatSearchClear: '검색 지우기',
+  chatSearchClearRow: '지우기',
   mailNoLabels: '없음',
   mailFrom: '보낸 사람: {0}',
   mailDate: '날짜: {0}',

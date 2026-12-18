@@ -290,6 +290,7 @@ export const ja: Record<Key, string> = {
   chatSearchMore: '他 {0} 件: 名前をもっと詳しく',
   chatSearchPlaceholder: 'チャットを検索',
   chatSearchClear: '検索を消去',
+  chatSearchClearRow: '消去',
   mailNoLabels: 'なし',
   mailFrom: '差出人: {0}',
   mailDate: '日時: {0}',

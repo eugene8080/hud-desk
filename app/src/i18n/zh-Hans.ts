@@ -293,6 +293,7 @@ export const zhHans: Record<Key, string> = {
   chatSearchMore: '另有 {0} 个：请多说一些名字',
   chatSearchPlaceholder: '搜索聊天',
   chatSearchClear: '清除搜索',
+  chatSearchClearRow: '清除',
   mailNoLabels: '无',
   mailFrom: '发件人: {0}',
   mailDate: '日期: {0}',

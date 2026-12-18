@@ -1048,6 +1048,9 @@
       .row-field > label, .row-field > .row-l { flex: 0 1 auto; margin: 0; font-size: var(--s1); color: var(--muted); }
       .row-field > input { flex: 1 1 9.5rem; width: auto; min-width: 0; margin: 0; }
       label.row.row-field > input { min-height: 0; height: 34px; padding: 4px 10px; }
+      /* The X inside the Messaging search field (2026-12-18, WhatsApp style): clears the search on phone and glasses. */
+      .chat-search-x { flex: 0 0 auto; min-width: 34px; height: 34px; padding: 0; margin: 0; line-height: 1; font-size: var(--s2); }
+      #chat-search-row.glasses-cursor { outline: 2px solid currentColor; outline-offset: 1px; }
       /* A segmented control under its label, the full width; .field-inline shares a row when it fits. */
       .row > .seg { flex: 1 1 100%; }
       .field-inline { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 10px; }
@@ -1956,7 +1959,7 @@
       <section class="card" id="chat-list-card" aria-labelledby="chat-list-title" hidden>
         <h4 class="card-t"><button type="button" class="card-toggle" id="chats-toggle" aria-expanded="false" aria-controls="chats-fold"><span class="card-tt" id="chat-list-title" data-i18n="chatListTitle">Chats</span><span class="chip" id="chat-list-count"></span><span class="chev" aria-hidden="true"></span></button></h4>
         <div id="chats-fold" hidden>
-          <label class="row row-field" id="chat-search-row"><span class="row-l" data-i18n="chatSearchPlaceholder">Search chats</span><input id="chat-search" type="search" autocomplete="off" enterkeyhint="search" /></label>
+          <label class="row row-field" id="chat-search-row"><span class="row-l" data-i18n="chatSearchPlaceholder">Search chats</span><input id="chat-search" type="search" autocomplete="off" enterkeyhint="search" /><button type="button" id="chat-search-x" class="chat-search-x" hidden>&#x2715;</button></label>
           <div class="glist" id="chat-list"></div>
           <p class="note" data-i18n="glassesPageNote">The page your glasses show. Tap one to open it there.</p>
           <p id="chat-list-status" class="muted" role="status"></p>

@@ -56,7 +56,7 @@ export type ListModule = 'coding' | 'email' | 'chat';
 export type GlassesRow = { key?: string; marker: string; title: string; suffix: string; right: string; busy: boolean; cursor: boolean };
 // count: row 0's range on the glasses ('1-7 of 23').
 // search: the Messaging Search row's text (Messaging only), so the phone's field shows what was typed on a keyboard or heard.
-export type GlassesList = { rows: GlassesRow[]; count: string; search?: string };
+export type GlassesList = { rows: GlassesRow[]; count: string; search?: string; searchCursor?: boolean };
 // Phone-only choices kept in the Even app's storage (loaded by main.ts at start; demo mode has its own).
 // Fold state keys ('phone-ai-open', 'phone-closed', 'phone-open', 'phone-settings-open') are kept in the
 // type union for backwards-compatible storage reads, while every card now starts closed and closes on return.
@@ -618,7 +618,18 @@ export function createPhone(deps: PhoneDeps) {
   byId('reader-ink-down').addEventListener('click', () => dimmingStep(-1));
   byId('reader-ink-up').addEventListener('click', () => dimmingStep(1));
   byId('mail-label-search').addEventListener('input', renderMail);
-  byId('chat-search').addEventListener('input', () => deps.chatSearch?.(byId<HTMLInputElement>('chat-search').value));
+  byId('chat-search').addEventListener('input', () => {
+    byId('chat-search-x').hidden = !byId<HTMLInputElement>('chat-search').value;
+    deps.chatSearch?.(byId<HTMLInputElement>('chat-search').value);
+  });
+  // The X (2026-12-18): clears the field and the glasses' filter at once, as WhatsApp's does.
+  byId('chat-search-x').addEventListener('click', () => {
+    const field = byId<HTMLInputElement>('chat-search');
+    field.value = '';
+    byId('chat-search-x').hidden = true;
+    deps.chatSearch?.('');
+    field.focus();
+  });
   byId('docs-refresh').addEventListener('click', () => { void loadDocs(); });
   byId('docs-news-view').addEventListener('click', openNewsViewSheet);
   // ---- Sharing (2026-12-01) ----
@@ -2250,6 +2261,11 @@ export function createPhone(deps: PhoneDeps) {
       const field = byId<HTMLInputElement>('chat-search');
       field.placeholder = tr('chatSearchPlaceholder');
       if (document.activeElement !== field && field.value !== (data?.search ?? '')) field.value = data?.search ?? '';
+      const xButton = byId('chat-search-x');
+      xButton.hidden = !field.value;
+      xButton.setAttribute('aria-label', tr('chatSearchClear'));
+      // The glasses' cursor on the Search row (the field is that row on the phone).
+      byId('chat-search-row').classList.toggle('glasses-cursor', !!data?.searchCursor);
     }
     const list = byId(ids.list);
     const signature = JSON.stringify([intlLocale(), data]);

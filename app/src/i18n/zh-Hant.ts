@@ -294,6 +294,7 @@ export const zhHant: Record<Key, string> = {
   chatSearchMore: '另有 {0} 個：請多說一些名字',
   chatSearchPlaceholder: '搜尋聊天',
   chatSearchClear: '清除搜尋',
+  chatSearchClearRow: '清除',
   mailNoLabels: '無',
   mailFrom: '寄件者: {0}',
   mailDate: '日期: {0}',

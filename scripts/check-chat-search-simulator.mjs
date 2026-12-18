@@ -65,6 +65,20 @@ await shot('3-search-typed-gro.png');
 // Down moves into the filtered list.
 await key('Enter');
 await shot('4-search-in-list.png');
+// Up, Up: the Search row with its two targets (Search box, Clear); Enter offers them, Down moves the bracket to Clear.
+await key('ArrowUp'); await key('ArrowUp');
+await shot('4b-search-row-active.png');
+await key('Enter');
+await shot('4c-search-two-targets.png');
+await key('ArrowDown');
+await shot('4d-search-clear-target.png');
+await key('Enter');
+await shot('4e-search-cleared-by-clear.png');
+await key('Enter'); // offers nothing now: the row is the hint again
+await key('Escape');
+await key('f', { ctrl: true });
+await type('gro');
+await key('Enter');
 // A query that matches nothing: the sentence and Try again.
 await key('f', { ctrl: true });
 for (let i = 0; i < 3; i++) await key('Backspace');

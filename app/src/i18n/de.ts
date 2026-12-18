@@ -291,6 +291,7 @@ export const de: Record<Key, string> = {
   chatSearchMore: '+{0} weitere: mehr vom Namen sagen',
   chatSearchPlaceholder: 'Chats suchen',
   chatSearchClear: 'Suche löschen',
+  chatSearchClearRow: 'Löschen',
   mailNoLabels: 'Keine',
   mailFrom: 'Von: {0}',
   mailDate: 'Datum: {0}',

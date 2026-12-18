@@ -200,7 +200,7 @@ type Screen = (
       // The module strip (2026-12-10): while set, row 0 shows every offered module with this one bracketed under the
       // strip's cursor, and swipes move along it (openStrip). Kept on the screen object, so a repaint of the same page
       // keeps it and any other page closes it (show clears it on a list that was not on screen).
-      strip?: GlassModule; readerTabChoice?: ReaderTab; pageJump?: ListPageJump; stepBoardLane?: (step: -1 | 1) => Promise<boolean>; holdBoardRow?: (row: number) => void }
+      strip?: GlassModule; readerTabChoice?: ReaderTab; chatSearchChoice?: 'search' | 'clear'; pageJump?: ListPageJump; stepBoardLane?: (step: -1 | 1) => Promise<boolean>; holdBoardRow?: (row: number) => void }
   | { kind: 'text'; title: string; text: string; shownText?: string; openAtPosition?: number; usagePage?: UsagePage; conversationText?: string; choiceMenu?: ChoiceMenu | null; tail?: boolean; offset?: number; pageText?: string; pages?: ReaderPage[]; pageTarget?: number; pageWriting?: boolean; reading?: boolean; refreshing?: boolean; responsePage?: number; openAtResponse?: boolean; openingOffset?: number; voiceLines?: { id: string; line: number }[]; messageLines?: ChatMessageSpan[]; chatChoice?: number; aiAnswerIndex?: number; aiModelLabel?: string; aiSources?: AiContextSource[]; aiDraftSaved?: boolean; model?: string; voice?: boolean; voiceHint?: string; voiceTail?: boolean; activityLabel?: string; activityState?: string; reportedSeconds?: number | null; statusFrame?: number; statusStartedAt?: number; savedHistory?: boolean; reader?: ReaderSource & { coding?: Thread }; fine?: FineFont; pagesFine?: FineFont; tiles?: number[][]; fineLabel?: string; fineQueued?: boolean; comparison?: Comparison; compareSelected?: number; listFonts?: boolean; imageView?: ImageView; keysPage?: boolean; keysVoice?: boolean; sharePage?: SharePage; tickerView?: TickerScreen; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; menuFallback?: 'short' | 'none'; onClick?: () => void; onBack?: () => void;
       codingReplyPending?: boolean;
       // Find marks (2026-12-02): the query's words while Find is on in this reader; pagesMarks: the words the pages were cut with.
@@ -1481,6 +1481,7 @@ async function show(s: Screen, reloadText = false, repaint = false) {
   if (s.kind === 'list' && current !== s) {
     s.strip = undefined;
     s.readerTabChoice = undefined;
+    s.chatSearchChoice = undefined;
   }
   // The HUD home reads and redraws only while it is on the glasses.
   if (!(s.kind === 'text' && s.hud)) {
@@ -2440,6 +2441,10 @@ function fineStripText(s: SessionMenuScreen, font: FineFont): string {
 function shownColumns(s: SessionMenuScreen): SessionColumns[] {
   const columns = s.columns ?? [];
   const tabs = listReaderTabs(s);
+  // The Search row while it offers two targets (2026-12-18): the bracket marks the one a tap picks.
+  if (s.chatSearchChoice !== undefined && columns[0]) {
+    return [{ ...columns[0], title: chatSearchRowTitle(s.chatSearchChoice) }, ...columns.slice(1)];
+  }
   if (s.readerTabChoice !== undefined && tabs) {
     const title = buildReaderTabRow(tabs, s.readerTabChoice, { saved: 0 }, s.fine ?? 'native', {}, true);
     return [{ ...columns[0], title }, ...columns.slice(1)];
@@ -2504,7 +2509,7 @@ function paintFineList(s: SessionMenuScreen): Promise<number> {
     const mounted = glassesState.items;
     const t0 = Date.now();
     // What a swipe, a dot step, a toast, a module switch or a strip move on row 0 changes.
-    const state = () => `${s.selected ?? 0}|${s.menuFrame ?? 0}|${s.toast ?? ''}|${s.find ?? ''}|${activeModule}|${s.strip ?? ''}|${s.readerTabChoice ?? ''}|${hideListWakeHome(s)}|${inkLevel}`;
+    const state = () => `${s.selected ?? 0}|${s.menuFrame ?? 0}|${s.toast ?? ''}|${s.find ?? ''}|${activeModule}|${s.strip ?? ''}|${s.readerTabChoice ?? ''}|${s.chatSearchChoice ?? ''}|${hideListWakeHome(s)}|${inkLevel}`;
     let drawn = state();
     let tiles = fineListScreenTiles(s);
     // The cursor's tile first: the left tile of the half its row is in (no row crosses y 144).
@@ -2845,7 +2850,7 @@ function pickStrip(screen: SessionMenuScreen) {
 
 // Reader row 1 uses the same gestures as row 0. Only the bracket moves until a tab is picked.
 const listReaderTabs = (screen: SessionMenuScreen) => (screen.columns?.[0] as ListColumns | undefined)?.readerTabs;
-const stripOpen = (screen: SessionMenuScreen) => screen.strip !== undefined || screen.readerTabChoice !== undefined;
+const stripOpen = (screen: SessionMenuScreen) => screen.strip !== undefined || screen.readerTabChoice !== undefined || screen.chatSearchChoice !== undefined;
 
 function paintReaderTabStrip(screen: SessionMenuScreen) {
   const revision = moduleRevision;
@@ -2865,18 +2870,38 @@ function closeReaderTabStrip(screen: SessionMenuScreen) {
 }
 
 function moveListStrip(screen: SessionMenuScreen, step: -1 | 1) {
+  // Two targets: any swipe goes to the other one.
+  if (screen.chatSearchChoice !== undefined) {
+    screen.chatSearchChoice = screen.chatSearchChoice === 'search' ? 'clear' : 'search';
+    paintReaderTabStrip(screen);
+    return;
+  }
   const tabs = listReaderTabs(screen);
   if (screen.readerTabChoice === undefined || !tabs) { moveStrip(screen, step); return; }
   screen.readerTabChoice = stepReaderTab(tabs, screen.readerTabChoice, step);
   paintReaderTabStrip(screen);
 }
 
+function closeChatSearchChoice(screen: SessionMenuScreen) {
+  if (screen.chatSearchChoice === undefined) return;
+  screen.chatSearchChoice = undefined;
+  paintReaderTabStrip(screen);
+}
+
 function closeListStrip(screen: SessionMenuScreen) {
+  closeChatSearchChoice(screen);
   closeStrip(screen);
   closeReaderTabStrip(screen);
 }
 
 function pickListStrip(screen: SessionMenuScreen) {
+  const target = screen.chatSearchChoice;
+  if (target !== undefined) {
+    screen.chatSearchChoice = undefined;
+    if (target === 'clear') clearChatSearchNow(screen);
+    else { paintReaderTabStrip(screen); chatSearchDictate(false); }
+    return;
+  }
   const tab = screen.readerTabChoice;
   if (tab === undefined) { pickStrip(screen); return; }
   closeReaderTabStrip(screen);
@@ -3029,7 +3054,7 @@ async function setListText(mode: ReaderText) {
 async function showModuleList(module: GlassModule, page: number, selected: number, screen: ModuleListContent, mounted?: SessionMenuScreen) {
   if (mounted && wakeOwnsTargets(mounted)) return mounted;
   // A background refresh must leave the choosing row and the list it belongs to in place.
-  if (mounted?.readerTabChoice !== undefined) return mounted;
+  if (mounted?.readerTabChoice !== undefined || mounted?.chatSearchChoice !== undefined) return mounted;
   // A list that knows its unread count sets the button's (a loading screen keeps the last one). A list
   // refreshed in place sets it in refreshModuleRows, after reading what the glasses show.
   if (!mounted && screen.unread !== undefined) moduleUnread[module] = screen.unread;
@@ -3062,7 +3087,7 @@ function refreshModuleRows(mounted: SessionMenuScreen, fresh: SessionMenuScreen,
   const fontRevision = listFontRevision;
   const write = sessionCursorWrites.then(async () => {
     if (current !== mounted || revision !== moduleRevision || fontRevision !== listFontRevision || mounted.paging ||
-      mounted.readerTabChoice !== undefined || wakeOwnsTargets(mounted)) return;
+      mounted.readerTabChoice !== undefined || mounted.chatSearchChoice !== undefined || wakeOwnsTargets(mounted)) return;
     const cursor = Math.min(fresh.keepRow ?? mounted.selected ?? 0, fresh.items.length - 1);
     const onPick = (i: number) => { if (i === 0) openStrip(mounted); else if (!modulePending) pick(i - 1); };
     // Row 0's button takes the fresh unread count (moduleUnread holds what the glasses show until here).
@@ -3517,6 +3542,8 @@ function showMailFilterReset() {
 }
 
 let chatRetryTimer: ReturnType<typeof setTimeout> | undefined;
+// The Filter row's key in the Messaging list (the phone shows it and a tap there opens the glasses' Filter page).
+const CHAT_FILTER_KEY = 'chat-filter';
 async function chatHome(page = positions.chat.page, selected = positions.chat.cursor, mounted?: SessionMenuScreen, retry = 0) {
   clearTimeout(chatRetryTimer);
   selectThread(null);
@@ -3558,8 +3585,9 @@ async function chatHome(page = positions.chat.page, selected = positions.chat.cu
           const candidate = await chatListPage(target, size);
           return !!(candidate.items.length || candidate.hasMore);
         }),
-      unread: result.unread, firstItem: lead, itemCount: result.items.length, rowKeys: [...Array<undefined>(lead).fill(undefined), ...result.items.map(item => item.id)],
-      ...(offered && { chatSearch: true }), ...(forcedRow !== undefined && { keepRow: forcedRow }),
+      unread: result.unread, firstItem: lead, itemCount: result.items.length,
+      rowKeys: [...Array<string | undefined>(lead - 1).fill(undefined), CHAT_FILTER_KEY, ...result.items.map(item => item.id)],
+      ...(offered && { chatSearch: true, onBack: chatListBack }), ...(forcedRow !== undefined && { keepRow: forcedRow }),
       // compactRow: the compact menu shortens the title and keeps '{N}' and [time|network].
       items: columns.map(compactRow),
       onPreviousPage: page > 0 ? () => chatHome(page - 1, -1) : undefined,
@@ -8595,8 +8623,9 @@ function glassesList(module: ListModule): GlassesList | null {
   const cursor = positions[module].cursor - 1;
   return {
     count: list.count ?? '',
-    ...(module === 'chat' && { search: chatSearch?.query ?? '' }),
-    rows: list.columns.flatMap((row, i) => row.marker === '*' ? [] : [{
+    ...(module === 'chat' && { search: chatSearch?.query ?? '', searchCursor: !!list.chatSearch && cursor === 0 }),
+    // Messaging keeps its Filter row (2026-12-18, as on the glasses: Search, Filter, chats; the field is the Search row).
+    rows: list.columns.flatMap((row, i) => row.marker === '*' && !(module === 'chat' && list.rowKeys?.[i] === CHAT_FILTER_KEY) ? [] : [{
       key: list.rowKeys?.[i], marker: row.marker, title: row.title, suffix: row.titleSuffix ?? '', right: row.right,
       busy: !!row.busy, cursor: i === cursor,
     }]),
@@ -9697,7 +9726,7 @@ function previewTap(s: Screen, at: GlassesPoint): PreviewAnswer {
   const band = { top: row.top, height: row.height };
   // A tap on the open strip picks its bracket. A tap elsewhere closes it and chooses that row.
   if (stripOpen(s)) {
-    if (row.index === (s.readerTabChoice === undefined ? 0 : 1)) {
+    if (row.index === (s.readerTabChoice === undefined && s.chatSearchChoice === undefined ? 0 : 1)) {
       glassEvent(OsEventTypeList.CLICK_EVENT);
       return { row: band };
     }
@@ -10101,9 +10130,17 @@ function clearChatSearch() {
   moduleCache.delete('chat');
 }
 // The Search row's title: the hint, or the query ('|' while the keyboard types into it).
-function chatSearchRowTitle() {
+// The longest query the row shows before it is cut with an ellipsis (the row also holds 'Search: ' and 'Clear').
+const CHAT_SEARCH_ROW_QUERY = 16;
+// While a search is active and not being typed: 'Search: <query>   Clear'. choice: the bracket shows the target a tap picks.
+function chatSearchRowTitle(choice?: 'search' | 'clear') {
   if (!chatSearch || (!chatSearch.query && !chatSearch.typing)) return tr('chatSearchHint');
-  return tr('chatSearchQuery', `${chatSearch.query}${chatSearch.typing ? '|' : ''}`);
+  if (chatSearch.typing) return tr('chatSearchQuery', `${chatSearch.query}|`);
+  const chars = Array.from(chatSearch.query.replace(/\s+/g, ' ').trim());
+  const query = chars.length > CHAT_SEARCH_ROW_QUERY ? `${chars.slice(0, CHAT_SEARCH_ROW_QUERY - 1).join('')}…` : chars.join('');
+  const search = tr('chatSearchQuery', query);
+  const clear = tr('chatSearchClearRow');
+  return choice === undefined ? `${search}   ${clear}` : choice === 'search' ? `[${search}]   ${clear}` : `${search}   [${clear}]`;
 }
 
 async function loadChatPool(): Promise<ChatPool> {
@@ -10153,6 +10190,14 @@ function chatSearchChanged(selected = 1) {
   return chatHome(0, selected, mounted);
 }
 
+// Clear on the glasses (the Search row's second target) or Esc: remove the filter, the full list is back with the cursor on
+// the Search row. chatSearchChanged also redraws the phone's list and field, so both sides are cleared.
+function clearChatSearchNow(screen?: SessionMenuScreen) {
+  if (screen) screen.chatSearchChoice = undefined;
+  chatSearch = null;
+  void chatSearchChanged(1);
+}
+
 // Ctrl+F on the Messaging list: the cursor goes to the Search row and the keyboard types into it.
 function focusChatSearch(): boolean {
   const s = current;
@@ -10192,16 +10237,29 @@ function chatSearchFromPhone(query: string) {
 }
 
 // Tap (hold false) or hold on the Search row: dictate the name.
+// True from the tap or hold on the Search row until the voice page is on screen: a double tap in that window returns to
+// the chat list, not to the HUD (the list itself has no page to go back to).
+let chatDictationStarting = false;
 function chatSearchDictate(hold: boolean) {
   if (!voiceAvailable) { listToast(tr('voiceOffOnPc')); return; }
-  void record({ search: heard => chatVoiceSearch(heard) }, hold);
+  chatDictationStarting = true;
+  void record({ search: (heard, live) => chatVoiceSearch(heard, live) }, hold).finally(() => { chatDictationStarting = false; });
 }
-async function chatVoiceSearch(heard: string) {
+// Back on the Messaging list: while a dictation is starting it cancels the dictation and stays on the list; otherwise the
+// HUD, as every module list does.
+function chatListBack() {
+  if (chatDictationStarting || recording !== null) { void cancelCapture?.(true); chatDictationStarting = false; return; }
+  void showHud();
+}
+async function chatVoiceSearch(heard: string, live: () => boolean = () => true) {
   const text = heard.trim().replace(/[.!?。！？]+$/u, '').slice(0, MAX_QUERY_CHARS);
+  // A double tap (back) while the words were transcribed or the chats read: the dictation is cancelled, the list stays as it was.
+  if (!live()) return;
   if (!text) { void chatSearchChanged(1); return; }
   let pool: ChatPool;
   try { pool = await loadChatPool(); }
-  catch (e) { diag((e as Error).message); void chatSearchChanged(1); return; }
+  catch (e) { diag((e as Error).message); if (live()) void chatSearchChanged(1); return; }
+  if (!live()) return;
   // Spelled letters replace the fuzzy query and match exactly.
   const spelled = parseSpelled(text);
   if (spelled) {
@@ -10235,10 +10293,10 @@ async function showChatChoices(query: string, choices: ChatItem[], extra: number
   const screen: SessionMenuScreen = { kind: 'list', title: ' ', pickHead: head, items, columns, headings: [0], selected: 1, paintedSelection: 1, count: '',
     chatSearch: true,
     onBack: back,
-    onHold: () => { if (voiceAvailable) void record({ search: async heard => {
+    onHold: () => { if (voiceAvailable) void record({ search: async (heard, live) => {
       const number = parseChoiceNumber(heard, choices.length);
       if (number) { await pick(choices[number - 1]); return; }
-      await chatVoiceSearch(heard);
+      await chatVoiceSearch(heard, live);
     } }, true); },
     onPick: i => { const item = choices[i - 1]; if (item) void pick(item); } };
   await show(screen);
@@ -13442,7 +13500,8 @@ function resetGlassHold() {
 const voiceReview = () => tr('voiceReview');
 const voiceReturn = () => tr('voiceReturn');
 
-type VoiceTarget = { thread: Thread } | { search: (text: string) => Promise<void>; readerInput?: boolean } |
+// search(text, live): live() turns false when the user backs out (double tap) while the words are being transcribed or searched.
+type VoiceTarget = { thread: Thread } | { search: (text: string, live: () => boolean) => Promise<void>; readerInput?: boolean } |
   { reply: (text: string) => Promise<boolean>; onResult: (sent: boolean) => void };
 async function record(target: VoiceTarget, hold = false) {
   if ((hold && !holding) || recording !== null || cancelCapture || voiceClosing) return;
@@ -13589,7 +13648,10 @@ async function recordVoice(target: VoiceTarget, hold: boolean) {
     } finally { sending = false; }
   };
   const stop = async (finish: boolean) => {
-    if (stopped) return;
+    // Root cause of "back goes too far" (2026-12-18): a double tap between the release (stopped) and the 'transcribing'
+    // page (which brings the back handler) used to return here and do nothing, so the dictation finished and its result
+    // replaced the list. Back after the release now cancels the dictation too.
+    if (stopped) { if (!finish && !cancelled) back(); return; }
     if (!finish) { back(); return; }
     stopped = true;
     cleanup();
@@ -13613,7 +13675,7 @@ async function recordVoice(target: VoiceTarget, hold: boolean) {
       if (!text) {
         await voiceShow(tr('notHeard'), voiceReturn(), { onClick: () => { void closeVoice(); }, onBack: () => { void closeVoice(); } });
       } else if (search) {
-        if (current === voiceScreen) await search(text);
+        if (current === voiceScreen) await search(text, () => !cancelled);
         overlayActive = false;
       } else {
         cancelCapture = cancel;
@@ -14268,6 +14330,12 @@ function onEvent(e: EvenHubEvent, fromGlasses = true) {
 async function pickGlassListRow(screen: SessionMenuScreen, index: number) {
   if (current !== screen || !listRowSelectable(screen, index)) return;
   if (screen.module && index === 0) { openStrip(screen); return; }
+  // An active search: a tap on its row offers the two targets, the search box and Clear.
+  if (index === 1 && screen.chatSearch && screen.module === 'chat' && chatSearchActive() && !chatSearch!.typing && !modulePending) {
+    screen.chatSearchChoice = 'search';
+    paintReaderTabStrip(screen);
+    return;
+  }
   const tabs = index === 1 && listReaderTabs(screen);
   if (tabs && !modulePending) {
     screen.readerTabChoice = selectedReaderTab(tabs, readerTab);
@@ -14750,6 +14818,8 @@ function onCheslyEvent(event: CheslyEvent) {
   const chatObj = event.data?.chat as { id?: string; network?: string } | undefined;
   const isEmailEvt = chatObj?.network === 'email';
   moduleCache.delete(isEmailEvt ? 'email' : 'chat');
+  // A new message while a search is active: the 30 s search pool would hide it.
+  if (!isEmailEvt) chatPool = null;
   if (isEmailEvt) hudHome.feed.forget('mail');
   else hudHome.feed.forget('messages');
   clearTimeout(cheslyEventTimer);
@@ -14783,6 +14853,8 @@ async function applyCheslyChange() {
   if (cheslyMailActive()) searchModules.add('email');
   chat?.setSortOffered(cheslyChatActive() ? true : chatSortBridge);
   mail?.resetCatalog();
+  // A new chat source (bridge, Chesly): the search pool of the old one is wrong; the query itself stays.
+  chatPool = null;
   moduleCache.delete('chat');
   moduleCache.delete('email');
   positions.chat.page = 0;
@@ -16380,6 +16452,12 @@ async function main() {
     // Typing into the Messaging Search row (2026-12-18): it ends when the Messaging list is no longer on screen.
     if (chatSearch?.typing && !(s.kind === 'list' && s.module === 'chat' && s.chatSearch)) chatSearch.typing = false;
     if (chatSearch?.typing && chatSearchKey(ev)) { ev.preventDefault(); return; }
+    // Esc on the Messaging list with a search active (not typed): clear it, as the Clear target does.
+    if (keyName(ev) === 'Escape' && chatSearchActive() && s.kind === 'list' && s.module === 'chat' && s.chatSearch && !modulePending) {
+      ev.preventDefault();
+      clearChatSearchNow(s);
+      return;
+    }
     // Find in a module list (2026-12-02): it ends when its list is no longer on screen.
     if (listFinding && !listFindScreen(listFinding)) { clearTimeout(listFinding.timer); listFinding = null; }
     if (listFinding && listFindType(ev)) { ev.preventDefault(); return; }

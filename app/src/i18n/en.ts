@@ -295,6 +295,7 @@ export const en = {
   chatSearchMore: '+{0} more: say more of the name',
   chatSearchPlaceholder: 'Search chats',
   chatSearchClear: 'Clear search',
+  chatSearchClearRow: 'Clear',
   mailNoLabels: 'None',
   mailFrom: 'From: {0}',
   mailDate: 'Date: {0}',
