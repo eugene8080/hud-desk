@@ -1544,7 +1544,6 @@ export const it: Record<Key, string> = {
   marketsDrawingChart: "Disegno del grafico…",
   marketsDrawingRetry: "Pagina incompleta. Tocca per riprovare.",
   marketsSwipeCharts: "Scorri: grafici, pag. {0}",
-  marketsCoCharts: "Grafici",
   marketsDetailHint: "Tocca: aggiorna",
   marketsWatchlist: "Watchlist",
   marketsAddLabel: "Aggiungi un ticker",

@@ -1543,7 +1543,6 @@ export const de: Record<Key, string> = {
   marketsDrawingChart: "Diagramm wird gezeichnet…",
   marketsDrawingRetry: "Seite unvollständig. Erneut tippen.",
   marketsSwipeCharts: "Wischen: Diagramme, S. {0}",
-  marketsCoCharts: "Diagramme",
   marketsDetailHint: "Tippen: aktualisieren",
   marketsWatchlist: "Watchlist",
   marketsAddLabel: "Ticker hinzufügen",

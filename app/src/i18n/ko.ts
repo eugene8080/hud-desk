@@ -1544,7 +1544,6 @@ export const ko: Record<Key, string> = {
   marketsDrawingChart: "차트 그리는 중…",
   marketsDrawingRetry: "페이지 미완료. 탭하여 다시 시도.",
   marketsSwipeCharts: "스와이프: 차트 {0}쪽",
-  marketsCoCharts: "차트",
   marketsDetailHint: "탭: 새로고침",
   marketsWatchlist: "관심 목록",
   marketsAddLabel: "티커 추가",

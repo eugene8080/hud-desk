@@ -1574,7 +1574,6 @@ export const en = {
   marketsDrawingChart: "Drawing chart…",
   marketsDrawingRetry: "Page incomplete. Tap to retry.",
   marketsSwipeCharts: "Swipe for charts, Pg {0}",
-  marketsCoCharts: "Charts",
   marketsDetailHint: "Tap: refresh",
   marketsWatchlist: "Watchlist",
   marketsAddLabel: "Add a ticker",

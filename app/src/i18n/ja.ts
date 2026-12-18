@@ -1537,7 +1537,6 @@ export const ja: Record<Key, string> = {
   marketsDrawingChart: "グラフを描画中…",
   marketsDrawingRetry: "ページ未完了。タップして再試行。",
   marketsSwipeCharts: "スワイプでグラフ {0}ページ",
-  marketsCoCharts: "グラフ",
   marketsDetailHint: "タップ: 更新",
   marketsWatchlist: "ウォッチリスト",
   marketsAddLabel: "ティッカーを追加",

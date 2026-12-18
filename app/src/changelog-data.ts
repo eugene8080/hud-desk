@@ -12,6 +12,15 @@ export const RECENT_CHANGELOG_COUNT = 10;
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "1.0.427",
+    "date": "2026-12-18",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "Markets: the extra Charts button is gone. The update banner text is centred."
+    ]
+  },
+  {
     "version": "1.0.426",
     "date": "2026-12-18",
     "publicRelease": false,

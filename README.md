@@ -8,7 +8,7 @@ This is Eugene's Windows/Android fork of [2ero20ne's Orca Glass](https://github.
 
 ## Availability
 
-As of 2026-12-15 the Even Hub **public build is 1.0.300** ( install it from [Even Hub](https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass)) and the **beta is 1.0.426**. Each public version is also on [GitHub Releases](https://github.com/eugene8080/hud-desk/releases) with its notes and the exact package Even Hub serves.
+As of 2026-12-15 the Even Hub **public build is 1.0.300** ( install it from [Even Hub](https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass)) and the **beta is 1.0.427**. Each public version is also on [GitHub Releases](https://github.com/eugene8080/hud-desk/releases) with its notes and the exact package Even Hub serves.
 
 **Newer builds:** betas come out often and go to Even Hub's Testing group. To join, email quietsignal.apps@gmail.com with the email address of your Even Realities account; the beta then appears in the Even app under Me > Beta tester. Even Hub's "Upload a build" adds versions to an app in your own developer account, so to run your own copy, build it from source under your own package ID.
 
@@ -19,6 +19,10 @@ See [current work](TODOS.md), [beta setup and release history](docs/beta-install
 ## What's new
 
 <!-- changelog:start -->
+### 1.0.427 (2026-12-18)
+
+- Markets: the extra Charts button is gone. The update banner text is centred.
+
 ### 1.0.426 (2026-12-18)
 
 - Chesly: reply all to emails from the glasses, unread counts and messages on the HUD home, and tidier Chesly settings that show which source each module uses.
@@ -26,10 +30,6 @@ See [current work](TODOS.md), [beta setup and release history](docs/beta-install
 ### 1.0.425 (2026-12-18)
 
 - Shared company analysis: one consistent small type size, clearer table spacing, and a divider between the last year and LTM in charts. Pairing is easier: a Start menu shortcut shows the code and a QR code.
-
-### 1.0.424 (2026-12-18)
-
-- Pairing is simpler: one pairing code field, clearer messages, and exact PC steps in the setup guide.
 
 Every version: [CHANGELOG.md](CHANGELOG.md) and the [changelog on the website](https://eugene8080.github.io/hud-desk/changelog.html).
 <!-- changelog:end -->

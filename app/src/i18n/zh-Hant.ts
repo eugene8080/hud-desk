@@ -1546,7 +1546,6 @@ export const zhHant: Record<Key, string> = {
   marketsDrawingChart: "正在繪製圖表…",
   marketsDrawingRetry: "頁面未畫完，輕點重試。",
   marketsSwipeCharts: "滑動看圖表，第 {0} 頁",
-  marketsCoCharts: "圖表",
   marketsDetailHint: "輕點：重新整理",
   marketsWatchlist: "自選",
   marketsAddLabel: "新增代號",

@@ -154,27 +154,9 @@ test('every ticker opens on the intraday chart, or one line when that series is 
   assert.equal(missing[1].kind, 'overview');
   assert.ok(fine.fontHeight('scientifica') < fine.fontHeight('terminus'));
   assert.ok(fine.fontHeight('scientifica') <= Math.min(...fine.FINE_FONTS.map(font => fine.fontHeight(font))));
-});
-
-test('the phone company panel jumps to the first available chart', () => {
   const { document } = parseHTML('<html><body></body></html>');
-  const panel = phoneCompany.renderCompanyPanel(document, largeCompany(), 'bloomberg');
-  const first = panel.querySelector('.cv-chart');
-  let focused = false, scrolled = false;
-  first.focus = () => { focused = true; };
-  first.scrollIntoView = options => { scrolled = options.block === 'start'; };
-  assert.equal(panel.firstElementChild.textContent, 'Charts');
-  panel.firstElementChild.dispatchEvent(new document.defaultView.Event('click'));
-  assert.equal(focused && scrolled, true);
-  const series = demo.demoIntraday('FBKM US Equity', Date.parse('2026-12-10T21:00:00Z'));
-  const charted = phoneCompany.renderCompanyPanel(document, largeCompany(), 'demo', 320, Date.now(), { intraday: series });
-  assert.ok(charted.children[1].classList.contains('cv-intraday'), 'the session chart is the first section');
-  let jumped = false;
-  const lead = charted.querySelector('.cv-intraday');
-  lead.focus = () => { jumped = true; };
-  lead.scrollIntoView = () => {};
-  charted.firstElementChild.dispatchEvent(new document.defaultView.Event('click'));
-  assert.equal(jumped, true, 'Charts jumps to the session chart when it is present');
+  const phone = phoneCompany.renderCompanyPanel(document, view, 'demo', 320, Date.now(), { intraday: series });
+  assert.ok(phone.firstElementChild.classList.contains('cv-intraday'), 'the session chart is the first phone section');
 });
 
 test('synthetic index intraday fits every font and locale, with a previous-close line on the phone', () => {
