@@ -31,8 +31,9 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
      Live check PASSED 2026-12-18 (throwaway Gmail via app password + Discord; fixes 1.0.426-1.0.429 confirmed).
      Revoke the test app password when done. FMP call: Sat 19 Dec 00:30 HKT (18 Dec 16:30 UTC).
   6. Phone checks 2026-12-18 (Eugene): CONFIRMED share (Markets), HUD names/initials, phone extra pinch and bottom bar,
-     Markets cache second-open speed, Hey Jarvis mishearing (works well). Still open: WhatsApp album (share as
-     images to WhatsApp arrives as one grouped album of A4 pages), Gmail table alignment, colour themes, money links.
+     Markets cache second-open speed, Hey Jarvis mishearing (works well). WhatsApp images CHECKED: 3 A4 pages arrive in
+     order with the caption on page 1; Beeper stacks them, WhatsApp shows 3 separate images (WhatsApp groups only 4+
+     photos; not ours to change). Still open: Gmail table alignment, colour themes, money links.
   7. Open decisions he raised: Report a bug via GitHub copy vs form; the 'power level' public G2 easter egg may move to the
      private repo (not asked yet); optional history purge of old 'power level' changelog text (needs his go).
 
