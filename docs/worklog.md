@@ -16,6 +16,27 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-16 UTC worker reader-video-2 (Claude Opus 5.5, task `task_70e238388a1d`), branch `eugene8080/reader-video-2`,
+docs and scripts only, not rendered, no beta, push or bridge restart. Eugene's choice: The Wealth of Nations (Adam Smith,
+1776) replaces the Sherlock Holmes book, and the Board's Monetary Policy Report, July 2026 replaces the invented Contoso
+Optics report. New `scripts/video-reader-sources.mjs` (replaces `scripts/video-reader-report.py`, removed) fetches
+https://www.gutenberg.org/cache/epub/3300/pg3300.txt and
+https://www.federalreserve.gov/monetarypolicy/files/20260710_mprfullreport.pdf through curl, checks pinned SHA-256s,
+and writes `.local/video-reader/library/` (gitignored): the book as Markdown with 64 Contents headings (5 books, 32
+chapters), the Gutenberg licence, name and producer credit stripped and asserted absent (Gutenberg trademark terms);
+the PDF unchanged. Rights checked: the Board's site terms say its information is public domain unless marked otherwise
+(federalreserve.gov/disclaimer.htm); the Board, not a Reserve Bank, publishes the report; the storyboard shows text pages
+only (some charts credit third-party data) and keeps a footnote naming blog authors (PDF page 13) off screen.
+`scripts/video-reader-ask.mjs` now asks three questions on the local Ollama model `qwen4-35b-a3b-ctx128k` through the
+bridge's AI Chat code: joint-stock companies (74 s, long-document path; both Smith quotes word for word), invisible hand
+(34 s, alternative; its caveat "one of only two occurrences" is wrong, the phrase occurs once), and the report's
+inflation (Default 10 s: PCE 4.1 %, core 3.4 %, rate held 3½-3¾ %, pages 1, 3-5 cited correctly; one quote adds a word;
+Off 56 s, same figures). The report fits the window (70,686 of 126,220 tokens), so Effort Off is no longer needed on
+camera. Storyboard R09-R11, R14-R16, the Short S4-S6, the AI output, the shot plan and the open questions rewritten;
+R01-R08, R12-R13, R17 and the 2:35 / 52 s timings unchanged. Narration R09-R11 rewritten (39 words in 18 s at most; the
+R11 line speaks only figures in the shown answer). Open for Eugene: joint-stock or invisible-hand question, narrated or
+music only, Short 9:16 or 16:9.
+
 2026-12-16 UTC beta 1.0.393 (bridge unchanged, 1.0.392): merged worker wake-visible (Codex GPT-6.2 Sol, 73b22797): the phone-visible flag was read once at load and changed only on visibilitychange, which the Even WebView can skip after an update; now a live check, refresh on interaction, a status tap re-check, and a diagnostics line naming the fallback. Open: real Even app update-and-reopen check.
 
 2026-12-16 UTC worker wake-visible (`task_023194291cd3`). Hey Jarvis now reads phone visibility live and rechecks on phone focus,
