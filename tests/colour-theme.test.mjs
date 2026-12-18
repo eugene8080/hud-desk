@@ -4,12 +4,25 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { parseHTML } from 'linkedom';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { APP_THEMES, DEFAULT_THEME } from '../app/src/design/tokens.mjs';
 
 const mod = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/colour-theme.ts', import.meta.url), 'utf8'),
   { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: mod });
+
+const expectedThemes = [
+  ['bloomberg-terminal', 'Terminal Amber'],
+  ['bloomberg-launchpad', 'Terminal Navy'],
+  ['tokyo-night', 'Tokyo Night'],
+  ['nord', 'Nord'],
+  ['night-owl', 'Night Owl'],
+  ['blade-runner-tyrell', 'Noir Gold'],
+  ['cyberpunk-netrunner', 'Neon Magenta'],
+  ['vscode-dark-modern', 'Editor Dark'],
+];
 
 function page(optionCount = 0) {
   const attrs = {}, cache = {}, listeners = [];
@@ -50,8 +63,33 @@ test('nothing saved, or an unknown id, starts on the default theme', async () =>
     assert.equal(p.attrs['data-palette'], DEFAULT_THEME, String(stored));
     assert.equal(p.select.filled, null, 'the markup already lists every theme');
   }
-  assert.equal(mod.parseColourTheme('vscode-dark-modern'), 'vscode-dark-modern');
-  assert.equal(mod.colourThemeName('cyberpunk-netrunner'), 'Netrunner Magenta');
+});
+
+test('every stored theme id still selects its palette and shows the expected name', async () => {
+  for (const [id, name] of expectedThemes) {
+    const p = page();
+    await mod.createColourTheme({ doc: p.doc, win: p.win, load: async () => id, save: async () => {} }).start();
+    assert.equal(p.attrs['data-palette'], id);
+    assert.equal(p.cache[mod.COLOUR_THEME_CACHE_KEY], id);
+    assert.equal(p.select.value, id);
+    assert.equal(p.select.filled.find(option => option.value === id).textContent, name);
+    assert.equal(mod.colourThemeName(id), name);
+  }
+});
+
+test('the built phone picker shows the new labels and keeps the saved ids as option values', async () => {
+  const { build } = await import('../app/node_modules/vite/dist/node/index.js');
+  const bundle = await build({
+    root: fileURLToPath(new URL('../app/', import.meta.url)),
+    build: { write: false },
+    logLevel: 'silent',
+  });
+  const html = bundle.output.find(asset => asset.fileName === 'index.html');
+  assert.ok(html, 'Vite must emit the phone entry point');
+  const { document } = parseHTML(String(html.source));
+  const options = [...document.querySelectorAll('#colour-theme option')];
+  assert.deepEqual(options.map(option => [option.value, option.textContent]), expectedThemes);
+  assert.doesNotMatch(options.map(option => option.textContent).join('\n'), /Bloomberg (?:Amber|Navy)|Tyrell|Netrunner|VS Code/i);
 });
 
 test('a host without storage or the row still applies the theme', async () => {

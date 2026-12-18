@@ -331,7 +331,7 @@
 			}
 		},
 		"bloomberg-terminal": {
-			name: "Bloomberg Amber",
+			name: "Terminal Amber",
 			app: true,
 			dark: {
 				ground: "#000000",
@@ -383,7 +383,7 @@
 			}
 		},
 		"bloomberg-launchpad": {
-			name: "Bloomberg Navy",
+			name: "Terminal Navy",
 			app: true,
 			dark: {
 				ground: "#000814",
@@ -591,7 +591,7 @@
 			}
 		},
 		"blade-runner-tyrell": {
-			name: "Tyrell Gold",
+			name: "Noir Gold",
 			app: true,
 			dark: {
 				ground: "#0a0604",
@@ -643,7 +643,7 @@
 			}
 		},
 		"cyberpunk-netrunner": {
-			name: "Netrunner Magenta",
+			name: "Neon Magenta",
 			app: true,
 			dark: {
 				ground: "#0d0221",
@@ -695,7 +695,7 @@
 			}
 		},
 		"vscode-dark-modern": {
-			name: "VS Code Dark Modern",
+			name: "Editor Dark",
 			app: true,
 			dark: {
 				ground: "#1f1f1f",
@@ -1644,7 +1644,7 @@
 	const THEME_GROUPS = [
 		["palette", "Design system"],
 		["widget", "From claude-usage-widget"],
-		["new", "Blade Runner, Cyberpunk, VS Code, Bloomberg"]
+		["new", "Additional themes"]
 	];
 	const clone = (value) => JSON.parse(JSON.stringify(value));
 	const toLin = (c) => c <= .04045 ? c / 12.92 : ((c + .055) / 1.055) ** 2.4;
@@ -3037,7 +3037,7 @@
 		},
 		{
 			id: "blade-runner-tyrell",
-			name: "Blade Runner (Tyrell gold)",
+			name: "Noir Gold",
 			source: "new",
 			ground: "#0a0604",
 			text: "#f5e1b8",
@@ -3077,7 +3077,7 @@
 		},
 		{
 			id: "cyberpunk-netrunner",
-			name: "Cyberpunk (netrunner magenta)",
+			name: "Neon Magenta",
 			source: "new",
 			ground: "#0d0221",
 			text: "#f1e9ff",
@@ -3117,7 +3117,7 @@
 		},
 		{
 			id: "vscode-dark-modern",
-			name: "VS Code Dark Modern",
+			name: "Editor Dark",
 			source: "new",
 			ground: "#1f1f1f",
 			text: "#cccccc",
@@ -3157,7 +3157,7 @@
 		},
 		{
 			id: "bloomberg-terminal",
-			name: "Bloomberg Terminal (amber)",
+			name: "Terminal Amber",
 			source: "new",
 			ground: "#000000",
 			text: "#ffffff",
@@ -3177,7 +3177,7 @@
 		},
 		{
 			id: "bloomberg-launchpad",
-			name: "Bloomberg Launchpad (navy panels)",
+			name: "Terminal Navy",
 			source: "new",
 			ground: "#000814",
 			text: "#f2f5f9",

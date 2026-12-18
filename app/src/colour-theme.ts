@@ -14,14 +14,14 @@
 
 /** The app's themes in Settings order: [id, name]. Names are the themes' own names, the same in every language. */
 export const COLOUR_THEMES = [
-  ['bloomberg-terminal', 'Bloomberg Amber'],
-  ['bloomberg-launchpad', 'Bloomberg Navy'],
+  ['bloomberg-terminal', 'Terminal Amber'],
+  ['bloomberg-launchpad', 'Terminal Navy'],
   ['tokyo-night', 'Tokyo Night'],
   ['nord', 'Nord'],
   ['night-owl', 'Night Owl'],
-  ['blade-runner-tyrell', 'Tyrell Gold'],
-  ['cyberpunk-netrunner', 'Netrunner Magenta'],
-  ['vscode-dark-modern', 'VS Code Dark Modern'],
+  ['blade-runner-tyrell', 'Noir Gold'],
+  ['cyberpunk-netrunner', 'Neon Magenta'],
+  ['vscode-dark-modern', 'Editor Dark'],
 ] as const;
 export type ColourTheme = typeof COLOUR_THEMES[number][0];
 /** The first-run theme: tokens.mjs DEFAULT_THEME (tests/design-tokens.test.mjs keeps the two equal). */

@@ -24,14 +24,14 @@ import { VISION, blend, contrast, deltaE } from './design-options.mjs';
 
 /** The app's themes in menu order: [id in COLOUR_THEME_DEFS, the name the app shows]. */
 export const APP_THEME_PICKS = [
-  ['bloomberg-terminal', 'Bloomberg Amber'],
-  ['bloomberg-launchpad', 'Bloomberg Navy'],
+  ['bloomberg-terminal', 'Terminal Amber'],
+  ['bloomberg-launchpad', 'Terminal Navy'],
   ['tokyo-night', 'Tokyo Night'],
   ['nord', 'Nord'],
   ['night-owl', 'Night Owl'],
-  ['blade-runner-tyrell', 'Tyrell Gold'],
-  ['cyberpunk-netrunner', 'Netrunner Magenta'],
-  ['vscode-dark-modern', 'VS Code Dark Modern'],
+  ['blade-runner-tyrell', 'Noir Gold'],
+  ['cyberpunk-netrunner', 'Neon Magenta'],
+  ['vscode-dark-modern', 'Editor Dark'],
 ];
 
 // Same values as scripts/design-check.mjs LIMITS (kept here so this script does not import the token module it writes).
