@@ -1,7 +1,7 @@
 # Orca Glass TODOs
 Updated: 2026-12-18
 
-Current beta: **1.0.418** (HUD Desk and HUD Desk+, bridge 1.0.418). Public: **1.0.300** (published on Even Hub 2026-12-15; GitHub release
+Current beta: **1.0.429** (HUD Desk and HUD Desk+, bridge 1.0.425). Public: **1.0.300** (published on Even Hub 2026-12-15; GitHub release
 v1.0.300).
 Betas upload automatically after the tests and the build (release policy in CLAUDE.md, since 2026-11-10).
 Closed and superseded items, with the reason each closed: [history](docs/todo-history.md).
@@ -19,18 +19,17 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
      Manager for `npm run plus:testers` (dry run first). He forwards quietsignal mail to his personal Gmail himself.
   3. Feedback form: Eugene makes a Google Form in the quietsignal account; set FEEDBACK_FORM_URL and map the prefill
      parameters in docs/feedback.md to the form's entry ids.
-  4. Unmerged commit 550d6515 on eugene8080/share-analysis ("Fit compact Markets print type around chart bars", made
-     after the worker's last report) conflicts with the design-system print CSS (app/src/phone-company.ts,
-     bridge/analysis-layout.mjs): a worker reconciles it onto main. Worktree folders share-analysis, links-help,
-     plus-app, markets-store still on disk (Codex lock); remove empty folders later.
+  4. DONE 2026-12-18: 550d6515 merged (adapted, share-diff), then the 9 pt print scale (print-type, beta 1.0.425).
+     Empty folders links-help, markets-store and share-analysis still on disk (locked); remove later.
   5. FMP affiliate (2026-12-18): FMP agreed commission, a user discount, a coupon code and a quarterly audit; KYC and
      a call pending, then the agreement, then FMP sends the affiliate link and coupon code. FMP asks for a credit: a small
-     "Data powered by FMP" label on the glasses and the affiliate link on the phone's Get your key button (not built yet;
-     Eugene to say when). Eugene's reply sent 2026-12-18 (password via WhatsApp, call booked, credit agreed, asked whether
+     "Data powered by FMP" label on the glasses and the affiliate link on the phone's Get your key button (BUILT: glasses credit in beta 1.0.422). Eugene's reply sent 2026-12-18 (password via WhatsApp, call booked, credit agreed, asked whether
      coupon sales count across browsers, a soft ask for a small free-plan perk). When the link arrives: set FMP_SIGNUP_URL,
      run npm run site:redirects, edit site/index.html's FMP link, release. Public Even Hub publishing waits for it.
      Chesly: reply sent 2026-12-18 (complimentary plan to the supporters' address, discount code, event stream, testers
-     offer, privacy wording check, company details). Chesly source shipped in beta 1.0.420; live check open.
+     offer, privacy wording check, company details). Chesly: Nino 2026-12-18: Starter free to June 2027 on the supporters' account, code HUDDESK (in the app since 1.0.423).
+     Live check PASSED 2026-12-18 (throwaway Gmail via app password + Discord; fixes 1.0.426-1.0.429 confirmed).
+     Revoke the test app password when done. FMP call: Sat 19 Dec 00:30 HKT (18 Dec 16:30 UTC).
   6. Phone checks pending: share PDF/images/Markdown and the 2-tap flow, WhatsApp album, Gmail table alignment, colour
      themes, Markets cache second-open speed, Hey Jarvis mishearing fix, HUD names/initials, phone extra pinch and bottom bar,
      money links reopen on return. 2026-12-18 glasses would not take the first screen: the glasses battery was flat.
