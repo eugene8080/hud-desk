@@ -1,7 +1,7 @@
 # HUD Desk Design System
 
 Updated: 2026-12-18 UTC (built: Option 1 and eight colour themes, see 18). Status: the app ships Option 1's system and
-eight user-selectable colour themes (Settings > Appearance > Colour theme), default Bloomberg Amber; the analyst chart is
+eight user-selectable colour themes (Settings > Appearance > Colour theme), default Terminal Amber; the analyst chart is
 always in Bloomberg's colours. Not yet released (the coordinator uploads the beta).
 
 Eugene, 2026-12-18: "the point of the design system is to unify the design ... there should be a unified set of colors;
@@ -575,8 +575,8 @@ buttons, cards, spacing and charts as they are; editing one colour shows "Custom
 design-system palettes; from his claude-usage-widget repo the watch-face themes (Claude, IV-22 VFD teal, GitHub Dark,
 One Dark, Dracula, Monokai, Nord, Tokyo Night, Solarized, Synthwave, Night Owl) and the widget themes (Neon halo,
 Cyberpunk, Tron grid, Midnight blueprint, Arctic glass, Ember, Amber terminal); and Blade Runner 2049 (sodium haze),
-Blade Runner (spinner lights), Blade Runner (Tyrell gold), Cyberpunk 2077 (Night City), Cyberpunk (netrunner magenta),
-VS Code Dark+, Dark Modern and High Contrast, Bloomberg Terminal (amber) and Bloomberg Launchpad (navy). Each is written
+Blade Runner (spinner lights), Noir Gold, Cyberpunk 2077 (Night City), Neon Magenta, VS Code Dark+, Editor Dark,
+VS Code High Contrast, Terminal Amber and Terminal Navy. Each is written
 as ground, text, labels, accent, the three states and six series colours; the rest is derived, and any colour under the
 readability limits (text 4.5:1, marks 3:1) is moved in lightness, hue kept, until it passes. The colour-blind band and
 gain/loss measures are reported in the status line when a theme is picked, not forced: only the four palettes are tuned
@@ -671,10 +671,6 @@ rule ink). No LTM bar, no divider.
 
 ## 18. The shipped system and the colour themes (2026-12-18)
 
-Eugene, 2026-12-18: "For evertying but the following adjustments, i want Option 1: multiple color themes selectable ...
-i want tokyo night, nord, night owl, Tyrell Gold, cyberpurnk (netrunner megenta), VSCode dark Modern. Bloomberg Terminal
-Amber and bloomberg terminal navy. analyst colors always stay on bloomberg."
-
 - **System**: `SYSTEM` = Option 1 (`docs/design-system/options/option-1.json`): the phone's sans font, type 12 / 14.5 /
   16.5 / 20 px, ghost buttons with 16 px corners, raised cards with 4 px corners, 2 px gaps between controls, square
   bars at 90 % of their slot, 0.5 px gridlines. Added to his export: the analyst chart is `bloomberg`, the estimate
@@ -682,7 +678,7 @@ Amber and bloomberg terminal navy. analyst colors always stay on bloomberg."
   1.0.406's system is `LEGACY_SYSTEM`.
 - **Colour themes**: eight `PALETTES` entries marked `app: true`, in Settings order (`APP_THEMES`). The user chooses one in
   Settings > Appearance > Colour theme (one compact row, saved like Appearance, shared with Demo mode); Light / Dark /
-  System still picks the half. `DEFAULT_THEME = 'bloomberg-terminal'` (one constant; then `npm run tokens`).
+  System still picks the half. The default is Terminal Amber. See [third-party theme credits](third-party-themes.md).
 - **Where the colours come from**: each theme's editor colours (`scripts/playground/colour-themes.mjs`), derived to the
   22 tokens with every text 4.5:1 and every mark 3:1, then tuned by `scripts/design-themes.mjs`, which writes the
   literal values into `tokens.mjs` (`node scripts/design-themes.mjs --check` and the tests hold them in step).
@@ -692,7 +688,7 @@ Amber and bloomberg terminal navy. analyst colors always stay on bloomberg."
 - **Buy / Hold / Sell** are not theme colours: the analyst chart and its key use Bloomberg's fixed colours in every theme
   (FIXED `bbg*`), measured once (bands at least 8.6 dE apart).
 - **Value chips** follow the theme: the accent mixed with 15 % of the text colour on a 12 % accent tint (the plain accent
-  fell to 3.98:1 in Netrunner light; the mix is at least 5.00:1 in every theme and mode).
+  fell to 3.98:1 in Neon Magenta light; the mix is at least 5.00:1 in every theme and mode).
 - **Shares** print in the phone's theme: the phone adds `report.palette` when the bridge's `GET /api/markets/share`
   lists it in `palettes` (an older bridge refuses unknown fields, so it gets none and prints its own default); the
   bridge accepts only `APP_THEMES` and prints its default theme for a report without one.
@@ -706,26 +702,26 @@ what ships; **LOW** marks a pair under its limit.
 ```
 theme                mode   fill       text       lowest series pair
 -------------------  -----  ---------  ---------  ------------------------
-Bloomberg Amber      dark   21.6       21.6       15.9 (4/5)
-Bloomberg Amber      light  10.9       12.1        5.0 (2/3) LOW
-Bloomberg Navy       dark    7.9->8.9   6.1       10.8 (2/3)
-Bloomberg Navy       light   3.3->8.9   7.1        5.8 (2/3) LOW
+Terminal Amber       dark   21.6       21.6       15.9 (4/5)
+Terminal Amber       light  10.9       12.1        5.0 (2/3) LOW
+Terminal Navy        dark    7.9->8.9   6.1       10.8 (2/3)
+Terminal Navy        light   3.3->8.9   7.1        5.8 (2/3) LOW
 Tokyo Night          dark    9.0        9.0        7.2 (4/5)
 Tokyo Night          light   6.8->8.6   6.8        3.0 (4/5) LOW
 Nord                 dark   10.7        2.8->6.3   6.2 (2/3) LOW
 Nord                 light   4.7->8.6   2.7->6.1   2.8 (4/5) LOW, also 2/3
 Night Owl            dark   17.2       12.3        8.2 (5/6)
 Night Owl            light   2.2->9.2   4.1->6.2   7.8 (2/3)
-Tyrell Gold          dark   15.9       11.5        8.7 (5/6)
-Tyrell Gold          light   7.3->8.7   8.0        4.6 (3/4) LOW
-Netrunner Magenta    dark   21.4       21.4       18.3 (1/2)
-Netrunner Magenta    light  17.3       14.1        5.3 (5/6) LOW
-VS Code Dark Modern  dark    6.2->8.8   4.4->6.2   7.3 (3/4)
-VS Code Dark Modern  light   6.2->8.8   6.6        1.9 (5/6) LOW, also 2/3 3/4 4/5
+Noir Gold            dark   15.9       11.5        8.7 (5/6)
+Noir Gold            light   7.3->8.7   8.0        4.6 (3/4) LOW
+Neon Magenta         dark   21.4       21.4       18.3 (1/2)
+Neon Magenta         light  17.3       14.1        5.3 (5/6) LOW
+Editor Dark          dark    6.2->8.8   4.4->6.2   7.3 (3/4)
+Editor Dark          light   6.2->8.8   6.6        1.9 (5/6) LOW, also 2/3 3/4 4/5
 ```
 
 Every gain / loss pair now meets its limit. The LOW series pairs are the editors' own colours (stacked segments, which
 also carry legend values and a Numbers table), mostly in light mode where the derivation darkens pale colours toward one
-another; they are reported, not changed. VS Code Dark Modern light is the weakest (its yellow and grey series meet at
+another; they are reported, not changed. Editor Dark light is the weakest (its yellow and grey series meet at
 1.9). A visible effect of the tuning: Nord dark's loss text is a pale rose (`#fdc1c4`) to stay apart from its gain green.
 `node scripts/design-themes.mjs --report` prints this table.
