@@ -9097,12 +9097,12 @@ test('Messaging Search: the row sits above Filter; Ctrl+F types into it, the lis
   assert.deepEqual(searchRows(h), ['Search: ver|', 'Filter', 'Veronika Kern', 'Veronica chat']);
   // Enter leaves the row and puts the cursor on the first chat; a click opens it.
   await h.key('Enter'); await searchSettle(h);
-  assert.equal(searchRows(h)[0], 'Search: ver');
+  assert.equal(searchRows(h)[0], 'Search: ver   Clear');
   assert.equal(findCursor(h), 3);
   await h.tap(); await searchSettle(h);
   assert.equal(fixture.reads.at(-1), 'fixture-0');
   await h.back(); await searchSettle(h);
-  assert.deepEqual(searchRows(h), ['Search: ver', 'Filter', 'Veronika Kern', 'Veronica chat'], 'back returns to the filtered list');
+  assert.deepEqual(searchRows(h), ['Search: ver   Clear', 'Filter', 'Veronika Kern', 'Veronica chat'], 'back returns to the filtered list');
   // Ctrl+F again edits the same query; Esc clears it and the whole list is back with the cursor on the row.
   await h.key('f', { ctrlKey: true }); await searchSettle(h);
   assert.equal(searchRows(h)[0], 'Search: ver|');
@@ -9127,7 +9127,7 @@ test('Messaging Search: hold on the row dictates; one clear name filters the lis
   assert.equal(findCursor(h), 1);
   // One clear name.
   await dictateSearch(h, options, 'Ben Hall.');
-  assert.deepEqual(searchRows(h), ['Search: Ben Hall', 'Filter', 'Ben Hall']);
+  assert.deepEqual(searchRows(h), ['Search: Ben Hall   Clear', 'Filter', 'Ben Hall']);
   assert.equal(findCursor(h), 3, 'the cursor is on the match');
   // Veronika could be Veronika or Veronica: a numbered list, nothing is guessed.
   await h.scroll('up'); await h.scroll('up'); await searchSettle(h);
@@ -9140,13 +9140,13 @@ test('Messaging Search: hold on the row dictates; one clear name filters the lis
   assert.equal(choices.length, 2);
   // Saying the number picks it.
   await dictateSearch(h, options, 'Two.');
-  assert.deepEqual(searchRows(h), ['Search: Veronica chat', 'Filter', 'Veronica chat']);
+  assert.deepEqual(searchRows(h), ['Search: Veronica chat   Clear', 'Filter', 'Veronica chat']);
   // Picking by tap: the same list again, the cursor on 1 and a click.
   await h.scroll('up'); await h.scroll('up'); await searchSettle(h);
   await dictateSearch(h, options, 'Veronica.');
   assert.match(container(h, 'head').content, /Which chat\?/);
   await h.tap(); await searchSettle(h);
-  assert.deepEqual(searchRows(h), ['Search: Veronica chat', 'Filter', 'Veronica chat'], 'the spelling heard ranks first');
+  assert.deepEqual(searchRows(h), ['Search: Veronica chat   Clear', 'Filter', 'Veronica chat'], 'the spelling heard ranks first');
 });
 
 test('Messaging Search: spelled-out names match exactly and a name that is nowhere says so, with Try again', async () => {
@@ -9156,7 +9156,7 @@ test('Messaging Search: spelled-out names match exactly and a name that is nowhe
   await h.scroll('down'); await searchSettle(h);
   // "Eiden" by sound would offer Aiden too; spelled, it is exactly Eiden.
   await dictateSearch(h, options, 'E I D E N');
-  assert.deepEqual(searchRows(h), ['Search: eiden', 'Filter', 'Eiden Ross']);
+  assert.deepEqual(searchRows(h), ['Search: eiden   Clear', 'Filter', 'Eiden Ross']);
   await h.scroll('up'); await h.scroll('up'); await searchSettle(h);
   await dictateSearch(h, options, 'Eiden');
   assert.match(container(h, 'head').content, /Which chat\?/, 'by sound, Aiden and Eiden are both offered');
@@ -9164,10 +9164,10 @@ test('Messaging Search: spelled-out names match exactly and a name that is nowhe
   await h.back(); await searchSettle(h);
   assert.equal(findCursor(h), 1, 'back returns to the Search row');
   await dictateSearch(h, options, 'Veronica with a K.');
-  assert.deepEqual(searchRows(h), ['Search: veronika', 'Filter', 'Veronika Kern']);
+  assert.deepEqual(searchRows(h), ['Search: veronika   Clear', 'Filter', 'Veronika Kern']);
   await h.scroll('up'); await h.scroll('up'); await searchSettle(h);
   await dictateSearch(h, options, 'Zebra.');
-  assert.deepEqual(searchRows(h), ['Search: Zebra', 'Filter', 'No chat matches Zebra', 'Try again']);
+  assert.deepEqual(searchRows(h), ['Search: Zebra   Clear', 'Filter', 'No chat matches Zebra', 'Try again']);
 });
 
 test('Messaging Search: the phone field filters the glasses list and shows a search made on the glasses; Chesly and bridge lists search alike', async () => {
@@ -9175,11 +9175,157 @@ test('Messaging Search: the phone field filters the glasses list and shows a sea
   const h = await searchHarness(fixture);
   h.phone().chatSearch('book');
   await searchSettle(h);
-  assert.deepEqual(searchRows(h), ['Search: book', 'Filter', 'Book club']);
+  assert.deepEqual(searchRows(h), ['Search: book   Clear', 'Filter', 'Book club']);
   assert.equal(phoneRows(h, 'chat').search, 'book');
-  assert.deepEqual(phoneRows(h, 'chat').rows.map(row => row.title), ['Book club']);
+  assert.deepEqual(phoneRows(h, 'chat').rows.map(row => row.title), ['Filter', 'Book club']);
   h.phone().chatSearch('');
   await searchSettle(h);
+  assert.equal(searchRows(h)[0], 'Search [Tap or Tap & Hold to Dictate]');
+});
+
+// ---- Messaging Search follow-up (2026-12-18; Eugene's test of 1.0.428: Clear, the phone's Filter row, Back) ----
+test('Messaging Search: an active search reads "Search: <query>   Clear"; tap offers two targets, swipe moves the bracket, tap on Clear restores the full list on glasses and phone', async () => {
+  const fixture = searchChats();
+  const h = await searchHarness(fixture);
+  h.phone().chatSearch('ver'); await searchSettle(h);
+  assert.deepEqual(searchRows(h), ['Search: ver   Clear', 'Filter', 'Veronika Kern', 'Veronica chat']);
+  await h.scroll('down'); await searchSettle(h);
+  assert.equal(findCursor(h), 1);
+  // Tap: the two targets; the bracket starts on the search box.
+  await h.tap(); await searchSettle(h);
+  assert.equal(searchRows(h)[0], '[Search: ver]   Clear');
+  // A swipe moves the bracket to Clear, another one back.
+  await h.scroll('down'); await searchSettle(h);
+  assert.equal(searchRows(h)[0], 'Search: ver   [Clear]');
+  await h.scroll('up'); await searchSettle(h);
+  assert.equal(searchRows(h)[0], '[Search: ver]   Clear');
+  await h.scroll('down'); await searchSettle(h);
+  // Double tap closes the chooser and leaves the search as it was.
+  await h.back(); await searchSettle(h);
+  assert.equal(searchRows(h)[0], 'Search: ver   Clear');
+  assert.equal(searchRows(h).length, 4);
+  // Tap, swipe, tap on Clear: the filter is gone on the glasses and on the phone, the row is the hint again.
+  await h.tap(); await h.scroll('down'); await searchSettle(h);
+  await h.tap(); await searchSettle(h);
+  assert.equal(searchRows(h)[0], 'Search [Tap or Tap & Hold to Dictate]');
+  assert.equal(searchRows(h).length, 9, 'the full list is back');
+  assert.equal(phoneRows(h, 'chat').search, '');
+  assert.equal(phoneRows(h, 'chat').rows.length, 8, 'Filter and seven chats');
+  assert.equal(findCursor(h), 1, 'the cursor stays on the Search row');
+});
+
+test('Messaging Search: the search-box target dictates a new query; Esc and the phone clear; a long query is cut with an ellipsis', async () => {
+  const fixture = searchChats();
+  const options = { capabilities: { modules: ['coding', 'chat'], voice: true }, storage: { module: 'chat' }, chat: fixture.chat };
+  const h = await moduleHarness(options);
+  await h.scroll('down'); await searchSettle(h);
+  await dictateSearch(h, options, 'Ben Hall.');
+  await h.scroll('up'); await h.scroll('up'); await searchSettle(h);
+  assert.equal(findCursor(h), 1);
+  // Tap picks the search box (bracket on it by default); the short dictation starts, the new name replaces the query.
+  await h.tap(); await searchSettle(h);
+  assert.equal(searchRows(h)[0], '[Search: Ben Hall]   Clear');
+  options.transcribeText = 'Jon Park.';
+  await h.tap(); await h.flush();
+  h.audio(); await h.tap(); await searchSettle(h);
+  assert.deepEqual(searchRows(h), ['Search: Jon Park   Clear', 'Filter', 'Jon Park']);
+  // Esc on the list clears it (the keyboard).
+  await h.key('Escape'); await searchSettle(h);
+  assert.equal(searchRows(h)[0], 'Search [Tap or Tap & Hold to Dictate]');
+  assert.equal(phoneRows(h, 'chat').search, '');
+  // Clear on the phone clears the glasses.
+  h.phone().chatSearch('book'); await searchSettle(h);
+  assert.equal(searchRows(h)[0], 'Search: book   Clear');
+  h.phone().chatSearch(''); await searchSettle(h);
+  assert.equal(searchRows(h)[0], 'Search [Tap or Tap & Hold to Dictate]');
+  // A long query is cut so the row fits.
+  h.phone().chatSearch('harbour crew night shift extra'); await searchSettle(h);
+  assert.equal(searchRows(h)[0], 'Search: harbour crew ni…   Clear');
+});
+
+test('phone Messaging list: the Filter row is there, rows in step with the glasses cursor (Search, Filter, chats); the search field has an X wired to clear', async () => {
+  const fixture = searchChats();
+  const h = await searchHarness(fixture);
+  const list = () => phoneRows(h, 'chat');
+  assert.deepEqual(list().rows.slice(0, 3).map(row => row.title), ['Filter', 'Veronika Kern', 'Veronica chat']);
+  assert.equal(list().searchCursor, false);
+  await h.scroll('down'); await searchSettle(h);
+  assert.equal(findCursor(h), 1);
+  assert.equal(list().searchCursor, true, 'the glasses cursor is on the Search row: the phone marks its field');
+  assert.equal(phoneCursor(list()), -1);
+  await h.scroll('down'); await searchSettle(h);
+  assert.equal(findCursor(h), 2);
+  assert.equal(phoneCursor(list()), 0, 'the Filter row');
+  assert.equal(list().rows[0].title, 'Filter');
+  await h.scroll('down'); await searchSettle(h);
+  assert.equal(findCursor(h), 3);
+  assert.equal(phoneCursor(list()), 1, 'the first chat');
+  assert.equal(list().rows[1].title, 'Veronika Kern');
+  // A tap on the phone's Filter row opens the glasses' Filter page.
+  await h.phone().openGlassesRow('chat', list().rows[0].key); await searchSettle(h);
+  assert.notEqual(searchRows(h)[1] ?? '', 'Veronika Kern');
+  // The X: markup and handler.
+  const html = readFileSync(new URL('../app/index.html', import.meta.url), 'utf8');
+  assert.match(html, /<input id="chat-search"[^>]*\/><button type="button" id="chat-search-x"/);
+  const phoneSource = readFileSync(new URL('../app/src/phone.ts', import.meta.url), 'utf8');
+  assert.match(phoneSource, /byId\('chat-search-x'\)\.addEventListener\('click'[\s\S]{0,300}deps\.chatSearch\?\.\(''\)/);
+});
+
+test('Messaging Search: back (double tap) from a dictation, at each stage, returns to the Messaging list with the previous filter; so does back from the pick list', async () => {
+  const fixture = searchChats();
+  const options = { capabilities: { modules: ['coding', 'chat'], voice: true }, storage: { module: 'chat' }, chat: fixture.chat };
+  const h = await moduleHarness(options);
+  h.phone().chatSearch('ver'); await searchSettle(h);
+  await h.scroll('down'); await searchSettle(h);
+  const before = searchRows(h);
+  // Hold dictation, double tap while listening.
+  h.press(); await h.flush(); await h.back(); await searchSettle(h);
+  h.release(); await searchSettle(h);
+  assert.deepEqual(searchRows(h), before);
+  assert.equal(h.exited(), 0);
+  // Double tap after the release, while the words are transcribed and searched: the dictation is dropped, the filter stays.
+  options.transcribeText = 'Ben Hall.';
+  h.press(); await h.flush(); h.audio(); h.release();
+  await h.back(); await searchSettle(h);
+  assert.deepEqual(searchRows(h), before, 'the late result does not replace the list');
+  // A dictation that offers the numbered list: back goes to the chat list (previous filter), not the HUD.
+  h.phone().chatSearch(''); await searchSettle(h);
+  await dictateSearch(h, options, 'Veronika.');
+  assert.match(container(h, 'head').content, /Which chat\?/);
+  await h.back(); await searchSettle(h);
+  assert.equal(searchRows(h)[0], 'Search [Tap or Tap & Hold to Dictate]');
+  assert.equal(searchRows(h)[1], 'Filter');
+  assert.equal(h.exited(), 0);
+});
+
+test('Messaging Search UX pass: a chat opened from a filtered list returns to the same filter with Clear; the keyboard walks Search, Filter and results; Esc closes the chooser, then clears', async () => {
+  const fixture = searchChats();
+  const h = await searchHarness(fixture);
+  h.phone().chatSearch('ver'); await searchSettle(h);
+  // Down to the first result, open it, go back: same filter, Clear still on the row, cursor on that chat.
+  await h.key('ArrowDown'); await h.key('ArrowDown'); await h.key('ArrowDown'); await searchSettle(h);
+  assert.equal(findCursor(h), 3);
+  await h.tap(); await searchSettle(h);
+  assert.equal(fixture.reads.at(-1), 'fixture-0');
+  await h.back(); await searchSettle(h);
+  assert.deepEqual(searchRows(h), ['Search: ver   Clear', 'Filter', 'Veronika Kern', 'Veronica chat']);
+  assert.equal(findCursor(h), 3);
+  // Up, up: Filter, then the Search row; Enter on the row offers the two targets; Esc closes the chooser only.
+  await h.key('ArrowUp'); await h.key('ArrowUp'); await searchSettle(h);
+  assert.equal(findCursor(h), 1);
+  await h.key('Enter'); await searchSettle(h);
+  assert.equal(searchRows(h)[0], '[Search: ver]   Clear');
+  await h.key('Escape'); await searchSettle(h);
+  assert.equal(searchRows(h)[0], 'Search: ver   Clear', 'Esc closes the chooser; the search stays');
+  // A second Esc clears the search.
+  await h.key('Escape'); await searchSettle(h);
+  assert.equal(searchRows(h)[0], 'Search [Tap or Tap & Hold to Dictate]');
+  // A search typed to empty (Backspace) leaves the hint, not an empty query.
+  await h.key('f', { ctrlKey: true });
+  for (const ch of 'ab') await h.key(ch);
+  await h.key('Backspace'); await h.key('Backspace'); await searchSettle(h);
+  assert.equal(searchRows(h)[0], 'Search: |');
+  await h.key('Escape'); await searchSettle(h);
   assert.equal(searchRows(h)[0], 'Search [Tap or Tap & Hold to Dictate]');
 });
 
@@ -14197,9 +14343,11 @@ test('phone Chats: the glasses\' Messaging page; a tap opens the chat there and 
   const { chat, reads, marked, rows } = chatFixture();
   const h = await moduleHarness({ capabilities: { modules: ['coding', 'chat'] }, storage: { module: 'chat' }, chat });
   const list = phoneRows(h, 'chat');
-  assert.deepEqual(list.rows.map(row => row.key), rows.slice(0, 8).map(row => row.id));
-  assert.deepEqual(list.rows.map(row => row.marker), rows.slice(0, 8).map(row => row.unread ? '/' : '-'));
-  assert.match(list.rows[0].right, /\|Signal\]$/);
+  // The Filter row comes first (2026-12-18: as on the glasses), then the chats.
+  assert.equal(list.rows[0].title, 'Filter');
+  assert.deepEqual(list.rows.slice(1).map(row => row.key), rows.slice(0, 8).map(row => row.id));
+  assert.deepEqual(list.rows.slice(1).map(row => row.marker), rows.slice(0, 8).map(row => row.unread ? '/' : '-'));
+  assert.match(list.rows[1].right, /\|Signal\]$/);
   await h.phone().openGlassesRow('chat', 'fixture-2');
   await h.flush();
   assert.equal(reads.at(-1), 'fixture-2');
@@ -14210,7 +14358,7 @@ test('phone Chats: the glasses\' Messaging page; a tap opens the chat there and 
   await h.flush();
   assert.ok(phoneRows(h, 'chat').rows.length > 0);
   // From all networks, one tap leaves that network out (chat.ts toggle).
-  assert.ok(phoneRows(h, 'chat').rows.every(row => !/\|Signal\]$/.test(row.right)), 'no Signal');
+  assert.ok(phoneRows(h, 'chat').rows.slice(1).every(row => !/\|Signal\]$/.test(row.right)), 'no Signal');
 });
 
 test('phone AI chat delete: the chat open on the glasses closes to the AI Chat list; a list on screen reads again', async () => {
