@@ -20,6 +20,7 @@ const moduleDelay = Number(process.env.ORCA_GLASS_SIM_MODULE_DELAY || 0);
 // (scripts/check-list-fonts-simulator.mjs).
 const timingLog = process.env.ORCA_GLASS_SIM_TIMING === '1';
 const wakeScenario = process.env.ORCA_GLASS_SIM_SCENARIO === 'wake-word';
+const hunt = process.env.ORCA_GLASS_SIM_HUNT === '1';
 let wakeNext = false;
 let wakeText = 'Open Coding.', captureLength = 0, captureEnd = 5120;
 let wakePreview;
@@ -73,8 +74,10 @@ export const api={
   chat:{
    networks:()=>privateRequest('/api/chat/networks'),
    // sort (2026-12-02): ?sort=unread to the bridge's own route, as app/src/api.ts sends it.
-   list:(networks,page,size,sort)=>timed('Chat',()=>privateRequest('/api/chat/list',{networks:networks.join(','),page,...(sort&&sort!=='recent'?{sort}:{})})),
+   list:(networks,page,size,sort)=>timed('Chat',()=>privateRequest('/api/chat/list',{networks:networks.join(','),page,
+     ...(${hunt} && size !== undefined ? {size} : {}), ...(sort&&sort!=='recent'?{sort}:{})})),
    messages:id=>privateRequest('/api/chat/messages',{id}),
+   read:chatId=>privateRequest('/api/chat/read',null,{chatId}),
    send:(chatId,text)=>privateRequest('/api/chat/send',null,{chatId,text}),
   },
   mail:{
@@ -237,6 +240,12 @@ const server = await createServer({
               ? hermesScenario ? await hermesScenario.read(handle) : { text: fixture.text, menu: fixture.menu, progress: fixture.progress, source: fixture.source, model: fixture.model }
               : hermesScenario ? await hermesScenario.activity(handle) : { state: fixture.state };
             res.setHeader('content-type', 'application/json'); res.end(JSON.stringify(result)); return;
+          }
+          // Inspect only synthetic calls and sends when checking for cancelled side effects.
+          if (req.method === 'GET' && url.pathname === '/__fixture/beeper') {
+            res.setHeader('content-type', 'application/json');
+            res.end(JSON.stringify({ calls: beeperFixture.calls, sends: beeperFixture.sends }));
+            return;
           }
           if (req.method === 'POST') {
             let body = ''; for await (const part of req) body += part;
