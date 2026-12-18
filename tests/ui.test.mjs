@@ -3301,11 +3301,12 @@ test('HUD list label preferences repaint HUD tiles, survive startup and leave th
   assert.equal(settings.codeLabel(), 'workspace');
   const tileHash = () => createHash('sha256').update(JSON.stringify(shownTiles(h))).digest('hex');
   const full = tileHash();
-  const page = h.pages.at(-1);
   await settings.setNames('initials');
   assert.equal(h.storage.get('hud-chat-code-names'), 'initials');
   assert.notEqual(tileHash(), full);
+  assert.ok(h.pages.at(-1).menuObject.menuItems.some(item => item.itemName === 'Names: Initials'));
   const workspace = tileHash();
+  const page = h.pages.at(-1);
   await settings.setCodeLabel('session');
   assert.equal(h.storage.get('hud-code-label'), 'session');
   assert.notEqual(tileHash(), workspace);
@@ -3322,6 +3323,43 @@ test('HUD list label preferences repaint HUD tiles, survive startup and leave th
   await moduleHarness({ storage: { 'hud-start': 'on', 'hud-chat-code-names': 'initials', 'hud-code-label': 'session' }, hudPhone });
   assert.equal(settings.names(), 'initials');
   assert.equal(settings.codeLabel(), 'session');
+});
+
+test('HUD Names toggles from both glasses menus and updates the phone Settings select', async () => {
+  const { document } = parseHTML('<div id="hud-style"></div><div id="hud-slots"></div>');
+  const { createPhoneHud } = appLoader({ stubs: { i18n: i18nExports } })('hud-home/phone-hud');
+  const h = await moduleHarness({
+    storage: { 'hud-start': 'on' },
+    hudPhone: (_doc, deps) => createPhoneHud(document, deps),
+  });
+  const label = () => [...document.querySelector('select[aria-label="Chat/Code names"]').options].find(option => option.selected).value;
+  const native = () => h.pages.at(-1).menuObject.menuItems;
+  const namesRow = native().findIndex(item => item.itemName === 'Names: Full');
+  assert.ok(namesRow > 0);
+  assert.equal(native()[namesRow - 1].itemName, 'Night mode: Off');
+  assert.ok(native().length <= pageLimitsExports.PAGE_LIMITS.menuItems);
+  const { FINE_FONTS, fineListLayout } = appLoader()('fine-text');
+  for (const font of FINE_FONTS) {
+    assert.ok(native().length + 1 <= fineListLayout(font).rows, `all actions and the title fit ${font}`);
+  }
+  assert.equal(label(), 'full');
+  const tiles = () => createHash('sha256').update(JSON.stringify(shownTiles(h))).digest('hex');
+  const full = tiles();
+
+  await h.menu(native()[namesRow].itemID);
+  assert.equal(native()[namesRow].itemName, 'Names: Initials');
+  assert.equal(h.storage.get('hud-chat-code-names'), 'initials');
+  assert.equal(label(), 'initials');
+  assert.notEqual(tiles(), full);
+
+  await h.key(',', { ctrlKey: true });
+  const actionsRow = menuItems(h).indexOf('Names: Initials');
+  assert.ok(actionsRow >= 0);
+  await h.pickRow(actionsRow);
+  assert.ok(isHudPage(h.pages.at(-1)));
+  assert.equal(native()[namesRow].itemName, 'Names: Full');
+  assert.equal(h.storage.get('hud-chat-code-names'), 'full');
+  assert.equal(label(), 'full');
 });
 
 test('HUD Night mode is reachable from the HUD long-press menu, persists, syncs phone UI, and redraws', async () => {

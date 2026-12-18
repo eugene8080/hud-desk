@@ -4591,6 +4591,7 @@ const HUD_STYLE_ACTION = 1602;
 const HUD_TEXT_SIZE_ACTION = 1603;
 const HUD_NIGHT_MODE_ACTION = 1604;
 const HUD_POWER_LEVEL_ACTION = 1605;
+const HUD_NAMES_ACTION = 1606;
 
 function hudTextSizeName(size: HudTextSize): string {
   return tr(size === 'large' ? 'hudTextSizeLarge' : size === 'larger' ? 'hudTextSizeLarger' : 'hudTextSizeNormal');
@@ -4730,7 +4731,21 @@ async function setHudTextSize(size: HudTextSize) {
 async function saveHudLabelPreference(key: typeof HUD_NAMES_KEY | typeof HUD_CODE_LABEL_KEY, value: HudNames | HudCodeLabel) {
   await prefs.set(key, value).catch(e => diag((e as Error).message));
   phoneHud?.render();
-  if (current?.kind === 'text' && current.hud) await repaintHud(current);
+  const s = current;
+  if (s?.kind !== 'text' || !s.hud) return;
+  if (key === HUD_CODE_LABEL_KEY) return repaintHud(s);
+  // The native popup labels are part of the mounted page, so repainting only its tiles would leave the old name mode.
+  cancelHudJarvisAnimations();
+  await readerWrites;
+  if (current !== s) return;
+  s.menuActions = hudMenu();
+  await show(s, false, true);
+}
+
+function setHudNames(value: HudNames) {
+  if (hudHome.names() === value) return Promise.resolve();
+  hudHome.setNames(value);
+  return saveHudLabelPreference(HUD_NAMES_KEY, value);
 }
 
 const isSingleTileJarvis = (s: Screen | null | undefined): s is TextScreen =>
@@ -5142,6 +5157,8 @@ function hudMenu(): NonNullable<TextScreen['menuActions']> {
       run: (up?: Up) => current && showHudTextSizes(current, up) },
     { id: HUD_NIGHT_MODE_ACTION, label: enc.encode(nightLabel).length <= 24 ? nightLabel : tr('hudNightModeTitle'),
       run: (up?: Up) => current && showHudNightModes(current, up) },
+    { id: HUD_NAMES_ACTION, label: tr('hudNamesMenu', tr(hudHome.names() === 'full' ? 'hudNamesFull' : 'hudNamesInitials')),
+      run: () => setHudNames(hudHome.names() === 'full' ? 'initials' : 'full') },
     { id: HUD_EDIT_ACTION, label: tr('hudEditOnPhone'), run: () => { phone?.revealSetting?.('hud-slots'); } },
   ];
 }
@@ -15721,10 +15738,7 @@ async function main() {
     textSize: () => hudHome.textSize(),
     setTextSize: setHudTextSize,
     names: () => hudHome.names(),
-    setNames: async value => {
-      hudHome.setNames(value);
-      await saveHudLabelPreference(HUD_NAMES_KEY, value);
-    },
+    setNames: setHudNames,
     codeLabel: () => hudHome.codeLabel(),
     setCodeLabel: async value => {
       hudHome.setCodeLabel(value);

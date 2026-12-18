@@ -1169,6 +1169,7 @@ export const ja: Record<Key, string> = {
   hudStyleLabel: 'HUD スタイル',
   hudStyleMenu: 'HUD スタイル: {0}',
   hudNamesLabel: 'チャット／コードの名前',
+  hudNamesMenu: '名前: {0}',
   hudNamesFull: 'フルネーム',
   hudNamesInitials: 'イニシャル',
   hudCodeLabel: 'コードのラベル',

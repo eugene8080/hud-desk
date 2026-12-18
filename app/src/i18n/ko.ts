@@ -1176,6 +1176,7 @@ export const ko: Record<Key, string> = {
   hudStyleLabel: 'HUD 스타일',
   hudStyleMenu: 'HUD 스타일: {0}',
   hudNamesLabel: '채팅/코딩 이름',
+  hudNamesMenu: '이름: {0}',
   hudNamesFull: '전체 이름',
   hudNamesInitials: '이니셜',
   hudCodeLabel: '코딩 라벨',

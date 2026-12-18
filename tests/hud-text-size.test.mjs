@@ -242,6 +242,18 @@ test('HUD text size preference defaults to Normal, parses safely, and localizes 
   }
 });
 
+test('both HUD Names menu values fit in all nine languages', () => {
+  const encoder = new TextEncoder();
+  for (const lang of i18n.LANGS) {
+    const dict = i18n.dictionaryFor(lang);
+    assert.match(dict.hudNamesMenu, /\{0\}/, `${lang} formats the current value`);
+    for (const value of [dict.hudNamesFull, dict.hudNamesInitials]) {
+      const label = dict.hudNamesMenu.replace('{0}', value);
+      assert.ok(encoder.encode(label).length <= 24, `${lang} menu label fits: ${label}`);
+    }
+  }
+});
+
 const releasedStyles = [
   ['vector-ledger', 'Vector Ledger'], ['capital-maven', 'Capital Maven'], ['rain-archive', 'Archival Index'],
   ['smoked-optics', 'Smoked Optics'], ['phosphor-strata', 'Phosphor Strata'], ['veil-meridian', 'Veil Meridian'],

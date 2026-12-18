@@ -1176,6 +1176,7 @@ export const fr: Record<Key, string> = {
   hudStyleLabel: 'Style du HUD',
   hudStyleMenu: 'Style du HUD : {0}',
   hudNamesLabel: 'Noms chat/code',
+  hudNamesMenu: 'Noms : {0}',
   hudNamesFull: 'Complets',
   hudNamesInitials: 'Initiales',
   hudCodeLabel: 'Libellé du code',
