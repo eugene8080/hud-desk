@@ -12,6 +12,15 @@ export const RECENT_CHANGELOG_COUNT = 10;
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "1.0.438",
+    "date": "2026-12-18",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "Usage now includes Cursor and Gemini (Antigravity), on the Coding Usage page and in Hey Jarvis."
+    ]
+  },
+  {
     "version": "1.0.437",
     "date": "2026-12-18",
     "publicRelease": false,

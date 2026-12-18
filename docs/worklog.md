@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-18 UTC beta 1.0.438 (bridge 1.0.438): merged worker usage-providers (Codex, b9b1c7a1): bridge usage adds Cursor (monthly, pools) from Orca rateLimits and Antigravity buckets (Gemini, Claude + GPT, Argon) from agy usage; Coding Usage phone and glasses; Jarvis Cursor/Gemini/Antigravity usage. Checked: tsc, public suite 2741 tests 2739 pass / 0 fail; private suite 132 tests 129 pass / 3 fail (3 known).
+
 2026-12-18 UTC worker usage-providers (Codex GPT-6). Coding Usage reports Cursor plan and model-pool monthly usage with the Orca resets, plus Antigravity five-hour and weekly percentages left and the separate Argon weekly bucket when available. The bridge reads `agy usage --json` with an eight-second timeout and a five-minute in-memory cache. Missing or invalid CLI data omits Antigravity independently of the Orca providers. The existing HUD dials use the same source and retain percent used and their existing slots. Jarvis handles Cursor, Gemini and Antigravity usage and lists every provider with quota data for “my usage”. Direct xAI/Grok API metering is outside the feature. TypeScript, app build and the worker guard passed. The full public Node suite ran 2,741 tests with 2,739 passes, two skips and zero failures. Verification used fixtures, including the glasses render harness. No live account, phone or glasses checks, beta, push or version changes.
 
 2026-12-16 UTC worker reader-video-2 (Claude Opus 5.5, task `task_70e238388a1d`), branch `eugene8080/reader-video-2`,
