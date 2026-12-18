@@ -83,6 +83,8 @@ export const en = {
   demoMode: 'Demo mode (sample data, no PC needed)',
   noPcTest: 'Act as if there is no PC bridge',
   noPcTestNote: 'For testing: HUD Desk ignores your paired PC until you turn this off.',
+  noPcTestProfile: 'Uses Chesly, Twelve Data/FMP and OpenRouter where set up; turning it off restores your previous sources.',
+  noPcProfileFailed: 'Sources not changed: {0}',
   noPcTestMarker: 'No-PC test',
   connNoPcTest: 'PC bridge off (test)',
   offlineReaderIntake: 'PC online: open once or share a link from Android.',

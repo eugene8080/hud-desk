@@ -83,6 +83,8 @@ export const it: Record<Key, string> = {
   demoMode: 'Modalità demo (dati di esempio, senza PC)',
   noPcTest: 'Simula l’assenza del bridge PC',
   noPcTestNote: 'Per i test, HUD Desk ignora il PC associato finché non disattivi questa opzione.',
+  noPcTestProfile: 'Usa Chesly, Twelve Data/FMP e OpenRouter dove configurati; disattivandolo si ripristinano le fonti precedenti.',
+  noPcProfileFailed: 'Fonti non modificate: {0}',
   noPcTestMarker: 'Test senza PC',
   connNoPcTest: 'Bridge PC disattivato (test)',
   offlineReaderIntake: 'PC online: apri una volta o condividi un link da Android.',

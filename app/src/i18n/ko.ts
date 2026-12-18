@@ -83,6 +83,8 @@ export const ko: Record<Key, string> = {
   demoMode: '데모 모드 (예시 데이터, PC 불필요)',
   noPcTest: 'PC 브리지 없이 테스트',
   noPcTestNote: '테스트용: 이 옵션을 끌 때까지 HUD Desk는 페어링된 PC를 사용하지 않습니다.',
+  noPcTestProfile: '설정된 Chesly, Twelve Data/FMP, OpenRouter를 사용합니다. 끄면 이전 소스로 복원됩니다.',
+  noPcProfileFailed: '소스를 변경하지 못했습니다: {0}',
   noPcTestMarker: 'PC 없이 테스트',
   connNoPcTest: 'PC 브리지 꺼짐 (테스트)',
   offlineReaderIntake: 'PC 연결 중 한 번 열거나 Android에서 링크를 공유하세요.',

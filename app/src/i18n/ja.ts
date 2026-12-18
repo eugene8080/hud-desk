@@ -82,6 +82,8 @@ export const ja: Record<Key, string> = {
   demoMode: 'デモモード(サンプルデータ、PC 不要)',
   noPcTest: 'PC ブリッジがない状態を試す',
   noPcTestNote: 'テスト用：オフにするまで、HUD Desk はペアリング済みの PC を使用しません。',
+  noPcTestProfile: '設定済みの Chesly、Twelve Data/FMP、OpenRouter を使います。オフにすると以前のソースに戻ります。',
+  noPcProfileFailed: 'ソースを変更できませんでした：{0}',
   noPcTestMarker: 'PCなしテスト',
   connNoPcTest: 'PC ブリッジ無効（テスト）',
   offlineReaderIntake: 'PC 接続中に一度開くか、Android からリンクを共有。',
