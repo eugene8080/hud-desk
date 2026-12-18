@@ -10,7 +10,7 @@
 // Outline fonts: their metrics come from ./vector-metrics.ts (generated); the font files are registered with the
 // WebView by ./hud-fonts-load.ts before the first draw.
 import { DEPARTURE_MONO, TERMINUS, GOHU, SCIENTIFICA, FIXED, FIXED14, TTYP0_15, CJK_12 } from '../fonts/glyphs';
-import { BLEX_MONO_14, HELVETICA_14, GALMURI_11, ARK_PIXEL_16, ROBOTO_MONO_14, CRONYX_17, MS_SANS_SERIF_20, HELVETICA_17,
+import { DOGI_PIXEL_8, DOGI_8, BLEX_MONO_14, HELVETICA_14, GALMURI_11, ARK_PIXEL_16, ROBOTO_MONO_14, CRONYX_17, MS_SANS_SERIF_20, HELVETICA_17,
   GALMURI_14 } from '../fonts/proportional';
 import type { HudPixelFont, HudVectorFont } from './hud-pure.mjs';
 import { HUD_VECTOR_METRICS } from './vector-metrics';
@@ -21,7 +21,7 @@ type PropTable = { prop: true; height: number; ascent: number; glyphs: string };
 // The ids the editor uses (fine-text.ts's CELL_TABLES and PROP_TABLES keys), in the app's menu order.
 const PIXEL_TABLES: Record<string, CellTable | PropTable> = {
   scientifica: SCIENTIFICA, gohu: GOHU, terminus: TERMINUS, fixed: FIXED, departure: DEPARTURE_MONO, fixed14: FIXED14, ttyp15: TTYP0_15,
-  blex14: BLEX_MONO_14 as PropTable, helv14: HELVETICA_14 as PropTable, galmuri11: GALMURI_11 as PropTable, ark16: ARK_PIXEL_16 as PropTable,
+  dogipixel: DOGI_PIXEL_8 as PropTable, dogi: DOGI_8 as PropTable, blex14: BLEX_MONO_14 as PropTable, helv14: HELVETICA_14 as PropTable, galmuri11: GALMURI_11 as PropTable, ark16: ARK_PIXEL_16 as PropTable,
   roboto14: ROBOTO_MONO_14 as PropTable, cronyx17: CRONYX_17 as PropTable, mssans20: MS_SANS_SERIF_20 as PropTable,
   helv17: HELVETICA_17 as PropTable, galmuri14: GALMURI_14 as PropTable,
 };

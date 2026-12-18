@@ -8,7 +8,7 @@ thin (1 px stems and bars) candidates found for that question, all within native
 average advance <= native's 8.26 px on the review page's text, line <= 27): see the survey notes in
 CLAUDE.md, 2026-11-29 beta 1.0.105.
 
-    python -I scripts/build-prop-fonts.py --dl .local/font-ladder/dl --extra .local/fonts-prop --garmin D:/dev/claude-usage-widget
+    python -I scripts/build-prop-fonts.py --dl .local/font-ladder/dl --extra .local/fonts-prop --dogica .local/font-src/dogica --garmin D:/dev/claude-usage-widget
 
 Inputs (read as data; nothing from them is run):
   --dl     the font ladder research downloads: prop/font-adobe-100dpi-1.0.4 and
@@ -33,6 +33,17 @@ Inputs (read as data; nothing from them is run):
                                  on the rows of FreeType's anti-aliased drawing and with the stroke ends that
                                  drawing has (--restore), only the code points RANGES takes (--ranges):
                  python -I scripts/pixel-font-to-bdf.py ".local/font-src/plex-mono-variable-1.0.0/IBMPlexMonoVar-Roman.ttf" 14 BlexMono-14.bdf --ranges 0x20-0x7E,0xA0-0x17F,0x2010-0x2069,0x20A0-0x20C0,0x2122 --cell 8 --weight 250 --thin --restore
+             DogiPixel-8.bdf, Dogi-8.bdf  Dogica Pixel and Dogica (Roberto Mocci, SIL OFL 1.1, dafont.com/dogica.font,
+                                 package of 2026-12-18: TTF/dogicapixel.ttf and TTF/dogica.ttf, Version 001.000 and
+                                 001.012) at their native 8 px, no scaling (both are drawn on an 8 px grid, 100 font
+                                 units to the pixel, stems 1 px). Eugene, 2026-12-18: "Add Dogi mono (per
+                                 our practice) and Dogi Pixel". The app calls them Dogi and Dogi Pixel because the OFL
+                                 reserves the names Dogica and Dogica Pixel for the unmodified fonts; the BDFs are
+                                 modified versions (bitmap strikes):
+                 python -I scripts/pixel-font-to-bdf.py .local/font-src/dogica/TTF/dogica.ttf 8 Dogi-8.bdf --last 0x2122
+                 python -I scripts/pixel-font-to-bdf.py .local/font-src/dogica/TTF/dogicapixel.ttf 8 DogiPixel-8.bdf --last 0x2122
+  --dogica the unpacked dafont package (.local/font-src/dogica): dogica_license.txt (OFL text and the Dogica
+           copyright line) and dogica_pixel_license.txt (the same text; Reserved Font Name Dogica Pixel)
   --garmin the claude-usage-widget repository (Roboto Mono's and IBM Plex Mono's OFL texts; the
            Plex text is the same OFL, copyright line and Reserved Font Name as the variable font's
            license.txt, whitespace aside)
@@ -67,6 +78,8 @@ CRONYX = "prop/font-cronyx-cyrillic/font-cronyx-cyrillic-1.0.4"
 # Table name, (root, BDF path under it), the package whose licence covers it. Smallest capitals
 # first, then the narrower average: the order the app lists them in (Compare fonts reverses it).
 FONTS = [
+    ("DOGI_PIXEL_8", ("extra", "DogiPixel-8.bdf"), "dogica-pixel"),
+    ("DOGI_8", ("extra", "Dogi-8.bdf"), "dogica"),
     ("BLEX_MONO_14", ("extra", "BlexMono-14.bdf"), "plex"),
     ("HELVETICA_14", ("dl", f"{ADOBE100}/helvR10.bdf"), ADOBE100),
     ("GALMURI_11", ("dl", "prop/galmuri/Galmuri11.bdf"), "galmuri"),
@@ -87,6 +100,8 @@ LICENCES = {
     "roboto": [("garmin", "garmin/faces/grid/tools/RobotoMono-OFL.txt")],
     "plex": [("garmin", "garmin/shared/tools/IBMPlexMono-OFL.txt")],
     "wine": [("dl", "prop/wine/LICENSE"), ("dl", "prop/wine/COPYING.LIB")],
+    "dogica": [("dogica", "dogica_license.txt")],
+    "dogica-pixel": [("dogica", "dogica_pixel_license.txt")],
 }
 TITLES = {
     ADOBE100: "Adobe Helvetica, X.Org font-adobe-100dpi 1.0.4 (helvR10 = Helvetica 14 px, helvR12 = 17 px)",
@@ -103,6 +118,13 @@ TITLES = {
             "drawing has, and its 2 px vertical stems drawn 1 px (scripts/pixel-font-to-bdf.py --cell 8 "
             "--weight 250 --thin --restore). This is a Modified Version under the OFL, so it does not use the "
             "Reserved Font Name \"Plex\".",
+    "dogica": "Dogi: Dogica 001.012 (c) 2020 Roberto Mocci, SIL Open Font License 1.1 (dafont.com/dogica.font). "
+              "Modified Version: its glyphs drawn at the native 8 px by FreeType's monochrome hinting into bitmaps "
+              "(scripts/pixel-font-to-bdf.py), so it does not use the Reserved Font Name \"Dogica\".",
+    "dogica-pixel": "Dogi Pixel: Dogica Pixel 001.000 (c) 2020 Roberto Mocci, SIL Open Font License 1.1 "
+                    "(dafont.com/dogica.font). Modified Version: its glyphs drawn at the native 8 px by FreeType's "
+                    "monochrome hinting into bitmaps (scripts/pixel-font-to-bdf.py), so it does not use the Reserved "
+                    "Font Name \"Dogica Pixel\".",
     "wine": "MS Sans Serif replacement from Wine (ms_sans_serif, its 20 px bitmap strike), GNU LGPL 2.1 or "
             "later. Source: gitlab.winehq.org/wine/wine, fonts/ms_sans_serif.sfd",
 }
@@ -220,7 +242,7 @@ HEADER = (
     "// Generated by scripts/build-prop-fonts.py. Do not edit by hand.\n"
     "// Proportional pixel fonts for the small-text reader, glyphs unchanged from their BDFs.\n"
     "// Notices and licences: fonts/PROPORTIONAL-FONT-LICENSES.txt (Adobe/DEC X11, Cronyx;\n"
-    "// Galmuri, Ark Pixel and Roboto Mono under the SIL Open Font License 1.1; Wine's MS Sans Serif\n"
+    "// Galmuri, Ark Pixel, Dogica and Roboto Mono under the SIL Open Font License 1.1; Wine's MS Sans Serif\n"
     "// under the GNU LGPL 2.1 or later). Helvetica is a trademark of Linotype-Hell AG and/or its\n"
     "// subsidiaries.\n"
     "// Entry: hex code point ':' advance,width,height,xoff,yoff,rows (BDF BBX offsets from the pen\n"
@@ -239,9 +261,10 @@ def main() -> None:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--dl", type=Path, required=True, help="the font ladder downloads (.local/font-ladder/dl)")
     ap.add_argument("--extra", type=Path, required=True, help="BDFs drawn by pixel-font-to-bdf.py (.local/fonts-prop)")
+    ap.add_argument("--dogica", type=Path, required=True, help="the unpacked dafont Dogica package (.local/font-src/dogica)")
     ap.add_argument("--garmin", type=Path, required=True, help="the claude-usage-widget repository")
     args = ap.parse_args()
-    roots = {"dl": args.dl, "extra": args.extra, "garmin": args.garmin}
+    roots = {"dl": args.dl, "extra": args.extra, "garmin": args.garmin, "dogica": args.dogica}
     out_dir = REPO / "app" / "src" / "fonts"
     tables, notices = [], {}
     for name, (root, rel), package in FONTS:
