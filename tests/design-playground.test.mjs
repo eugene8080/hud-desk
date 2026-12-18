@@ -230,12 +230,22 @@ test('colour themes: every one is valid and readable, and choosing one changes t
   const { contrast } = await import('../scripts/design-options.mjs');
   const themes = colourThemes(tokens);
   assert.ok(themes.length >= 30);
-  // The families asked for: his claude-usage-widget themes, Blade Runner, Cyberpunk, VS Code, Bloomberg Terminal.
+  // Preserve the existing widget themes and the five renamed app themes.
   for (const id of ['claude', 'iv22', 'github-dark', 'one-dark', 'dracula', 'monokai', 'nord', 'tokyo-night', 'solarized', 'synthwave',
     'night-owl', 'neon-halo', 'cyberpunk-widget', 'tron', 'blueprint', 'arctic-glass', 'ember', 'amber-terminal']) {
     assert.equal(COLOUR_THEME_DEFS.find(d => d.id === id)?.source, 'widget', id);
   }
-  for (const word of ['Blade Runner', 'Cyberpunk', 'VS Code', 'Bloomberg']) assert.ok(themes.filter(t => t.name.includes(word)).length >= 2, word);
+  const renamed = [
+    ['bloomberg-terminal', 'Terminal Amber'],
+    ['bloomberg-launchpad', 'Terminal Navy'],
+    ['blade-runner-tyrell', 'Noir Gold'],
+    ['cyberpunk-netrunner', 'Neon Magenta'],
+    ['vscode-dark-modern', 'Editor Dark'],
+  ];
+  for (const [id, name] of renamed) {
+    assert.equal(themes.find(theme => theme.id === `palette-${id}`)?.name, `${name} (app)`);
+    assert.equal(COLOUR_THEME_DEFS.find(theme => theme.id === id)?.name, name);
+  }
   for (const th of themes) {
     assert.deepEqual(tokens.validateTokenSet({ palette: th.name, colours: th.colours, system: tokens.SYSTEM }), [], th.id);
     if (th.source === 'palette') continue;
@@ -265,7 +275,7 @@ test('colour themes: every one is valid and readable, and choosing one changes t
   assert.equal(themeControl.tagName, 'SELECT', 'a dropdown that shows every theme');
   assert.equal(themeControl.closest('.pg-body').id, 'pg-menu-colour');
   assert.deepEqual([...themeControl.querySelectorAll('optgroup')].map(g => g.getAttribute('label')),
-    ['Design system', 'From claude-usage-widget', 'Blade Runner, Cyberpunk, VS Code, Bloomberg']);
+    ['Design system', 'From claude-usage-widget', 'Additional themes']);
   assert.equal(themeControl.querySelectorAll('optgroup option').length, themes.length);
   const event = (target, k) => { const e = new page.window.Event('keydown', { bubbles: true, cancelable: true }); Object.assign(e, { key: k, shiftKey: false }); target.dispatchEvent(e); };
   // An arrow key on a closed select moves its value and fires 'input': the theme applies at once.

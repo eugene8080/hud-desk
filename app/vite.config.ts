@@ -73,7 +73,12 @@ export default defineConfig(({ mode }) => ({
           + 'Used under the MIT License; see LICENSE.txt.\n'
           + 'Shared CJK glyphs: Fusion Pixel Font by TakWolf, with Shinonome fallbacks.\n'
           + 'Phone page font: HD Mono, a subset of IBM Plex Mono (SIL Open Font License 1.1).\n'
-          + 'See FONT-LICENSES.txt for the font notices.\n',
+          + 'See FONT-LICENSES.txt for the font notices.\n'
+          + 'See THEME-LICENSES.md for the colour theme notices.\n',
+      });
+      this.emitFile({
+        type: 'asset', fileName: 'THEME-LICENSES.md',
+        source: readFileSync(new URL('../docs/third-party-themes.md', import.meta.url), 'utf8'),
       });
       // Small-text reader fonts and the phone page's font ship with their licences (OFL-1.1 requires
       // the notice to travel with the font; the others are kept for attribution).
