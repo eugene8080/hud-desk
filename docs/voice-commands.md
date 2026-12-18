@@ -224,7 +224,9 @@ After the wake word (phase 3 of [jarvis-navigation.md](jarvis-navigation.md), 20
   Understanding running, line 1 reads **JARVIS · Understanding…**. A result replaces the words: **Not a navigation
   command**, **Could not run command**, or a note such as **Page 5 (last page)**; it shows for 1.5 s, then the popup
   closes. A command that opens another page closes the popup at once (the new page replaces it); a command that stays
-  on the page closes it too. Numbered rows stay visible to the left of the box.
+  on the page closes it too. Numbered rows stay visible to the left of the box. Say a displayed number or press its
+  number key (1–9). When the popup itself offers actions, a ring swipe moves the `>` marker and a tap picks that
+  action. **More actions** appears during the command prompt on pages that have an action menu.
 - **The HUD: each style's Jarvis panel**, row 1 **JARVIS** and the state (LIVE, Understanding…, the follow-up seconds),
   row 2 the newest words with a left ellipsis; a result takes the panel. Prism Chassis shows the same on its one-line
   dock.
