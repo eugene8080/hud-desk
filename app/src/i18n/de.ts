@@ -975,7 +975,7 @@ export const de: Record<Key, string> = {
   evenAgentSetup: "Führe am PC npm run even-agent:key -- new aus. Füge in Even AI > Einstellungen > Agentenkonfiguration > Benutzerdefinierter Agent die URL und das Token ein. Speichere und wähle den Agenten. Ersetze Platzhalter in der URL durch die private HTTPS-Adresse deiner Bridge.",
   evenAgentSwitch: "Solange dieser Agent ausgewählt ist, sind Evens eingebaute Sprachbefehle deaktiviert. Halte auf dem Brillen-Dashboard gedrückt und wähle unter Agent wechseln den Even Agent aus.",
   diagTitle: 'Diagnose',
-  pairHelp: "Öffne PowerShell (nicht als Administrator) auf deinem PC, wechsle mit <code>cd</code> in den Ordner von HUD Desk, führe <code>npm run pair</code> aus und füge den ausgegebenen Code ein. <button type=\"button\" data-external-url=\"https://eugene8080.github.io/hud-desk/#setup\">Einrichtungsanleitung</button>",
+  pairHelp: "Öffne auf deinem PC <b>HUD Desk - pairing code</b> (Startmenü) und füge den angezeigten Code ein. Keine Verknüpfung? Führe <code>npm run pair</code> in PowerShell aus. <button type=\"button\" data-external-url=\"https://eugene8080.github.io/hud-desk/#setup\">Einrichtungsanleitung</button>",
   pairPlaceholder: 'Code einfügen',
   docConvertLabel: 'Umwandeln:',
   docLocalEngine: '{0} (lokal)',

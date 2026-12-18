@@ -977,7 +977,7 @@ export const zhHans: Record<Key, string> = {
   evenAgentSetup: "在电脑上运行 npm run even-agent:key -- new。在 Even AI > 设置 > 代理配置 > 自定义代理中粘贴 URL 和令牌，保存后选择该代理。如果 URL 显示占位符，请换成桥接服务的私有 HTTPS 地址。",
   evenAgentSwitch: "选用此代理期间，Even 的内置语音指令将停用。在眼镜仪表板上长按，打开切换代理并选择 Even Agent 即可恢复。",
   diagTitle: '诊断',
-  pairHelp: "在电脑上打开 PowerShell（不要以管理员身份运行），用 <code>cd</code> 进入 HUD Desk 文件夹，运行 <code>npm run pair</code>，然后粘贴它输出的配对码。<button type=\"button\" data-external-url=\"https://eugene8080.github.io/hud-desk/#setup\">设置指南</button>",
+  pairHelp: "在电脑上打开 <b>HUD Desk - pairing code</b>（开始菜单），然后粘贴它显示的配对码。没有快捷方式时，在 PowerShell 中运行 <code>npm run pair</code>。<button type=\"button\" data-external-url=\"https://eugene8080.github.io/hud-desk/#setup\">设置指南</button>",
   pairPlaceholder: '粘贴配对码',
   docConvertLabel: '转换：',
   docLocalEngine: '{0}（本地）',

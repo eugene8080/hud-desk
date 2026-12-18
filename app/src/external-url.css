@@ -38,3 +38,10 @@ button[data-external-url]:not(.btn-link, .key-get-link) { font: inherit; }
 .key-other-browser .note { margin: 0; }
 .key-other-browser button { margin: 0; }
 .key-short-url { overflow-wrap: anywhere; user-select: all; }
+
+/* Spacing bug (Eugene, 2026-12-18, 1.0.424 screenshot): the Setup guide button inside the Pairing code help is an inline
+   <button>, and the global button rule gives it margin-top 12px and a tap-size min-height. Inside a line of text that
+   made its line taller than the others, so the last line sat lower. In a note the button is just a link in the text. */
+.note button[data-external-url]:not(.btn-link, .key-get-link) {
+  min-height: 0; min-width: 0; height: auto; margin: 0; line-height: inherit; vertical-align: baseline;
+}

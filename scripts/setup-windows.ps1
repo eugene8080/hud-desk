@@ -35,6 +35,34 @@ function Test-SupportedNode([string]$Version) {
     return $Version -match '^v([0-9]+)\.' -and [int]$Matches[1] -ge 22
 }
 
+# People do not know where setup put the folder. This shortcut opens a normal (not administrator) PowerShell window in
+# it, runs npm run pair and keeps the window open so the code and the QR code stay on screen (Eugene, 2026-12-18).
+$PairShortcutName = 'HUD Desk - pairing code'
+function Install-PairShortcut([string]$Repo, [string]$NodeDirectory, [string[]]$Folders) {
+    $powershell = Join-Path $PSHOME 'powershell.exe'
+    if (-not (Test-Path -LiteralPath $powershell)) { $powershell = 'powershell.exe' }
+    # Single quotes inside the command are doubled so a folder name with an apostrophe still works.
+    $quotedRepo = $Repo.Replace("'", "''")
+    $quotedNode = $NodeDirectory.Replace("'", "''")
+    $command = "`$env:Path = '$quotedNode;' + `$env:Path; Set-Location -LiteralPath '$quotedRepo'; npm run pair"
+    $shell = New-Object -ComObject WScript.Shell
+    $made = @()
+    foreach ($folder in $Folders) {
+        if (-not $folder) { continue }
+        New-Item -ItemType Directory -Force -Path $folder | Out-Null
+        $path = Join-Path $folder "$PairShortcutName.lnk"
+        $link = $shell.CreateShortcut($path)
+        $link.TargetPath = $powershell
+        # -NoExit keeps the window open after the code is printed. No RunAs flag is set: the window is not elevated.
+        $link.Arguments = '-NoLogo -NoExit -NoProfile -ExecutionPolicy Bypass -Command "' + $command.Replace('"', '\"') + '"'
+        $link.WorkingDirectory = $Repo
+        $link.Description = 'Show the HUD Desk pairing code (and a QR code) for your phone'
+        $link.Save()
+        $made += $path
+    }
+    return $made
+}
+
 function Get-TailnetName($Status) {
     if ($Status.BackendState -ne 'Running' -or -not $Status.Self) {
         throw 'Tailscale is not connected. Sign in and connect from the Tailscale tray icon, then rerun setup.'
@@ -130,93 +158,12 @@ function Invoke-WindowsSetup([switch]$Voice, [switch]$DryRun) {
         Write-Host "Startup: register $BridgeTaskName for the current user and start it now."
         Write-Host 'Health: check /healthz locally and over Tailscale.'
         Write-Host 'Pairing: run npm run pair to print and copy the code.'
+        $shortcuts = @(Install-PairShortcut $repo (Split-Path $node -Parent) @(
+            [Environment]::GetFolderPath('Programs'),
+            [Environment]::GetFolderPath('DesktopDirectory')))
         Write-Host 'Phone: connect Tailscale using the same account, install HUD Desk from Even Hub and paste the code.'
-        return
-    }
-
-    if (-not (Test-SupportedNode $version)) {
-        Write-Host 'Node.js: Node.js 22+ is required.'
-        Install-Prerequisite 'OpenJS.NodeJS.LTS' 'Node.js LTS'
-        if (Test-Path -LiteralPath $nodeInstall) { $node = $nodeInstall }
-        else { $node = Find-Application 'node.exe' }
-        $version = Get-NodeVersion $node
-        if (-not (Test-SupportedNode $version)) { throw 'Node.js 22+ is still unavailable. Check your Node installation and rerun setup.' }
-    }
-    Write-Host "Node.js: using $version."
-    if (-not $git) { Install-Prerequisite 'Git.Git' 'Git' }
-    if (-not (Find-Application 'git.exe' $gitInstall)) { throw 'Git is unavailable after installation.' }
-    Write-Host 'Git: ready.'
-    if (-not $tailscale) { Install-Prerequisite 'Tailscale.Tailscale' 'Tailscale' }
-    $tailscale = Find-Application 'tailscale.exe' $tailscaleInstall
-    if (-not $tailscale) { throw 'Tailscale is unavailable after installation.' }
-    Write-Host 'Tailscale: installed. Checking sign-in and MagicDNS.'
-    $name = Get-TailnetName (Get-TailscaleJson $tailscale @('status', '--json'))
-
-    $npm = Join-Path (Split-Path $node -Parent) 'npm.cmd'
-    if (-not (Test-Path -LiteralPath $npm)) { throw 'npm.cmd is missing from the Node.js installation.' }
-    Push-Location -LiteralPath $repo
-    try {
-        Write-Host 'Dependencies: installing locked bridge and app packages.'
-        & $npm ci --omit=dev
-        if ($LASTEXITCODE -ne 0) { throw 'npm ci --omit=dev failed for the bridge.' }
-        & $npm ci --prefix app
-        if ($LASTEXITCODE -ne 0) { throw 'npm ci failed for the app.' }
-
-        & $node scripts/self-host-config.mjs --check
-        if ($LASTEXITCODE -ne 0) { throw 'Bridge config validation failed.' }
-        $listeners = [Net.NetworkInformation.IPGlobalProperties]::GetIPGlobalProperties().GetActiveTcpListeners().Port
-        if (8787 -in $listeners) { Confirm-BridgeListener $repo }
-        $serve = Get-TailscaleJson $tailscale @('serve', 'status', '--json')
-        $selection = Get-ServeSelection $serve $name $target $listeners
-        $port = $selection.Port
-        $origin = "https://${name}:${port}"
-        if ($selection.Reuse) {
-            Write-Host "Tailscale Serve: reusing $origin."
-        } else {
-            Write-Host "Tailscale Serve: mapping $origin to $target."
-            & $tailscale serve --bg "--https=$port" $target
-            if ($LASTEXITCODE -ne 0) { throw 'Tailscale Serve failed. Follow any HTTPS enablement instructions above, then rerun setup.' }
-        }
-        & $node scripts/self-host-config.mjs $origin
-        if ($LASTEXITCODE -ne 0) { throw 'Could not save the bridge origin.' }
-
-        if (-not [Console]::IsInputRedirected) {
-            $provider = ([string](Read-Host 'Connect a mailbox now? [Gmail / Yahoo / iCloud / AOL / Fastmail / imap (other) / skip]')).Trim().ToLowerInvariant()
-            if ($provider -in @('gmail', 'yahoo', 'icloud', 'aol', 'fastmail', 'imap')) {
-                $account = Read-Host 'Local account name [personal]'
-                if (-not $account) { $account = 'personal' }
-                & $node scripts/mail-auth.mjs --provider $provider --account $account
-                if ($LASTEXITCODE -ne 0) {
-                    Write-Warning "Mailbox setup did not finish. Retry with npm run mail:connect -- --provider $provider --account <name>."
-                }
-            } elseif ($provider -and $provider -ne 'skip') {
-                Write-Warning 'Unknown mail provider. Mailbox setup skipped.'
-            }
-        }
-
-        if ($Voice) {
-            Confirm-Install 'the local Whisper voice engine and model'
-            Write-Host 'Voice: setting up local Whisper.'
-            & (Join-Path $PSScriptRoot 'setup-voice.ps1')
-        } else { Write-Host 'Voice: skipped (use -Voice to install local Whisper).' }
-
-        Write-Host "Startup: registering $BridgeTaskName to start at sign-in."
-        & (Join-Path $PSScriptRoot 'install-windows-startup.ps1') -NodePath $node | Out-Null
-        if ((Get-ScheduledTask -TaskName $BridgeTaskName).State -ne 'Running') {
-            Start-ScheduledTask -TaskName $BridgeTaskName
-        }
-        Write-Host 'Health: checking the local and Tailscale /healthz endpoints.'
-        Wait-BridgeHealth $target
-        Confirm-BridgeListener $repo
-        Wait-BridgeHealth $origin
-        Write-Host 'Pairing: generating your private code.'
-        # npm resolves node from PATH when it launches scripts.
-        $env:Path = (Split-Path $node -Parent) + ';' + $env:Path
-        & $npm run pair
-        if ($LASTEXITCODE -ne 0) { throw 'Could not generate the pairing code.' }
-        Write-Host 'Phone: connect Tailscale using the same account, install HUD Desk from Even Hub and paste the code.'
-        # The folder is the one thing people forget; print it with the exact steps to show the code again.
-        Write-Host "To show the code again: open PowerShell (not as administrator), run cd '$repo' and then npm run pair."
+        Write-Host "To show the code again: open '$PairShortcutName' from the Start menu or the Desktop. It opens a normal PowerShell window (not administrator), prints the code and a QR code."
+        Write-Host "By hand instead: open PowerShell (not as administrator), run cd '$repo' and then npm run pair."
     } finally {
         Pop-Location
     }
