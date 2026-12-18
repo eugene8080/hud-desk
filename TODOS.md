@@ -34,6 +34,9 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
      Markets cache second-open speed, Hey Jarvis mishearing (works well). WhatsApp images CHECKED: 3 A4 pages arrive in
      order with the caption on page 1; Beeper stacks them, WhatsApp shows 3 separate images (WhatsApp groups only 4+
      photos; not ours to change). Still open: Gmail table alignment, colour themes, money links.
+  8. Reddit promise (2026-12-18): Eugene told the user who asked for Claude Code extension side-panel sessions that it
+     ships in HUD Desk 1.0.430 and that he will reply in that thread when it is public. When the next public Even
+     Hub release (1.0.430 or newer) is live, remind Eugene to reply there (update HUD Desk and the PC bridge).
   7. Open decisions he raised: Report a bug via GitHub copy vs form; the 'power level' public G2 easter egg may move to the
      private repo (not asked yet); optional history purge of old 'power level' changelog text (needs his go).
 
