@@ -587,6 +587,7 @@ export const ko: Record<Key, string> = {
   connUnpaired: '연결 안 됨 · 탭하여 페어링',
   usageUnavailable: '사용량을 가져올 수 없음',
   usageGemini: 'Gemini',
+  usageRemainingGroup: '{0}(남은 %)',
   usageClaudeGpt: 'Claude 및 GPT',
   usageCursorModels: 'Cursor 모델',
   usageOtherModels: '기타 모델',

@@ -496,9 +496,9 @@ and "we should always be able to select standard things no matter the style we c
   | LLM usage | Claude 5-hour, weekly, Fable; Codex 5-hour, weekly; Cursor plan, Auto (bridge group 'Cursor Models'), API ('Other Models'); Antigravity Gemini 5-hour, weekly, Claude + GPT weekly | `/api/usage` (the Coding Usage page's), every 2 min |
   | Counts | unread Messaging, unread Email, Coding sessions waiting for you | chat list, the Email module's filter, Orca rows with `needsYouAt`; the live refresh rules above apply |
 
-  Only what the shown slots need is read (`designNeeds`). Usage meters show the percentage and reset interval.
-  Coding Usage shows the exact reset time. The interval labels follow the bridge windows documented in
-  [docs/session-reader.md](../session-reader.md#usage--2026-12-11-utc).
+  Only what the shown slots need is read (`designNeeds`). Usage meters show the percentage used and reset interval.
+  The existing Cursor and Antigravity dial slots use the same data as Coding Usage. Coding Usage also lists
+  the remaining Antigravity buckets and the reset times. See [Coding Usage](../session-reader.md#usage).
 - **Weather location:** the phone's GPS (`navigator.geolocation`), asked only when the user picks a weather field
   or presses 'Use my location', rounded to 2 decimals (about 1 km) before it is stored or sent; else a place typed on
   the phone (Open-Meteo geocoding). A refused or missing location is said once on the card ('type a place

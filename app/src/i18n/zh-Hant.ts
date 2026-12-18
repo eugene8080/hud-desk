@@ -589,6 +589,7 @@ export const zhHant: Record<Key, string> = {
   connUnpaired: '未連線 · 點一下進行配對',
   usageUnavailable: '無法取得用量',
   usageGemini: 'Gemini',
+  usageRemainingGroup: '{0}（剩餘%）',
   usageClaudeGpt: 'Claude 與 GPT',
   usageCursorModels: 'Cursor 模型',
   usageOtherModels: '其他模型',

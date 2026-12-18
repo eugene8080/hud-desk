@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { normalizeUsage, collectUsage } from '../bridge/usage.mjs';
+import { readFileSync } from 'node:fs';
+import { normalizeUsage, collectUsage, createAntigravityUsage, parseAntigravityUsage } from '../bridge/usage.mjs';
+
+// Public CLI format (usage --json); fixture account values and dates are invented.
+const agyFixture = readFileSync(new URL('./fixtures/agy-usage.json', import.meta.url), 'utf8');
 
 test('a weekly primary window is not incorrectly labelled as five-hour usage', () => {
   const usage = normalizeUsage({ rate_limit: { primary_window: {
@@ -51,7 +55,7 @@ test('Claude Fable and Cursor model pools are additive, allowlisted windows with
     codex: { status: 'ok' },
     claude: { status: 'ok', ...account, weekly: { usedPercent: 35 }, fableWeekly: window(16, 10080) },
     cursor: {
-      status: 'ok', ...account, monthly: { usedPercent: 40, resetsAt },
+      status: 'ok', ...account, monthly: { usedPercent: 40, resetsAt, resetDescription: account.email },
       buckets: [
         { name: 'Cursor Models', ...window(99, 300) },
         { name: account.accountId, ...window(85, 44640) },
@@ -65,7 +69,7 @@ test('Claude Fable and Cursor model pools are additive, allowlisted windows with
   });
   assert.equal(usage.claude.weekly.usedPercent, 35);
   assert.deepEqual(usage.claude.fable, expected(16));
-  assert.equal(usage.cursor.monthly.usedPercent, 40);
+  assert.deepEqual(usage.cursor.monthly, expected(40));
   assert.deepEqual(usage.cursor.groups, {
     cursorModels: { monthly: expected(41) },
     otherModels: { monthly: { usedPercent: 0, resetsAt: null, resetDescription: '', computerResetDescription: '' } },
@@ -126,56 +130,91 @@ test('provider reset instants survive sanitizing and computer labels use the bri
   assert.equal(recovered.codex.account, undefined);
 });
 
-test('Antigravity publishes both model pools and Gemini aliases with no account data', async () => {
-  const resetsAt = Date.UTC(2026, 11, 11, 12);
-  const account = { accountId: 'invented-account-id', email: 'fixture@example.com' };
-  const bucket = (group, windowMinutes, usedPercent, reset) => ({
-    group, windowMinutes, usedPercent, resetsAt: reset,
-    name: account.email, windowName: account.accountId, resetDescription: account.email, ...account,
-  });
-  const output = await collectUsage({
-    codex: { status: 'ok' },
-    antigravity: { status: 'ok', ...account, usageMetadata: account,
-      session: { usedPercent: 11, resetsAt, resetDescription: account.email },
-      buckets: [
-        bucket('Claude and GPT models', 10080, 0, null),
-        bucket('Gemini Models', 10080, 58, resetsAt),
-        bucket('Claude and GPT models', 300, 23, resetsAt),
-        bucket(account.email, 300, 99, resetsAt),
-      ],
-    },
-    antigravityTarget: account, antigravityAccounts: [account],
-  });
-  assert.deepEqual(Object.keys(output), ['claude', 'codex', 'cursor', 'antigravity']);
-  const { session, weekly, groups, monthly } = output.antigravity;
-  assert.equal(monthly, null);
+test('agy quota uses precise remaining percentages, Gemini aliases and optional ISO resets', async () => {
+  const agy = parseAntigravityUsage(agyFixture);
+  const { antigravity } = await collectUsage({ codex: { status: 'ok' } }, undefined, agy);
+  const { session, weekly, groups } = antigravity;
   assert.deepEqual(groups.gemini, { session, weekly });
-  assert.equal(session.usedPercent, 11);
-  assert.equal(weekly.usedPercent, 58);
-  assert.equal(session.resetsAt, resetsAt);
-  assert.equal(groups.claudeGpt.session.usedPercent, 23);
-  assert.deepEqual(groups.claudeGpt.weekly, { usedPercent: 0, resetsAt: null, resetDescription: '', computerResetDescription: '' });
-  assert.doesNotMatch(JSON.stringify(output), /invented-account-id|fixture@example\.com|usageMetadata|accountId/);
+  assert.equal(session.remainingPercent, 92);
+  assert.equal(weekly.remainingPercent, 74.25);
+  assert.equal(weekly.usedPercent, 25.75);
+  assert.equal(weekly.resetsAt, Date.UTC(2026, 11, 29, 7, 15, 31));
+  assert.equal(groups.claudeGpt.weekly.remainingPercent, 0);
+  assert.equal(groups.claudeGpt.weekly.resetsAt, Date.UTC(2026, 11, 29, 11, 11, 5));
+  assert.deepEqual(groups.claudeGpt.session, {
+    usedPercent: 0, remainingPercent: 100, resetsAt: null, resetDescription: '', computerResetDescription: '',
+  });
 });
 
-test('Antigravity keeps the provider windows when Orca supplies only Gemini', async () => {
-  const output = await collectUsage({ codex: { status: 'ok' }, antigravity: {
-    status: 'ok', buckets: [{ group: 'Gemini Models', windowMinutes: 300, usedPercent: 33 }],
-    weekly: { usedPercent: 41 },
-  } });
-  assert.equal(output.antigravity.session.usedPercent, 33);
-  assert.equal(output.antigravity.weekly.usedPercent, 41);
-  assert.equal(output.antigravity.groups, undefined);
+test('agy quota ignores disabled and unknown buckets and keeps valid windows with malformed resets', () => {
+  const input = JSON.parse(agyFixture);
+  const privateValue = 'fixture@example.com';
+  input.response = privateValue;
+  input.command.data.groups = [null, { name: privateValue, buckets: [
+    null,
+    { id: 'gemini-5h', remaining_fraction: 1, disabled: true },
+    { id: 'gemini-weekly', remaining_fraction: 2 },
+    { id: privateValue, remaining_fraction: 0 },
+    { id: 'claude-5h', remaining_fraction: 0.5, reset_time: privateValue },
+    { id: 'gemini-argon-wtu-weekly', remaining_fraction: 0.25 },
+  ] }];
+  const result = parseAntigravityUsage(JSON.stringify(input));
+  assert.equal(result.session, null);
+  assert.equal(result.weekly, null);
+  assert.equal(result.groups.gemini, undefined);
+  assert.equal(result.groups.claudeGpt.session.remainingPercent, 50);
+  assert.equal(result.groups.claudeGpt.session.resetsAt, null);
+  assert.equal(result.groups.argon.weekly.remainingPercent, 25);
+  assert.doesNotMatch(JSON.stringify(result), /fixture@example\.com/);
 });
 
-test('Antigravity is unavailable for an error record or older Orca with no record', async () => {
-  const limits = { codex: { status: 'ok' } };
-  const missing = (await collectUsage(limits)).antigravity;
-  const failed = (await collectUsage({ ...limits, antigravity: {
-    status: 'error', error: 'fixture@example.com / invented-account-id',
-    session: { usedPercent: 11 }, buckets: [{ group: 'Gemini Models', windowMinutes: 300, usedPercent: 12 }],
-  } })).antigravity;
-  assert.deepEqual(missing, { provider: 'antigravity', status: 'unavailable', session: null, weekly: null, monthly: null });
-  assert.deepEqual(failed, missing);
-  assert.doesNotMatch(JSON.stringify(failed), /fixture@example\.com|invented-account-id/);
+test('agy usage runs once for concurrent reads and refreshes after five minutes', async () => {
+  let calls = 0, clock = 0, finish;
+  const read = createAntigravityUsage({ now: () => clock, executable: () => 'agy-fixture',
+    exec: async (file, args, options) => {
+      calls++;
+      assert.equal(file, 'agy-fixture');
+      assert.deepEqual(args, ['usage', '--json']);
+      assert.equal(options.timeout, 8000);
+      if (calls === 1) await new Promise(resolve => { finish = resolve; });
+      return { stdout: agyFixture };
+    },
+  });
+  const pending = [read(), read()];
+  assert.equal(calls, 1);
+  finish();
+  const [first, second] = await Promise.all(pending);
+  assert.ok(first);
+  assert.equal(first, second);
+  clock = 299_999;
+  assert.equal(await read(), first);
+  clock++;
+  assert.deepEqual(await read(), first);
+  assert.equal(calls, 2);
+});
+
+test('agy usage caches missing CLI and failed reads, and omits the provider independently of Orca', async () => {
+  let probes = 0, calls = 0, clock = 0;
+  const read = createAntigravityUsage({ now: () => clock, executable: () => ++probes === 1 ? null : 'agy-fixture',
+    exec: async () => {
+      if (++calls === 1) throw new Error('timeout: fixture@example.com');
+      if (calls === 2) return { stdout: 'invalid output' };
+      return { stdout: agyFixture };
+    },
+  });
+  const limits = { codex: { status: 'ok' }, cursor: { status: 'ok', monthly: { usedPercent: 60 } },
+    antigravity: { status: 'ok', session: { usedPercent: 28 } } };
+  for (let interval = 0; interval < 3; interval++) {
+    clock = 300_000 * interval;
+    const absent = await read();
+    assert.equal(absent, undefined);
+    assert.equal(await read(), undefined);
+    const output = await collectUsage(limits, undefined, absent);
+    assert.equal(output.antigravity, undefined);
+    assert.equal(output.cursor.monthly.usedPercent, 60);
+    assert.equal(probes, interval + 1);
+    assert.equal(calls, interval);
+  }
+  clock = 900_000;
+  assert.equal((await read()).provider, 'antigravity');
 });

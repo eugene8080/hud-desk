@@ -580,6 +580,7 @@ export const ja: Record<Key, string> = {
   connUnpaired: '未接続 · タップして接続設定',
   usageUnavailable: '使用量を取得できません',
   usageGemini: 'Gemini',
+  usageRemainingGroup: '{0}（残り%）',
   usageClaudeGpt: 'Claude と GPT',
   usageCursorModels: 'Cursorモデル',
   usageOtherModels: 'その他のモデル',

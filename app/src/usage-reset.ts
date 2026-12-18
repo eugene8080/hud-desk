@@ -9,7 +9,14 @@ export function usageProviders(usage: Usage) {
   return Object.entries(usage).filter(([, value]) => value && typeof value === 'object' && 'provider' in value);
 }
 
-export function usageSections(provider: ProviderUsage, surface: 'glasses' | 'phone') {
+type UsageRow = { label: string; limit: UsageLimit };
+type UsageSection = { group?: 'gemini' | 'claudeGpt' | 'argon'; label: string; rows: UsageRow[] };
+
+export function usageSectionLabel({ label, rows }: UsageSection): string {
+  return rows.some(({ limit }) => limit.remainingPercent !== undefined) ? t('usageRemainingGroup', label) : label;
+}
+
+export function usageSections(provider: ProviderUsage, surface: 'glasses' | 'phone'): UsageSection[] {
   const phone = surface === 'phone';
   const rows = (windows: Pick<ProviderUsage, 'session' | 'weekly' | 'monthly' | 'fable'>) => ([
     [phone ? t('window5h') : '5h', windows.session],
@@ -18,9 +25,14 @@ export function usageSections(provider: ProviderUsage, surface: 'glasses' | 'pho
     [t(phone ? 'windowMonthly' : 'monthly'), windows.monthly],
   ] as const).flatMap(([label, limit]) => limit ? [{ label, limit }] : []);
   const groups = provider.groups;
-  const sections = provider.provider === 'antigravity' && groups ? ([
-    [t('usageGemini'), groups.gemini], [t('usageClaudeGpt'), groups.claudeGpt],
-  ] as const).flatMap(([label, windows]) => windows && (windows.session || windows.weekly) ? [{ label, rows: rows(windows) }] : []) : [];
+  const sections = provider.provider === 'antigravity' ? ([
+    ['gemini', t('usageGemini'), groups?.gemini ?? provider],
+    ['claudeGpt', t('usageClaudeGpt'), groups?.claudeGpt],
+    ['argon', 'Gemini 4 Argon', groups?.argon],
+  ] as const).flatMap(([group, label, windows]) => {
+    const limits = windows ? rows(windows) : [];
+    return limits.length ? [{ group, label, rows: limits }] : [];
+  }) : [];
   if (sections.length) return sections;
 
   const standard = rows(provider);

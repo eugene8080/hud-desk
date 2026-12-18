@@ -34,7 +34,9 @@ test('the grammar: usage, catch me up, email from and latest from, with the wake
   same(matchJarvisAnswer("What's my Claude usage?"), { kind: 'usage', providers: ['claude'], left: false });
   same(matchJarvisAnswer('Claude and Codex usage'), { kind: 'usage', providers: ['claude', 'codex'], left: false });
   same(matchJarvisAnswer('how much is left on codex'), { kind: 'usage', providers: ['codex'], left: true });
-  same(matchJarvisAnswer('Gemini usage'), { kind: 'usage', providers: ['antigravity'], left: false });
+  same(matchJarvisAnswer('Gemini usage'), { kind: 'usage', providers: ['gemini'], left: false });
+  same(matchJarvisAnswer('Cursor usage'), { kind: 'usage', providers: ['cursor'], left: false });
+  same(matchJarvisAnswer('Antigravity usage'), { kind: 'usage', providers: ['antigravity'], left: false });
   for (const text of ['Catch me up.', 'catch me up on everything', 'Hey Jarvis catch up', 'what did I miss']) assert.equal(kindOf(text), 'catchUp', text);
   same(matchJarvisAnswer('Email from Sam Lee.'), { kind: 'mailFrom', name: 'sam lee', spelled: false });
   same(matchJarvisAnswer('any emails from Dana'), { kind: 'mailFrom', name: 'dana', spelled: false });
@@ -123,14 +125,34 @@ test('usage: per provider the 5-hour and weekly percentages and reset times; "le
     ['# Claude', '5h 12% used · resets 3:00 PM', 'week 39% used · resets Thu 9:00 AM']);
   same(texts(usageAnswer({ kind: 'usage', providers: ['claude', 'codex'], left: true }, usageFixture(), reset)),
     ['# Claude', '5h 88% left · resets 3:00 PM', 'week 61% left · resets Thu 9:00 AM', '# Codex', '5h 97% left', 'week 39% left']);
-  // Every provider of the dials, an unavailable one says so.
+  // The summary includes providers with windows.
   const all = texts(usageAnswer({ kind: 'usage', providers: [], left: false }, usageFixture(), reset));
-  same(all.slice(-1), ['Cursor: unavailable']);
+  assert.ok(all.every(row => !row.includes('Cursor')));
   assert.equal(all.filter(row => row.startsWith('# ')).length, 2);
   // A provider the bridge does not report.
   same(texts(usageAnswer({ kind: 'usage', providers: ['antigravity'], left: false }, usageFixture(), reset)), ['Antigravity: unavailable']);
   // Each usage row opens the Usage page.
   assert.ok(usageAnswer({ kind: 'usage', providers: ['claude'], left: false }, usageFixture(), reset).rows.filter(row => !row.heading).every(row => row.open.usage));
+});
+
+test('Jarvis reports Cursor monthly usage, Gemini-only quotas or all Antigravity quotas from the same data', () => {
+  const limit = (usedPercent, remainingPercent, computerResetDescription) => ({ usedPercent, remainingPercent, computerResetDescription });
+  const usage = {
+    ...usageFixture(),
+    cursor: { provider: 'cursor', status: 'ok', monthly: limit(27.2, undefined, 'Tue 8:00 AM') },
+    antigravity: { provider: 'antigravity', status: 'ok', groups: {
+      gemini: { session: limit(10, 90, '7:00 PM'), weekly: limit(32.5, 67.5, 'Mon 5:00 PM') },
+      claudeGpt: { weekly: limit(46, 54) }, argon: { weekly: limit(2, 98) },
+    } },
+  };
+  const ask = phrase => texts(usageAnswer(matchJarvisAnswer(phrase), usage, reset));
+  same(ask('Cursor usage'), ['# Cursor', 'Monthly 27.2% used · resets Tue 8:00 AM']);
+  same(ask('how much is left on Cursor'), ['# Cursor', 'Monthly 72.8% left · resets Tue 8:00 AM']);
+  same(ask('Gemini usage'), ['# Gemini', '5h 90% left · resets 7:00 PM', 'week 67.5% left · resets Mon 5:00 PM', 'Gemini 4 Argon week 98% left']);
+  same(ask('Antigravity usage'), ['# Antigravity', 'Gemini 5h 90% left · resets 7:00 PM', 'Gemini week 67.5% left · resets Mon 5:00 PM',
+    'Claude + GPT week 54% left', 'Gemini 4 Argon week 98% left']);
+  same(ask('my usage').filter(row => row.startsWith('# ')), ['# Claude', '# Codex', '# Cursor', '# Antigravity']);
+  assert.deepEqual(Array.from(texts(usageAnswer(matchJarvisAnswer('Gemini usage'), usageFixture(), reset))), ['Gemini: unavailable']);
 });
 
 test('usage without the PC bridge: the last read with its time, or "needs the PC bridge"', () => {

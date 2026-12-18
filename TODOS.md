@@ -51,6 +51,16 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
 
 ### High priority
 
+- [ ] **Replace the Hey Jarvis wake word before the public release (Eugene, 2026-12-18).** Why: the openWakeWord
+  hey_jarvis weights are CC BY-NC-SA 4.0 (non-commercial; HUD Desk+ is paid) and JARVIS is a Marvel trademark for
+  voice-assistant software. Plan: train our own model with openWakeWord's Apache-2.0 training tools (synthetic voices +
+  negative audio on the PC GPU; Eugene optionally records 20-50 samples), quick trademark check of the chosen name,
+  new default everywhere, Hey Jarvis removed from app and store text. Power users may load their own wake-word model
+  file in Settings (HUD Desk never ships hey_jarvis). The assistant's name is ONE setting used in every UI string
+  (popup header, Settings, help, voice page, phrases 'Hey <name>'), capped in length (about 12 characters) and
+  truncated with an ellipsis where it does not fit. Waiting on Eugene: the name (offered Halden, Orrin, Vesper, Desk,
+  Quillon; avoid 'HUD').
+
 - [ ] **Hey Jarvis Understanding and stock lookup (2026-12-15).** Check loose commands, numbered confirmation and
   spoken ticker lookup on the paired G2 after integration. The OpenRouter phone provider needs a user key for a live
   latency check. Details in [docs/voice-commands.md](docs/voice-commands.md).

@@ -183,7 +183,10 @@ test('the standard complications: usage meters, counts, batteries and weather re
     claude: { session: { usedPercent: 42 }, weekly: { usedPercent: 61 }, fable: { usedPercent: 18 } },
     codex: { session: { usedPercent: 12 }, weekly: { usedPercent: 35 } },
     cursor: { monthly: { usedPercent: 54 }, groups: { cursorModels: { monthly: { usedPercent: 20 } }, otherModels: { monthly: { usedPercent: 8 } } } },
-    antigravity: { groups: { gemini: { session: { usedPercent: 15 }, weekly: { usedPercent: 30 } }, claudeGpt: { weekly: { usedPercent: 22 } } } },
+    antigravity: { groups: {
+      gemini: { session: { usedPercent: 15, remainingPercent: 85 }, weekly: { usedPercent: 30, remainingPercent: 70 } },
+      claudeGpt: { weekly: { usedPercent: 22, remainingPercent: 78 } },
+    } },
   }));
   assert.deepEqual(meters, { claude5h: 42, claudeWeek: 61, claudeFable: 18, codex5h: 12, codexWeek: 35, cursorPlan: 54, cursorAuto: 20, cursorApi: 8,
     agyGemini5h: 15, agyGeminiWeek: 30, agyOtherWeek: 22 });
