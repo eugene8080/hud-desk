@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.437 — 2026-12-18
+
+- Hey Jarvis answers personal questions without AI: Claude usage, catch me up, email from a name, latest from a name. Say 'ask AI' to open Ask AI, or 'ask AI' plus your question to send it.
+
 ## 1.0.436 — 2026-12-18
 
 - Dogi fonts have more space between lines. Command menus show every row. Number keys and the ring now pick choices in the Jarvis popup.
