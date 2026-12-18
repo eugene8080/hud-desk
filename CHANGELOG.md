@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.429 — 2026-12-18
+
+- 'Act as if there is no PC bridge' now switches each module to its no-PC provider (Chesly, Twelve Data/FMP, OpenRouter) and restores your previous sources when you turn it off.
+
 ## 1.0.428 — 2026-12-18
 
 - Messaging has a Search row at the top: type with Ctrl+F on a keyboard, or tap and hold to say a name. Similar names show as a numbered list to pick from, and you can spell a name out.

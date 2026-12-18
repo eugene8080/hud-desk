@@ -12,6 +12,15 @@ export const RECENT_CHANGELOG_COUNT = 10;
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "1.0.429",
+    "date": "2026-12-18",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "'Act as if there is no PC bridge' now switches each module to its no-PC provider (Chesly, Twelve Data/FMP, OpenRouter) and restores your previous sources when you turn it off."
+    ]
+  },
+  {
     "version": "1.0.428",
     "date": "2026-12-18",
     "publicRelease": false,
