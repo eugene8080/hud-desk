@@ -9,13 +9,11 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
 ## Open work
 
 - [ ] **Coordinator handover, open items (2026-12-18 UTC).** Session ended for context size; facts in docs/worklog.md.
-  1. HUD Desk+ (com.eugene8080.huddeskplus, beta 1.0.418): PAYMENT MODEL DECIDED 2026-12-18 = option 3 "perpetual
-     fallback" (Eugene: "ok lets do option 3"): supporters pay monthly ($5/mo or $50/yr on Buy Me a Coffee) to keep getting
-     new builds and styles; when they stop they keep what they have. The 45-day build end date is CANCELLED (it enforced
-     subscription-only). Removed-tester test (second Even account re-invited 2026-12-17 16:57 UTC, status Invited) decides
-     the route: if a removed tester keeps the installed build, the beta route is option 3 as is (caveat: lost on reinstall
-     or new phone); if removal deletes it, later move premium to licence keys in the public app with an "updates until"
-     date (styles released before it stay unlocked).
+  1. HUD Desk+ (com.eugene8080.huddeskplus): PAYMENT MODEL = "pay while you support" (Eugene, 2026-12-18, after the
+     removed-tester test showed a removed tester cannot open HUD Desk+ at all the next day; option 3 "keep what you have"
+     is CANCELLED). Active membership ($5/mo or $50/yr on Buy Me a Coffee) = tester; when it ends, `npm run plus:testers`
+     removes the tester and they fall back to the free HUD Desk. Eugene: edit the BMC membership description that still
+     promises keeping what you have.
   2. Buy Me a Coffee: page live (buymeacoffee.com/quietsignal.apps, Stripe payouts connected 2026-12-18, Individual, HK;
      tier "HUD Desk+ Supporter" $5/mo $50/yr being created; welcome note asks for the Even account email). Page URL -> BMC_URL (app/src/support-links.ts), BMC API token in Windows Credential
      Manager for `npm run plus:testers` (dry run first). He forwards quietsignal mail to his personal Gmail himself.
