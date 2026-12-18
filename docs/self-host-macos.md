@@ -52,7 +52,7 @@ covers Android's share sheet and the desktop Chrome extension in `extension/`.
    to open **Settings**.
 3. Paste the `eho3` pairing code into **Pairing code** and save. If the Mac and
    phone do not share a clipboard, transfer the code privately. It grants
-   access to the bridge. Run `npm run pair` in the checkout to get it again.
+   access to the bridge. To get it again, open Terminal, `cd` to the checkout (the `hud-desk` folder) and run `npm run pair`.
 4. Check that HUD Desk shows a connected bridge.
 
 ## Update the bridge

@@ -215,6 +215,8 @@ function Invoke-WindowsSetup([switch]$Voice, [switch]$DryRun) {
         & $npm run pair
         if ($LASTEXITCODE -ne 0) { throw 'Could not generate the pairing code.' }
         Write-Host 'Phone: connect Tailscale using the same account, install HUD Desk from Even Hub and paste the code.'
+        # The folder is the one thing people forget; print it with the exact steps to show the code again.
+        Write-Host "To show the code again: open PowerShell (not as administrator), run cd '$repo' and then npm run pair."
     } finally {
         Pop-Location
     }

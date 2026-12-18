@@ -407,7 +407,7 @@ test('the module page and Settings follow the lab: order of the cards, the Help 
   assert.match(help, /id="diag"/);
   // Pairing help in Advanced keeps the setup-guide link.
   assert.doesNotMatch(html, /id="mirror-key-chip"/);
-  assert.match(html, /<input id="code"[^>]*>\s*<p id="pair-code-origin"[^>]*><\/p>\s*<!--[^>]*-->\s*<p id="pair-help" class="note" data-i18n="pairHelp"><\/p>/);
+  assert.match(html, /<input id="code"[^>]*>\s*<!--[^>]*-->\s*<p id="pair-code-format" class="note" data-i18n="codeFormat"><\/p>\s*<p id="pair-code-origin"[^>]*><\/p>\s*<!--[^>]*-->\s*<p id="pair-help" class="note" data-i18n="pairHelp"><\/p>/);
   for (const lang of i18n.LANGS) {
     const d = i18n.dictionaryFor(lang);
     assert.match(d.evenAgentSetup, /npm run even-agent:key -- new/, lang);

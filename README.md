@@ -36,7 +36,7 @@ Every version: [CHANGELOG.md](CHANGELOG.md) and the [changelog on the website](h
 
 ## Set up on your PC
 
-Run the one-command setup, then paste the pairing code into HUD Desk on your phone. The bridge runs on your computer and connects through your private Tailscale network; the phone needs Tailscale too. Use a phone build that supports address-carrying pairing codes (1.0.94 or later). [Windows setup](docs/self-host.md) · [macOS setup](docs/self-host-macos.md) (not yet run on a real Mac)
+Run the one-command setup, then paste the pairing code into HUD Desk on your phone. The bridge runs on your computer and connects through your private Tailscale network; the phone needs Tailscale too. Use a phone build that supports address-carrying pairing codes (1.0.94 or later). To show the code again, open PowerShell on the PC (a normal window, not as administrator), `cd` to the `hud-desk` folder that setup created (it sits inside the folder you ran the setup command from; `(Get-ScheduledTask 'HUD Desk Bridge').Actions.WorkingDirectory` prints its path), run `npm run pair` and paste the code it prints into the one Pairing code field. A valid code starts with `eho2.` or `eho3.`. If `npm run pair` prints no code, it says what is missing (Tailscale, or running setup again). See [pairing troubleshooting](docs/self-host.md#pairing-troubleshooting). [Windows setup](docs/self-host.md) · [macOS setup](docs/self-host-macos.md) (not yet run on a real Mac)
 
 Run `npm run bridge:update` in the HUD Desk folder when phone Settings shows a bridge update. [Windows update](docs/self-host.md#update-the-bridge) · [macOS update](docs/self-host-macos.md#update-the-bridge)
 
