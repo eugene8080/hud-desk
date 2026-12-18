@@ -1,4 +1,5 @@
-import { FINE_TILES, INK_MAX, Surface, fineCells, fineLayout, fineListLayout, scaleGlassPixel, type FineFont } from './fine-text';
+import { FINE_TILES, INK_MAX, Surface, fineCells, fineLayout, fineListLayout, isProportional, scaleGlassPixel, type FineFont } from './fine-text';
+import { LANGS, dictionaryFor } from './i18n';
 
 export type WakeMark = { number: number; x: number; y: number };
 
@@ -38,10 +39,24 @@ export type PixelTextWakeSlot = {
 // Fixed steady Jarvis slot in the bottom status bar of pixel-font text pages.
 // Depends only on the font's grid (never on left status text, spinner, model, or page counter),
 // so Jarvis never shifts horizontally when Coding's working/thinking text or page counter changes.
+// A proportional font counts in pixels (unit 1), so the 17-cell constant would be a 17 px slot and clip 'Jarvis
+// standby' to 'J…' (Eugene's screenshot, 2026-12-18, Blex and every larger font). Their slot is the widest short
+// standby label of any language, measured in that font.
+const proportionalSlotCells = new Map<FineFont, number>();
+export function standbySlotCells(font: FineFont): number {
+  if (!isProportional(font)) return WAKE_STANDBY_SLOT_CELLS;
+  let cells = proportionalSlotCells.get(font);
+  if (cells === undefined) {
+    cells = Math.max(...LANGS.map(lang => fineCells(dictionaryFor(lang).wakeStandbyShort, font)));
+    proportionalSlotCells.set(font, cells);
+  }
+  return cells;
+}
+
 export function pixelTextWakeSlot(font: FineFont): PixelTextWakeSlot {
   const { line, columns, textX, textWidth, statusY } = fineLayout(font);
   const unit = Math.round(textWidth / columns);
-  const jarvisCells = WAKE_STANDBY_SLOT_CELLS;
+  const jarvisCells = standbySlotCells(font);
   const padCells = Math.max(1, Math.ceil(4 / unit));
   const gapCells = Math.max(1, Math.ceil(6 / unit));
   const slotCells = jarvisCells + 2 * padCells;

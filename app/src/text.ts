@@ -300,3 +300,22 @@ export function readerPages(text: string, measure: (text: string) => number, wid
     firstLine: group[0].lineIndex, lastLine: group[group.length - 1].lineIndex,
     ...(!fromEnd && rowsPerPage > 1 && group[0].continuation && { continuation: group[0].continuation }) }));
 }
+
+// Inline Markdown as plain text for the glasses (ui-guards, 2026-12-18): an agent's reply shows `**1.0.436**` and
+// backticked names with their markers on a screen that cannot style text. The markers go and the words stay:
+// **bold**, __bold__, *italic*, _italic_, ~~strike~~ and `code`. The line count never changes (a fence line keeps its
+// '/ ' or '> ' turn prefix and loses the fence; the text inside a fence is left exactly as it is), so page numbers,
+// find marks and voice-note line indexes still hold. snake_case, '2 * 3', a '* ' list bullet and a lone asterisk stay.
+export function plainMarkdown(text: string): string {
+  let fenced = false;
+  return text.split('\n').map(line => {
+    if (/^(?:[/>] )?\s*(?:```|~~~)/.test(line)) { fenced = !fenced; return line.replace(/^((?:[/>] )?\s*)(?:```|~~~).*$/, '$1'); }
+    if (fenced) return line;
+    // Code spans first: what is inside is literal, so its asterisks and underscores must survive the emphasis rules.
+    const spans: string[] = [];
+    let out = line.replace(/`([^`\n]+)`/g, (_, code: string) => `\u0001${spans.push(code) - 1}\u0002`);
+    out = out.replace(/\*\*([^*\n]+?)\*\*/g, '$1').replace(/(^|[^\w])__([^_\n]+?)__(?!\w)/g, '$1$2').replace(/~~([^~\n]+?)~~/g, '$1');
+    out = out.replace(/(^|[^\w*])\*([^*\s][^*\n]*?)\*(?![\w*])/g, '$1$2').replace(/(^|[^\w])_([^_\s][^_\n]*?)_(?!\w)/g, '$1$2');
+    return out.replace(/\u0001(\d+)\u0002/g, (_, i: string) => spans[Number(i)]);
+  }).join('\n');
+}

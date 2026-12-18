@@ -22,13 +22,13 @@ import * as chatArticle from '../app/src/chat-article.mjs';
 import * as textMatch from '../app/src/text-match.mjs';
 // Chat foreign-language detection (2026-12-11): shared between chat.ts and bridge/beeper.mjs.
 import * as chatLang from '../app/src/chat-lang.mjs';
+import { registerGuards } from './ui-guards.mjs';
 
 // The real dictionary, shared by every module below (one language state).
 // i18nSandbox: the dictionary's global object; a test sets i18nSandbox.navigator for the phone's language.
 const { exports: i18nExports, sandbox: i18nSandbox } = loadI18n();
 const guardError = appLoader({ stubs: { i18n: i18nExports } })('guard-error');
 const codingBoardExports = appLoader({ stubs: { i18n: i18nExports } })('coding-board');
-const wakeTargets = appLoader()('wake-targets');
 const jarvisDisplay = appLoader()('jarvis-display');
 const FINE_TILES_FOR_TEST = appLoader()('fine-text').FINE_TILES;
 const voiceCommandsExports = appLoader({ stubs: { i18n: i18nExports } })('voice-commands');
@@ -86,7 +86,11 @@ vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/fonts/gly
 const propExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/fonts/proportional.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: propExports });
 const fineExports = {};
-vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/fine-text.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: fineExports, require: name => ({ './i18n': i18nExports, './text': textExports, './fonts/glyphs': glyphExports, './fonts/proportional': propExports })[name], Uint8ClampedArray });
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/fine-text.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: fineExports, require: name => ({ './i18n': i18nExports, './text': textExports, './fonts/glyphs': glyphExports, './fonts/proportional': propExports })[name], Uint8ClampedArray,
+  // The fallback glyph path draws on a canvas (a phone font). A blank stub keeps a font that lacks a character from throwing in the VM (ui guards, 2026-12-18); the glyph is not rendered here.
+  document: { createElement: () => ({ getContext: () => ({ fillRect() {}, fillText() {}, getImageData: () => ({ data: new Uint8ClampedArray(576 * 288 * 4) }) }) }) } });
+// wake-targets draws with the SAME fine-text instance as main.ts (not a second copy), so the ui guards can watch every glyph run.
+const wakeTargets = appLoader({ stubs: { 'fine-text': fineExports } })('wake-targets');
 const renderFineText = (text, ...args) => fineExports.renderFineScreen({ text, userTurns: [] }, ...args);
 // The HUD home (2026-12-11): the real app/src/hud-home modules, drawing with the same font tables.
 const hudModules = hudHomeModules({ fine: fineExports, glyphs: glyphExports, prop: propExports });
@@ -240,6 +244,9 @@ const phoneIntl = zone => Object.create(Intl, { DateTimeFormat: { value: functio
 
 // Exercise the real controller with a simulated Even bridge: no agent input,
 // microphone access, network, or hardware claims.
+// main.ts is 16k lines: transpile it once per run, not once per harness (the ui guards build hundreds of harnesses).
+let mainTranspiled;
+const mainSource = () => (mainTranspiled ??= ts.transpileModule(readFileSync(new URL('../app/src/main.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText);
 async function harness(count = 2, voice = false, mode = 'tap', savedView = '', startupResult = 0, rejectAlignedMenu = false, savedWorkspaces = '', savedUsage = '', savedOpen = '', options = {}) {
   const activeHudModules = options.hudModules ?? hudModules;
   const elements = new Map(Object.entries(options.elements ?? {}));
@@ -527,7 +534,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
       setReaderMirror: mirror => { phoneState.mirror = mirror; },
       page: () => phoneState.page, commitSwipeDelete() {}, swipeDeleteHides: (list, id) => pendingDeletes.has(list + ':' + id) }; } },
   };
-  const source = ts.transpileModule(readFileSync(new URL('../app/src/main.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
+  const source = mainSource();
   vm.runInNewContext(source, {
     exports: {}, require: name => imports[name], document: pageDocument, Event, performance, Date: options.Date ?? Date,
     __APP_VERSION__: '1.0.12',
@@ -7967,6 +7974,7 @@ test('Jarvis text-page home keeps a constant x position across status texts of d
   const assertNoOverlapNative = (h, label) => {
     const voice = container(h, 'voice');
     const hint = container(h, 'hint');
+    if (process.env.GUARD_TRACE) console.log('VOICE', JSON.stringify(voice.content), voice.xPosition, nativeWidth(voice.content));
     const jx = jarvisX(h);
     assert.ok(voice.xPosition + nativeWidth(voice.content) <= 216, `${label}: left status must clip before fixed Jarvis slot (x216), got ${voice.xPosition + nativeWidth(voice.content)}`);
     const hintTrim = hint.content.trim();
@@ -7990,7 +7998,7 @@ test('Jarvis text-page home keeps a constant x position across status texts of d
     const x = assertNoOverlapNative(hNative, label);
     assert.equal(x, baseX, `${label}: Native Jarvis x position must stay constant`);
     if (label === 'native-long-model-working') {
-      assert.match(container(hNative, 'voice').content, /…$/, 'long status/model text is clipped with ellipsis beside Jarvis');
+      assert.match(container(hNative, 'voice').content, /^\s+Processing/, 'a model name too long for the room beside Jarvis is dropped; the state word stays whole (ui-guards, 2026-12-18)');
     }
   }
   await hNative.scroll('down');
@@ -17790,3 +17798,7 @@ test('Dogi and Dogi Pixel measure: capitals 7 px, x-height 6 px, one-pixel stems
   }
   assert.equal(rowsOf(propExports.DOGI_8, 0x49).adv, 8);
 });
+
+// The permanent UI guards (docs/ui-guards.md): registry-driven checks over every screen, menu and popup.
+registerGuards({ test, assert, harness, moduleHarness, container, wakePaging, settle, shownTiles, fineExports, wakeTargets, mirrorExports, i18nExports, textExports, listExports,
+  fixtures: { mailFixture, chatFixture, fakeAi, chatRecord, readerFixture, demoMarketsSource, marketModules, aiCaps } });
