@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.423 — 2026-12-18
+
+- Messaging with Chesly: code HUDDESK gives 20% off a Chesly API plan for the first year, plus clearer privacy facts.
+
 ## 1.0.422 — 2026-12-17
 
 - Markets on the glasses credits FMP when FMP supplies the data.
