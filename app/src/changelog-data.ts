@@ -12,6 +12,15 @@ export const RECENT_CHANGELOG_COUNT = 10;
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "1.0.435",
+    "date": "2026-12-18",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "New small 8-pixel fonts: Dogi and Dogi Pixel. Pony is removed (it switches to Helv 17). Ctrl+Shift+F opens the font page."
+    ]
+  },
+  {
     "version": "1.0.434",
     "date": "2026-12-18",
     "publicRelease": false,

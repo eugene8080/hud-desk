@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.435 — 2026-12-18
+
+- New small 8-pixel fonts: Dogi and Dogi Pixel. Pony is removed (it switches to Helv 17). Ctrl+Shift+F opens the font page.
+
 ## 1.0.434 — 2026-12-18
 
 - Some fonts and themes have new names: Helv, Sans Serif 20, Pony and Code Dark Modern.
