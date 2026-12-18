@@ -31,6 +31,10 @@ import type { AiEngineChoice, NewsOverview, PictureEngine, ProcessingModel } fro
 import { calendarError, eventReviewLines, pendingEvent } from './ai-calendar';
 import { applyPage, extraDimmingLabel, getLang, LANG_AUTO, LANG_NAMES, parseLangPref, resolveLang, setLang, t as tr, type Key, type Lang, type LangPref } from './i18n';
 import { funnelTranscript } from './voice-funnel';
+import { ASK_AI_PHRASES, matchAskAi, type AskAiCommand } from './jarvis-ask-ai';
+import { answerHead, answerPages, catchUpAnswer, CATCH_UP_ITEMS, choiceAnswer, displayName, latestAnswer, layoutAnswer, mailFromAnswer,
+  JARVIS_ANSWER_PHRASES, MAIL_FROM_ITEMS, matchJarvisAnswer, matchName, sendersOf, usageAnswer, type AnswerLine, type AnswerOpen, type AnswerView,
+  type CatchUpChats, type CatchUpMail, type JarvisAnswer } from './jarvis-answers';
 import { createMishearingTracker } from './voice-mishearings';
 import { buildPowerLevelTimeline, createWakeWord, parseWakeFollowUp, parseWakeWait, pickWakeAck, POWER_LEVEL_HOLD_MS, POWER_LEVEL_MAX, POWER_LEVEL_OVERLOAD, randomPowerLevel, wakeCommandLabel, wakeNumberCorrection, wakeVocabulary, WAKE_COMMAND_PHRASES, WAKE_NUMBER_PHRASES, type WakeCommand, type WakePhase, wakeTimingLine } from './wake-word';
 import { createPowerLevelSound } from './power-level-sound';
@@ -96,7 +100,7 @@ import { decideSearch, filterSpelled, filterTyped, parseChoiceNumber, parseSpell
 import { fitFindLabel, findStep, isHit, rowText, type FindPage, type FindResult, type FindRow } from './list-find';
 import { MAX_QUERY_CHARS, markMatches, matchesWords, matchRanges, queryWords } from './text-match.mjs';
 import { Mail, mailColumns, imageNumbers, MAIL_ACCOUNTS_KEY, MAIL_LABELS_KEY, type MailApi, type ReaderContent, type ReaderLink, type ReaderPdf, type ReaderSource } from './mail';
-import { Chat, ChatReader, CHAT_NETWORKS_KEY, CHAT_TRANSCRIBE_CAP, CHAT_TRANSLATE_KEY, chatActionBarText, chatActionWord, chatColumns, chatErrorReason, chatInlineChoiceFits, chatNeedsMarkRead, chatTapHint, parseChatTranslate, parseChatTranslateTargets, withSelfTitles, type ChatApi, type ChatMessageSpan, type ChatPageAction, type ChatTranslateChoice } from './chat';
+import { Chat, ChatReader, chatTime, CHAT_NETWORKS_KEY, CHAT_TRANSCRIBE_CAP, CHAT_TRANSLATE_KEY, chatActionBarText, chatActionWord, chatColumns, chatErrorReason, chatInlineChoiceFits, chatNeedsMarkRead, chatTapHint, parseChatTranslate, parseChatTranslateTargets, withSelfTitles, type ChatApi, type ChatMessageSpan, type ChatPageAction, type ChatTranslateChoice } from './chat';
 import { CHAT_SORTS, CHAT_SORT_KEY, CODING_SORTS, CODING_SORT_KEY, chatSortOffered, codingOrder, codingSortOffered, nextSort, parseCodingSort, sortMenuLabel, sortToggleRow, type ChatSort, type CodingSort } from './sort';
 import { composeText, CURSOR, CURSOR_MARK, emptyFields, hasRecipient, MAIL_FIELDS, MAIL_SIGNATURE_KEY, newSendId, sendError, withSignature, type ComposeField, type ComposeFields, type MailMode } from './compose';
 import { applyDraftEdit, draftEdit } from './draft-keys';
@@ -201,7 +205,9 @@ type Screen = (
       // The module strip (2026-12-10): while set, row 0 shows every offered module with this one bracketed under the
       // strip's cursor, and swipes move along it (openStrip). Kept on the screen object, so a repaint of the same page
       // keeps it and any other page closes it (show clears it on a list that was not on screen).
-      strip?: GlassModule; readerTabChoice?: ReaderTab; chatSearchChoice?: 'search' | 'clear'; pageJump?: ListPageJump; stepBoardLane?: (step: -1 | 1) => Promise<boolean>; holdBoardRow?: (row: number) => void }
+      strip?: GlassModule; readerTabChoice?: ReaderTab; chatSearchChoice?: 'search' | 'clear'; pageJump?: ListPageJump; stepBoardLane?: (step: -1 | 1) => Promise<boolean>; holdBoardRow?: (row: number) => void;
+      // A Hey Jarvis answer page (2026-12-18, jarvis-answers.ts): the number keys 1-9 open the nth item or choice.
+      numberPick?: (n: number) => unknown }
   | { kind: 'text'; title: string; text: string; shownText?: string; openAtPosition?: number; usagePage?: UsagePage; conversationText?: string; choiceMenu?: ChoiceMenu | null; tail?: boolean; offset?: number; pageText?: string; pages?: ReaderPage[]; pageTarget?: number; pageWriting?: boolean; reading?: boolean; refreshing?: boolean; responsePage?: number; openAtResponse?: boolean; openingOffset?: number; voiceLines?: { id: string; line: number }[]; messageLines?: ChatMessageSpan[]; chatChoice?: number; aiAnswerIndex?: number; aiModelLabel?: string; aiSources?: AiContextSource[]; aiDraftSaved?: boolean; model?: string; voice?: boolean; voiceHint?: string; voiceTail?: boolean; activityLabel?: string; activityState?: string; reportedSeconds?: number | null; statusFrame?: number; statusStartedAt?: number; savedHistory?: boolean; reader?: ReaderSource & { coding?: Thread }; fine?: FineFont; pagesFine?: FineFont; tiles?: number[][]; fineLabel?: string; fineQueued?: boolean; comparison?: Comparison; compareSelected?: number; listFonts?: boolean; imageView?: ImageView; keysPage?: boolean; keysVoice?: boolean; sharePage?: SharePage; tickerView?: TickerScreen; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; menuFallback?: 'short' | 'none'; onClick?: () => void; onBack?: () => void;
       codingReplyPending?: boolean;
       // Find marks (2026-12-02): the query's words while Find is on in this reader; pagesMarks: the words the pages were cut with.
@@ -4501,7 +4507,15 @@ async function hudCodingMessages(live = false): Promise<HudCodingMessage[]> {
   return result.items;
 }
 async function hudUsage(): Promise<Record<string, number>> {
-  return usageMeters(await api.usage() as unknown as Parameters<typeof usageMeters>[0]);
+  return usageMeters(await readUsage() as unknown as Parameters<typeof usageMeters>[0]);
+}
+// The last /api/usage read of this app session (the HUD dials, the Usage page, Hey Jarvis "usage"), kept in memory so
+// Jarvis can answer "Claude usage" from it while the PC bridge is away (jarvis-answers.ts, 2026-12-18).
+let lastUsage: { usage: Usage; at: number } | null = null;
+async function readUsage(): Promise<Usage> {
+  const usage = await api.usage();
+  if (usage && typeof usage === 'object') lastUsage = { usage, at: Date.now() };
+  return usage;
 }
 // Unread Email: the Email module's own filter (its first page's unread count).
 async function hudMailUnread(): Promise<number | null> {
@@ -13197,7 +13211,7 @@ function wakeIntentScreen(prompt: NonNullable<typeof wakePrompt>): IntentScreen 
   }
   if (lastPage && lastPage > 1) allowed.add('page');
   const targets = prompt.targetLabels;
-  return { module: hud ? 'hud' : prompt.module, page, commands: allowed, targets, lastPage };
+  return { module: hud ? 'hud' : prompt.module, page, commands: allowed, targets, lastPage, answers: true };
 }
 
 function clearWakeChoice(choice: WakeChoice) {
@@ -13299,6 +13313,15 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
   if (!command && !failed && !heard.trim() && !inFollowUp) {
     await closeWakePrompt(prompt);
     return false;
+  }
+  // The personal answers (jarvis-answers.ts, Eugene 2026-12-18): fixed phrases after the navigation grammar missed, before
+  // the number correction, the funnel and Understanding. No model sees these words.
+  // "ask AI" / "ask AI <words>" (jarvis-ask-ai.ts): the exact prefix only, never Understanding's guess.
+  if (!command && !failed && !resolved) {
+    const ask = matchAskAi(heard);
+    const answer = ask ? undefined : matchJarvisAnswer(heard);
+    if (ask) command = { askAi: ask };
+    else if (answer) command = { answer };
   }
   if (!command && !failed) {
     const target = wakeNumberCorrection(heard, prompt.targets.length);
@@ -13510,6 +13533,8 @@ async function dispatchWakeCommand(command: Exclude<WakeCommand, 'powerLevel' | 
       return true;
     }
     if ('page' in command) return jumpWakePage(s, command.page, active);
+    if ('answer' in command) return runJarvisAnswer(command.answer, s, active);
+    if ('askAi' in command) return runAskAiByVoice(command.askAi, s);
     if (s.kind !== 'text' || !(s.reader instanceof DocReader) || !s.reader.real || !s.reader.structure) return false;
     const offset = goToOffset(String(command.percent), s.text.length, []);
     if (offset === null) return false;
@@ -13574,6 +13599,263 @@ async function dispatchWakeCommand(command: Exclude<WakeCommand, 'powerLevel' | 
       else await finishModuleSwitch(s, selectModule(command));
       return changed();
   }
+}
+
+// ---- Hey Jarvis personal answers (Eugene, 2026-12-18: "Yes add", NO AI and NO tokens; app/src/jarvis-answers.ts) ----
+// Each answer reads data the app already reads (the usage dials' /api/usage, the Messaging and Email modules, the email
+// search) and shows fixed-wording rows on a Jarvis answer page: row 0 'JARVIS · <answer>', the rows in the list font,
+// swipe pages, a tap (or the number key, or "number N" while Jarvis listens) opens the chat or email, double tap returns
+// to the page Jarvis was called from. Nothing is sent to a model; reading a chat here does not mark it read.
+const JARVIS_ANSWER_READ_MS = 10_000;
+const jarvisRead = <T,>(work: Promise<T>, what: string) => wakeDeadline(work, JARVIS_ANSWER_READ_MS, `${what} timed out`);
+
+async function runJarvisAnswer(answer: JarvisAnswer, owner: Screen, active: () => boolean): Promise<boolean> {
+  // The popup says Jarvis is reading while the data comes in (a list read can take a second or two).
+  void showWakeCaption({ phase: 'understanding', state: tr('jarvisLooking') });
+  let view: AnswerView;
+  try { view = await jarvisAnswerView(answer, owner); }
+  catch (error) {
+    diag(`Hey Jarvis answer ${answer.kind}: ${(error as Error).message}`, true, 'wake-word');
+    return false;
+  }
+  if (!active() || current !== owner) return false;
+  await showJarvisAnswer(owner, view);
+  return current !== owner;
+}
+
+function jarvisAnswerView(answer: JarvisAnswer, owner: Screen): Promise<AnswerView> {
+  switch (answer.kind) {
+    case 'usage': return jarvisUsageView(answer);
+    case 'catchUp': return jarvisCatchUpView();
+    case 'mailFrom': return jarvisMailFromView(answer, owner);
+    case 'latestFrom': return jarvisLatestView(answer, owner);
+  }
+}
+
+// Usage: a fresh read through the PC bridge; without the bridge (or when the read fails) the last read of this app
+// session, marked 'Saved <time> · PC not connected'; with neither, 'Usage needs the PC bridge'.
+async function jarvisUsageView(answer: Extract<JarvisAnswer, { kind: 'usage' }>): Promise<AnswerView> {
+  let usage: Usage | undefined;
+  let saved: string | undefined;
+  if (hudBridgeUp || demoConnection) {
+    try { usage = await jarvisRead(readUsage(), 'Usage'); }
+    catch (error) { diag(`Hey Jarvis usage: ${(error as Error).message}`); }
+  }
+  if (!usage && lastUsage) { usage = lastUsage.usage; saved = chatTime(lastUsage.at); }
+  return usageAnswer(answer, usage, limit => formatReset(limit, usageResetMode), saved);
+}
+
+// The newest message's text of an unread chat for its catch-up row (the HUD's own read and cache, hudMessages).
+async function jarvisChatPreview(item: ChatItem): Promise<string> {
+  if (item.last) return item.last;
+  const kept = hudMessageCache.get(item.id);
+  if (kept && kept.date === item.date) return kept.message.text;
+  const conversation = await activeChatApi().messages(item.id).catch(() => null);
+  const last = conversation?.messages.filter(message => !message.own).at(-1);
+  return last ? last.text || last.voice?.transcript || (last.media ? `[${last.media.toLowerCase()}]` : '') : '';
+}
+
+async function jarvisUnreadChats(): Promise<CatchUpChats> {
+  if (!chat || !modules.includes('chat')) return 'off';
+  try {
+    const page = await jarvisRead(chat.list(0, 15, true), 'Messaging');
+    const unread = page.items.filter(item => item.unread).sort((a, b) => b.date - a.date).slice(0, CATCH_UP_ITEMS);
+    const items = await Promise.all(unread.map(async item => ({ chat: item, preview: await jarvisChatPreview(item), time: chatTime(item.date) })));
+    return { unread: Math.max(page.unread ?? 0, unread.length), items };
+  } catch (error) {
+    diag(`Hey Jarvis catch up, Messaging: ${(error as Error).message}`);
+    return 'failed';
+  }
+}
+
+async function jarvisUnreadMail(): Promise<CatchUpMail> {
+  if (!mail || !modules.includes('email')) return 'off';
+  try {
+    const page = await jarvisRead(mail.list(0, 9), 'Email');
+    const items = page.items.filter(thread => thread.unread).sort((a, b) => b.date - a.date).slice(0, CATCH_UP_ITEMS)
+      .map(thread => ({ thread, time: chatTime(thread.date) }));
+    // Chesly: the unread thread count of its own read (a list page counts only the threads on it; 2026-12-18 fix).
+    const count = cheslyMailActive() ? await chesly.hud.mailUnread().catch(() => null) : page.unread;
+    return { unread: Math.max(typeof count === 'number' ? count : 0, items.length), items };
+  } catch (error) {
+    diag(`Hey Jarvis catch up, Email: ${(error as Error).message}`);
+    return 'failed';
+  }
+}
+
+async function jarvisCatchUpView(): Promise<AnswerView> {
+  const [chats, mails] = await Promise.all([jarvisUnreadChats(), jarvisUnreadMail()]);
+  return catchUpAnswer(chats, mails);
+}
+
+// Email from <name>: the senders of the newest Inbox threads (two pages) and of an email search for the spoken name,
+// matched by name like the Messaging search (sound-alike names, spelled letters); several close senders make a numbered
+// choice. The answer is the sender's newest threads, at most MAIL_FROM_ITEMS.
+async function jarvisMailFromView(answer: Extract<JarvisAnswer, { kind: 'mailFrom' }>, owner: Screen): Promise<AnswerView> {
+  const shown = displayName(answer.name);
+  if (!mail || !modules.includes('email')) return { title: tr('jarvisMailFromTitle', shown), rows: [{ text: tr('jarvisMailOff') }] };
+  // The email search (Ctrl+F's). A source without one (an older bridge) leaves the Inbox senders only.
+  const searchMail = cheslyMailActive() ? chesly.mail.search : api.search?.mail;
+  const search = async (q: string): Promise<MailThread[]> => {
+    if (!searchMail) return [];
+    try { return (await jarvisRead(searchMail(mail.currentMailbox(), q, 0, 20), 'Email search')).items; }
+    catch (error) { diag(`Hey Jarvis email from: ${(error as Error).message}`); return []; }
+  };
+  const recent = async () => {
+    const first = await jarvisRead(mail.list(0, 9), 'Email');
+    return first.hasMore ? [...first.items, ...(await jarvisRead(mail.list(1, 9), 'Email')).items] : first.items;
+  };
+  const [hits, inbox] = await Promise.all([search(answer.name), recent().catch(() => [] as MailThread[])]);
+  const outcome = matchName(answer.name, answer.spelled, sendersOf([...hits, ...inbox]), sender => sender.name);
+  if (outcome.kind === 'none') return mailFromAnswer(shown, []);
+  const senderView = async (sender: ReturnType<typeof sendersOf>[number]) => {
+    // A sender found under another spelling ("Veronica" heard, "Veronika" in the Inbox): search the sender's own name too.
+    const more = sender.name.toLowerCase() === answer.name.toLowerCase() ? [] : await search(sender.name);
+    const own = sendersOf([...sender.threads, ...more]).find(other => other.key === sender.key)?.threads ?? sender.threads;
+    return mailFromAnswer(sender.name, own.slice(0, MAIL_FROM_ITEMS).map(thread => ({ thread, time: chatTime(thread.date) })));
+  };
+  if (outcome.kind === 'one') return senderView(outcome.item);
+  return choiceAnswer(tr('jarvisMailFromTitle', shown), outcome.choices, outcome.extra, sender => sender.name,
+    async sender => showJarvisAnswer(owner, await senderView(sender)));
+}
+
+// Latest from <name>: the chat the name means in the Messaging list (the search pool: 400 chats, 30 s), then its newest
+// message, who and when. Reading the messages does not mark the chat read; opening it from the answer does.
+async function jarvisLatestView(answer: Extract<JarvisAnswer, { kind: 'latestFrom' }>, owner: Screen): Promise<AnswerView> {
+  const shown = displayName(answer.name);
+  if (!chat || !modules.includes('chat')) return { title: tr('jarvisLatestTitle', shown), rows: [{ text: tr('jarvisChatsOff') }] };
+  const pool = await jarvisRead(loadChatPool(), 'Messaging');
+  const outcome = matchName(answer.name, answer.spelled, pool.chats, item => item.title);
+  if (outcome.kind === 'none') return { title: tr('jarvisLatestTitle', shown), rows: [{ text: tr('chatSearchNone', shown) }] };
+  const latest = async (item: ChatItem) => {
+    const conversation = await jarvisRead(activeChatApi().messages(item.id), 'Messaging');
+    return latestAnswer(item, conversation.messages, date => chatTime(date));
+  };
+  if (outcome.kind === 'one') return latest(outcome.item);
+  return choiceAnswer(tr('jarvisLatestTitle', shown), outcome.choices, outcome.extra, item => item.title,
+    async item => showJarvisAnswer(owner, await latest(item)));
+}
+
+// The width an answer row's text may use, and its measure, in the list font (native text: the body's title width and
+// its 60-byte cut, session-list.ts menuTitle; a pixel font: the module rows' title column).
+function jarvisAnswerMetrics() {
+  if (listText !== 'native') {
+    const L = fineListLayout(listText);
+    const measure = fineMeasure(listText);
+    // Row 0 left of the Jarvis standby slot while Hey Jarvis is on (wakePixelButton), else the whole row.
+    return { maxPx: L.right - L.titleX, measure, gap: L.space * 2, headPx: wakeHomeOn() ? 162 - L.titleX : L.right - L.titleX };
+  }
+  const bytes = (text: string) => new TextEncoder().encode(text).length;
+  const measure = (text: string) => bytes(text) > 56 ? Number.POSITIVE_INFINITY : glassWidth(` ${text}`);
+  return { maxPx: MENU_LEFT.width - 4, measure, gap: 8,
+    headPx: wakeHomeOn() ? WAKE_LIST_HOME.xPosition - MENU_HEAD.xPosition - 6 : MENU_HEAD.width - 6 };
+}
+
+// The answer page. page: the page to show (swipes turn pages, as on every list).
+async function showJarvisAnswer(owner: Screen, view: AnswerView, page = 0): Promise<void> {
+  const { maxPx, measure, gap, headPx } = jarvisAnswerMetrics();
+  // Row 0 is 'JARVIS · <title>' where it fits (beside the Jarvis standby slot it often does not: "Latest from Veronika
+  // Kern"); otherwise row 0 says JARVIS and the title is the first row, so the name is never cut.
+  const full = answerHead(view.title, Number.POSITIVE_INFINITY, measure);
+  const headFits = measure(full) <= headPx;
+  const lines = layoutAnswer(headFits ? view : { ...view, rows: [{ text: view.title, heading: true }, ...view.rows] }, maxPx, measure, gap);
+  const pages = answerPages(lines, Math.max(2, listRows() - 1));
+  const at = Math.max(0, Math.min(page, pages.length - 1));
+  const shown: AnswerLine[] = pages[at];
+  const head = headFits ? full : 'JARVIS';
+  const columns: SessionColumns[] = shown.map(line => ({ marker: line.marker ?? '', title: line.text, right: line.right, preserveSuffix: false }));
+  const headings = [0, ...shown.flatMap((line, i) => line.heading ? [i + 1] : [])];
+  const first = shown.findIndex(line => !line.heading);
+  // The items a number picks: each row's open target once, in the answer's order (a choice's number is its own).
+  const opens: AnswerOpen[] = [];
+  for (const line of lines) if (line.open && !opens.includes(line.open)) opens.push(line.open);
+  const open = (target: AnswerOpen | undefined) => target ? openJarvisAnswerItem(owner, view, at, target) : undefined;
+  const screen: SessionMenuScreen = { kind: 'list', title: ' ', pickHead: head, items: [head, ...columns.map(compactRow)], columns, headings,
+    selected: first < 0 ? -1 : first + 1, paintedSelection: first < 0 ? -1 : first + 1,
+    count: pages.length > 1 ? `${at + 1}/${pages.length}` : '',
+    onBack: () => { void leaveJarvisAnswer(owner); },
+    onPick: i => { void open(shown[i - 1]?.open); },
+    numberPick: n => open(opens[n - 1]),
+    onPreviousPage: at > 0 ? () => showJarvisAnswer(owner, view, at - 1) : undefined,
+    onNextPage: at + 1 < pages.length ? () => showJarvisAnswer(owner, view, at + 1) : undefined };
+  await show(screen);
+}
+
+// Back from an answer: the page Jarvis was called from (the HUD restarts its feed).
+async function leaveJarvisAnswer(owner: Screen) {
+  if (owner.kind === 'text' && owner.hud) { await showHud(); return; }
+  await show(owner, false, true);
+}
+
+function openJarvisAnswerItem(owner: Screen, view: AnswerView, page: number, target: AnswerOpen): unknown {
+  const back = () => { void showJarvisAnswer(owner, view, page); };
+  if ('chat' in target) return openChat(target.chat, back);
+  if ('mail' in target) return openMail(target.mail, back);
+  if ('usage' in target) {
+    // The Usage page reads the bridge; without it the answer already shows what the app has.
+    if (!hudBridgeUp && !demoConnection) return;
+    enterPage('usage', back);
+    return usage();
+  }
+  return target.run();
+}
+
+// ---- "Hey Jarvis, ask AI" (Eugene approved 2026-12-18; app/src/jarvis-ask-ai.ts) ----
+// Ask AI is offered where the long-press menu offers it: a chat, email or Reader document page (aiSource), with the AI
+// Chat module on and the PC bridge reachable or the phone's own AI set up. Anywhere else Jarvis says so.
+// Uses the reader's existing Ask AI path (askAi, startDefaultAiChat): the ask-ai worker's openAskAi({ context, prompt })
+// was not on main when this was written (2026-12-18).
+const ASK_AI_CANCEL_MS = 3000;
+function askAiOffered(s: Screen): s is TextScreen {
+  return s.kind === 'text' && !!aiSource(s) && modules.includes('ai') && (!bridgeAway || phoneAiAvailable());
+}
+
+async function runAskAiByVoice(ask: AskAiCommand, s: Screen): Promise<boolean | string> {
+  if (!askAiOffered(s)) return tr('wakeAskAiUnavailable');
+  // "ask AI": the screen's Ask AI as the long-press menu opens it (a new chat, or New and Continue).
+  if (!ask.prompt) {
+    await askAi(s);
+    return current !== s;
+  }
+  await confirmAskAiPrompt(s, ask.prompt);
+  return current !== s;
+}
+
+// "ask AI <words>": the prompt on a Jarvis page for ASK_AI_CANCEL_MS, then sent in a new Ask AI chat about this screen.
+// Decision (2026-12-18): a cancel window rather than a confirm tap, as the coordinator's brief offered; the words were
+// said on purpose after a fixed prefix, so the common case needs no second step. Send now skips the wait; Cancel, a
+// double tap or "Hey Jarvis, cancel" stop it and return to the page. Leaving the page in any other way stops it too.
+async function confirmAskAiPrompt(owner: TextScreen, prompt: string) {
+  const source = aiSource(owner);
+  if (!source) return;
+  const reply = replyTarget;
+  const back = () => { selectThread(null); setReplyTarget(reply); void show(owner); };
+  let settled = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const send = async () => {
+    if (settled) return;
+    settled = true;
+    clearTimeout(timer);
+    if (phoneAiAvailable()) {
+      const copy = source.item.kind === 'reader' ? await (await openOffline())?.getDoc(source.item.id) : null;
+      source.phoneText = copy?.text || owner.conversationText || owner.text;
+    }
+    await startDefaultAiChat(back, source, back, prompt);
+  };
+  const cancel = () => {
+    if (settled) return;
+    settled = true;
+    clearTimeout(timer);
+    void show(owner, false, true);
+  };
+  await showJarvisAnswer(owner, { title: tr('jarvisAskAiTitle'), rows: [
+    { text: `“${prompt}”`, heading: true, maxLines: 6 },
+    { text: tr('jarvisAskAiSending', ASK_AI_CANCEL_MS / 1000), heading: true },
+    { text: tr('jarvisAskAiSendNow'), open: { run: send } },
+    { text: tr('jarvisAskAiCancel'), open: { run: cancel } },
+  ] });
+  const page = current;
+  timer = setTimeout(() => { if (current === page) void send().catch(error => diag((error as Error).message)); else settled = true; }, ASK_AI_CANCEL_MS);
 }
 
 function resetGlassHold() {
@@ -13853,7 +14135,7 @@ function usagePage(u: Usage, mode: ResetMode): UsagePage {
 function usage() {
   const leave = () => { void leavePage('usage', home); };
   return guard(tr('usageTitle'), async () => {
-    const u = await api.usage();
+    const u = await readUsage();
     let writing = false;
     const screen: Extract<Screen, { kind: 'text' }> = { kind: 'text', title: tr('usageTitle'), text: '',
       fine: smallFont, usagePage: usagePage(u, usageResetMode), onBack: leave,
@@ -15675,7 +15957,7 @@ async function main() {
     }
   });
   const wakeCommands = $('wake-command-list');
-  if (wakeCommands) wakeCommands.textContent = [...WAKE_COMMAND_PHRASES, ...Object.values(WAKE_NUMBER_PHRASES)].join(' · ');
+  if (wakeCommands) wakeCommands.textContent = [...WAKE_COMMAND_PHRASES, ...Object.values(WAKE_NUMBER_PHRASES), ...Object.values(ASK_AI_PHRASES), ...Object.values(JARVIS_ANSWER_PHRASES)].join(' · ');
   $('battery-log-enabled')?.addEventListener('change', () => {
     const enabled = $('battery-log-enabled').checked;
     setBatteryLog(enabled);
@@ -16562,6 +16844,12 @@ async function main() {
     // Typing into the Messaging Search row (2026-12-18): it ends when the Messaging list is no longer on screen.
     if (chatSearch?.typing && !(s.kind === 'list' && s.module === 'chat' && s.chatSearch)) chatSearch.typing = false;
     if (chatSearch?.typing && chatSearchKey(ev)) { ev.preventDefault(); return; }
+    // A Jarvis answer page (2026-12-18): the number keys 1-9 pick the numbered choice or the nth item, as saying the number does.
+    if (s.kind === 'list' && s.numberPick && /^[1-9]$/.test(ev.key ?? '') && !ev.shiftKey) {
+      ev.preventDefault();
+      void Promise.resolve(s.numberPick(Number(ev.key))).catch(error => diag((error as Error).message));
+      return;
+    }
     // Esc on the Messaging list with a search active (not typed): clear it, as the Clear target does.
     if (keyName(ev) === 'Escape' && chatSearchActive() && s.kind === 'list' && s.module === 'chat' && s.chatSearch && !modulePending) {
       ev.preventDefault();

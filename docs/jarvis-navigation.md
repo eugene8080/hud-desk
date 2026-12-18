@@ -55,6 +55,9 @@ A wake followed by no speech goes back to standby with nothing shown.
 ## Recognition path
 
 1. **Exact grammar on the phone** (`app/src/wake-word.ts` WAKE_COMMANDS). Most commands end here.
+   Since 2026-12-18 the personal answers come next (usage, catch me up, email from / latest from a name; fixed phrases,
+   no AI: [voice-commands.md](voice-commands.md#personal-answers-2026-12-18)). Jarvis is navigation and personal
+   answers, with no AI.
 2. **On a miss, one Understanding request** with the fan-out shape: a Choice over the navigation commands that apply on
    this screen plus `NOT_NAVIGATION`, with scores. Run only above the existing score and margin thresholds; otherwise
    **Not a navigation command**. Providers: TypeSafe Jev (through the PC, or Jev Router on OpenRouter) or local Ollama.
