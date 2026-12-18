@@ -12,6 +12,15 @@ export const RECENT_CHANGELOG_COUNT = 10;
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "1.0.439",
+    "date": "2026-12-18",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "Fixes: the Jarvis status no longer cuts off in larger fonts, Coding status lines shorten cleanly, number keys pick Claude's questions, and Coding replies no longer show Markdown symbols."
+    ]
+  },
+  {
     "version": "1.0.438",
     "date": "2026-12-18",
     "publicRelease": false,

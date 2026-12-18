@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.439 — 2026-12-18
+
+- Fixes: the Jarvis status no longer cuts off in larger fonts, Coding status lines shorten cleanly, number keys pick Claude's questions, and Coding replies no longer show Markdown symbols.
+
 ## 1.0.438 — 2026-12-18
 
 - Usage now includes Cursor and Gemini (Antigravity), on the Coding Usage page and in Hey Jarvis.
