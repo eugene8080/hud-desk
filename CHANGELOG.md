@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.433 — 2026-12-18
+
+- Chats you read now stay read straight away, and the HUD unread count drops at once. Colour themes have new names: Terminal Amber, Terminal Navy, Noir Gold, Neon Magenta and Editor Dark.
+
 ## 1.0.432 — 2026-12-18
 
 - HUD home menu: switch names between full names and initials.

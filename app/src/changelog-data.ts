@@ -12,6 +12,15 @@ export const RECENT_CHANGELOG_COUNT = 10;
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "1.0.433",
+    "date": "2026-12-18",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "Chats you read now stay read straight away, and the HUD unread count drops at once. Colour themes have new names: Terminal Amber, Terminal Navy, Noir Gold, Neon Magenta and Editor Dark."
+    ]
+  },
+  {
     "version": "1.0.432",
     "date": "2026-12-18",
     "publicRelease": false,
