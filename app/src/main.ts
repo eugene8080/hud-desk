@@ -4394,6 +4394,8 @@ function hudCanvas(): HudCanvas | null {
 }
 const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim();
 async function hudMessages(fresh = false): Promise<{ items: HudMessage[]; unread: number }> {
+  // Chesly: its own read (unread chats, newest first); no dependency on the Messaging module object (2026-12-18).
+  if (cheslyChatActive()) return chesly.hud.messages(7);
   if (!chat || !modules.includes('chat')) return { items: [], unread: 0 };
   const page = await chat.list(0, 15, fresh);
   const unread = page.items.filter(item => item.unread).sort((a, b) => b.date - a.date).slice(0, 7);
@@ -4427,6 +4429,8 @@ async function hudUsage(): Promise<Record<string, number>> {
 }
 // Unread Email: the Email module's own filter (its first page's unread count).
 async function hudMailUnread(): Promise<number | null> {
+  // Chesly: the count of unread threads, not the first page of a 1-row list (that counted at most 1).
+  if (cheslyMailActive()) return chesly.hud.mailUnread();
   if (!mail || !modules.includes('email')) return null;
   const page = await mail.list(0, 3);
   return typeof page.unread === 'number' ? page.unread : null;
@@ -9055,7 +9059,9 @@ async function openChat(item: ChatItem, returnTo?: () => void) {
 // slashOffered); none where '/name' would be sent as plain text.
 type Draft = {
   key: string; title: string; fields: ComposeFields; sendId: string; focus: ComposeField; signed?: boolean;
-  mail?: { account: string; mode: MailMode; threadId?: string };
+  // viaChesly (2026-12-18): a Chesly Reply all. Chesly sends to everyone on the thread, so To, Cc and Subject are shown and
+  // locked; only the body is typed (and sent, with the draft's send id as the idempotency key).
+  mail?: { account: string; mode: MailMode; threadId?: string; viaChesly?: boolean };
   send?: (text: string) => Promise<void>; // a Coding or Chat reply
   slashHandle?: string;
   loading?: boolean;
@@ -9166,7 +9172,7 @@ function typeIntoDraft(c: Composing, ev: KeyboardEvent): boolean {
   if (!edit) return false;
   focusComposeField(c, c.focus, false);
   const el = fieldElement(c.draft, c.focus);
-  if (!el) return true;
+  if (!el || el.readOnly) return true;
   const end = el.value.length;
   const start = typeof el.selectionStart === 'number' ? el.selectionStart : end;
   const stop = typeof el.selectionEnd === 'number' ? el.selectionEnd : start;
@@ -9302,9 +9308,18 @@ async function openCompose(draft: Draft) {
   if (draft.mail) {
     document.getElementById('mail-compose')!.hidden = false;
     document.getElementById('mail-compose-title')!.textContent = draft.title;
+    setComposeLocked(draft);
   }
   focusComposeField(c, draft.focus, true);
   await renderCompose();
+}
+
+// A Chesly Reply all shows To, Cc and Subject but cannot change them: Chesly picks the recipients itself.
+function setComposeLocked(draft: Draft) {
+  for (const field of ['to', 'cc', 'subject'] as const) {
+    const el = fieldElement(draft, field);
+    if (el) el.readOnly = !!draft.mail?.viaChesly;
+  }
 }
 
 function composeReview() {
@@ -9356,7 +9371,9 @@ async function composeSend() {
     try {
       if (draft.mail) {
         const { account, mode, threadId } = draft.mail;
-        const result = await api.mail.send({ account, mode, threadId, ...draft.fields, sendId: draft.sendId });
+        const result = draft.mail.viaChesly
+          ? await chesly.mail.sendReplyAll(threadId!, draft.fields.body.trim(), draft.sendId)
+          : await api.mail.send({ account, mode, threadId, ...draft.fields, sendId: draft.sendId });
         if (!result.ok) throw new Error('network');
       } else await draft.send!(draft.fields.body.trim());
       if (reply) document.getElementById('reply-status')!.textContent = tr('sentDone');
@@ -9389,7 +9406,10 @@ async function closeCompose(sent = false) {
   composing = null;
   if (!sent) drafts.set(c.draft.key, { ...c.draft, fields: { ...c.draft.fields }, focus: c.focus, loading: false });
   fieldElement(c.draft, c.focus)?.blur?.();
-  if (c.draft.mail) document.getElementById('mail-compose')!.hidden = true;
+  if (c.draft.mail) {
+    document.getElementById('mail-compose')!.hidden = true;
+    setComposeLocked({ ...c.draft, mail: { ...c.draft.mail, viaChesly: false } });
+  }
   await c.writes;
   // The draft page, or the '/' picker in its place.
   if (current !== c.screen && (!c.slash.screen || current !== c.slash.screen)) return;
@@ -9418,15 +9438,18 @@ async function startMailDraft(mode: MailMode, thread?: MailThread) {
   if (saved) { await openCompose(saved); return; }
   const where = thread ? thread.subject.replace(/\s+/g, ' ').trim() : mail.mailboxName();
   const label = tr(MAIL_MODE_LABEL[mode]);
+  // Chesly mail answers everyone on the thread: only Reply all exists there (never reply, forward or new).
+  const viaChesly = cheslyMailActive();
+  if (viaChesly && (mode !== 'replyAll' || !chesly.canReply())) return;
   const draft: Draft = {
     key, title: where ? tr('composeTitle', label, where) : label, fields: emptyFields(), sendId: newSendId(),
-    focus: mode === 'reply' || mode === 'replyAll' ? 'body' : 'to', mail: { account, mode, threadId: thread?.id }, loading: mode !== 'new',
+    focus: mode === 'reply' || mode === 'replyAll' ? 'body' : 'to', mail: { account, mode, threadId: thread?.id, ...(viaChesly && { viaChesly }) }, loading: mode !== 'new',
   };
   await openCompose(draft);
   if (mode === 'new') return;
   let failed = false;
   try {
-    const prefill = await api.mail.compose(account, thread!.id, mode);
+    const prefill = viaChesly ? await chesly.mail.replyAllInfo(thread!.id) : await api.mail.compose(account, thread!.id, mode);
     // Fill only what was not typed while the prefill was loading.
     for (const field of ['to', 'cc', 'subject'] as const) {
       const value = typeof prefill[field] === 'string' ? prefill[field] : '';
@@ -9864,7 +9887,10 @@ function commandItems(origin: Screen): FinderItem[] {
     { label: tr('filterAgent'), run: up => { enterPage('agents', up); return viewOptions(); } },
     { label: tr('filterWorkspace'), run: up => { enterPage('workspaces', up); return workspaceOptions(); } });
   if (activeModule === 'email') items.push(
-    { label: tr('commandCompose'), run: after(() => startMailDraft('new')) },
+    // Chesly Email has no compose (its API sends only into an existing thread) and answers everyone: Reply all.
+    ...(cheslyMailActive()
+      ? (chesly.canReply() && reader?.reader?.mail ? [{ label: tr('composeReplyAll'), run: after(() => startMailDraft('replyAll', reader.reader!.mail!)) }] : [])
+      : [{ label: tr('commandCompose'), run: after(() => startMailDraft('new')) }]),
     { label: tr('mailFilter'), run: up => { enterPage('mailLabels', up); return mailLabels(0, 0, true); } });
   if (activeModule === 'chat') items.push({ label: tr('mailFilter'), run: up => { networksReturn = null; enterPage('chatNetworks', up); return chatNetworks(); } });
   if (reader) items.push({ label: tr('commandFind'), run: after(() => startFind()) });
@@ -10407,7 +10433,7 @@ function ideKey(ev: KeyboardEvent): boolean {
       return true;
     case 'n':
       if (activeModule === 'coding' && orcaAvailable) { enterPage('newSession'); void newSession(); }
-      else if (activeModule === 'email') void startMailDraft('new');
+      else if (activeModule === 'email' && !cheslyMailActive()) void startMailDraft('new');
       else if (s.kind === 'list' && s.module === 'ai') void startDefaultAiChat(() => { void aiHome(); });
       return true;
   }
@@ -10649,7 +10675,13 @@ function gmailKey(ev: KeyboardEvent, s: Screen, glassEvent: (type: OsEventTypeLi
     }
     return false;
   }
-  if (cheslyMailActive()) return false;
+  if (cheslyMailActive()) {
+    // Chesly Email (2026-12-18): Reply all only (r or a), with a Full access key and Allow replies. No compose,
+    // forward, archive, star: the API has no call for them.
+    const target = reader ? reader.reader!.mail : moduleList ? selectedMailThread(moduleList) : undefined;
+    if ((key === 'r' || key === 'a') && target && chesly.canReply()) { void startMailDraft('replyAll', target); return true; }
+    return false;
+  }
   if (key === 'c') { void startMailDraft('new'); return true; }
   if (key === 'z') { void mailUndo(); return true; }
   const thread = reader ? reader.reader!.mail : moduleList ? selectedMailThread(moduleList) : undefined;

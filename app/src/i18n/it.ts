@@ -1793,6 +1793,10 @@ export const it: Record<Key, string> = {
   cheslyPrivacyLink: "Informativa sulla privacy di Chesly",
   cheslyStreamLive: "Aggiornamenti in tempo reale attivi",
   cheslyStreamPolling: "Aggiornamento periodico",
+  cheslyAboutSummary: "Su Chesly: prezzo, privacy, condizioni",
+  cheslySourceNow: "In uso ora: {0}",
+  cheslyEmailReplyNote: "Per le email, la risposta va a tutti i destinatari della conversazione (Rispondi a tutti). Chesly non può avviare una nuova email, quindi Scrivi è nascosto.",
+  hudUpdatesNote: "I contatori di messaggi e email si aggiornano appena arrivano mentre HUD Desk è aperto, altrimenti circa una volta al minuto. Non c’è un’impostazione dell’intervallo.",
   cheslyNoEmailAccounts: "Nessun account e-mail collegato in Chesly.",
   cheslyAiMailNote: "Se attivo, la chat AI sul telefono può cercare e leggere in sola lettura chat ed e-mail Chesly.",
 };

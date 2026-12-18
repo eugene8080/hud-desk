@@ -1794,6 +1794,10 @@ export const zhHans: Record<Key, string> = {
   cheslyPrivacyLink: "Chesly 隐私政策",
   cheslyStreamLive: "实时更新已开启",
   cheslyStreamPolling: "定期轮询更新中",
+  cheslyAboutSummary: "关于 Chesly：价格、隐私、条款",
+  cheslySourceNow: "当前使用：{0}",
+  cheslyEmailReplyNote: "邮件回复会发给会话中的所有人（全部回复）。Chesly 无法发送新邮件，因此不显示“写邮件”。",
+  hudUpdatesNote: "HUD Desk 打开时，消息和邮件数量会实时更新，否则约每分钟更新一次。没有间隔设置。",
   cheslyNoEmailAccounts: "Chesly 中未连接邮箱账号。",
   cheslyAiMailNote: "开启后，手机 AI 聊天可搜索并只读查看你的 Chesly 聊天和邮件。",
 };

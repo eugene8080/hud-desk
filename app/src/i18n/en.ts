@@ -1831,6 +1831,10 @@ export const en = {
   cheslyPrivacyLink: "Chesly privacy policy",
   cheslyStreamLive: "Live updates on",
   cheslyStreamPolling: "Updating periodically",
+  cheslyAboutSummary: "About Chesly: price, privacy, terms",
+  cheslySourceNow: "Now using: {0}",
+  cheslyEmailReplyNote: "On Email, a reply goes to everyone on the thread (Reply all). Chesly cannot start a new email, so Compose is hidden.",
+  hudUpdatesNote: "Message and mail counts update as they arrive while HUD Desk is open, and otherwise about once a minute. There is no interval setting.",
   cheslyNoEmailAccounts: "No email accounts connected in Chesly.",
   cheslyAiMailNote: "When on, phone AI Chat can search and read your Chesly chats and email (read-only).",
 };
