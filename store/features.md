@@ -147,6 +147,8 @@ Rule for every agent: each beta release updates this file in the release commit:
   Unattached' (zh/ja/ko 'independent': 独立 / 獨立 / 독립). Filter by Agent's first agent row is
   'All agents', including Hermes. The named choices begin with Claude and Codex and end with
   Hermes Agent when offered.
+- Claude Code sessions from the VS Code extension's side panel appear with an IDE tag. Finish the
+  turn and close the panel before replying from HUD Desk.
 - Sessions from Claude, Codex, Cursor, OpenCode, OpenCode 2, Pi, OpenClaude and Hermes Agent
   (bots, sessions, scheduled jobs), with repo, worktree and agent labels ('[orca-glass/phone-lists/
   Claude]' for a session in a child worktree, Orca or not) and the model name. Long saved
@@ -744,7 +746,7 @@ HUD home in seven styles, including Vector Ledger, Capital Maven and Archival In
 
 Markets: a watchlist, the intraday chart and company pages (valuation, estimates, earnings, segments). Bloomberg blpapi through your PC, or free Twelve Data and FMP keys without a PC
 
-Coding: watch Claude, Codex and agents work live. Answer by voice or keyboard. Support for Orca ADE
+Coding: follow Claude Code's editor panel, Codex and Orca. Reply by voice or keyboard.
 
 Email: Gmail or any IMAP account. Search by voice; pair a keyboard to reply and send
 

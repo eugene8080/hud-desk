@@ -6,7 +6,7 @@ HUD home in seven styles, including Vector Ledger, Capital Maven and Archival In
 
 Markets: a watchlist, the intraday chart and company pages (valuation, estimates, earnings, segments). Bloomberg blpapi through your PC, or free Twelve Data and FMP keys without a PC
 
-Coding: watch Claude, Codex and agents work live. Answer by voice or keyboard. Support for Orca ADE
+Coding: follow Claude Code's editor panel, Codex and Orca. Reply by voice or keyboard.
 
 Email: Gmail or any IMAP account. Search by voice; pair a keyboard to reply and send
 

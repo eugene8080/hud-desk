@@ -90,7 +90,7 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown, tim
   cancel?.throwIfAborted();
   connectionSignal?.throwIfAborted();
   if (!res.ok) {
-    const error = new Error(data.error || res.statusText);
+    const error = new Error(data.code === 'claude-panel-open' ? dictionaryFor(requestLang).closeClaudePanel : data.error || res.statusText);
     if (path.startsWith('/api/wake-intent')) Object.assign(error, { reason: 'http', status: res.status });
     if (typeof data.folderIssue === 'string') Object.assign(error, { folderIssue: data.folderIssue });
     if (path === '/api/markets/share' && Number.isInteger(data.shareProgress?.sent) && Number.isInteger(data.shareProgress?.total)) {
@@ -106,7 +106,7 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown, tim
 // workspace picker's name ('orca-glass / phone-lists').
 // needsYouAt / finishedAt (2026-12-02, Agent activity; bridge/activity.mjs agentAttention): on an Orca row whose
 // agent waits for you (blocked or waiting) or finished a turn at most 30 min ago, the PC-clock time that began.
-export type Thread = { handle: string; title: string; agent: string; state: 'idle' | 'busy' | 'unknown'; workspaceId?: string; workspaceName?: string; worktreeName?: string; workspaceLabel?: string; lastOutputAt?: number; unread?: boolean; activityAt?: number; hermesGroup?: 'bot' | 'session' | 'job'; readOnly?: boolean; model?: string; needsYouAt?: number; finishedAt?: number };
+export type Thread = { handle: string; title: string; agent: string; state: 'idle' | 'busy' | 'unknown'; workspaceId?: string; workspaceName?: string; worktreeName?: string; workspaceLabel?: string; lastOutputAt?: number; unread?: boolean; activityAt?: number; hermesGroup?: 'bot' | 'session' | 'job'; readOnly?: boolean; model?: string; needsYouAt?: number; finishedAt?: number; source?: 'ide'; panelReplyBlocked?: boolean };
 export type BoardCard = {
   id: string; selector: string; project: string; name: string; branch: string; status: string;
   pinned: boolean; unread: boolean; lastActivityAt: number | null; agentState: 'none' | 'idle' | 'working' | 'waiting';
@@ -685,7 +685,7 @@ export const api = {
   // The '/' picker (2026-12-03; capabilities.slashCommands): a Coding session's slash commands, names and short
   // descriptions (app/src/slash.ts readCommands checks the answer).
   commands: (handle: string) => call<unknown>('GET', `/api/commands?${new URLSearchParams({ handle })}`, undefined, 15000),
-  activity: (handle: string) => call<{ state: Activity; elapsedSeconds?: number | null; readOnly?: boolean }>('GET', `/api/activity?handle=${encodeURIComponent(handle)}`),
+  activity: (handle: string) => call<{ state: Activity; elapsedSeconds?: number | null; readOnly?: boolean; panelReplyBlocked?: boolean }>('GET', `/api/activity?handle=${encodeURIComponent(handle)}`),
   // The picture viewer closed: the bridge stops reading the chart in the background (bridges before
   // 1.0.98 answer 404; the call is fire and forget).
   imageIdle: () => call<{ ok: boolean }>('POST', '/api/image/idle', {}),

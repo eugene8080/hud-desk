@@ -352,6 +352,7 @@ export const fr: Record<Key, string> = {
   hintTapShort: '[Maintenir]',
   hintTapTiny: '[T&H]',
   hintReadOnly: '[Lecture seule]',
+  closeClaudePanel: 'Fermez le panneau Claude dans votre éditeur avant de répondre.',
   hintChoices: '[Appui:choix]',
   hintChoicesShort: '[Choix]',
   pageCounter: 'p.{0}/{1}',
