@@ -54,6 +54,9 @@ const TABLES = { ...{ scientifica: SCIENTIFICA }, ...DOGI_TABLES, ...CELL_TABLES
 export type FineFont = keyof typeof TABLES;
 export const FINE_FONTS = Object.keys(TABLES) as FineFont[];
 export const isProportional = (font: FineFont) => Object.prototype.hasOwnProperty.call(PROP_TABLES, font);
+// Dogi's 8 px glyph cell has no built-in leading. Keep its bitmaps and baseline
+// intact and reserve three blank pixels between successive lines.
+export const fontHeight = (font: FineFont) => TABLES[font].height + (font === 'dogi' || font === 'dogipixel' ? 3 : 0);
 // The layout unit every count below is in (columns, cells, maxCells): one cell of a monospace font,
 // one pixel of a proportional one. So the cell arithmetic of the monospace fonts serves both, with a
 // proportional character `advance` units wide (cellWidth).
@@ -275,7 +278,7 @@ const INNER = SCREEN.width - 2 * FRAME;
 // would touch it), the margin most monospace fonts get from centring their cells.
 const PROP_MARGIN = 2;
 export function fineLayout(font: FineFont) {
-  const cell = unitOf(font), line = TABLES[font].height;
+  const cell = unitOf(font), line = fontHeight(font);
   const statusY = SCREEN.height - FRAME - 2 - line;
   const dividerY = statusY - 3;
   const rows = Math.floor((dividerY - 2 - TOP) / line);
@@ -814,7 +817,7 @@ export function fontComparisonPages(nativeRow = true): FineFont[][] {
   const pages: FineFont[][] = [[]];
   let y = compareTop(nativeRow);
   for (const font of FONTS_BY_SIZE) {
-    const step = TABLES[font].height + COMPARE_GAP;
+    const step = fontHeight(font) + COMPARE_GAP;
     if (y + step > COMPARE_BOTTOM && pages[pages.length - 1].length) { pages.push([]); y = compareTop(nativeRow); }
     pages[pages.length - 1].push(font);
     y += step;
@@ -860,7 +863,7 @@ export function renderFontComparison(level = INK_MAX, selected = -1, nativeRow =
     // The sentence's first ink at x0, as the label's (Pixellari's 'Q' starts 2 px into its advance).
     const sample = fontSample(), sampleAt = x0 - (inkSpan(font, sample[0])?.[0] ?? 0);
     s.text(sample, sampleAt, y, Math.max(0, Math.floor((layout.textX + layout.textWidth - sampleAt) / unitOf(font))));
-    y += TABLES[font].height + COMPARE_GAP;
+    y += fontHeight(font) + COMPARE_GAP;
   }
   s.font = COMPARE_BACK_FONT;
   const back = fineLayout(s.font), unit = unitOf(s.font);
@@ -911,7 +914,7 @@ export const RIGHT_LABEL_ROOM = 242;
 // cursor, with no marker or right column, as the native picker shows it.
 export type FineList = { head?: { button: string; title: string; count: string }; rows: FineListRow[]; items?: boolean };
 export function fineListLayout(font: FineFont) {
-  const line = TABLES[font].height;
+  const line = fontHeight(font);
   const perHalf = Math.floor((SCREEN.height / 2 - LIST_MARGIN) / line);
   const { textX, textWidth } = fineLayout(font);
   // One gutter cell: a monospace cell, or the widest gutter character of a proportional font, so
@@ -1044,7 +1047,7 @@ export function captionTiles(tiles: number[][], caption: string, font: FineFont,
     for (let y = 0; y < tile.height; y++) for (let x = 0; x < tile.width; x++)
       s.pixels[(tile.yPosition + y) * SCREEN.width + tile.xPosition + x] = tiles[i][y * tile.width + x];
   });
-  const cw = unitOf(font), ch = TABLES[font].height;
+  const cw = unitOf(font), ch = fontHeight(font);
   const cells = Math.min(fineCells(caption, font), Math.floor((SCREEN.width - 8) / cw));
   // Inside the 1px frame, so a text page's border stays whole (Eugene, 2026-11-27).
   const w = cells * cw + 6, h = ch + 3, x = SCREEN.width - FRAME - w, y = SCREEN.height - FRAME - h;
@@ -1166,7 +1169,7 @@ export function renderUsagePage(page: UsagePage, readerFont: FineFont, level = I
   const bars = page.groups.reduce((count, group) => count + group.bars.length, 0);
   const rows = 1 + page.groups.length + bars + page.groups.filter(group => !group.bars.length).length + Number(!!page.note);
   const fits = (font: FineFont, barGap: number, groupGap: number) =>
-    TOP + 4 + rows * TABLES[font].height + bars * barGap + page.groups.length * groupGap <= bottom;
+    TOP + 4 + rows * fontHeight(font) + bars * barGap + page.groups.length * groupGap <= bottom;
   // Columns of label, bar, percent and reset time: in a monospace font (gridFont).
   const preferred = gridFont(readerFont);
   const compact = !fits(preferred, 5, 4);
@@ -1174,7 +1177,7 @@ export function renderUsagePage(page: UsagePage, readerFont: FineFont, level = I
   const font = compact ? fitting(readerFont, font => fits(font, barGap, groupGap)) : preferred;
   const s = new Surface(font, inkByte(level));
   s.frame();
-  const cw = unitOf(font), ch = TABLES[font].height;
+  const cw = unitOf(font), ch = fontHeight(font);
   const { columns, textX } = fineLayout(font);
   const dim = Math.max(inkByte(1), Math.round(s.ink * 0.3 / 17) * 17);
   let y = TOP;
@@ -1236,9 +1239,7 @@ export function fitting(font: FineFont, fits: (font: FineFont) => boolean): Fine
 }
 // The monospace font a grid screen (Usage) draws in for this reader font.
 export const gridFont = (font: FineFont) => fitting(font, () => true);
-// A font's line height in pixels (its cell height; a proportional font's line).
-export const fontHeight = (font: FineFont) => TABLES[font].height;
-const keysPerColumn = (font: FineFont) => Math.floor((SCREEN.height - TOP - 4) / TABLES[font].height);
+const keysPerColumn = (font: FineFont) => Math.floor((SCREEN.height - TOP - 4) / fontHeight(font));
 // Leave the last slot empty when a heading needs to carry its first action into the next column.
 const keysColumnBreak = (rows: readonly string[], capacity: number) =>
   rows[capacity - 1]?.startsWith('# ') ? capacity - 1 : capacity;
@@ -1251,7 +1252,7 @@ export function renderKeysPage(rows: string[], readerFont: FineFont, level = INK
   const font = keysPageFont(rows, readerFont);
   const s = new Surface(font, inkByte(level));
   s.frame();
-  const cw = unitOf(font), ch = TABLES[font].height;
+  const cw = unitOf(font), ch = fontHeight(font);
   const { columns, textX } = fineLayout(font);
   const colCells = Math.floor((columns - 2) / 2);
   const perColumn = keysPerColumn(font);
@@ -1281,7 +1282,7 @@ export function renderKeysPage(rows: string[], readerFont: FineFont, level = INK
 // fits and shrinks (to 0 at worst) as the list grows; the back row below needs line + 10px.
 export const BACKGROUND_GAP = 2;
 const backgroundRoom = (font: FineFont) => {
-  const { height: line } = TABLES[font];
+  const line = fontHeight(font);
   const count = TURN_BACKGROUNDS.length + 1; // the Halo row, then every option
   return { count, room: SCREEN.height - 1 - TOP - count * line - 8 - line };
 };

@@ -7870,6 +7870,38 @@ test('Jarvis numbers the Action Menu and selects its first command', async () =>
   assert.doesNotMatch(h.pages.at(-1).textObject[4].content, /1\. Refresh sessions/);
 });
 
+test('Jarvis offers More actions during a wake and opens it by digit, ring tap, or voice', async () => {
+  for (const input of ['keyboard', 'ring', 'voice']) {
+    const h = await harness(4, true, 'tap', '', 0, false, '', '', '', {
+      ...wakePaging, capabilities: { wakeWord: true }, wakeText: 'Two.',
+      storage: { 'wake-word-enabled': 'on', 'reader-text': 'native', 'list-text': 'native' },
+    });
+    await h.pick(2);
+    assert.match(jarvisShown(h), /Jarvis standby/);
+    assert.doesNotMatch(jarvisShown(h), /More actions/);
+    const reader = h.pages.at(-1);
+    await h.key('1');
+    assert.equal(h.pages.at(-1), reader, 'the digit does not open the menu at standby');
+    h.audio(5120); await settle(h);
+    assert.match(jarvisShown(h), /2 More actions/);
+    if (input === 'keyboard') {
+      await h.key('9');
+      assert.equal(h.pages.at(-1), reader, 'an unassigned number keeps the popup open');
+      await h.key('2', { code: 'Digit2' });
+    } else if (input === 'ring') {
+      await h.scroll('down');
+      assert.match(jarvisShown(h), /> 2 More actions/);
+      await h.tap();
+    } else {
+      h.audio(5120);
+    }
+    await settle(h);
+    assert.notEqual(h.pages.at(-1), reader, input);
+    assert.match(container(h, 'body').content, /Font: Native/, input);
+    assert.match(container(h, 'body').content, /Keys and voice commands/, input);
+  }
+});
+
 test('power level 200,000,000 on a list covers the glasses with the band, keeps listening, and a double-click puts the list back', async () => {
   const h = await harness(4, true, 'tap', '', 0, false, '', '', '', {
     capabilities: { wakeWord: true }, storage: { 'wake-word-enabled': 'on' },
@@ -9572,6 +9604,43 @@ test('List find: F3 with no Find on repeats the last query; Ctrl+Shift+P offers 
   await h.key('F3'); await settle(h);
   assert.equal(findCursor(h), 7);
   assert.equal(rowZeroRight(h), 'Find: release| · wrapped');
+});
+
+test('the command palette keeps its last action fully visible and selectable in native and the tallest pixel font', async () => {
+  const pixelFont = [...fineExports.FINE_FONTS].sort((a, b) => fineExports.fontHeight(b) - fineExports.fontHeight(a))[0];
+  for (const font of ['native', pixelFont]) {
+    const h = await moduleHarness({
+      ...wakePaging,
+      capabilities: { wakeWord: true, modules: ['coding', 'email', 'chat', 'reader', 'markets', 'ai'] },
+      storage: { 'wake-word-enabled': 'on', 'list-text': font, lang: 'en' },
+    });
+    await h.key('p', { ctrlKey: true, shiftKey: true });
+    const first = h.pages.at(-1);
+    if (font === 'native') assert.match(container(h, 'body').content, /^Command: /);
+    for (let i = 0; i < 26; i++) await h.scroll('down');
+    await settle(h);
+    if (font === 'native') {
+      assert.notEqual(h.pages.at(-1), first, 'the ring continues past the first native page');
+      const body = container(h, 'body');
+      const rows = body.content.split('\n');
+      assert.match(rows.at(-1), /^> Keyboard/);
+      assert.ok(rows.length * mirrorExports.NATIVE_LINE <= body.height, 'the final row fits the mounted body');
+    } else {
+      const L = fineExports.fineListLayout(font);
+      const reference = fineExports.fineListTiles({ items: true, rows: [{ title: 'Keyboard' }] }, font, 15, 0);
+      const tiles = shownTiles(h);
+      const pixel = (images, x, y) => images[(y >= 144 ? 2 : 0) + (x >= 288 ? 1 : 0)][(y % 144) * 288 + x % 288];
+      const width = L.itemX + fineExports.fineMeasure(font)('Keyboard') + 2;
+      const rowAt = (images, top) => Array.from({ length: L.line * width }, (_, i) => pixel(images, i % width, top + Math.floor(i / width)));
+      const expected = rowAt(reference, L.top);
+      assert.ok(expected.some(Boolean));
+      assert.ok(Array.from({ length: L.rows - 1 }, (_, i) => i + 1).some(i =>
+        rowAt(tiles, L.top + i * L.line).every((p, j) => p === expected[j])), 'the last row and its cursor are fully drawn');
+    }
+    await h.tap();
+    await settle(h);
+    assert.ok(h.pages.at(-1).imageObject?.length === 4 && !container(h, 'body'), 'the last row opens the Keys page');
+  }
 });
 
 test('Search: Enter on a list\'s Find query lists the matching chats under Search:, the snippet follows the cursor; a result opens on its first page with the query', async () => {
@@ -11391,7 +11460,7 @@ test('small text draws the whole screen, status row included, as four tiles and 
   // Every font on its own whole-pixel grid, filling the 574px inside the frame. A proportional font's
   // unit is one pixel: 570 of them, 2 px from the frame on each side; rows as the review page has them.
   assert.equal(JSON.stringify(Object.fromEntries(fineExports.FINE_FONTS.map(f => { const l = fineExports.fineLayout(f); return [f, [l.cell, l.line, l.columns, l.rows]]; }))),
-    JSON.stringify({ scientifica: [5, 11, 114, 24], dogipixel: [1, 8, 570, 33], dogi: [1, 8, 570, 33], gohu: [6, 11, 95, 24], terminus: [6, 12, 95, 22],
+    JSON.stringify({ scientifica: [5, 11, 114, 24], dogipixel: [1, 11, 570, 24], dogi: [1, 11, 570, 24], gohu: [6, 11, 95, 24], terminus: [6, 12, 95, 22],
       fixed: [6, 13, 95, 20], departure: [7, 14, 82, 18], fixed14: [7, 14, 82, 18], ttyp15: [8, 15, 71, 17],
       blex14: [1, 19, 570, 13], helv14: [1, 16, 570, 16], galmuri11: [1, 16, 570, 16], ark16: [1, 22, 570, 11], roboto14: [1, 19, 570, 13],
       cronyx17: [1, 20, 570, 12], mssans20: [1, 20, 570, 12], helv17: [1, 18, 570, 14],
@@ -17803,7 +17872,8 @@ test('Dogi and Dogi Pixel: tables, size, order, accents and the fallback for a m
   assert.ok(propExports.DOGI_8 && propExports.DOGI_PIXEL_8);
   for (const [id, table] of [['dogi', propExports.DOGI_8], ['dogipixel', propExports.DOGI_PIXEL_8]]) {
     assert.deepEqual([table.prop, table.height, table.ascent], [true, 8, 7], id);
-    assert.equal(fineExports.fontHeight(id), 8);
+    assert.equal(fineExports.fontHeight(id), 11);
+    assert.equal(fineExports.fineListLayout(id).line, 11);
     assert.equal(fineExports.isProportional(id), true, `${id} is on the proportional path`);
     const have = new Set(table.glyphs.split(';').map(entry => parseInt(entry, 16)));
     // Printable ASCII, Latin-1 and the accents of the nine languages' Latin names.

@@ -195,7 +195,7 @@ const POLL_MS = 1000;
 const GLASSES_AWAY_POLL_MS = 30_000;
 
 type Screen = (
-  | { kind: 'list'; title: string; items: string[]; module?: GlassModule; pickHead?: string; workspacePicker?: boolean; mailPicker?: { page: number; search: string }; chatPicker?: { page: number; networks: string[] }; agentPicker?: boolean; textPicker?: boolean; dimmingSaved?: number; twoColLeftRows?: number; paintedRightCol?: string; headings?: number[]; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; listRedraw?: () => unknown; compat?: boolean; columns?: SessionColumns[]; count?: string; unread?: number; omitUnread?: boolean; firstItem?: number; mailItems?: MailThread[]; rowKeys?: (string | undefined)[]; selected?: number; paintedSelection?: number; menuFrame?: number; paintedCursor?: string; cursorWriting?: boolean; paging?: boolean; fine?: FineFont; tiles?: number[][]; fineBase?: { key: string; pixels: Uint8ClampedArray }; toast?: string; nativeOnly?: boolean; onPreviousPage?: () => unknown; onNextPage?: () => unknown; onPick: (i: number) => void; onBack?: () => void; onHold?: () => void; chatSearch?: boolean; keepRow?: number;
+  | { kind: 'list'; title: string; items: string[]; module?: GlassModule; pickHead?: string; workspacePicker?: boolean; mailPicker?: { page: number; search: string }; chatPicker?: { page: number; networks: string[] }; agentPicker?: boolean; textPicker?: boolean; useListFont?: boolean; dimmingSaved?: number; twoColLeftRows?: number; paintedRightCol?: string; headings?: number[]; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; listRedraw?: () => unknown; compat?: boolean; columns?: SessionColumns[]; count?: string; unread?: number; omitUnread?: boolean; firstItem?: number; mailItems?: MailThread[]; rowKeys?: (string | undefined)[]; selected?: number; paintedSelection?: number; menuFrame?: number; paintedCursor?: string; cursorWriting?: boolean; paging?: boolean; fine?: FineFont; tiles?: number[][]; fineBase?: { key: string; pixels: Uint8ClampedArray }; toast?: string; nativeOnly?: boolean; onPreviousPage?: () => unknown; onNextPage?: () => unknown; onPick: (i: number) => void; onBack?: () => void; onHold?: () => void; chatSearch?: boolean; keepRow?: number;
       // Find in the list (2026-12-02): find = row 0's right label while Ctrl+F is on (else the range); itemCount = the
       // module's own rows on this page (from firstItem). statusRow: a results list's last row, the snippet of the row
       // under the cursor (paintedStatus: the native body text last written with it).
@@ -509,9 +509,8 @@ const readerPageSize = (font: ReaderText = listText) => font === 'native'
   ? 8
   : listRows(font) - readerFirstRow - readerLead();
 let listFontRevision = 0;
-// Lists drawn in the menu font: the module lists and the filter pickers (agent, workspace, label,
-// network). Not the Extra dimming list, the Ctrl+, / Ctrl+P lists or the new-session pickers.
-const pixelListScreen = (s: Screen) => s.kind === 'list' && (!!s.module || !!s.pickHead || !!s.agentPicker || !!s.workspacePicker);
+// The module lists, filter pickers and command lists use the menu font.
+const pixelListScreen = (s: Screen) => s.kind === 'list' && (!!s.module || !!s.pickHead || !!s.agentPicker || !!s.workspacePicker || !!s.useListFont);
 // A list drawn like a module list (row 0 above aligned rows with right labels): a module's own list, or a
 // picker with its own row 0 (pickHead: Send to a chat's chat list, 2026-12-02), which is not a module.
 const alignedList = (s: Screen) => s.kind === 'list' && (!!s.module || !!s.pickHead);
@@ -1891,9 +1890,13 @@ function readerMenu(screen: TextScreen) {
 
 // Ten native rows (nine when the top wake header is active). At a page edge, a swipe opens the adjacent page.
 const TEXT_PICKER_ROWS = 10;
-function showTextPicker(reader: Screen, labels: string[], selected: number, onPick: (i: number) => unknown, up?: Up, heading?: string, onHold?: () => void) {
+function textPickerRows(useListFont: boolean) {
+  if (useListFont && listText !== 'native') return fineListLayout(listText).rows;
+  return wakeHomeOn() ? 9 : TEXT_PICKER_ROWS;
+}
+function showTextPicker(reader: Screen, labels: string[], selected: number, onPick: (i: number) => unknown, up?: Up, heading?: string, onHold?: () => void, useListFont = false) {
   const headerRows = heading ? 1 : 0;
-  const rows = (wakeHomeOn() ? 9 : TEXT_PICKER_ROWS) - headerRows;
+  const rows = textPickerRows(useListFont) - headerRows;
   const pageCount = Math.max(1, Math.ceil(labels.length / rows));
   const open = (page: number, cursor: number): Promise<void> => {
     const start = page * rows;
@@ -1901,7 +1904,7 @@ function showTextPicker(reader: Screen, labels: string[], selected: number, onPi
     if (heading) items.unshift(heading);
     const at = cursor < 0 ? items.length - 1 : Math.max(headerRows, Math.min(cursor + headerRows, items.length - 1));
     return show({
-      kind: 'list', textPicker: true, title: ' ', items, selected: at, paintedSelection: at,
+      kind: 'list', textPicker: true, useListFont, title: ' ', items, selected: at, paintedSelection: at,
       ...(heading && { headings: [0] }),
       onPreviousPage: page > 0 ? () => open(page - 1, -1) : undefined,
       onNextPage: page + 1 < pageCount ? () => open(page + 1, 0) : undefined,
@@ -9903,8 +9906,8 @@ function historyStep(step: number) {
   goPlace(visited[at]);
 }
 
-// A list on the glasses that narrows as you type (Ctrl+P, Ctrl+Shift+P): row 0 shows the query,
-// then up to nine matches (every typed word must appear). Enter opens, Esc returns.
+// A list on the glasses that narrows as you type (Ctrl+P, Ctrl+Shift+P): row 0 shows the query.
+// Every typed word must appear. A swipe past the edge reveals the remaining matches.
 // run gets `up`, which reopens this list as it was (query kept): a page the item opens goes back
 // to it, one layer at a time. Places (a session, chat or thread) ignore it and keep their own back.
 type FinderItem = { label: string; run: (up: Up) => unknown };
@@ -9912,18 +9915,25 @@ type Finder = { title: string; query: string; items: FinderItem[] | null; back: 
 let finder: Finder | null = null;
 function finderMatches(f: Finder) {
   const words = f.query.toLowerCase().split(/\s+/).filter(Boolean);
-  return (f.items ?? []).filter(item => words.every(word => item.label.toLowerCase().includes(word))).slice(0, 9);
+  return (f.items ?? []).filter(item => words.every(word => item.label.toLowerCase().includes(word)));
 }
-function showFinder(f: Finder) {
-  const hits = finderMatches(f);
+function showFinder(f: Finder, selected = 0): Promise<void> {
+  const matches = finderMatches(f);
+  const size = textPickerRows(true) - 1; // One row on every page for the query.
+  const index = Math.max(0, Math.min(selected, matches.length - 1));
+  const start = Math.floor(index / size) * size;
+  const hits = matches.slice(start, start + size);
   const rows = [`${f.title}: ${f.query}|`, ...(f.items === null ? [tr('loadingShort')] : hits.length ? hits.map(hit => hit.label) : [tr('finderNoMatch')])];
+  const at = hits.length ? index - start + 1 : 0;
   const screen: Screen = {
-    kind: 'list', textPicker: true, title: ' ', items: rows, headings: hits.length ? [0] : [0, 1], selected: hits.length ? 1 : 0, paintedSelection: hits.length ? 1 : 0,
+    kind: 'list', textPicker: true, useListFont: true, title: ' ', items: rows, headings: hits.length ? [0] : [0, 1], selected: at, paintedSelection: at,
+    onPreviousPage: start > 0 ? () => showFinder(f, start - 1) : undefined,
+    onNextPage: start + size < matches.length ? () => showFinder(f, start + size) : undefined,
     onPick: i => {
       const hit = hits[i - 1];
       if (!hit || finder !== f) return;
       finder = null;
-      void Promise.resolve(hit.run(() => reopenFinder(f))).catch(e => diag((e as Error).message));
+      void Promise.resolve(hit.run(() => reopenFinder(f, start + i - 1))).catch(e => diag((e as Error).message));
     },
     onBack: () => { if (finder === f) finder = null; void Promise.resolve(f.back()).catch(e => diag((e as Error).message)); },
   };
@@ -9941,9 +9951,9 @@ function finderType(f: Finder, key: string): boolean {
 function backTo(origin: Screen) {
   return () => origin.kind === 'list' && origin.module ? showModule() : show(origin);
 }
-function reopenFinder(f: Finder) {
+function reopenFinder(f: Finder, selected: number) {
   finder = f;
-  return showFinder(f);
+  return showFinder(f, selected);
 }
 // back: where Esc goes; the origin screen unless another menu opened this one (Quick Open from the
 // command palette goes back to the palette).
@@ -10788,9 +10798,14 @@ function ideKey(ev: KeyboardEvent): boolean {
 // Esc/double-click returns to the screen. A page an action opens (Font, Background, Extra dimming,
 // New Session, Usage) goes back to this list, one layer at a time (Eugene, 2026-11-27), with the
 // cursor on that action.
-function showActionMenu(origin: Screen | null = current, selected = 0) {
+function canOpenActionMenu(s: Screen) {
+  return !!s.menuActions?.length && !composing && !(s.kind === 'list' && s.textPicker)
+    && !(s.kind === 'text' && s.voice && s !== marketDetailScreen);
+}
+
+function showActionMenu(origin: Screen | null = current, selected = 0): Promise<void> | undefined {
   const s = origin;
-  if (!s || composing || (s.kind === 'list' && s.textPicker) || (s.kind === 'text' && s.voice && s !== marketDetailScreen)) return;
+  if (!s || !canOpenActionMenu(s)) return;
   // A reader's labels name the current font and background: rebuild them, a page may have changed one.
   if (s.kind === 'text' && s.reader) s.menuActions = withKeysMenu(s, readerMenu(s));
   const redraw = s.kind === 'list' ? s.listRedraw : undefined;
@@ -10800,20 +10815,17 @@ function showActionMenu(origin: Screen | null = current, selected = 0) {
   const back = () => redraw ? redraw() : s.kind === 'list' && s.module ? showModule() : s.kind === 'text' && s.hud ? showHud() : show(s);
   if (s.kind === 'text') s.reading = true;
   let picked = false;
-  const at = Math.max(0, Math.min(selected, actions.length - 1));
-  return show({
-    kind: 'list', textPicker: true, title: tr('readerMoreActions'), items: actions.map(action => action.label), selected: at, paintedSelection: at,
+  return showTextPicker(s, actions.map(action => action.label), selected,
     // The action opens its own page straight from this list (G2 1.0.82: going back first flashed
     // the screen behind it). An action that opens nothing (Translate, Refresh) returns to the screen.
-    onPick: i => {
+    i => {
       if (picked || !actions[i]) return;
       picked = true;
       if (s.kind === 'text') s.reading = false;
       const list = current;
       return Promise.resolve(actions[i].run(() => showActionMenu(s, i))).then(() => { if (current === list) return back(); }).catch(e => diag((e as Error).message));
     },
-    onBack: () => { if (s.kind === 'text') s.reading = false; void back(); },
-  });
+    () => { if (s.kind === 'text') s.reading = false; return back(); }, undefined, undefined, true);
 }
 
 
@@ -11597,7 +11609,8 @@ let wakeChatterTimer: ReturnType<typeof setTimeout> | undefined;
 let wakeChatterUntil = 0;
 const wakeReaderRows = new WeakMap<SessionColumns, { tabs: ReaderTab[]; selected: ReaderTab; counts: TabRowCounts; flags: Partial<PhoneOnly> }>();
 let wakePrompt: { owner: Screen; module: GlassModule; page: typeof glassesState.items; tiles: WakeTile[]; texts: WakeText[]; targets: WakeTarget[];
-  targetLabels: string[]; actionHint?: string; writes: Promise<void>; dispatching?: boolean; closing?: boolean } | undefined;
+  targetLabels: string[]; actionHint?: string; ringTarget?: number; manualPick?: boolean;
+  writes: Promise<void>; dispatching?: boolean; closing?: boolean } | undefined;
 type WakeChoice = { picker?: Screen; prompt: NonNullable<typeof wakePrompt>; timer?: ReturnType<typeof setTimeout>;
   run: (index: number, active: () => boolean) => Promise<boolean | void>; labels: string[] };
 let wakeChoice: WakeChoice | undefined;
@@ -12255,8 +12268,8 @@ function wakeTextActions(screen: TextScreen, add: (run: WakeTarget, label?: stri
   if (reader instanceof ChatReader && actions.length) {
     for (const action of actions) addAction(chatActionWord(action), () => runChatAction(screen, reader, action));
   } else if (screen.onClick) addAction(tr('commandQuickOpenTitle'), screen.onClick);
-  if (screen.menuActions?.length) addAction(tr('readerMoreActions'), () => showActionMenu(screen));
-  return labels.join('   ');
+  if (canOpenActionMenu(screen)) addAction(tr('readerMoreActions'), () => showActionMenu(screen));
+  return labels.length ? `> ${labels.join('   ')}` : '';
 }
 
 function sameWakePixels(a: ArrayLike<number>, b: ArrayLike<number>) {
@@ -12290,7 +12303,7 @@ async function paintWakeTargets(prompt: NonNullable<typeof wakePrompt>) {
   } else if (owner.hud && prompt.tiles.length === 4) {
     tiles = wakeHudTiles(prompt.tiles.map(tile => tile.base!), add);
   } else {
-    // Text pages & Markets detail: keep actions inside the bottom status bar home (no y230 overlay over text).
+    // The awake popup carries text-page actions. The standby caption has no action hints.
     prompt.actionHint = wakeTextActions(owner, add);
   }
   for (const [name, painted] of texts) {
@@ -12541,7 +12554,10 @@ function showWakeCaption(view: JarvisView, expires = false) {
   if (powerExplosion.active()) return Promise.resolve();
   clearTimeout(wakeCaptionTimer);
   const owner = current, page = glassesState.items;
-  const hint = view.phase === 'awake' && wakePrompt?.owner === owner ? wakePrompt.actionHint ?? '' : '';
+  const prompt = wakePrompt;
+  const hint = view.phase === 'awake' && prompt?.owner === owner
+    ? prompt.ringTarget === undefined ? prompt.actionHint : `> ${prompt.ringTarget + 1} ${prompt.targetLabels[prompt.ringTarget]}`
+    : undefined;
   const shown: JarvisView = hint ? { ...view, hint } : view;
   const request = {};
   wakeCaptionPending = request;
@@ -13141,11 +13157,22 @@ function wakeOwnsTargets(screen: Screen) {
   return wakePrompt?.owner === screen && !wakePrompt.dispatching && !wakePrompt.closing;
 }
 
+function pickWakeTarget(prompt: WakePromptState, index: number) {
+  if (wakePrompt !== prompt || prompt.manualPick || !wakeOwnsTargets(prompt.owner) || !prompt.targets[index]) return;
+  prompt.manualPick = true;
+  const revision = wakeCueRevision;
+  const connection = connectionRevision;
+  const active = () => revision === wakeCueRevision && connection === connectionRevision;
+  void runWakeCommand({ select: index + 1 }, active, false, '').then(result => {
+    if (result !== undefined && active() && (!wakePrompt || wakePrompt === prompt)) wakeWord.interrupt();
+  }).catch(error => diag((error as Error).message));
+}
+
 function wakeIntentScreen(prompt: NonNullable<typeof wakePrompt>): IntentScreen {
   const s = prompt.owner;
   const allowed = new Set<VoiceJarvisId>(['recent', 'stop']);
   if (s.kind !== 'text' || !s.keysPage || !s.keysVoice) allowed.add('commands');
-  if (s.menuActions?.length && !(s.kind === 'list' && s.textPicker)) allowed.add('menu');
+  if (canOpenActionMenu(s)) allowed.add('menu');
   const hud = s.kind === 'text' && !!s.hud;
   if (!hud) { allowed.add('back'); allowed.add('hud'); }
   for (const id of modules) allowed.add(id);
@@ -13265,7 +13292,7 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
     return false;
   }
   const prompt = wakePrompt;
-  if (!prompt || !active() || prompt.closing || current !== prompt.owner) return;
+  if (!prompt || !active() || prompt.dispatching || prompt.closing || current !== prompt.owner) return;
   // The wake word said again while Jarvis listens (Eugene, 2026-12-16): an acknowledgement, then a fresh command
   // window (wake-word.ts finishCommand); never Understanding or "Not a navigation command".
   if (command === 'ack') {
@@ -14479,6 +14506,15 @@ function onEvent(e: EvenHubEvent, fromGlasses = true) {
     return;
   }
   if (prompt?.owner === s && !prompt.closing) {
+    if (!prompt.dispatching && prompt.actionHint && wakeCaption?.popup?.view.phase === 'awake') {
+      if (type === OsEventTypeList.CLICK_EVENT) pickWakeTarget(prompt, prompt.ringTarget ?? 0);
+      if (type === OsEventTypeList.SCROLL_TOP_EVENT || type === OsEventTypeList.SCROLL_BOTTOM_EVENT) {
+        const step = type === OsEventTypeList.SCROLL_TOP_EVENT ? -1 : 1;
+        const count = prompt.targets.length;
+        prompt.ringTarget = ((prompt.ringTarget ?? 0) + step + count) % count;
+        void showWakeCaption({ phase: 'awake', state: tr('wakeSpeak') });
+      }
+    }
     if (type === OsEventTypeList.DOUBLE_CLICK_EVENT) {
       if (prompt.dispatching) cancelModuleSwitch();
       wakeWord.interrupt();
@@ -16639,8 +16675,16 @@ async function main() {
     // filter checkbox on the phone page must not swallow the arrows).
     const editing = !!target && (['TEXTAREA', 'SELECT'].includes(target.tagName) || target.isContentEditable === true ||
       (target.tagName === 'INPUT' && !['checkbox', 'radio', 'button', 'submit'].includes((target as HTMLInputElement).type)));
-    if (!editing && wakePrompt?.owner === current && !wakePrompt.closing) {
+    const prompt = wakePrompt;
+    const digit = !ev.ctrlKey && !ev.metaKey && !ev.altKey && !ev.shiftKey && !ev.repeat && /^[1-9]$/.test(arrow) ? Number(arrow) : 0;
+    if (!editing && digit && wakeChoice?.picker === current && wakeChoice.labels[digit - 1]) {
+      ev.preventDefault();
+      void finishWakeChoice(wakeChoice, digit - 1).catch(error => diag((error as Error).message));
+      return;
+    }
+    if (!editing && prompt?.owner === current && !prompt.closing) {
       if (arrow === 'Escape') wakeWord.interrupt();
+      else if (digit) pickWakeTarget(prompt, digit - 1);
       ev.preventDefault();
       return;
     }
