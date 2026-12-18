@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-18. Current beta: **1.0.423**. Finance publication uses the approved 1.0.300 build and its `store/screenshots/portal-1298/` set. The copy below describes the seven released styles.
+Updated: 2026-12-18. Current beta: **1.0.424**. Finance publication uses the approved 1.0.300 build and its `store/screenshots/portal-1298/` set. The copy below describes the seven released styles.
 
 Open this file when you update a release in Even Hub:
 
@@ -829,5 +829,5 @@ Novedades desde 1.0.233: la pantalla HUD ofrece siete estilos y muestra la hora,
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.423: Messaging with Chesly: code HUDDESK gives 20% off a Chesly API plan for the first year, plus clearer privacy facts.
+1.0.424: Pairing is simpler: one pairing code field, clearer messages, and exact PC steps in the setup guide.
 <!-- whatsnew:end -->

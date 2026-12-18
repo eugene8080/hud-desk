@@ -12,6 +12,15 @@ export const RECENT_CHANGELOG_COUNT = 10;
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "1.0.424",
+    "date": "2026-12-18",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "Pairing is simpler: one pairing code field, clearer messages, and exact PC steps in the setup guide."
+    ]
+  },
+  {
     "version": "1.0.423",
     "date": "2026-12-18",
     "publicRelease": false,

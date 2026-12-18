@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.424 — 2026-12-18
+
+- Pairing is simpler: one pairing code field, clearer messages, and exact PC steps in the setup guide.
+
 ## 1.0.423 — 2026-12-18
 
 - Messaging with Chesly: code HUDDESK gives 20% off a Chesly API plan for the first year, plus clearer privacy facts.
