@@ -1795,6 +1795,10 @@ export const zhHant: Record<Key, string> = {
   cheslyPrivacyLink: "Chesly 隱私權政策",
   cheslyStreamLive: "即時更新已開啟",
   cheslyStreamPolling: "定期輪詢更新中",
+  cheslyAboutSummary: "關於 Chesly：價格、隱私、條款",
+  cheslySourceNow: "目前使用：{0}",
+  cheslyEmailReplyNote: "郵件回覆會寄給對話中的所有人（全部回覆）。Chesly 無法寄出新郵件，因此不顯示「撰寫」。",
+  hudUpdatesNote: "HUD Desk 開啟時，訊息與郵件數量會即時更新，否則約每分鐘更新一次。沒有間隔設定。",
   cheslyNoEmailAccounts: "Chesly 中尚未連線電子郵件帳號。",
   cheslyAiMailNote: "開啟後，手機 AI 聊天可搜尋並唯讀檢視你的 Chesly 聊天與郵件。",
 };

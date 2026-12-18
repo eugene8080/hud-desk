@@ -1114,6 +1114,42 @@ export class CheslyClient {
       return await this.decodeImage(bytes, mimeType, request);
     },
 
+    // Reply all (2026-12-18). Chesly answers an email to EVERYONE on the message it replies to (agents.chesly.app/docs:
+    // POST /v1/chats/{id}/messages on an email chat; no private reply, no To/Cc choice, no new thread), so the app shows
+    // this recipient set before sending and labels the action "Reply all". The set is the latest incoming message's
+    // sender, To and Cc, minus the connected mailbox's own address. New compose is NOT offered: the API sends only into
+    // an existing chat.
+    replyAllInfo: async (chatId: string): Promise<{ to: string; cc: string; subject: string }> => {
+      const [data, accounts] = await Promise.all([
+        this.requestJson<{ messages: CheslyMessage[] }>('GET', `/v1/chats/${encodeURIComponent(chatId)}/messages?limit=20`),
+        this.fetchAccounts().catch(() => [] as CheslyAccount[]),
+      ]);
+      const own = new Set(accounts.filter(a => a.network === 'email').map(a => (a.display_name ?? '').trim().toLowerCase()).filter(Boolean));
+      const list = (Array.isArray(data.messages) ? data.messages : []).filter(m => m.email);
+      const byDate = [...list].sort((a, b) => parseIsoMs(b.sent_at) - parseIsoMs(a.sent_at));
+      const target = byDate.find(m => !m.sender?.is_me) ?? byDate[0];
+      if (!target?.email) throw new Error('reply-unavailable');
+      const seen = new Set<string>();
+      const keep = (addrs: CheslyEmailAddress[]) => addrs.filter(a => {
+        const key = (a.address ?? '').trim().toLowerCase();
+        if (!key || own.has(key) || seen.has(key)) return false;
+        seen.add(key);
+        return true;
+      });
+      // A message I sent: its own To is who I wrote to; a received one: its sender plus the other recipients.
+      const toList = target.sender?.is_me ? keep(target.email.to ?? []) : keep([target.email.from, ...(target.email.to ?? [])]);
+      const ccList = keep(target.email.cc ?? []);
+      const raw = (target.email.subject ?? this.chatNames.get(chatId) ?? '').trim();
+      return { to: formatEmailList(toList), cc: formatEmailList(ccList), subject: !raw ? '' : /^re:/i.test(raw) ? raw : `Re: ${raw}` };
+    },
+
+    // One send per idempotency key (the draft's send id), so Enter after a lost answer cannot send a second mail.
+    sendReplyAll: async (chatId: string, text: string, idempotencyKey: string): Promise<{ ok: boolean }> => {
+      if (!this.canReply()) throw new CheslyError(403, 'replies_disabled', 'Replies are turned off in Chesly settings.');
+      await this.chat.send(chatId, text, idempotencyKey);
+      return { ok: true };
+    },
+
     read: async (_account: string, chatId: string): Promise<{ ok: boolean }> => this.chat.read(chatId),
 
     pdf: async (): Promise<never> => {
@@ -1145,6 +1181,48 @@ export class CheslyClient {
       const start = page * size;
       const slice = rows.slice(start, start + size);
       return { items: slice, hasMore: start + size < rows.length, total: rows.length, totalExact: true };
+    },
+  };
+
+  // ---- HUD home reads (Messaging list and Email counts for the HUD tiles) ----
+  // Own reads, not the Messaging/Email module objects: the HUD must not depend on whether the glasses modules exist yet
+  // (the first HUD read can run before the module list includes Chesly) nor on the Email list's page size (a 1-row
+  // page counted at most 1 unread thread). Counts are unread chats/threads, the same number the lists show.
+  readonly hud = {
+    // Unread chat rows, newest first: "sender: latest incoming text". unread = unread chats (email excluded).
+    messages: async (max = 7): Promise<{ items: { from: string; text: string }[]; unread: number }> => {
+      await this.ensureVerified();
+      const params = new URLSearchParams({ unread: 'true', archived: 'false', limit: '100' });
+      const data = await this.requestJson<{ chats: CheslyChat[]; next_cursor: string | null }>('GET', `/v1/chats?${params}`);
+      const unreadChats = (Array.isArray(data.chats) ? data.chats : [])
+        .filter(c => c.network.toLowerCase() !== 'email' && (c.unread_count > 0 || c.is_marked_unread))
+        .sort((a, b) => parseIsoMs(b.last_message_at) - parseIsoMs(a.last_message_at));
+      const top = unreadChats.slice(0, max);
+      const latest = new Map<string, CheslyMessage>();
+      if (top.length) {
+        // One catch_up read gives the latest messages of the unread chats (best effort: the rows still show the chat name).
+        const cu = await this.requestJson<{ chats: { chat: CheslyChat; messages: CheslyMessage[] }[] }>(
+          'GET', `/v1/catch_up?${new URLSearchParams({ chats: String(Math.min(20, Math.max(max, 1))), per_chat: '3' })}`).catch(() => null);
+        for (const entry of cu?.chats ?? []) {
+          const incoming = (entry.messages ?? []).filter(m => !m.sender?.is_me)
+            .sort((a, b) => parseIsoMs(b.sent_at) - parseIsoMs(a.sent_at))[0];
+          if (incoming) latest.set(entry.chat.id, incoming);
+        }
+      }
+      const items = top.map(c => {
+        const m = latest.get(c.id);
+        const text = m ? (m.text || (m.type !== 'text' ? `[${m.type}]` : '')) : '';
+        return { from: (m?.sender?.name || c.name || '').replace(/\s+/g, ' ').trim(), text: text.replace(/\s+/g, ' ').trim() };
+      });
+      return { items, unread: unreadChats.length };
+    },
+
+    // Unread Email threads (up to the first 100; the same query the Inbox count uses).
+    mailUnread: async (): Promise<number> => {
+      await this.ensureVerified();
+      const params = new URLSearchParams({ network: 'email', unread: 'true', archived: 'false', limit: '100' });
+      const data = await this.requestJson<{ chats: CheslyChat[]; next_cursor: string | null }>('GET', `/v1/chats?${params}`);
+      return (Array.isArray(data.chats) ? data.chats : []).filter(c => c.unread_count > 0 || c.is_marked_unread).length;
     },
   };
 

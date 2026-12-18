@@ -1786,6 +1786,10 @@ export const ja: Record<Key, string> = {
   cheslyPrivacyLink: "Chesly プライバシーポリシー",
   cheslyStreamLive: "ライブ更新中",
   cheslyStreamPolling: "定期更新中",
+  cheslyAboutSummary: "Chesly について：料金・プライバシー・利用規約",
+  cheslySourceNow: "現在の接続元：{0}",
+  cheslyEmailReplyNote: "メールの返信はスレッドの全員に届きます（全員に返信）。Chesly は新規メールを送れないため、作成は表示されません。",
+  hudUpdatesNote: "メッセージとメールの件数は、HUD Desk を開いている間は届き次第、それ以外は約1分ごとに更新されます。間隔の設定はありません。",
   cheslyNoEmailAccounts: "Chesly にメールアカウントが接続されていません。",
   cheslyAiMailNote: "オンにすると、スマートフォンの AI チャットが Chesly のチャットとメールを読み取り専用で検索・参照できます。",
 };
