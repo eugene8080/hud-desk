@@ -465,6 +465,8 @@ const REMOVED_FONTS: Record<string, FineFont> = {
   ttyp17: 'helv17', pixellari: 'helv17', utopia17: 'helv17', ncs17: 'helv17', lusans17: 'helv17',
   times18: 'galmuri14', times20: 'galmuri14', charter19: 'galmuri14', lubright17: 'galmuri14', helv18: 'galmuri14',
   ncs18: 'galmuri14', helv20: 'galmuri14', cronyx20: 'galmuri14',
+  // Pony (Sony 8x16, removed 2026-12-18): capitals 12 px like Helv 17's, the nearest kept font by size.
+  sony16: 'helv17',
 };
 const replacedFont = (saved: string | null | undefined) => saved && Object.prototype.hasOwnProperty.call(REMOVED_FONTS, saved) ? REMOVED_FONTS[saved] : undefined;
 let readerText: ReaderText = 'native';
@@ -1832,6 +1834,7 @@ function requestFineStatus(s: TextScreen) {
 
 const TRANSCRIBE_MENU_ID = 1125;
 const READER_DIMMING_ACTION = 1107;
+const READER_FONT_ACTION = 1101;
 
 // Reader long-press menu. The Font list includes the Backgrounds menu and the font comparison;
 // a chat reader adds Transcribe voice notes (when any lack a transcript) and Translate.
@@ -1841,7 +1844,7 @@ function readerMenu(screen: TextScreen) {
   const actions = [
     // Straight into the comparison pages, where the choice is made (Eugene, 2026-11-27).
     // `up` is set when Ctrl+, or Ctrl+Shift+P opened the page: going back returns to that menu.
-    { id: 1101, label: tr('usingFont', name), run: (up?: Up) => openComparison(screen, 'fonts', up) },
+    { id: READER_FONT_ACTION, label: tr('usingFont', name), run: (up?: Up) => openComparison(screen, 'fonts', up) },
     { id: 1109, label: tr('background', turnBackgroundLabel(turnBackground)), run: (up?: Up) => openComparison(screen, 'backgrounds', up) },
     extraDimmingAction(READER_DIMMING_ACTION, () => show(screen)),
     ...(screen.reader instanceof ChatReader && chatFeatures.transcribe && screen.reader.untranscribedIds().length
@@ -10674,6 +10677,21 @@ function openSearchResult(state: SearchState, i: number) {
   }).catch(e => diag((e as Error).message));
 }
 
+// The font page of the screen in front (Ctrl+Shift+F). It is the page the screen's own menu opens for its font row:
+// a reader's Compare fonts, a module list's or News list's menu-font page; the HUD home has no font row of its own and
+// uses the menu font (its Ctrl+, list is drawn in it). Going back or choosing returns to the same screen, as from the
+// menu. Pages that are not a place for a font choice (the font page itself, voice pages, pickers, the compose
+// pages) do nothing.
+function openFontPage(s: Screen): boolean {
+  if (composing || (s.kind === 'text' && (s.comparison || s.voice)) || (s.kind === 'list' && s.textPicker)) return false;
+  if (s.kind === 'text' && s.hud) { void openListFonts(undefined, showHud); return true; }
+  const actions = s.kind === 'text' && s.reader ? readerMenu(s) : s.menuActions ?? [];
+  const action = actions.find(a => a.id === READER_FONT_ACTION || a.id === LIST_FONT_ACTION);
+  if (!action) return false;
+  void Promise.resolve(action.run()).catch(e => diag((e as Error).message));
+  return true;
+}
+
 // Keys with Ctrl or Alt. Returns true when used.
 function ideKey(ev: KeyboardEvent): boolean {
   const key = keyName(ev);
@@ -10706,7 +10724,9 @@ function ideKey(ev: KeyboardEvent): boolean {
     // Ctrl+E: the same recent list without holding Ctrl (j/k or arrows move, Enter opens).
     case 'e': void showRecent(1); return true;
     // Ctrl+F: find in a reader page, or (2026-12-02) in a module list.
+    // Ctrl+Shift+F (Eugene, 2026-12-18: as Word and Excel open their Font dialog): the font page of this screen.
     case 'f':
+      if (ev.shiftKey) { openFontPage(s); return true; }
       // Messaging (2026-12-18): Ctrl+F is the Search row, which filters as it is typed.
       if (s.kind === 'list' && s.module === 'chat' && s.chatSearch) focusChatSearch();
       else if (s.kind === 'list' && s.module) startListFind();

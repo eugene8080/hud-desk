@@ -11,7 +11,7 @@
 // WebView by ./hud-fonts-load.ts before the first draw.
 import { DEPARTURE_MONO, TERMINUS, GOHU, SCIENTIFICA, FIXED, FIXED14, TTYP0_15, CJK_12 } from '../fonts/glyphs';
 import { BLEX_MONO_14, HELVETICA_14, GALMURI_11, ARK_PIXEL_16, ROBOTO_MONO_14, CRONYX_17, MS_SANS_SERIF_20, HELVETICA_17,
-  SONY_16, GALMURI_14 } from '../fonts/proportional';
+  GALMURI_14 } from '../fonts/proportional';
 import type { HudPixelFont, HudVectorFont } from './hud-pure.mjs';
 import { HUD_VECTOR_METRICS } from './vector-metrics';
 
@@ -23,7 +23,7 @@ const PIXEL_TABLES: Record<string, CellTable | PropTable> = {
   scientifica: SCIENTIFICA, gohu: GOHU, terminus: TERMINUS, fixed: FIXED, departure: DEPARTURE_MONO, fixed14: FIXED14, ttyp15: TTYP0_15,
   blex14: BLEX_MONO_14 as PropTable, helv14: HELVETICA_14 as PropTable, galmuri11: GALMURI_11 as PropTable, ark16: ARK_PIXEL_16 as PropTable,
   roboto14: ROBOTO_MONO_14 as PropTable, cronyx17: CRONYX_17 as PropTable, mssans20: MS_SANS_SERIF_20 as PropTable,
-  helv17: HELVETICA_17 as PropTable, sony16: SONY_16 as PropTable, galmuri14: GALMURI_14 as PropTable,
+  helv17: HELVETICA_17 as PropTable, galmuri14: GALMURI_14 as PropTable,
 };
 export const HUD_PIXEL_FONT_IDS = Object.keys(PIXEL_TABLES);
 
@@ -49,7 +49,8 @@ function cjk(): string[] {
 // wide (the glasses since 2026-12-11, after Eugene's G2 check: a Chinese message drew as boxes): every glyph the app
 // font has, not only ASCII, plus the shared CJK table for what it lacks. The editor keeps ASCII only.
 export function hudPixelFont(id: string, wide = false): HudPixelFont {
-  const table = PIXEL_TABLES[id];
+  // Pony (sony16) was removed 2026-12-18: a saved HUD style that names it draws in Helv 17, as the app's fonts do.
+  const table = PIXEL_TABLES[id === 'sony16' ? 'helv17' : id];
   if (!table) throw new Error(`unknown HUD pixel font ${id}`);
   const prop = 'prop' in table && table.prop;
   const entries: string[] = [];

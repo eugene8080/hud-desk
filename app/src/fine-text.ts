@@ -18,7 +18,7 @@ import { getLang, t, type Lang } from './i18n';
 import { fitLabel, readerPages, ROW_BREAK, NO_ROWS, type ReaderPage } from './text';
 import { DEPARTURE_MONO, TERMINUS, GOHU, SCIENTIFICA, FIXED, FIXED14, TTYP0_15, CJK_12 } from './fonts/glyphs';
 import { BLEX_MONO_14, HELVETICA_14, GALMURI_11, ARK_PIXEL_16, ROBOTO_MONO_14, CRONYX_17, MS_SANS_SERIF_20, HELVETICA_17,
-  SONY_16, GALMURI_14 } from './fonts/proportional';
+  GALMURI_14 } from './fonts/proportional';
 
 // Menu order: smallest first. Monospace fonts by cell, then height, then letter size (Misc Fixed
 // 7x14's capitals are 10 px, Departure 7x14's 8). (2026-11-10: Spleen, Monogram, Cozette, Pixeloid
@@ -44,7 +44,7 @@ const CELL_TABLES = {
 // average advance. Built by scripts/build-prop-fonts.py.
 const PROP_TABLES = {
   blex14: BLEX_MONO_14, helv14: HELVETICA_14, galmuri11: GALMURI_11, ark16: ARK_PIXEL_16, roboto14: ROBOTO_MONO_14, cronyx17: CRONYX_17,
-  mssans20: MS_SANS_SERIF_20, helv17: HELVETICA_17, sony16: SONY_16, galmuri14: GALMURI_14,
+  mssans20: MS_SANS_SERIF_20, helv17: HELVETICA_17, galmuri14: GALMURI_14,
 };
 const TABLES = { ...CELL_TABLES, ...PROP_TABLES };
 export type FineFont = keyof typeof TABLES;
@@ -59,10 +59,10 @@ const NAMES: Record<FineFont, string> = {
   fixed14: 'Misc Fixed', ttyp15: 'UW ttyp0',
   // Proportional fonts: the family and its pixel size ('Helv 17' is the review page's
   // 'Helvetica 17px'; Galmuri's sizes are in its names). The monospace ones on this path take their
-  // cell like the cell fonts ('Pony 8x16'; Roboto Mono and IBM Plex Mono drop 'Mono' as Departure
+  // cell like the cell fonts ('Terminus 6x12'; Roboto Mono and IBM Plex Mono drop 'Mono' as Departure
   // Mono does: 'Roboto 8x19 mono', 'Blex 8x19 mono' in Compare fonts).
   blex14: 'Blex', helv14: 'Helv 14', galmuri11: 'Galmuri11', ark16: 'Ark Pixel 16', roboto14: 'Roboto',
-  cronyx17: 'Cronyx 17', mssans20: 'Sans Serif 20', helv17: 'Helv 17', sony16: 'Pony',
+  cronyx17: 'Cronyx 17', mssans20: 'Sans Serif 20', helv17: 'Helv 17',
   galmuri14: 'Galmuri14',
 };
 // Monospace: a cell font, or a table on the proportional path whose printable ASCII all share one
