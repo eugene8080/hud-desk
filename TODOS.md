@@ -30,9 +30,9 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
      offer, privacy wording check, company details). Chesly: Nino 2026-12-18: Starter free to June 2027 on the supporters' account, code HUDDESK (in the app since 1.0.423).
      Live check PASSED 2026-12-18 (throwaway Gmail via app password + Discord; fixes 1.0.426-1.0.429 confirmed).
      Revoke the test app password when done. FMP call: Sat 19 Dec 00:30 HKT (18 Dec 16:30 UTC).
-  6. Phone checks pending: share PDF/images/Markdown and the 2-tap flow, WhatsApp album, Gmail table alignment, colour
-     themes, Markets cache second-open speed, Hey Jarvis mishearing fix, HUD names/initials, phone extra pinch and bottom bar,
-     money links reopen on return. 2026-12-18 glasses would not take the first screen: the glasses battery was flat.
+  6. Phone checks 2026-12-18 (Eugene): CONFIRMED share (Markets), HUD names/initials, phone extra pinch and bottom bar,
+     Markets cache second-open speed, Hey Jarvis mishearing (works well). Still open: WhatsApp album (share as
+     images to WhatsApp arrives as one grouped album of A4 pages), Gmail table alignment, colour themes, money links.
   7. Open decisions he raised: Report a bug via GitHub copy vs form; the 'power level' public G2 easter egg may move to the
      private repo (not asked yet); optional history purge of old 'power level' changelog text (needs his go).
 
@@ -52,7 +52,7 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
 - [ ] **Promo videos for public 1.0.300 (Eugene, 2026-12-15).** Tour (16:9) and Short (9:16) of HUD home and
   Markets, captured from tag v1.0.300 with Demo data; worker video-300g (Gemini). Then Eugene uploads to
   YouTube. Goal: traffic for the Finance entry and FMP sign-ups. Tour PUBLISHED 2026-12-15 with description:
-  https://youtu.be/UrxNhBCVZ6w (not promoted yet). Short: open.
+  https://youtu.be/UrxNhBCVZ6w, posted on Reddit by Eugene. Short: NOT needed (Eugene, 2026-12-18).
 
 - [ ] **Hey Even read-only pilot (2026-12-14).** After integration, check Custom Agent Save, summaries,
   a follow-up, revocation and switching back to Even Agent on the paired phone and G2. See docs/even-agent.md.
