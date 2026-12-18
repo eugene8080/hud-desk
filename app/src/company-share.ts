@@ -95,7 +95,7 @@ export function addCompanyShare(
   const doc = panel.ownerDocument;
   const button = doc.createElement('button');
   button.type = 'button';
-  button.className = 'sec';
+  button.className = 'sec company-share-trigger';
   button.textContent = t('shareDoc');
   const status = doc.createElement('p');
   status.className = 'note';
@@ -231,7 +231,6 @@ export function companyShareReport(
   const panel = renderCompanyPanel(doc, view, provider, 240, now, result, period, true);
   const source = panel.querySelector(':scope > .cv-source')!;
   source.remove();
-  panel.querySelector('.cv-jump')?.remove();
   const periods = panel.querySelector('.cv-anr-periods');
   if (periods) {
     const label = doc.createElement('p');

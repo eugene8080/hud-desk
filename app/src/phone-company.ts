@@ -712,17 +712,6 @@ export function renderCompanyPanel(doc: Document, view: CompanyRead, provider: s
     segEbit && stackChart(doc, segEbit, w, `${id}-es`, chartHeight),
   ].filter(chart => chart !== null);
   const intraday = prices?.intraday && renderIntradayPanel(doc, prices.intraday, provider, width, prices.intradayError, undefined, compact ? 115 : undefined);
-  const firstChart = intraday || charts[0];
-  if (firstChart) {
-    const jump = el(doc, 'button', 'sec cv-jump', t('marketsCoCharts'));
-    jump.type = 'button';
-    firstChart.tabIndex = -1;
-    jump.addEventListener('click', () => {
-      firstChart.focus({ preventScroll: true });
-      firstChart.scrollIntoView?.({ block: 'start' });
-    });
-    panel.append(jump);
-  }
   // The session chart is the first section, for an index and for a stock. A read with no series says so in one line.
   if (prices?.intraday && intraday) panel.append(intraday);
   else if (prices) panel.append(el(doc, 'p', 'note', intradayMissingLine(prices.intradayError)));
