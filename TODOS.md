@@ -24,12 +24,13 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   5. FMP affiliate (2026-12-18): FMP agreed commission, a user discount, a coupon code and a quarterly audit; KYC and
      a call pending, then the agreement, then FMP sends the affiliate link and coupon code. FMP asks for a credit: a small
      "Data powered by FMP" label on the glasses and the affiliate link on the phone's Get your key button (BUILT: glasses credit in beta 1.0.422). Eugene's reply sent 2026-12-18 (password via WhatsApp, call booked, credit agreed, asked whether
-     coupon sales count across browsers, a soft ask for a small free-plan perk). Terms (FMP 16 Dec): users get up to
-     20% off personal plans via our link OR coupon code; NO cookie window (only sign-ups through the link or with the code
-     count). Ask for BOTH the link and the checkout code. App wording to add with them (Eugene 2026-12-18, reward + ask):
-     'Get up to 20% off FMP with HUD Desk's link. Signing up through it also supports HUD Desk, which is free and open
-     source. (Affiliate link)' + 'Upgrading later? Use code <CODE> at checkout for the same discount.' Same message on
-     the site, video descriptions and socials. When the link arrives: set FMP_SIGNUP_URL,
+     coupon sales count across browsers, a soft ask for a small free-plan perk). CALL 2026-12-19 00:27 HKT (record: %OneDrive%\Documents Personal\HUD Desk exports\FMP\): flat 20% off
+     every paid plan (e.g. 29 and 69 USD/mo); the coupon is ONLY inside the affiliate link, there is NO code to type at
+     checkout, so users must open our link (copy into Chrome is fine); no cookie window. Free tier: they said 150 calls on
+     the call, their email says 250/day: unconfirmed. No extra perk (Eugene dropped it). FMP follows up by email.
+     App wording with the link (reward + ask): 'Get 20% off any FMP plan with HUD Desk's link. Signing up through it also
+     supports HUD Desk, which is free and open source. (Affiliate link)' and 'Open it in your browser: the discount only
+     applies through this link.' Same message on the site, video descriptions and socials. When the link arrives: set FMP_SIGNUP_URL,
      run npm run site:redirects, edit site/index.html's FMP link, release. Public Even Hub publishing waits for it.
      Chesly: reply sent 2026-12-18 (complimentary plan to the supporters' address, discount code, event stream, testers
      offer, privacy wording check, company details). Chesly: Nino 2026-12-18: Starter free to June 2027 on the supporters' account, code HUDDESK (in the app since 1.0.423).
