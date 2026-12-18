@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { EventEmitter, once } from 'node:events';
 import { request as httpRequest } from 'node:http';
 import test from 'node:test';
-import { accountOwner, createBeeper, createBeeperClient, readBeeperConfig, selfChatName, selfFacts, unreadCount } from '../bridge/beeper.mjs';
+import { accountOwner, applyReadMark, createBeeper, createBeeperClient, READ_MARK_GRACE_MS, readBeeperConfig, selfChatName, selfFacts, unreadCount } from '../bridge/beeper.mjs';
 import { createBridge } from '../bridge/server.mjs';
 import { createBeeperFixture, fixtureChatId } from '../scripts/beeper-fixture.mjs';
 
@@ -712,4 +712,36 @@ test('A Beeper disconnect after accepting a POST maps to a fixed error without r
   assert.deepEqual(result.data, { error: 'beeper-network' });
   assert.equal(result.status, 502);
   assert.equal(fixture.sends.length, 1);
+});
+
+// Read-state (2026-12-18): a chat marked read stays read in the next snapshot, even when Beeper still answers unread.
+test('applyReadMark keeps a marked chat read for a load that began before the mark and inside the grace, not for a newer message', () => {
+  const row = () => ({ id: 'c', date: 1000, unread: true, unreadCount: 2 });
+  assert.deepEqual(applyReadMark(row(), undefined, 0), row());
+  assert.equal(applyReadMark(row(), 5000, 4000, 5000 + READ_MARK_GRACE_MS * 10).unread, false, 'a load that began before the mark');
+  assert.equal(applyReadMark(row(), 5000, 6000, 5000 + READ_MARK_GRACE_MS - 1).unread, false, 'inside the grace');
+  assert.equal(applyReadMark(row(), 5000, 6000, 5000 + READ_MARK_GRACE_MS).unread, true, 'after the grace Beeper is believed');
+  const newer = { ...row(), date: 5001 };
+  assert.equal(applyReadMark(newer, 5000, 4000).unread, true, 'a message newer than the mark');
+  assert.equal(applyReadMark(row(), 5000, 4000).unreadCount, 0);
+});
+
+test('A refresh after mark-read that still reports the chat unread does not bring it back; a new message does', async t => {
+  let unread = 2, last = '2026-11-27T00:00:00Z';
+  const request = await serve(t, { config: { refreshSeconds: 1 }, transport: async (url, options) => {
+    if (url.pathname === '/v1/accounts') return Response.json([{ accountID: 'fixture', network: 'Signal' }]);
+    if (url.pathname === '/v1/chats') return Response.json({ items: [{ id: chatId, title: 'Sample', accountID: 'fixture', unreadCount: unread, lastActivity: last }], hasMore: false });
+    if (url.pathname === `/v1/chats/${encodeURIComponent(chatId)}/read`) return Response.json({ id: chatId });
+    return assert.fail(`Unexpected ${options.method} ${url.pathname}`);
+  } });
+  const row = async () => (await request('/api/chat/list?networks=&page=0')).data.items[0];
+  for (let i = 0; i < 10 && !(await row())?.unread; i++);
+  assert.equal((await row()).unread, true);
+  assert.deepEqual((await request('/api/chat/read', { method: 'POST', body: { chatId } })).data, { ok: true });
+  await new Promise(resolve => setTimeout(resolve, 1200)); // the snapshot is due again; Beeper has not applied the receipt
+  assert.equal((await row()).unread, false);
+  assert.equal((await row()).unreadCount, 0);
+  last = new Date(Date.now() + 60_000).toISOString(); // a message after the mark
+  await new Promise(resolve => setTimeout(resolve, 1200));
+  assert.equal((await row()).unread, true);
 });

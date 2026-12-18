@@ -289,6 +289,15 @@ export function chatTime(timestamp: number, now = Date.now(), zone = phoneTimeZo
   if (days <= 7) return weekdayName(timestamp, zone);
   return then.date;
 }
+// Whether opening a chat sends mark-read (2026-12-18, read-state). A chat the list shows unread: always. A chat opened
+// from the list (no returnTo): also when the list shows it read, because the list can be older than the chat (a message
+// came in since; Eugene: "sometimes it takes 1 or 2 times after I read a message") and a read-chat call is harmless.
+// A chat opened from another page (a search result, an AI source) with its read flag false is left alone: an AI source
+// is a stand-in row, not Beeper's own state.
+export function chatNeedsMarkRead(chat: Pick<ChatItem, 'unread'>, fromOtherPage: boolean): boolean {
+  return chat.unread || !fromOtherPage;
+}
+
 // '{3}' straight after the title when Beeper counts unread messages (Eugene, 2026-11-29: "{3}
 // indicates 3 unread"). A chat marked unread with no count, and a read chat, get none.
 export function chatUnreadBadge(chat: ChatItem): string {

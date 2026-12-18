@@ -96,7 +96,7 @@ import { decideSearch, filterSpelled, filterTyped, parseChoiceNumber, parseSpell
 import { fitFindLabel, findStep, isHit, rowText, type FindPage, type FindResult, type FindRow } from './list-find';
 import { MAX_QUERY_CHARS, markMatches, matchesWords, matchRanges, queryWords } from './text-match.mjs';
 import { Mail, mailColumns, imageNumbers, MAIL_ACCOUNTS_KEY, MAIL_LABELS_KEY, type MailApi, type ReaderContent, type ReaderLink, type ReaderPdf, type ReaderSource } from './mail';
-import { Chat, ChatReader, CHAT_NETWORKS_KEY, CHAT_TRANSCRIBE_CAP, CHAT_TRANSLATE_KEY, chatActionBarText, chatActionWord, chatColumns, chatErrorReason, chatInlineChoiceFits, chatTapHint, parseChatTranslate, parseChatTranslateTargets, withSelfTitles, type ChatApi, type ChatMessageSpan, type ChatPageAction, type ChatTranslateChoice } from './chat';
+import { Chat, ChatReader, CHAT_NETWORKS_KEY, CHAT_TRANSCRIBE_CAP, CHAT_TRANSLATE_KEY, chatActionBarText, chatActionWord, chatColumns, chatErrorReason, chatInlineChoiceFits, chatNeedsMarkRead, chatTapHint, parseChatTranslate, parseChatTranslateTargets, withSelfTitles, type ChatApi, type ChatMessageSpan, type ChatPageAction, type ChatTranslateChoice } from './chat';
 import { CHAT_SORTS, CHAT_SORT_KEY, CODING_SORTS, CODING_SORT_KEY, chatSortOffered, codingOrder, codingSortOffered, nextSort, parseCodingSort, sortMenuLabel, sortToggleRow, type ChatSort, type CodingSort } from './sort';
 import { composeText, CURSOR, CURSOR_MARK, emptyFields, hasRecipient, MAIL_FIELDS, MAIL_SIGNATURE_KEY, newSendId, sendError, withSignature, type ComposeField, type ComposeFields, type MailMode } from './compose';
 import { applyDraftEdit, draftEdit } from './draft-keys';
@@ -9019,6 +9019,8 @@ async function openMail(thread: MailThread, returnTo?: () => void) {
   }
 }
 
+// Chats whose mark-read call is in flight: a second open meanwhile sends none (2026-12-18).
+const chatReadPending = new Set<string>();
 async function openChat(item: ChatItem, returnTo?: () => void) {
   if (!returnTo) visit({ key: `chat:${item.id}`, label: item.title, module: 'chat', open: () => openChat(item) }, true);
   const owner = current;
@@ -9110,18 +9112,24 @@ async function openChat(item: ChatItem, returnTo?: () => void) {
         source.hold?.();
       } : undefined);
     });
-    // Opening an unread chat on the glasses marks it read in Beeper (Eugene, 2026-11-27), once,
-    // after it is on screen; a failure shows in the status row and the chat stays unread.
-    if (screen && item.unread && !returnTo) {
+    // Opening a chat on the glasses marks it read in Beeper (Eugene, 2026-11-27), once, after it is on screen; a failure
+    // shows in the status row and the chat stays unread. Read-state fix (2026-12-18): this ran only for a chat the list
+    // showed unread and only from the list; a chat that got a message after the list was read, or one opened from a
+    // search result, stayed unread until the next open (chatNeedsMarkRead). The HUD count drops at once (feed.chatRead).
+    if (screen && chatNeedsMarkRead(item, !!returnTo) && !chatReadPending.has(item.id)) {
+      const wasUnread = item.unread;
+      chatReadPending.add(item.id);
       void Promise.resolve().then(() => activeChatRead(item.id)).then(result => {
         if (!result.ok) throw new Error('Mark read failed');
         item.unread = false;
         item.unreadCount = 0;
         moduleCache.delete('chat');
+        if (wasUnread) hudHome.feed.chatRead(hudMessageCache.get(item.id)?.message);
+        else refreshHudFilter('messages');
       }).catch(() => {
         readFailed = true;
         void syncChatStatus(screen);
-      });
+      }).finally(() => { chatReadPending.delete(item.id); });
     }
     if (screen && current === screen && !usingChesly) void translateChat(screen, source);
   } catch {

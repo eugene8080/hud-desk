@@ -2157,9 +2157,10 @@ test('Chat reader opens at the newest message start and refreshes past the last 
   await h.back();
   assert.match(container(h, 'head').content, /^\[Messaging \{4\}\]\s+HUD Desk/);
   assert.match(container(h, 'menu-cursor').content.split('\n')[2], /-$/);
-  // A read chat is not marked again.
+  // Read-state (2026-12-18): a chat opened from the list is marked on each open, because the list's unread flag can be
+  // older than the chat (a message came in since). One call per open, none while one is in flight.
   await h.pickRow(2);
-  assert.deepEqual(marked, ['fixture-0']);
+  assert.deepEqual(marked, ['fixture-0', 'fixture-0']);
 });
 
 test('Shared reader page metadata carries Chat user turns across message continuations', () => {
