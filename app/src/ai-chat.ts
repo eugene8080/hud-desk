@@ -135,6 +135,8 @@ const errors = new Map<string, Key>([
   ['calendar refused', 'aiCalendarRefused'],
   // Mail and messages (2026-12-15): switched on where the bridge has no mail or Beeper, or in a phone-only chat.
   ['mail unavailable', 'aiMailUnavailable'],
+  // Tool switches on a chat that has none (an Ollama or phone chat; 2026-12-18).
+  ['tools unavailable', 'aiToolsUnavailable'],
 ]);
 // Bracketed mail label helper (retained for compatibility; transcript messages no longer carry it).
 export const mailMark = () => `[${t('aiMailMark')}]`;

@@ -39,6 +39,9 @@ import { createKeyField } from './phone-key-field';
 import { createPhoneChesly, type PhoneCheslyDeps } from './phone-chesly';
 import { createCardController } from './phone-card';
 
+// Codex and the Codex workspace engine share the CLI's 'auto' model and its model notes (2026-12-18: one Codex).
+const isCodexEngine = (id: string) => id === 'codex' || id === 'codex-workspace';
+
 export type Connection =
   | { state: 'connected'; ms: number }
   | { state: 'demo' }
@@ -1465,7 +1468,7 @@ export function createPhone(deps: PhoneDeps) {
       const priceNote = el('p', 'note ai-gemini-price');
       const catalog = engine.id === 'openrouter' ? aiRouterCatalog : engine.id === PHONE_AI ? phoneAiCatalog : undefined;
       const routerLabels = new Map(catalog?.models.map(model => [model.id, routerModelLabel(model, currency)]));
-      const supportsAuto = engine.id === 'codex' || engine.id === 'cursor' || engine.id === 'antigravity';
+      const supportsAuto = isCodexEngine(engine.id) || engine.id === 'cursor' || engine.id === 'antigravity';
       const ids = catalog ? [...catalog.recommended, ...(routerLabels.has(engine.model) ? [engine.model] : [])]
         : [...(supportsAuto ? ['auto'] : []), ...engine.models];
       const known = new Set(aiModels(engine, ids));
@@ -1476,7 +1479,7 @@ export function createPhone(deps: PhoneDeps) {
       for (const id of known) {
         const price = pricing?.models[id];
         let text = price ? [id, rates(price), ...(price.paidOnly ? [tr('aiGeminiPaidOnly')] : [])].join(' · ') :
-          engine.id === 'codex' && id === 'auto' ? tr('aiCodexAuto') :
+          isCodexEngine(engine.id) && id === 'auto' ? tr('aiCodexAuto') :
             engine.id === 'antigravity' && id === 'auto' ? tr('aiAntigravityAuto') :
             engine.unavailableModels?.includes(id) ? tr('aiModelRejected', id) : routerLabels.get(id) ?? aiModelName(engine, id);
         text = applyPhoneRegionMark(engine, id, text);
@@ -1633,21 +1636,50 @@ export function createPhone(deps: PhoneDeps) {
         });
         connectorLabel.append(toggle, el('span', '', tr('aiWorkspaceConnectors')));
         // Run code and skills (2026-12-15): on unless turned off; an older bridge sends no field and shows no switch.
+        // Tool switches (2026-12-18): a bridge that sends engine.tools gets Files and Run code per engine (Claude and
+        // Codex each), the new-chat defaults; Run code needs Files and is greyed while Files is off.
         const codeControls: HTMLElement[] = [];
-        if (workspace.code !== undefined) {
-          const codeLabel = el('label', 'check ai-web-switch');
-          const codeToggle = el('input');
-          codeToggle.type = 'checkbox';
-          codeToggle.setAttribute('role', 'switch');
-          codeToggle.checked = workspace.code;
-          codeToggle.addEventListener('change', () => {
-            if (aiRequest) { codeToggle.checked = workspace.code !== false; return; }
-            codeToggle.disabled = true;
+        const tools = engine.tools;
+        const toolEngine = engine.id as 'claude-workspace' | 'codex-workspace';
+        const toolSwitch = (key: 'files' | 'code', on: boolean, label: string, disabled = false) => {
+          const wrap = el('label', 'check ai-web-switch');
+          const box = el('input');
+          box.type = 'checkbox';
+          box.setAttribute('role', 'switch');
+          box.setAttribute('aria-label', name + ' · ' + label);
+          box.checked = on;
+          box.disabled = disabled;
+          box.addEventListener('change', () => {
+            if (aiRequest) { box.checked = on; return; }
+            box.disabled = true;
             void changeAiSettings(async () => deps.aiSettings(await api.ai.setSettings({
-              claudeWorkspace: { code: codeToggle.checked },
+              tools: { [toolEngine]: { [key]: box.checked } },
             })), engine.id);
           });
-          codeLabel.append(codeToggle, el('span', '', tr('aiWorkspaceCode')));
+          wrap.append(box, el('span', '', label));
+          return wrap;
+        };
+        if (tools) {
+          codeControls.push(el('h5', 'ai-tools-head', tr('aiToolsHeading')),
+            toolSwitch('files', tools.files, tr('aiToolFiles')), el('p', 'note', tr('aiToolFilesNote')));
+          if (engine.folderReady === false && tools.files) codeControls.push(el('p', 'note ai-model-missing', tr('aiToolFolderMissing')));
+        }
+        if (tools || workspace.code !== undefined) {
+          const codeLabel = tools ? toolSwitch('code', tools.code, tr('aiWorkspaceCode'), !tools.files) : el('label', 'check ai-web-switch');
+          if (!tools) {
+            const codeToggle = el('input');
+            codeToggle.type = 'checkbox';
+            codeToggle.setAttribute('role', 'switch');
+            codeToggle.checked = workspace.code !== false;
+            codeToggle.addEventListener('change', () => {
+              if (aiRequest) { codeToggle.checked = workspace.code !== false; return; }
+              codeToggle.disabled = true;
+              void changeAiSettings(async () => deps.aiSettings(await api.ai.setSettings({
+                claudeWorkspace: { code: codeToggle.checked },
+              })), engine.id);
+            });
+            codeLabel.append(codeToggle, el('span', '', tr('aiWorkspaceCode')));
+          }
           codeControls.push(codeLabel, el('p', 'note', tr(codexWorkspace ? 'aiCodexWorkspaceNote' : 'aiWorkspaceCodeNote')));
           // Where the bridge found LibreOffice (Office conversions and PDF export); absent on older bridges.
           if (workspace.libreOffice !== undefined) {
@@ -1682,8 +1714,10 @@ export function createPhone(deps: PhoneDeps) {
         });
         webLabel.append(toggle, el('span', '', tr('aiWebSearch')));
         controls.append(webLabel);
+        // Claude and Codex (2026-12-18): what the three switches do, and that a chat can set its own.
+        if (engine.tools) controls.append(el('p', 'note', tr('aiToolsNote')));
       }
-      if (engine.id === 'codex') controls.append(rejection, el('p', 'note', tr('aiCodexModelNote')));
+      if (isCodexEngine(engine.id)) controls.append(rejection, el('p', 'note', tr('aiCodexModelNote')));
       if (engine.id === 'antigravity' && !engine.available) controls.append(el('p', 'note', tr('aiAntigravitySignIn')));
       if (engine.id === 'cursor' && engine.available) {
         const refreshBtn = button('aiCursorModels', () => { void changeAiSettings(async () => deps.aiSettings(await api.ai.cursorModels())); });
@@ -2008,14 +2042,14 @@ export function createPhone(deps: PhoneDeps) {
         activeRow = rows.find(r => r.id === engineSelect.value) ?? rows[0];
         activeCatalog = activeRow.id === 'openrouter' ? aiRouterCatalog : activeRow.id === PHONE_AI ? phoneAiCatalog : undefined;
         routerLabels = new Map(activeCatalog?.models.map(m => [m.id, routerModelLabel(m, currency)]));
-        const supportsAuto = activeRow.id === 'codex' || activeRow.id === 'cursor' || activeRow.id === 'antigravity';
+        const supportsAuto = isCodexEngine(activeRow.id) || activeRow.id === 'cursor' || activeRow.id === 'antigravity';
         const ids = activeCatalog ? [...activeCatalog.recommended, ...(routerLabels.has(activeRow.model) ? [activeRow.model] : [])]
           : [...(supportsAuto ? ['auto'] : []), ...activeRow.models];
         const known = new Set(aiModels(activeRow, ids));
         const presetModel = aiModelId(activeRow, activeRow.model);
         modelSelect.replaceChildren();
         for (const id of known) {
-          let text = activeRow.id === 'codex' && id === 'auto' ? tr('aiCodexAuto')
+          let text = isCodexEngine(activeRow.id) && id === 'auto' ? tr('aiCodexAuto')
             : activeRow.id === 'antigravity' && id === 'auto' ? tr('aiAntigravityAuto')
             : activeRow.unavailableModels?.includes(id) ? tr('aiModelRejected', id) : routerLabels.get(id) ?? aiModelName(activeRow, id);
           text = applyPhoneRegionMark(activeRow, id, text);
@@ -2110,7 +2144,7 @@ export function createPhone(deps: PhoneDeps) {
   }
   function engineModelText(engine: AiEngine) {
     if (!engine.model) return tr('aiPickModel');
-    if (engine.id === 'codex' && engine.model === 'auto') return tr('aiCodexAuto');
+    if (isCodexEngine(engine.id) && engine.model === 'auto') return tr('aiCodexAuto');
     if (engine.id === 'antigravity' && engine.model === 'auto') return tr('aiAntigravityAuto');
     const model = (engine.id === 'openrouter' && aiRouterCatalog?.models.find(model => model.id === engine.model)?.name) ||
       aiModelName(engine, engine.model);

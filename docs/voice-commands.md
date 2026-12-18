@@ -266,12 +266,13 @@ than replacing it. Code: `app/src/jarvis-ask-ai.ts` (grammar), `runAskAiByVoice`
 - **The prefix must match exactly**: "ask AI", "ask the AI", and Whisper's spellings of it ("Ask A.I.", "ask a eye",
   "ask hey I", "asked AI"; `ASK_AI_PREFIXES` in `app/src/voice-funnel.ts`). Understanding has no Ask AI choice: a
   classifier never guesses into AI. "ask Claude what time it is" is still **Not a navigation command**.
-- **Where:** a Messaging chat, an email or a Reader document (the pages whose long-press menu has Ask AI…), with the AI
-  Chat module on and the PC bridge reachable or the phone's own AI set up. Anywhere else: **Ask AI is not available
-  here** (`wakeAskAiUnavailable`, nine languages).
+- **Where:** every page whose long-press menu has Ask AI… (since 2026-12-18 also the Messaging, Email, Reader and Coding
+  lists, the HUD home and a Markets company page), with the AI Chat module on and the PC bridge reachable or the
+  phone's own AI set up. Anywhere else: **Ask AI is not available here** (`wakeAskAiUnavailable`, nine languages).
 - The timing line says `ask ai` or `ask ai prompt`, never the words.
-- Built on the reader's existing Ask AI path (`askAi`, `startDefaultAiChat`). The ask-ai worker's
-  `openAskAi({ context, prompt })` (docs/ai-chat.md) was not on main on 2026-12-18; switch to it when it merges.
+- Voice, Ctrl+I and the menus share one entry, `openAskAi({ context, prompt })` in `app/src/main.ts`
+  ([docs/ai-chat.md, Ask AI entry](ai-chat.md#ask-ai-entry-openaskai)). The new chat is a draft until the prompt is
+  sent, so a cancel inside the 3 s window creates no chat.
 
 ## Stocks by voice (removed 2026-12-16)
 
@@ -515,6 +516,7 @@ Decision: **K** keyboard-only, **J** Hey Jarvis (built in this change unless mar
 | Find, next | Ctrl+F · F3 | K | The query is free text. |
 | Previous match | Shift+F3 · Shift+Enter | K | Follows a typed find. |
 | Search content | Ctrl+F, Enter | K | The query is free text. |
+| Ask AI | Ctrl+I | J | **"ask AI"** (2026-12-18): Ask AI for the screen in front (VS Code's and Cursor's inline AI chat key); where it is not offered, one line says so. On the ? page it shares the Refresh, new row (`Ctrl+R · N · I`) so the page keeps fitting Misc Fixed 7x14. |
 | Refresh, new | Ctrl+R · Ctrl+N | J (refresh), K (new) | "refresh page", "refresh". "new chat" was removed on 2026-12-16: it starts work rather than moving between screens; say "ai chat" and start one there. |
 | Back, forward | Alt+Left · Alt+Right | K | History steps are rare; "back" covers the common case. |
 | This page | ? | J | **"voice commands"**, "commands", "help" (new): opens page 2. |

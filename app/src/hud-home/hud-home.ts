@@ -249,6 +249,8 @@ export function createHudHome(deps: HudHomeDeps, styleIds?: readonly HudStyleId[
   }
 
   return {
+    // What the HUD shows now (2026-12-18): Ask AI on the HUD home reads it (main.ts, app/src/ask-ai.ts hudInputLines).
+    snapshot: (): HudInputs => inputs(),
     // The active style's default layout (its slots before this phone's overrides).
     get base() { return current.design; },
     design: () => design,

@@ -36,6 +36,9 @@ const voiceIntentExports = appLoader({ stubs: { i18n: i18nExports } })('voice-in
 const voiceFunnelExports = appLoader()('voice-funnel');
 const jarvisAnswersExports = appLoader({ stubs: { i18n: i18nExports } })('jarvis-answers');
 const jarvisAskAiExports = appLoader()('jarvis-ask-ai');
+// Ask AI page contexts and draft chats (2026-12-18).
+const askAiExports = appLoader()('ask-ai');
+const aiDraftExports = appLoader()('ai-draft');
 const voiceMishearingsExports = appLoader()('voice-mishearings');
 const glassesTransport = appLoader()('glasses-transport');
 const bootJarvisExports = appLoader()('boot-jarvis');
@@ -439,6 +442,8 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './voice-funnel': voiceFunnelExports,
     './jarvis-answers': jarvisAnswersExports,
     './jarvis-ask-ai': jarvisAskAiExports,
+    './ask-ai': askAiExports,
+    './ai-draft': aiDraftExports,
     './voice-mishearings': voiceMishearingsExports,
     './ai-chat': aiExports,
     './chesly': cheslyExports,
@@ -3705,8 +3710,10 @@ test('AI Chat Engine menu marks the current choice and opens the switch note aft
   assert.match(container(h, 'body').content, /Earlier answer\nClaude · sonnet/);
   await h.back();
   assert.match(container(h, 'menu-right').content, /\[Claude · opus · High\]/);
+  // New chat opens a draft (2026-12-18): nothing is created until the first question.
   await h.pickRow(2);
-  assert.equal(fake.chats[0].model, 'fixture:32k');
+  assert.equal(fake.calls.filter(([verb]) => verb === 'create').length, 0);
+  assert.match(container(h, 'voice').content, /fixture:32k/);
 });
 
 // Antigravity effort rows (2026-12-07): live G2 failure showed 'AI chat failed' after starting a chat with
@@ -3809,10 +3816,8 @@ test('AI Chat Antigravity new-chat flow with effort reaches send', async () => {
   await h.tap(); // 1 click on Row 2 (New chat) starts chat immediately!
   await h.flush(); await h.flush();
   assert.doesNotMatch(container(h, 'body')?.content ?? '', /AI chat failed/);
-  assert.deepEqual(fake.calls.find(([verb]) => verb === 'create'),
-    ['create', 'antigravity', null, 'gemini-4-hydrogen-high', 'low']);
-  assert.equal(fake.chats[0].model, 'gemini-4-hydrogen-low');
-  assert.equal(fake.chats[0].effort, 'low');
+  // A draft until the first question (2026-12-18): no create yet.
+  assert.equal(fake.calls.find(([verb]) => verb === 'create'), undefined);
   assert.equal(container(h, 'body').content.trim(), '');
   assert.match(container(h, 'voice').content, /Antigravity/);
   assert.match(container(h, 'voice').content, /Low|Gemini/);
@@ -3830,6 +3835,11 @@ test('AI Chat Antigravity new-chat flow with effort reaches send', async () => {
   await h.tap();
   assert.deepEqual(h.sends, [{ handle: 'ai:new', text: 'A voice test.' }]);
   assert.deepEqual(messages, [['ai:new', 'A voice test.']]);
+  // The first question created the chat with the chosen engine, model and effort.
+  assert.deepEqual(fake.calls.find(([verb]) => verb === 'create'),
+    ['create', 'antigravity', null, 'gemini-4-hydrogen-high', 'low']);
+  assert.equal(fake.chats[0].model, 'gemini-4-hydrogen-low');
+  assert.equal(fake.chats[0].effort, 'low');
 });
 
 test('AI Chat glasses page: Calendar appears once in the status bar, never as a [Calendar] prefix on messages, and clears when turned off', async () => {
@@ -3898,7 +3908,9 @@ test('AI Chat shows the Gmail draft receipt in the glasses footer and phone repl
   assert.notEqual(h.elements.get('reply-status').textContent, 'Draft saved');
 });
 
-test('AI Chat: a failed start deletes the empty new chat (Claude still opens)', async () => {
+// 2026-12-18: a new chat is a draft until its first question (app/src/ai-draft.ts), so a failed start has nothing to
+// delete and an opened chat that is left creates nothing either.
+test('AI Chat: a failed start leaves no chat; an opened new chat creates nothing until a question (Claude still opens)', async () => {
   const fake = fakeAi();
   fake.engines[2].available = false;
   const h = await harness(0, true, 'hold', '', 0, false, '', '', '',
@@ -3917,8 +3929,7 @@ test('AI Chat: a failed start deletes the empty new chat (Claude still opens)', 
   await h.tap(); // 1 click on Row 2 (New chat) -> Claude (only available engine)
   await h.flush(); await h.flush();
   assert.match(container(h, 'body').content, /AI chat failed|rejected/);
-  assert.deepEqual(fake.calls.filter(([verb]) => verb === 'create'), [['create', 'claude', null]]);
-  assert.deepEqual(fake.calls.filter(([verb]) => verb === 'delete'), [['delete', 'new']]);
+  assert.deepEqual(fake.calls.filter(([verb]) => verb === 'create' || verb === 'delete'), []);
   assert.equal(fake.chats.length, 0, 'no empty row left after a failed start');
   // Claude happy path still opens (rejection was one-shot).
   await h.tap(); // dismiss notice → back to AI Chat list
@@ -3927,8 +3938,10 @@ test('AI Chat: a failed start deletes the empty new chat (Claude still opens)', 
   assert.doesNotMatch(container(h, 'body')?.content ?? '', /AI chat failed/);
   assert.equal(container(h, 'body').content.trim(), '');
   assert.match(container(h, 'voice').content, /Claude/);
-  assert.equal(fake.chats.length, 1);
-  assert.equal(fake.calls.filter(([verb]) => verb === 'delete').length, 1, 'successful open keeps the chat');
+  assert.equal(fake.chats.length, 0, 'opened, nothing asked: no chat yet');
+  // Back to the list without a question: still none.
+  await h.back(); await h.flush();
+  assert.deepEqual(fake.calls.filter(([verb]) => verb === 'create' || verb === 'delete'), []);
 });
 
 const aiCaps = { voice: true, modules: ['ai', 'reader', 'chat', 'email', 'coding'], ai: ['local', 'claude'] };
@@ -4197,13 +4210,17 @@ test('Ask AI is available in all three source readers, starting directly with th
     }
     // Model selection lives at module level: Ask AI starts immediately with the active default (no engine menu).
     assert.equal(container(h, 'body').content.trim(), '');
-    assert.deepEqual(fake.calls.find(([verb]) => verb === 'create'), ['create', 'local', kind]);
+    // A draft (2026-12-18): Ask AI and back create nothing.
+    assert.equal(fake.calls.find(([verb]) => verb === 'create'), undefined, kind);
     await h.back();
     assert.equal(container(h, 'body').content, opening);
+    assert.equal(fake.calls.find(([verb]) => verb === 'create'), undefined, kind);
   }
 });
 
-test('AI Chat: a new chat that fails shows the reason, then returns to the AI Chat list (never the bare title)', async () => {
+// 2026-12-18: the chat is created by its first question (app/src/ai-draft.ts), so a create that fails shows its reason
+// on the send, keeps the draft and its page, and the next send creates it.
+test('AI Chat: a new chat whose create fails on the first question shows the reason and keeps the draft (never the bare title)', async () => {
   const fake = fakeAi();
   fake.engines[2].available = false;
   let reason = 'Failed to fetch';
@@ -4211,18 +4228,25 @@ test('AI Chat: a new chat that fails shows the reason, then returns to the AI Ch
   fake.api.create = async (...args) => { if (reason) throw new Error(reason); return create(...args); };
   const h = await harness(0, true, 'hold', '', 0, false, '', '', '',
     { capabilities: { modules: ['coding', 'ai'], ai: ['claude'] }, storage: { module: 'ai' }, ai: fake.api });
-  await h.tap(); // Row 2 (New chat)
-  assert.match(container(h, 'body').content, /AI chat failed: Failed to fetch/);
-  await h.tap(); // dismiss notice returns to AI Chat list (where Select models is Row 1)
-  assert.match(container(h, 'body').content, /Select models[\s\S]*New chat/);
-  reason = 'engine unavailable';
+  await h.tap(); // Row 2 (New chat): the draft page, nothing fetched
+  assert.match(container(h, 'voice').content, /Claude/);
+  h.press(); await h.flush(); h.audio(); h.release(); await h.flush();
+  assert.equal(voiceBody(h), 'A voice test.');
   await h.tap();
-  assert.match(container(h, 'body').content, /Engine unavailable/);
-  assert.doesNotMatch(container(h, 'body').content, /^AI chat failed$/m);
+  await h.flush(); await h.flush();
+  // The voice page shows the send's failure; a tap closes it back to the chat page.
+  const shown = (h.pages.at(-1).textObject ?? []).map(box => box.containerName + '=' + (container(h, box.containerName)?.content ?? '')).join('\n');
+  assert.match(shown, /AI chat failed: Failed to fetch/, shown);
+  assert.doesNotMatch(shown, /^AI chat failed$/m);
+  assert.deepEqual(h.sends, []);
+  assert.equal(fake.chats.length, 0);
   reason = '';
+  await h.tap(); await h.flush();
+  h.press(); await h.flush(); h.audio(); h.release(); await h.flush();
   await h.tap();
-  await h.tap();
-  assert.deepEqual(fake.calls.find(([verb]) => verb === 'create'), ['create', 'claude', null]);
+  await h.flush();
+  assert.deepEqual(fake.calls.filter(([verb]) => verb === 'create').map(([, engine, item]) => [engine, item]), [['claude', null]]);
+  assert.deepEqual(h.sends, [{ handle: 'ai:new', text: 'A voice test.' }]);
 });
 
 test('AI Chat shares voice review, Bluetooth keyboard and phone composer, with working and error states in its reader', async () => {
@@ -4231,7 +4255,7 @@ test('AI Chat shares voice review, Bluetooth keyboard and phone composer, with w
   const h = await harness(0, true, 'hold', '', 0, false, '', '', '',
     { capabilities: { modules: ['coding', 'ai'], ai: ['claude'] }, storage: { module: 'ai' }, ai: fake.api });
   await h.tap(); // 1 click from AI Chat open starts Claude directly!
-  assert.deepEqual(fake.calls.find(([verb]) => verb === 'create'), ['create', 'claude', null]);
+  assert.equal(fake.calls.find(([verb]) => verb === 'create'), undefined, 'a draft until the first question');
   assert.equal(container(h, 'body').content.trim(), '');
   assert.match(container(h, 'voice').content, /Claude sonnet/);
   assert.equal(h.elements.get('composer').hidden, false);
@@ -4240,6 +4264,7 @@ test('AI Chat shares voice review, Bluetooth keyboard and phone composer, with w
   assert.equal(h.sends.length, 0);
   await h.tap();
   assert.deepEqual(h.sends, [{ handle: 'ai:new', text: 'A voice test.' }]);
+  assert.deepEqual(fake.calls.find(([verb]) => verb === 'create'), ['create', 'claude', null]);
   const poll = async () => { await Promise.all([...h.timers.values()].map(fn => fn())); await h.flush(); };
   Object.assign(fake.chats[0], { working: true, elapsedSeconds: 5, pending: 'A voice test.' });
   await poll();
@@ -4344,15 +4369,17 @@ test('AI Chat quick start: 1 click from open starts with default; Select models 
   // 1 click from AI Chat open starts immediately with default (no engine/model menus!).
   await h.tap();
   await h.flush();
-  assert.deepEqual(fake.calls.at(-1), ['create', 'local', 'fixture:32k', undefined]);
+  // A draft (2026-12-18): the page opens with the default, the chat is created by its first question.
+  assert.equal(fake.calls.find(([verb]) => verb === 'create'), undefined);
   assert.match(container(h, 'voice').content, /Ollama fixture:32k/);
 
-  // Long-press Engine menu still overrides this single chat.
+  // Long-press Engine menu still overrides this single chat; on a draft it changes what the first question creates.
   await h.menu(1132);
   await h.scroll('down'); await h.tap(); // Claude
   await h.tap(); // sonnet
   await h.flush();
-  assert.deepEqual(fake.calls.find(([verb]) => verb === 'engine'), ['engine', fake.chats[0].id, 'claude', 'sonnet']);
+  assert.equal(fake.calls.find(([verb]) => verb === 'engine'), undefined);
+  assert.match(container(h, 'voice').content, /Claude sonnet/);
   await h.back();
 
   // Row 1 (Select models) picks Claude -> opus -> High, persists to phone default & bridge settings, updates Row 1, lands on Row 2.
@@ -4368,7 +4395,8 @@ test('AI Chat quick start: 1 click from open starts with default; Select models 
   // 1 click now starts Claude / opus / high!
   await h.tap();
   await h.flush();
-  assert.deepEqual(fake.calls.at(-1), ['create', 'claude', 'opus', 'high']);
+  assert.match(container(h, 'voice').content, /Claude opus · High/);
+  assert.equal(fake.calls.find(([verb]) => verb === 'create'), undefined);
   await h.back();
 
   // Persisted default drives glasses across restart, and falls back with a 1-line notice when unavailable.
@@ -4382,7 +4410,7 @@ test('AI Chat quick start: 1 click from open starts with default; Select models 
   assert.match(container(restored, 'menu-right').content, /^\s*\[Ollama\]/);
   await restored.tap();
   await restored.flush();
-  assert.deepEqual(fake.calls.at(-1), ['create', 'local', 'fixture:32k', undefined]);
+  assert.equal(fake.calls.find(([verb]) => verb === 'create'), undefined);
   assert.equal(container(restored, 'voice').content, 'Claude unavailable; using Ollama');
   assert.equal(restored.elements.get('reply-status').textContent, 'Claude unavailable; using Ollama');
 });
@@ -7315,7 +7343,9 @@ test('Jarvis ask AI: the bare phrase opens the chat page\'s Ask AI; a list has n
   const { h, fake } = await askAiHarness();
   await sayWake(h, 'Hey Jarvis, ask AI.');
   await answerSettle(h);
-  assert.deepEqual(fake.calls.find(([verb]) => verb === 'create'), ['create', 'local', 'chat'], 'a new Ask AI chat about this chat');
+  // The Ask AI page opens as a draft (2026-12-18): no chat until the user asks.
+  assert.equal(fake.calls.find(([verb]) => verb === 'create'), undefined, 'no chat before a question');
+  assert.ok(h.pages.at(-1).textObject.some(c => c.containerName === 'voice'), 'the Ask AI chat page opened');
   assert.deepEqual(h.sends, [], 'nothing is asked: the user asks in Ask AI');
   const list = await harness(5, true, 'tap', '', 0, false, '', '', '', { ...wakePaging, capabilities: { wakeWord: true } });
   await sayWake(list, 'Ask AI what this is.');
@@ -7352,6 +7382,128 @@ test('Jarvis ask AI with words: the prompt shows for 3 s, then goes to a new Ask
   await answerSettle(second.h);
   assert.equal(second.fake.calls.filter(([verb]) => verb === 'create').length, 0);
 });
+// Ask AI from the module lists, Ctrl+I and the chat's Tools (2026-12-18; app/src/ask-ai.ts, docs/ai-chat.md 'Ask AI entry').
+function pageAskFake(extra = {}) {
+  const fake = fakeAi();
+  const created = [];
+  fake.api.create = async (engine, item, title, model, effort, source, tools) => {
+    created.push({ engine, item, title, source, tools });
+    fake.calls.push(['create', engine, item?.kind ?? null]);
+    const chat = chatRecord({ id: 'new', engine, item, title: title ?? '', model: model ?? 'fixture:32k', ...extra });
+    fake.chats.unshift(chat);
+    return structuredClone(chat);
+  };
+  return { fake, created };
+}
+test('Ask AI in the Messaging list menu: a new chat about the rows on screen, created by the first question only', async () => {
+  const { fake, created } = pageAskFake();
+  const h = await moduleHarness({ chat: chatFixture().chat, ai: fake.api,
+    capabilities: { ...aiCaps, aiPage: true, modules: ['coding', 'chat', 'ai'] }, storage: { module: 'chat' } });
+  const menu = h.pages.at(-1).menuObject.menuItems;
+  assert.ok(menu.some(item => item.itemID === 1122 && item.itemName === 'Ask AI…'), menu.map(item => item.itemName).join(' | '));
+  await h.menu(1122);
+  await h.flush();
+  assert.ok(h.pages.at(-1).textObject.some(c => c.containerName === 'voice'), 'the Ask AI chat page');
+  assert.deepEqual(created, [], 'a draft: nothing created by opening');
+  // Back returns to the list without a chat.
+  await h.back(); await h.flush();
+  assert.ok(h.pages.at(-1).menuObject.menuItems.some(item => item.itemID === 1122), 'back on the Messaging list');
+  assert.deepEqual(created, []);
+  // Again, and ask: the chat is created with the page item and the rows as its source.
+  await h.menu(1122); await h.flush();
+  h.press(); await h.flush(); h.audio(); h.release(); await h.flush();
+  assert.equal(voiceBody(h), 'A voice test.');
+  await h.tap(); await h.flush();
+  assert.equal(created.length, 1);
+  assert.deepEqual(JSON.parse(JSON.stringify([created[0].engine, created[0].item, created[0].title])), ['local', { kind: 'page', id: 'messaging' }, 'Messaging']);
+  assert.match(created[0].source, /^Messaging chat list as shown on the glasses/);
+  assert.ok(created[0].source.split('\n').length > 2, created[0].source);
+  assert.doesNotMatch(created[0].source, /@[a-z]+\.[a-z]/i, 'no full addresses');
+  assert.deepEqual(h.sends, [{ handle: 'ai:new', text: 'A voice test.' }]);
+});
+
+test('Ctrl+I opens Ask AI for the screen in front, and says so where it is not offered', async () => {
+  const { fake, created } = pageAskFake();
+  const h = await moduleHarness({ chat: chatFixture().chat, ai: fake.api,
+    capabilities: { ...aiCaps, aiPage: true, modules: ['coding', 'chat', 'ai'] }, storage: { module: 'chat' } });
+  await h.key('i', { ctrlKey: true }); await h.flush();
+  assert.ok(h.pages.at(-1).textObject.some(c => c.containerName === 'voice'), 'Ctrl+I on the Messaging list');
+  await h.back(); await h.flush();
+  // A chat page: the item's Ask AI (New chat, no earlier chats: the chat page at once).
+  await h.pickRow(2); await h.flush();
+  await h.key('i', { ctrlKey: true }); await h.flush();
+  assert.ok(h.pages.at(-1).textObject.some(c => c.containerName === 'voice'), 'Ctrl+I on a chat');
+  assert.deepEqual(created, []);
+  // No AI module: one line says so, the page stays.
+  const plain = await harness(5, true, 'tap', '', 0, false, '', '', '', { capabilities: { modules: ['coding'] } });
+  const before = plain.pages.length;
+  await plain.key('i', { ctrlKey: true }); await plain.flush();
+  assert.equal(plain.pages.length, before, 'no new page');
+  assert.match(JSON.stringify([...plain.pages.at(-1).textObject.map(c => container(plain, c.containerName)?.content ?? '')]), /Ask AI is not available here/);
+});
+
+test('Ask AI on a Markets company page: the company\'s loaded pages are the chat\'s source, keyed by its symbol', async () => {
+  const markets = demoMarketsSource();
+  const provider = marketModules['./markets-demo'].DEMO_MARKETS_PROVIDER;
+  const { fake, created } = pageAskFake();
+  const h = await moduleHarness({ markets, ai: fake.api,
+    capabilities: { ...aiCaps, aiPage: true, modules: ['coding', 'markets', 'ai'], markets: { providers: [provider] } }, storage: { lang: 'en' } });
+  await h.phone().setModule('markets');
+  await h.flush();
+  await h.pickRow(4);
+  await h.flush();
+  const ids = Array.from(h.pages.at(-1).menuObject.menuItems, item => item.itemID);
+  assert.ok(ids.includes(1122), ids.join(','));
+  assert.ok(ids.length <= 10, 'within the firmware menu limit');
+  await h.menu(1122); await h.flush();
+  assert.ok(h.pages.at(-1).textObject.some(c => c.containerName === 'voice'), 'the Ask AI chat page');
+  h.press(); await h.flush(); h.audio(); h.release(); await h.flush();
+  await h.tap(); await h.flush();
+  assert.equal(created.length, 1);
+  const { item, title, source } = JSON.parse(JSON.stringify(created[0]));
+  assert.deepEqual(item, { kind: 'page', id: 'markets:FBKM-US' });
+  assert.match(title, /^FBKM/);
+  assert.match(source, /^Company page on the glasses: FBKM/);
+  assert.match(source, /\[[^\]]+\]\n/, 'sections with headings');
+  assert.ok(source.split('\n').length > 8, source);
+  // Back from the chat returns to the company page.
+  await h.back(); await h.flush();
+  assert.equal(h.pages.at(-1).imageObject?.length, 4, 'the company tiles again');
+});
+
+test('a Claude or Codex chat has Tools in its long-press menu: Files, Run code, Web search for this chat', async () => {
+  const chat = chatRecord({ id: 'tools-chat', engine: 'claude-workspace', model: 'sonnet', item: null, title: 'Report',
+    tools: { files: false, code: false, web: true }, toolsOwn: true,
+    history: [{ role: 'user', content: 'Q' }, { role: 'assistant', content: 'A', engine: 'claude', model: 'sonnet' }] });
+  const fake = fakeAi([chat]);
+  fake.engines.push({ id: 'claude-workspace', model: 'sonnet', models: ['sonnet'], available: true });
+  const patches = [];
+  fake.api.chatTools = async (id, patch) => {
+    patches.push([id, patch]);
+    Object.assign(chat.tools, patch);
+    if (!chat.tools.files) chat.tools.code = false;
+    return structuredClone(chat);
+  };
+  const h = await moduleHarness({ capabilities: { ...aiCaps, aiTools: true, aiChatEngine: true, ai: ['local', 'claude-workspace'] },
+    storage: { module: 'ai' }, ai: fake.api });
+  await h.pickRow(3); await h.flush();
+  assert.match(container(h, 'body').content, /A\nClaude · sonnet/, 'the old plain answer reads Claude');
+  const menu = h.pages.at(-1).menuObject.menuItems;
+  assert.ok(menu.some(item => item.itemID === 1135 && item.itemName === 'Tools'), menu.map(item => item.itemName).join(' | '));
+  await h.menu(1135); await h.flush();
+  assert.match(container(h, 'body').content, /This chat's tools\n.*Files: Off\n.*Run code: Off\n.*Web search: On/);
+  // Run code while Files is off: says it needs Files, changes nothing.
+  await h.scroll('down'); await h.tap(); await h.flush();
+  assert.match(container(h, 'body').content, /Run code needs Files on/);
+  assert.deepEqual(patches, []);
+  // Files on, then Run code on.
+  await h.scroll('up'); await h.tap(); await h.flush();
+  assert.match(container(h, 'body').content, /Files: On/);
+  await h.scroll('down'); await h.tap(); await h.flush();
+  assert.match(container(h, 'body').content, /Run code: On/);
+  assert.deepEqual(JSON.parse(JSON.stringify(patches)), [['tools-chat', { files: true }], ['tools-chat', { code: true }]]);
+});
+
 test('Jarvis home fits a native line on native lists/text, omits native overlays on pixel pages, and keeps long captions on one line', async () => {
   const h = await harness(5, true, 'tap', '', 0, false, '', '', '', {
     ...wakePaging, capabilities: { wakeWord: true },
@@ -17392,7 +17544,8 @@ test('page limits: a chat page the glasses reject with its menu opens with short
     assert.ok((h.pages.at(-1).menuObject?.menuItems ?? []).every(item => /^[ -~]*$/.test(item.itemName) && limitsBytes(item.itemName) <= 20));
     assert.match(h.elements.get('diag').textContent, refuse === 'any' ? /this screen has none/ : /short names for this screen/);
     assert.ok(h.diagPages.length >= 1 && h.diagPages.every(line => /^page rejected kind=/.test(line) && !/Antigravity|Hydrogen/.test(line)), h.diagPages.join(' | '));
-    assert.equal(fake.chats.length, 1, 'the chat was kept');
+    // A draft (2026-12-18): no chat exists until the first question, whatever the menu fallback did.
+    assert.equal(fake.chats.length, 0, 'no chat before a question');
   }
 });
 

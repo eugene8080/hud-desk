@@ -765,7 +765,10 @@ export class PhoneAi {
 
   async list(item?: AiItem) {
     await this.pendingWrites;
-    return (await this.rows()).filter(row => !item || row.item?.kind === item.kind && row.item.id === item.id &&
+    // A chat with no question and nothing running is left out (2026-12-18: empty 'New chat' rows); it stays stored.
+    const listed = (row: { id: string; history: { role: string }[]; error?: string }) =>
+      this.running.has(row.id) || row.history.some(message => message.role === 'user') || !!row.error;
+    return (await this.rows()).filter(listed).filter(row => !item || row.item?.kind === item.kind && row.item.id === item.id &&
       (item.kind !== 'email' || (row.item?.kind === 'email' && item.account === row.item.account)))
       .map(row => summary(row, this.running.has(row.id))).sort((a, b) => b.updatedAt - a.updatedAt);
   }

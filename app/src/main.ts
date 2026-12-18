@@ -22,7 +22,7 @@ import {
   type EvenAppBridge,
   type EvenHubEvent,
 } from '@evenrealities/even_hub_sdk';
-import { api, currentBase, isAiHandle, setApiLang, setConnection, setDemo, type ReaderDocument, type AiDetail, type AiEngine, type AiEngineId, type AiEvent, type AiItem, type AiSummary, type ChatFeatures, type ChatItem, type GlassImage, type ImageAnswer, type ImageRequest, type ChoiceMenu, type ChoiceOption, type MailAction, type MailThread, type Provider, type ReaderConvertEngine, type ReaderItem, type ReaderPdfSetting, type ReaderShareSource, type LibraryPage, type LibraryRecent, type LibraryRoot, type LibrarySort, type NewsFeed, type NewsHeadline, type NewsList, type SearchPage, type Thread, type Usage, type Workspace } from './api';
+import { api, currentBase, isAiHandle, setApiLang, setConnection, setDemo, type ReaderDocument, type AiDetail, type AiEngine, type AiEngineId, type AiEvent, type AiItem, type AiSummary, type AiTools, type ChatFeatures, type ChatItem, type GlassImage, type ImageAnswer, type ImageRequest, type ChoiceMenu, type ChoiceOption, type MailAction, type MailThread, type Provider, type ReaderConvertEngine, type ReaderItem, type ReaderPdfSetting, type ReaderShareSource, type LibraryPage, type LibraryRecent, type LibraryRoot, type LibrarySort, type NewsFeed, type NewsHeadline, type NewsList, type SearchPage, type Thread, type Usage, type Workspace } from './api';
 import { CheslyClient, cheslyErrorCode, type CheslyEvent, type CheslyModuleSource } from './chesly';
 import { parseCode, parseOrigin, resolveBase, type Pairing } from './pairing';
 import { enterNoPcProfile, leaveNoPcProfile } from './no-pc-profile';
@@ -149,6 +149,8 @@ import { anrPeriodLabel, quotePicturePages, renderCompanyPage, tickerCompanyFoot
 import type { AnalystPeriod } from './markets-contract';
 import { deskAi, isPhoneAi, PHONE_AI, PhoneAi, PhoneAiError } from './ai-phone';
 import { createAiDrafts, withAiDrafts } from './ai-draft';
+import { codingPage, companyPage, companySections, hudInputLines, hudPage, mailPage, messagingPage, readerPage, type AskAiPage,
+  type CompanyPageLike, type CompanySection } from './ask-ai';
 import type { CompanyRead, MarketsProviderInfo } from './markets-contract';
 import { TWELVE_DATA } from './markets-twelve-data';
 import { FMP, FMP_SOURCE } from './markets-fmp';
@@ -216,7 +218,10 @@ type Screen = (
       hud?: boolean; hudPage?: MirrorState['items']; hudPageStyle?: string;
       singleTileJarvisOpen?: boolean; singleTileJarvisState?: HudJarvisState; jarvisBaseTile2?: number[];
       prismJarvisBase3?: number[]; prismJarvisCaption2?: number[];
-      twinBandOrder?: HudBandOrder; twinJarvisOpen?: boolean; twinJarvisState?: HudJarvisState; twinJarvisBeat?: number; twinWakeNumbered?: boolean; }) & { onDelete?: () => unknown; previewSwipeDelete?: (screen: SessionMenuScreen) => unknown };
+      twinBandOrder?: HudBandOrder; twinJarvisOpen?: boolean; twinJarvisState?: HudJarvisState; twinJarvisBeat?: number; twinWakeNumbered?: boolean; }) & { onDelete?: () => unknown; previewSwipeDelete?: (screen: SessionMenuScreen) => unknown;
+  // Ask AI from this page (2026-12-18, app/src/ask-ai.ts): what the page shows, for a module list, the HUD home or a
+  // Markets company page. Read when Ask AI runs, so a list refreshed in place gives its new rows.
+  askAiPage?: () => AskAiPage | null };
 
 let bridge: EvenAppBridge;
 // One photo through the Even app's own camera or album UI, for a phone extra (phone-extras.ts PhoneImage). A bridge
@@ -410,6 +415,9 @@ let aiStarting = false;
 let aiCalendarOffered = false;
 let localCloudAiOffered = false;
 let aiChatEngineOffered = false;
+// capabilities.aiPage / aiTools (2026-12-18): Ask AI from a page with its text; the Claude/Codex tool switches.
+let aiPageOffered = false;
+let aiToolsOffered = false;
 type AiCalendarView = { chatId: string; on: boolean; available: boolean; event: AiEvent | null };
 let aiCalendarView: AiCalendarView | null = null;
 // Mail and messages in AI Chat (2026-12-15; docs/ai-chat.md): capabilities.aiMail, and the open chat's switch and
@@ -825,7 +833,7 @@ let chatSortBridge = false;
 let searchModules = new Set<GlassModule>();
 // The '/' picker (2026-12-03; capabilities.slashCommands): the agents whose slash commands the bridge lists.
 let slashAgentsOffered: SlashAgent[] = [];
-function applyCapabilities(capabilities: { bridgeVersion?: unknown; ai?: AiEngineId[]; aiCalendar?: boolean; aiMail?: boolean; aiChatEngine?: boolean; chatFeatures?: ChatFeatures; chatTranslateTargets?: unknown; readerEngines?: unknown; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: unknown; readerExport?: boolean; readerLibrary?: boolean; readerNews?: unknown; chatShare?: boolean; chatSort?: unknown; codingSort?: unknown; codingBoard?: boolean; slashCommands?: unknown; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; search?: unknown; localCloudAi?: boolean; evenAgent?: boolean } | null) {
+function applyCapabilities(capabilities: { bridgeVersion?: unknown; ai?: AiEngineId[]; aiCalendar?: boolean; aiMail?: boolean; aiChatEngine?: boolean; aiPage?: boolean; aiTools?: boolean; chatFeatures?: ChatFeatures; chatTranslateTargets?: unknown; readerEngines?: unknown; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: unknown; readerExport?: boolean; readerLibrary?: boolean; readerNews?: unknown; chatShare?: boolean; chatSort?: unknown; codingSort?: unknown; codingBoard?: boolean; slashCommands?: unknown; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; search?: unknown; localCloudAi?: boolean; evenAgent?: boolean } | null) {
 
   bridgeVersionSeen = capabilities && typeof capabilities.bridgeVersion === 'string' && !demoConnection ? capabilities.bridgeVersion : '';
   phone?.setBridgeUpdate(bridgeUpdateAvailable(capabilities, demoConnection));
@@ -840,6 +848,7 @@ function applyCapabilities(capabilities: { bridgeVersion?: unknown; ai?: AiEngin
   // Google Calendar in AI Chat (2026-12-02): the phone's Calendars card and the chat's Calendar switch.
   if (capabilities && (capabilities.aiCalendar === true) !== aiCalendarOffered) { aiCalendarOffered = capabilities.aiCalendar === true; phone?.render(); }
   if (capabilities) aiMailOffered = capabilities.aiMail === true;
+  if (capabilities) { aiPageOffered = capabilities.aiPage === true; aiToolsOffered = capabilities.aiTools === true; }
   if (capabilities && (capabilities.localCloudAi === true) !== localCloudAiOffered) {
     localCloudAiOffered = capabilities.localCloudAi === true;
     phone?.render();
@@ -1882,7 +1891,7 @@ function readerMenu(screen: TextScreen) {
       ? [{ id: 1120, label: tr('aiAsk'), run: (up?: Up) => askAi(screen, up) }]
       : bridgeAway && aiSource(screen) ? [{ id: 1120, label: tr('aiAsk'), run: (up?: Up) => needsPcNotice(screen, tr('aiAsk'), up) }] : []),
     ...(screen.reader?.coding && isAiHandle(screen.reader.coding.handle)
-      ? [...aiEngineMenu(screen), ...aiCalendarMenu(screen), ...aiMailMenu(screen), { id: 1121, label: tr('readerDelete'), run: (up?: Up) => deleteOpenAi(screen, up) }] : []),
+      ? [...aiEngineMenu(screen), ...aiToolsMenu(screen), ...aiCalendarMenu(screen), ...aiMailMenu(screen), { id: 1121, label: tr('readerDelete'), run: (up?: Up) => deleteOpenAi(screen, up) }] : []),
   ];
   // The firmware accepts at most ten items and 32 UTF-8 bytes per name (AI Chat included:
   // 'Engine: Antigravity Gemini 4 Hydrogen · Low' is 44 bytes and the glasses reject the page).
@@ -3091,10 +3100,16 @@ async function showModuleList(module: GlassModule, page: number, selected: numbe
   // keepRow: a refresh that moved the row under the cursor (the Reader: a new document on top).
   const index = screen.keepRow ?? mounted?.selected ?? selected;
   const cursor = index < 0 ? items.length - 1 : Math.min(index, items.length - 1);
-  const list: SessionMenuScreen = { ...screen, kind: 'list', title: sessionHeading(), module, items, selected: cursor, paintedSelection: cursor,
+  // The Reader's many list forms (Saved, News feeds and headlines, PC library, phone only) all show their rows as
+  // columns: Ask AI reads the item rows there (2026-12-18).
+  const askAiPage = screen.askAiPage ?? (module === 'reader' && screen.columns ? () => readerPage(
+    screen.columns!.slice(screen.firstItem ?? 0, (screen.firstItem ?? 0) + (screen.itemCount ?? screen.columns!.length))
+      .filter(row => row.marker !== '*')
+      .map(row => ({ title: row.title, source: row.right.replace(/^\[|\]$/g, '') })), readerTab) : undefined);
+  const list: SessionMenuScreen = { ...screen, ...(askAiPage && { askAiPage }), kind: 'list', title: sessionHeading(), module, items, selected: cursor, paintedSelection: cursor,
     // Find (2026-12-02): its label stays in row 0's right column on every page Find shows.
     find: listFinding?.module === module ? listFindLabel(listFinding, listText === 'native' ? undefined : listText) : undefined,
-    menuActions: [...(screen.menuActions ?? []), listFontAction(), extraDimmingAction(LIST_DIMMING_ACTION, showModule)],
+    menuActions: [...(screen.menuActions ?? []), ...(askAiPage ? askAiMenu(() => list, askAiPage) : []), listFontAction(), extraDimmingAction(LIST_DIMMING_ACTION, showModule)],
     onPick: (i) => { if (i === 0) return openStrip(list); if (!modulePending) return screen.onPick(i - 1); } };
   positions[module] = { page, cursor };
   if (screen.stride) moduleStrides[module] = screen.stride;
@@ -3232,6 +3247,9 @@ function home(askedPage?: number, askedRow?: number, mounted?: SessionMenuScreen
     const content: ModuleListContent = { columns, count: rangeLabel(start, visible.length, threads.length),
       pageJump: listPageJump(page, pageSize, threads.length, target => home(target, 1)),
       unread: codingUnread(threads), firstItem: lead.length, itemCount: visible.length,
+      // Ask AI (2026-12-18): the sessions on this page (title, agent, model, workspace, state, new output).
+      askAiPage: () => codingPage(visible.map(t => ({ title: t.title, agent: t.agent, model: t.model, state: t.state,
+        unread: readMarker(t, codingSeen) === '/', workspace: t.workspaceName || t.workspaceLabel, activityAt: t.activityAt }))),
       rowKeys: [...lead.map(() => undefined), ...visible.map(t => t.handle)],
       onPreviousPage: page > 0 ? () => home(page - 1, -1) : undefined,
       onNextPage: page + 1 < pageCount ? () => home(page + 1, 1) : undefined,
@@ -3426,6 +3444,9 @@ function mailListContent(result: MailListResult, page: number, loadingRow: boole
       }),
     stride: { size: result.size, limit: result.sizeLimit, first: 1 + lead.length },
     unread: result.unread, firstItem: lead.length, itemCount: result.items.length, mailItems: result.items,
+    // Ask AI (2026-12-18): senders, subjects, dates and unread marks of this page; no bodies.
+    askAiPage: () => mailPage(result.items.map(item => ({ from: item.from, subject: item.subject, date: item.date,
+      unread: item.unread, count: item.count, hasPdf: item.hasPdf })), typeof result.mailbox === 'string' ? result.mailbox : ''),
     rowKeys: [...lead.map(() => undefined), ...result.items.map(item => `${item.account}:${item.id}`)],
     items: columns.map(row => `${row.marker || ' '} ${row.title} ${row.right}`),
     onPreviousPage: page > 0 ? () => mailHome(page - 1, -1) : undefined,
@@ -3609,6 +3630,9 @@ async function chatHome(page = positions.chat.page, selected = positions.chat.cu
           return !!(candidate.items.length || candidate.hasMore);
         }),
       unread: result.unread, firstItem: lead, itemCount: result.items.length,
+      // Ask AI (2026-12-18): the chats on this page with their previews, when the bridge sent them.
+      askAiPage: () => messagingPage(result.items.map(item => ({ title: item.title, network: item.network, date: item.date,
+        unread: item.unread, unreadCount: item.unreadCount, last: item.last })), result.filterColumn ?? ''),
       rowKeys: [...Array<string | undefined>(lead - 1).fill(undefined), CHAT_FILTER_KEY, ...result.items.map(item => item.id)],
       ...(offered && { chatSearch: true, onBack: chatListBack }), ...(forcedRow !== undefined && { keepRow: forcedRow }),
       // compactRow: the compact menu shortens the title and keeps '{N}' and [time|network].
@@ -5189,11 +5213,15 @@ function hudMenu(): NonNullable<TextScreen['menuActions']> {
       run: (up?: Up) => current && showHudNightModes(current, up) },
     { id: HUD_NAMES_ACTION, label: tr('hudNamesMenu', tr(hudHome.names() === 'full' ? 'hudNamesFull' : 'hudNamesInitials')),
       run: () => setHudNames(hudHome.names() === 'full' ? 'initials' : 'full') },
+    // Ask AI (2026-12-18): about what the HUD shows (app/src/ask-ai.ts hudInputLines). A fresh HUD screen object carries
+    // the snapshot and brings Back to the HUD, also when the Ctrl+, list ran it.
+    ...(askAiPageReachable() ? [{ id: ASK_AI_PAGE_MENU_ID, label: tr('aiAsk'), run: (up?: Up) => openAskAi({ screen: hudScreen(), up }) }] : []),
     { id: HUD_EDIT_ACTION, label: tr('hudEditOnPhone'), run: () => { phone?.revealSetting?.('hud-slots'); } },
   ];
 }
 function hudScreen(): TextScreen {
-  return { kind: 'text', title: 'HUD', text: '', hud: true, fine: 'scientifica', menuActions: hudMenu() };
+  return { kind: 'text', title: 'HUD', text: '', hud: true, fine: 'scientifica', menuActions: hudMenu(),
+    askAiPage: () => hudPage(hudInputLines(hudHome.snapshot())) };
 }
 async function showHud() {
   cancelModuleSwitch();
@@ -5678,8 +5706,19 @@ function showMarketTicker(screen: TextScreen, actions: NonNullable<TextScreen['m
   const after = () => showMarketTicker(screen, actions);
   screen.fine = companyFont();
   layoutQuoteTicker(screen);
+  // Ask AI about this company (2026-12-18, Eugene: "add Ask AI with that company's loaded data as context"): the pages
+  // the screen holds now (app/src/ask-ai.ts companySections), read when Ask AI runs, so a refresh gives the new figures.
+  screen.askAiPage = () => {
+    const view = screen.tickerView;
+    if (!view) return null;
+    const [symbol, ...name] = view.heading.split(' · ');
+    const pages = view.pages as unknown as CompanyPageLike[];
+    const quote: CompanySection[] = view.quoteText ? [{ label: 'Quote', rows: view.quoteText.split('\n') }] : [];
+    return companyPage(symbol, name.join(' · '), [...quote, ...companySections(pages)], view.footer ? [view.footer] : []);
+  };
   screen.menuActions = [
     ...actions,
+    ...askAiMenu(() => screen),
     ...(screen.tickerView?.pages.some(p => p.kind === 'anr' && ((p.history?.length ?? 0) >= 2 || (p.historyMonthly?.length ?? 0) >= 2))
       ? [{ id: MARKETS_ANR_PERIOD_ID, label: tr('marketsCoAnrPeriodMenu', anrPeriodLabel(marketsAnrPeriod)),
         run: (up?: Up) => pickAnrPeriod(screen, up ?? after) }]
@@ -6146,18 +6185,93 @@ async function openMarketFromPhone(symbol: string, request?: Promise<MarketSecur
   await openMarketSecurity(symbol, () => marketsHome(), undefined, request);
 }
 
-async function askAi(screen: TextScreen, up?: Up) {
-  const source = aiSource(screen);
-  if (!source) return;
-  const owner = current;
+// ---- Ask AI: the one entry (2026-12-18, docs/ai-chat.md 'Ask AI entry: openAskAi') ----
+// The long-press menus (a document, chat or email page; a module list; the HUD home; a Markets company page), Ctrl+I and
+// "Hey Jarvis, ask AI" all come here. context: 'current' (default) = what the screen shows; 'none' = a standalone chat;
+// or an explicit source. prompt: send this question at once (Jarvis's 'ask AI <words>', after its cancel window).
+// Without a prompt it opens the same chat page as the menu: hold to talk, review, cancel or re-record, Engine menu.
+// Returns true when it opened something; a string (the reason, in the UI language) when Ask AI is not offered here.
+type AskAiContext = 'current' | 'none' | AiSource;
+type AskAiRequest = { context?: AskAiContext; prompt?: string; screen?: Screen | null; up?: Up };
+// AI Chat is on and reachable: the PC bridge, or the phone's own AI with the bridge away.
+const askAiReachable = () => modules.includes('ai') && (!bridgeAway || phoneAiAvailable());
+// A page item needs a bridge that keeps page text (capabilities.aiPage) unless the phone's own AI will answer.
+const askAiPageReachable = () => askAiReachable() && (aiPageOffered || (bridgeAway && phoneAiAvailable()) || demoConnection);
+function pageAiSource(page: AskAiPage): AiSource {
+  return { item: page.item, title: page.title, phoneText: page.text };
+}
+// What Ask AI would use on this screen, or null. A document, chat or email page: its item. A list, HUD or company
+// page: its askAiPage snapshot.
+function askAiSourceFor(screen: Screen | null): AiSource | null {
+  if (!screen) return null;
+  if (screen.kind === 'text' && aiSource(screen)) return askAiReachable() ? aiSource(screen) : null;
+  if (!screen.askAiPage || !askAiPageReachable()) return null;
+  try {
+    const page = screen.askAiPage();
+    return page && page.text.trim() ? pageAiSource(page) : null;
+  } catch (error) {
+    diag(`Ask AI page: ${(error as Error).message}`);
+    return null;
+  }
+}
+// The Ask AI row of a module list's long-press menu (showModuleList): read when picked, so it uses the rows on screen.
+const ASK_AI_PAGE_MENU_ID = 1122;
+// page: the screen's askAiPage when the screen object is still being built (showModuleList).
+function askAiMenu(screen: () => Screen, page?: Screen['askAiPage']): NonNullable<TextScreen['menuActions']> {
+  if (!(page ?? screen().askAiPage) || !askAiPageReachable()) return [];
+  return [{ id: ASK_AI_PAGE_MENU_ID, label: tr('aiAsk'), run: (up?: Up) => openAskAi({ screen: screen(), up }) }];
+}
+async function openAskAi({ context = 'current', prompt, screen = current, up }: AskAiRequest = {}): Promise<boolean | string> {
+  const unavailable = tr('wakeAskAiUnavailable');
+  if (!screen) return unavailable;
+  const source = context === 'current' ? askAiSourceFor(screen) : context === 'none' ? null : context;
+  if (context !== 'none' && !source) return unavailable;
+  if (context === 'none' && !askAiReachable()) return unavailable;
   const reply = replyTarget;
-  const back = () => { selectThread(null); setReplyTarget(reply); void show(screen); };
+  // Back from the chat (or the chat picker) returns to the page Ask AI came from: a module list redraws itself.
+  const back = () => {
+    selectThread(null); setReplyTarget(reply);
+    if (screen.kind === 'list' && screen.module) void showModule();
+    else if (screen.kind === 'text' && screen.hud) void showHud();
+    else void show(screen);
+  };
+  if (prompt !== undefined) {
+    const question = prompt.trim();
+    if (!question) return unavailable;
+    if (source && screen.kind === 'text' && source.item.kind !== 'page') await withPhoneText(source, screen);
+    await startDefaultAiChat(back, source, back, question);
+    return current !== screen;
+  }
+  if (!source) { await startDefaultAiChat(back, null, back); return current !== screen; }
+  await askAiWith(source, screen, back, up);
+  return current !== screen;
+}
+// The phone's own AI reads the item's text from the phone (an offline Reader copy, else the page's text).
+async function withPhoneText(source: AiSource, screen: TextScreen) {
+  if (!phoneAiAvailable()) return;
+  const copy = source.item.kind === 'reader' ? await (await openOffline())?.getDoc(source.item.id) : null;
+  source.phoneText = copy?.text || screen.conversationText || screen.text;
+}
+
+// 'Ask AI is not available here' (Ctrl+I) on the page itself: a list's toast, else the status line.
+function askAiNotHere(s: Screen, text: string) {
+  if (s.kind === 'list') listToast(text);
+  else showVoiceOff(s, text, true);
+}
+
+// The reader's Ask AI menu row (kept for its callers): the same entry.
+async function askAi(screen: TextScreen, up?: Up) {
+  await openAskAi({ screen, up });
+}
+
+// A source with chats of its own (a document, chat, email or company) offers New chat or one of them; a list or HUD
+// page always starts a new chat (its rows change, so an old chat about it would be about other rows).
+async function askAiWith(source: AiSource, screen: Screen, back: () => void, up?: Up) {
+  const owner = current;
   const cancel = () => { if (up) void up(); else back(); };
   try {
-    if (phoneAiAvailable()) {
-      const copy = source.item.kind === 'reader' ? await (await openOffline())?.getDoc(source.item.id) : null;
-      source.phoneText = copy?.text || screen.conversationText || screen.text;
-    }
+    if (screen.kind === 'text' && source.item.kind !== 'page') await withPhoneText(source, screen);
+    if (source.item.kind === 'page' && !source.item.id.startsWith('markets:')) return startDefaultAiChat(back, source, cancel);
     const result = await aiDesk.chats(0, source.item);
     if (current !== owner) return;
     if (!result.items.length) return startDefaultAiChat(back, source, cancel);
@@ -6538,6 +6652,7 @@ function confirmAiDelete(chat: AiSummary, back: () => void, deleted: () => void)
 
 function noteAiCalendar(chatId: string, chat: AiDetail, showOnGlasses = true) {
   aiMailView = { chatId, on: chat.mail === true, available: chat.mailAvailable === true };
+  aiToolsView = chat.tools ? { chatId, tools: chat.tools } : null;
   const event = pendingEvent(chat.history);
   const next: AiCalendarView = { chatId, on: chat.calendar === true, available: chat.calendarAvailable === true, event };
   aiCalendarView = next;
@@ -6593,6 +6708,44 @@ function aiMailMenu(screen: TextScreen) {
   return [{ id: AI_MAIL_MENU_ID, label: tr(view.on ? 'aiMailOn' : 'aiMailOff'), run: () => toggleAiMail(screen, chatId, !view.on) }];
 }
 const AI_MAIL_MENU_ID = 1134;
+
+// Tools (2026-12-18, docs/ai-chat.md 'Tool switches'): a Claude or Codex chat's own switches, from its detail (the open
+// chat's latest read). The menu row opens a short list: Files, Run code, Web search, each On or Off; a click flips one
+// for this chat (POST /api/ai/chats/<id>/tools), from then on Settings no longer changes this chat. Run code needs Files.
+let aiToolsView: { chatId: string; tools: AiTools } | null = null;
+const AI_TOOLS_MENU_ID = 1135;
+function aiToolsMenu(screen: TextScreen) {
+  const chatId = screen.reader!.coding!.handle.slice(3);
+  if (!aiToolsOffered || aiToolsView?.chatId !== chatId) return [];
+  return [{ id: AI_TOOLS_MENU_ID, label: tr('aiToolsMenu'), run: (up?: Up) => showAiTools(screen, chatId, up) }];
+}
+function aiToolRows(tools: AiTools) {
+  const state = (on: boolean) => tr(on ? 'aiToolOn' : 'aiToolOff');
+  return [tr('aiToolsChat'), tr('aiToolFilesRow', state(tools.files)), tr('aiToolCodeRow', state(tools.code)), tr('aiToolWebRow', state(tools.web))];
+}
+async function showAiTools(screen: TextScreen, chatId: string, up?: Up, selected = 1, note = '') {
+  const view = aiToolsView?.chatId === chatId ? aiToolsView : null;
+  const back = () => { void Promise.resolve(up ? up() : show(screen)).catch(e => diag((e as Error).message)); };
+  if (!view) { back(); return; }
+  let busy = false;
+  const rows = aiToolRows(view.tools);
+  await show({ kind: 'list', textPicker: true, title: ' ', items: note ? [...rows, note] : rows, headings: note ? [0, rows.length] : [0],
+    selected, paintedSelection: selected, onBack: back,
+    onPick: i => {
+      const key = (['files', 'code', 'web'] as const)[i - 1];
+      if (!key || busy) return;
+      if (key === 'code' && !view.tools.files && !view.tools.code) { void showAiTools(screen, chatId, up, i, tr('aiToolCodeNeedsFiles')); return; }
+      busy = true;
+      const picker = current;
+      void aiDesk.chatTools(chatId, { [key]: !view.tools[key] })
+        .then(chat => {
+          if (chat.tools) aiToolsView = { chatId, tools: chat.tools };
+          if (current === picker) return showAiTools(screen, chatId, up, i);
+        })
+        .catch(error => { if (current === picker) return showAiTools(screen, chatId, up, i, aiError((error as Error).message)); })
+        .finally(() => { busy = false; });
+    } });
+}
 async function toggleAiMail(screen: TextScreen, chatId: string, on: boolean) {
   let note: string;
   try {
@@ -10766,6 +10919,13 @@ function ideKey(ev: KeyboardEvent): boolean {
         startFind(query => documentFind(s, doc, query));
       } else startFind();
       return true;
+    // Ctrl+I (2026-12-18; VS Code's and Cursor's inline AI chat): Ask AI for this screen, the long-press menu's row
+    // (openAskAi). Where Ask AI is not offered, one line says so.
+    case 'i':
+      if (ev.shiftKey) return false;
+      void openAskAi({ screen: s }).then(result => { if (typeof result === 'string' && current === s) askAiNotHere(s, result); })
+        .catch(e => diag((e as Error).message));
+      return true;
     // Ctrl+0: the HUD home (2026-12-11).
     case '0': void showHud(); return true;
     case '1': case '2': case '3': case '4': case '5': {
@@ -13801,22 +13961,18 @@ function openJarvisAnswerItem(owner: Screen, view: AnswerView, page: number, tar
 }
 
 // ---- "Hey Jarvis, ask AI" (Eugene approved 2026-12-18; app/src/jarvis-ask-ai.ts) ----
-// Ask AI is offered where the long-press menu offers it: a chat, email or Reader document page (aiSource), with the AI
-// Chat module on and the PC bridge reachable or the phone's own AI set up. Anywhere else Jarvis says so.
-// Uses the reader's existing Ask AI path (askAi, startDefaultAiChat): the ask-ai worker's openAskAi({ context, prompt })
-// was not on main when this was written (2026-12-18).
+// Ask AI is offered where the long-press menu offers it (openAskAi, 2026-12-18): a chat, email or Reader document page,
+// a module list, the HUD home or a Markets company page, with the AI Chat module on and the PC bridge reachable or the
+// phone's own AI set up. Anywhere else Jarvis says so.
 const ASK_AI_CANCEL_MS = 3000;
-function askAiOffered(s: Screen): s is TextScreen {
-  return s.kind === 'text' && !!aiSource(s) && modules.includes('ai') && (!bridgeAway || phoneAiAvailable());
+function askAiOffered(s: Screen): boolean {
+  return !!askAiSourceFor(s);
 }
 
 async function runAskAiByVoice(ask: AskAiCommand, s: Screen): Promise<boolean | string> {
   if (!askAiOffered(s)) return tr('wakeAskAiUnavailable');
   // "ask AI": the screen's Ask AI as the long-press menu opens it (a new chat, or New and Continue).
-  if (!ask.prompt) {
-    await askAi(s);
-    return current !== s;
-  }
+  if (!ask.prompt) return openAskAi({ screen: s });
   await confirmAskAiPrompt(s, ask.prompt);
   return current !== s;
 }
@@ -13825,28 +13981,27 @@ async function runAskAiByVoice(ask: AskAiCommand, s: Screen): Promise<boolean | 
 // Decision (2026-12-18): a cancel window rather than a confirm tap, as the coordinator's brief offered; the words were
 // said on purpose after a fixed prefix, so the common case needs no second step. Send now skips the wait; Cancel, a
 // double tap or "Hey Jarvis, cancel" stop it and return to the page. Leaving the page in any other way stops it too.
-async function confirmAskAiPrompt(owner: TextScreen, prompt: string) {
-  const source = aiSource(owner);
+// The chat is a draft until the prompt is sent (app/src/ai-draft.ts), so a cancel inside the window creates nothing.
+async function confirmAskAiPrompt(owner: Screen, prompt: string) {
+  // The page's source now (a list's rows as they are when the words were said).
+  const source = askAiSourceFor(owner);
   if (!source) return;
-  const reply = replyTarget;
-  const back = () => { selectThread(null); setReplyTarget(reply); void show(owner); };
   let settled = false;
   let timer: ReturnType<typeof setTimeout> | undefined;
   const send = async () => {
     if (settled) return;
     settled = true;
     clearTimeout(timer);
-    if (phoneAiAvailable()) {
-      const copy = source.item.kind === 'reader' ? await (await openOffline())?.getDoc(source.item.id) : null;
-      source.phoneText = copy?.text || owner.conversationText || owner.text;
-    }
-    await startDefaultAiChat(back, source, back, prompt);
+    await openAskAi({ context: source, prompt, screen: owner });
   };
   const cancel = () => {
     if (settled) return;
     settled = true;
     clearTimeout(timer);
-    void show(owner, false, true);
+    // A module list draws itself again (its rows may have changed); any other page is shown as it was.
+    if (owner.kind === 'list' && owner.module) void showModule();
+    else if (owner.kind === 'text' && owner.hud) void showHud();
+    else void show(owner, false, true);
   };
   await showJarvisAnswer(owner, { title: tr('jarvisAskAiTitle'), rows: [
     { text: `“${prompt}”`, heading: true, maxLines: 6 },

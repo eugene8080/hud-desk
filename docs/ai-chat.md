@@ -1,6 +1,6 @@
 # AI Chat
 
-Updated: 2026-12-15 UTC
+Updated: 2026-12-18 UTC
 
 ## Glasses and phone
 
@@ -40,7 +40,7 @@ Choose the default for new chats on the phone in either place (one source of tru
 - **AI Chat page → Recent chats → New chats use**: shows the active default engine, model, and effort; tapping opens a sheet with Engine, Model, Transcription model (for OpenRouter (phone)), and Effort.
 - **Settings → AI Chat**: each engine card shows a **Default** tag when active and a **Use for new chats** button (or **Used for new chats** mark) alongside its model, effort, transcriber, web search, and key controls.
 
-The chosen default engine ID is saved on the phone (`ai-default-engine`); each engine's model, effort, and (for OpenRouter (phone)) transcriber remain stored in that engine's settings. When no default has been chosen yet, or when the saved default engine is unavailable, new chats use the first available engine in canonical order: Local (Ollama), Claude, Claude (workspace), Codex, Codex (workspace), Cursor, OpenRouter, OpenRouter (phone), and Google's two together at the bottom, Antigravity and Gemini. Phone Settings → AI Chat, the **New chats use** sheet, and the glasses Engine picker all use the same order. Each engine row identifies local use, the cloud plan, or the user's API key. A chat opens empty. A failure on the glasses always shows its reason: a code the app knows has its own sentence, any other message (a network error, an HTTP status) reads `AI chat failed: <reason>`.
+The chosen default engine ID is saved on the phone (`ai-default-engine`); each engine's model, effort, and (for OpenRouter (phone)) transcriber remain stored in that engine's settings. When no default has been chosen yet, or when the saved default engine is unavailable, new chats use the first available engine in canonical order: Local (Ollama), Claude, Codex, Cursor, OpenRouter, OpenRouter (phone), and Google's two together at the bottom, Antigravity and Gemini. Since 2026-12-18 Claude and Codex are the former workspace engines with tool switches ([Engines and tool switches](#engines-and-tool-switches)); the plain sandboxed Claude and Codex are no longer listed. Phone Settings → AI Chat, the **New chats use** sheet, and the glasses Engine picker all use the same order. Each engine row identifies local use, the cloud plan, or the user's API key. A chat opens empty. A failure on the glasses always shows its reason: a code the app knows has its own sentence, any other message (a network error, an HTTP status) reads `AI chat failed: <reason>`.
 
 ### OpenRouter (phone)
 
@@ -60,7 +60,7 @@ The OpenRouter (phone) **Model** and **Transcription model** pickers show prices
 
 **CORS checked 2026-12-11 UTC.** In Orca's Chromium browser on `https://example.org`, a keyless `GET /api/v1/models` returned a browser-readable HTTP 200 CORS response with 473 entries. JSON POSTs carrying an invented bearer credential returned browser-readable HTTP 401 CORS responses from `/api/v1/chat/completions` and `/api/v1/audio/transcriptions`. The matching unauthenticated OPTIONS checks returned HTTP 204 and the relevant headers were `Access-Control-Allow-Origin: *`, `Access-Control-Allow-Methods: GET,OPTIONS,PATCH,DELETE,POST,PUT`, and `Access-Control-Allow-Headers` including `Authorization` and `Content-Type`. The responses advertised `Retry-After` in `Access-Control-Expose-Headers`. The models response also included `Access-Control-Allow-Origin: *`. Successful completion and streaming were verified with invented data in the simulator. An authenticated Android device check is open.
 
-**Ask AI…** in a Reader document, Email thread, or Messaging conversation starts a new chat immediately with the active default selection if the item has no chats. If it has chats, choose **New chat** (starts immediately with the active default) or continue one of the existing chats, newest first. Chats created from a source start with Calendar off. Use **Calendar** in the glasses long-press menu to turn it on for that chat. The phone's **New chats** calendar setting applies to standalone chats. Double-click in a chat returns to the source reader or the AI Chat list, depending on where it opened.
+**Ask AI…** in a Reader document, Email thread, or Messaging conversation starts a new chat immediately with the active default selection if the item has no chats. Since 2026-12-18 it is also in the long-press menus of the Messaging, Email, Reader and Coding lists, the HUD home and a Markets company page, and on **Ctrl+I** ([Ask AI entry](#ask-ai-entry-openaskai)). A new chat is a draft until its first question is sent ([Empty chats](#empty-chats-a-chat-starts-with-its-first-question)). If it has chats, choose **New chat** (starts immediately with the active default) or continue one of the existing chats, newest first. Chats created from a source start with Calendar off. Use **Calendar** in the glasses long-press menu to turn it on for that chat. The phone's **New chats** calendar setting applies to standalone chats. Double-click in a chat returns to the source reader or the AI Chat list, depending on where it opened.
 
 AI Chat lists item and standalone chats together, newest activity first. A row has the item's title or the first question and a right column such as `[Claude · opus]`. Older bridges show the engine and time. The gutter carries Coding's marks (2026-12-02; Eugene: "maybe AI chat should have the unread message indicator as well as the / and - and processing indicators just like the coding page?"): the moving dot while a reply is being made, `/` when a reply (or a failed turn) finished after the chat was last opened, `-` read. Row 0 counts the unread chats of the whole list, `[AI Chat {2}]`. While a reply is being made the list reads again in place every 3 s, so the dot stops and `/` shows when it is done; nothing is polled otherwise. Opening a chat on the glasses (from the list, Ask AI or the phone's Recent chats) marks it read up to the turn it shows, and a reply that finishes while the chat is on screen counts read too; the phone's Recent chats show the same marks (a dot, `/` with a bold title, `-`) and read again every 3 s while a reply is being made. A bridge before these marks sends none: no marks, no count. **Open item** in the list's long-press menu opens the source. **Delete** asks Yes/No with No selected and deletes the AI chat only. On a Bluetooth keyboard, press **Del** on a chat row or inside a chat to open the same confirmation.
 
@@ -115,18 +115,67 @@ Earlier answers keep their own labels. The log line is `[ai] <engine> chat model
 ## Engine invocation
 
 - **Local (Ollama)** uses loopback HTTP at `127.0.0.1:11434`. `GET /api/tags` lists installed models and `POST /api/show` rejects remote aliases and checks the model's `tools` capability. A compatible model with an Ollama web API key gets only `web_search` and `web_fetch` in `POST /api/chat`. The bridge calls the hosted HTTPS API at `ollama.com/api/web_search` or `ollama.com/api/web_fetch` with the key and at most five tool calls per turn. Model inference stays on the PC. The picker says **no web** without a tool-capable model or key. Ollama 0.40.19 has signed-in experimental routes, but this integration uses the API-key route so it can apply the bridge proxy itself. Local inference, Messaging translation, and AI Readout/Labels share the GPU queue. [Ollama web search API](https://docs.ollama.com/capabilities/web-search).
-- **Claude** uses `claude -p --safe-mode --tools WebSearch,WebFetch --allowedTools WebSearch,WebFetch --permission-mode dontAsk --strict-mcp-config --no-session-persistence --output-format text --model MODEL` in a private temporary working folder with the prompt on stdin.
-- **Claude (workspace)** starts the installed Claude Code CLI in the configured working folder. It requires Claude Code 2.1.248 or later for `--restricted`. The bridge allows Read, Glob, Grep, Write and Edit, plus WebSearch and WebFetch when the Web search switch is on. Restricted mode confines the built-in file tools and removes command and code tools, including Bash, PowerShell and notebook execution, unless `--tools` names them: **Run code and skills** (below, on by default) names Bash, PowerShell (Windows) and Skill. The process uses `--session-id` for the first turn, `--resume` thereafter and `--output-format stream-json` for replies and tool status. The usual glasses flow shows short status lines such as **Searching the web** and **Writing Report.md**. [Claude Code CLI reference](https://code.claude.com/docs/en/cli-reference).
-- **Codex (workspace)** starts the installed Codex CLI in the chat's working folder: `codex exec --json` for the first
+- **Claude** (id `claude-workspace`, named Claude since 2026-12-18) starts the installed Claude Code CLI. With **Files** on it runs in the configured working folder; it requires Claude Code 2.1.248 or later for `--restricted`. The bridge allows Read, Glob, Grep, Write and Edit, plus WebSearch and WebFetch when **Web search** is on. Restricted mode confines the built-in file tools and removes command and code tools, including Bash, PowerShell and notebook execution, unless `--tools` names them: **Run code and skills** (below) names Bash, PowerShell (Windows) and Skill. The process uses `--session-id` for the first turn, `--resume` thereafter and `--output-format stream-json` for replies and tool status. The usual glasses flow shows short status lines such as **Searching the web** and **Writing Report.md**. [Claude Code CLI reference](https://code.claude.com/docs/en/cli-reference).
+  With **Files** off it runs the old locked-down form (the runner id `claude`): `claude -p --safe-mode --tools WebSearch,WebFetch --allowedTools WebSearch,WebFetch --permission-mode dontAsk --strict-mcp-config --no-session-persistence --output-format text --model MODEL` in a private temporary working folder with the prompt on stdin, stateless (every turn gets the conversation); with **Web search** off `--tools` is empty.
+- **Codex** (id `codex-workspace`, named Codex since 2026-12-18) starts the installed Codex CLI. With **Files** on: in the chat's working folder, `codex exec --json` for the first
   turn, `codex exec resume <thread id>` after it, the prompt on stdin. Flags and the reasons for them are in
   [Codex (workspace)](#codex-workspace-and-switching-mid-chat) below.
-- **Codex** runs `codex exec --sandbox read-only --ignore-user-config --ephemeral --skip-git-repo-check --color never -c 'approval_policy="never"' -c 'web_search="live"' --cd TEMP --output-last-message TEMP/answer.txt`. It adds `--model MODEL` for an explicit preset and `-c` for each of `features.shell_tool=false`, `features.shell_snapshot=false`, `features.view_image=false`, `features.multi_agent=false`, `features.apps=false`, `features.plugins=false`, `features.hooks=false`, `features.skip_host_skill_discovery=true`, `mcp_servers={}` and `project_doc_max_bytes=0`. The final arguments are `-- -` and the prompt is on stdin. Reader PDF conversion keeps web search disabled.
+  With **Files** off (runner id `codex`): `codex exec --sandbox read-only --ignore-user-config --ephemeral --skip-git-repo-check --color never -c 'approval_policy="never"' -c 'web_search="live"' --cd TEMP --output-last-message TEMP/answer.txt` (`web_search="disabled"` with Web search off). It adds `--model MODEL` for an explicit preset and `-c` for each of `features.shell_tool=false`, `features.shell_snapshot=false`, `features.view_image=false`, `features.multi_agent=false`, `features.apps=false`, `features.plugins=false`, `features.hooks=false`, `features.skip_host_skill_discovery=true`, `mcp_servers={}` and `project_doc_max_bytes=0`. The final arguments are `-- -` and the prompt is on stdin. Reader PDF conversion keeps web search disabled.
 - **Cursor** uses `node.exe index.js` from the installed Windows Cursor Agent with `-p --output-format text --mode ask --sandbox disabled --workspace TEMP --trust --model MODEL -- PROMPT`. The Windows CLI requires allowlist mode. On macOS and Linux the bridge uses `--sandbox enabled`. All three platforms use an isolated configuration and a pre-tool hook that permit web search/fetch and deny shell, file reads and writes, and MCP. With the auto preset, the bridge reads the answer and available model metadata from `stream-json`. The catalog uses a separate `--list-models` call when requested. A CLI failure logs recognized wording or status from its first stderr line. Other text is redacted so prompt fragments, paths and credentials stay out of the bridge log. [Cursor run modes](https://cursor.com/docs/agent/security/run-modes).
 - **Antigravity** runs `agy --input-format stream-json --output-format stream-json --print-timeout 900s --sandbox` in a fresh empty workspace and adds `--model MODEL` for an explicit preset. The CLI uses the operating system's keyring for sign-in. The bridge writes its tool hook into a separate temporary home and sends one user message on stdin. It reads the final result event. The bridge uses plan mode and strict permissions that deny shell, file access, URL navigation and MCP. The hook permits only the CLI's built-in `search_web` tool when **Web search** is on and denies every tool when it is off. The bridge deletes the workspace and temporary home after the process exits. Google provider diagnostics are bounded and kept in the local bridge log. [Antigravity headless mode](https://antigravity.google/docs/cli/headless) · [Keyring sign-in](https://antigravity.google/docs/install#local-silent-keyring-sign-in) · [Antigravity tools and hooks](https://antigravity.google/docs/hooks?tab=cli).
 - **OpenRouter** sends HTTPS `POST /api/v1/chat/completions` to `openrouter.ai` and authenticates with the saved bearer key. It disables prompt transforms and enables the web plugin `{id: "web"}`. A preset with the `:online` suffix uses that suffix alone. [OpenRouter web search](https://openrouter.ai/docs/guides/features/plugins/web-search).
 - **Gemini** sends HTTPS `POST /v1beta/models/MODEL:generateContent` to `generativelanguage.googleapis.com` with the `x-goog-api-key` header. It requests text with only the `google_search` grounding tool. The catalog uses paginated `GET /v1beta/models` on the same host and filters for text chat models that advertise `generateContent`. Provider overload and rate limits are shown on the phone and glasses. [Google AI Studio API reference](https://aistudio.google.com/api-reference/models).
 
 The bridge's cloud engines and hosted Ollama web calls use Reader's proxy resolution. `reader.cloudProxy` in `bridge/config.local.json` takes precedence, followed by the PC's AI route and then `HTTPS_PROXY`, `ALL_PROXY` or `HTTP_PROXY` in the Claude Code settings `env` block. An explicit `false` opts out of the proxy. A configured proxy must accept a TCP connection within three seconds or the bridge refuses the run. The CLI child receives uppercase and lowercase proxy variables and loopback bypass. The HTTPS API clients tunnel through that proxy. Cursor, Antigravity and Gemini model catalogs use that route too.
+
+### Engines and tool switches
+
+Eugene, 2026-12-18: "keep the (workspace) ones and remove the ones without workspace and have toggles to turn off the
+tools." The picker, the engine list and Settings → AI Chat show one **Claude** and one **Codex**: the former Claude
+(workspace) and Codex (workspace) engines under their plain names (ids unchanged: `claude-workspace`,
+`codex-workspace`). The plain sandboxed engines (`claude`, `codex`) are no longer listed or probed; their ids stay as
+the runners of a turn with Files off, for Pictures, and as aliases (below). The other engines (Ollama, Cursor,
+OpenRouter, OpenRouter (phone), Antigravity, Gemini) are unchanged.
+
+**The three switches**, for Claude and for Codex:
+
+```
+switch                what it allows                                      off
+--------------------  --------------------------------------------------  ------------------------------------
+Files                 read and write in the working folder (a session     the old locked-down engine: private
+                      that resumes, the folder's CLAUDE.md / AGENTS.md)   temp folder, stateless, no files
+Run code and skills   Python, shell commands and skills (scratch rules     document-only (needs Files: a turn
+                      below)                                               with Files off runs it off)
+Web search            the engine's own web search tool                    no web search
+```
+
+All three off is the old locked-down engine without web search; Files off with Web search on is exactly the old plain
+Claude or Codex.
+
+**Design: per engine, with a per-chat override.** Settings → AI Chat → Claude and → Codex each hold the switches for
+new chats (`settings.tools[<id>]` for Files and Run code; Web search stays `settings.webSearch[<id>]`; an older shared
+**Run code and skills** value is the fallback). A chat follows its engine's Settings on every turn, as Web search always
+did, until it has its own switches: the glasses long-press menu in a Claude or Codex chat has **Tools**, a short list
+of **Files: On/Off**, **Run code: On/Off**, **Web search: On/Off**; a click flips one for that chat only
+(`POST /api/ai/chats/<id>/tools`), and from then on Settings no longer changes that chat. Chosen over per-chat only
+because most chats should follow one setting, and over per-engine only because a migrated chat must keep its locked-down
+tools whatever the Settings say. Changing the engine of a chat keeps its own switches.
+
+**Migration (2026-12-18).**
+
+- **Existing chats** on `claude` or `codex` move, when the bridge loads them, to `claude-workspace` or
+  `codex-workspace` with their own switches `{files: false, code: false, web: <the old engine's Web search switch>}`,
+  so what they can do does not widen; the record keeps `migratedFrom`. The next write of the chat stores it. Earlier
+  answers keep their engine id (`claude`); the app labels both ids Claude (and both Codex ids Codex).
+- **A saved default engine** of `claude` or `codex` (phone storage `ai-default-engine`) is kept as it is: the pickers
+  mark the workspace engine as the default (`resolveAiDefault` returns `legacy`), and a new chat sends the old id with
+  no model or effort, which the bridge turns into the workspace engine with that plain engine's preset model and effort
+  and the same locked-down switches. Picking a default again saves the workspace id; its Settings switches then apply.
+- **An older app** that sends `claude` or `codex` (create, engine switch, a settings patch keyed by the old id) gets the
+  same mapping. Chats already on a workspace engine keep following Settings.
+- A missing working folder no longer hides Claude or Codex (a chat with Files off needs none); the engine row carries
+  `folderReady`, the phone says so under the Files switch, and a Files turn without the folder fails with
+  `workspace folder unavailable`.
 
 ### Set up Claude (workspace)
 
@@ -304,6 +353,60 @@ are listed and the folder is the same.
 Standalone chats instruct the engine to answer as a general assistant. Item chats use the supplied text as the main source. When web tools are available, both may search the public web and must say when they do, cite sources and keep private details out of queries. A turn sends the next question and the entire available source when it fits. Stateless engines also receive the completed turns. Claude (workspace) and Codex (workspace) resume their saved
 sessions and get only the turns those sessions have not seen. The bridge reads source content through the existing GET handlers. A Reader source is the document Markdown. An Email source uses all messages in the thread with sender, date, subject, body and attachment labels. A Messaging source uses the conversation batch available from Beeper, including sender names and available voice-note transcripts.
 
+### Ask AI entry: openAskAi
+
+One entry (2026-12-18) for every way into Ask AI: the long-press menus, **Ctrl+I** and "Hey Jarvis, ask AI"
+(`app/src/jarvis-ask-ai.ts`). In `app/src/main.ts`:
+
+```
+openAskAi({ context?, prompt?, screen?, up? }): Promise<true | false | string>
+  context  'current' (default): what `screen` shows; 'none': a standalone chat; or an AiSource {item, title, phoneText?}
+  prompt   a question to send at once (Jarvis's "ask AI <words>", after its 3 s cancel window)
+  screen   the page Ask AI is about and returns to (default: the screen in front)
+  up       the Ctrl+, list to return to, when that list ran it
+returns    true/false: something opened; a string: the reason it is not offered ("Ask AI is not available here")
+```
+
+Without a prompt it opens what the menu row opens: a document, chat, email or company page with earlier chats offers
+**New chat** or one of them; a list or the HUD home always starts a new chat. Every new chat is a draft (below), so
+hold to talk, review, cancel and re-record, and the Engine menu work before anything exists. Where Ask AI is not
+offered (no AI Chat module, the PC away without the phone's own AI, a page without a context) Ctrl+I shows that line
+and Jarvis says it.
+
+### Page contexts
+
+`app/src/ask-ai.ts` builds the text a page shows, sent with the new chat as item `{kind: 'page', id}` and `source`
+(the phone's own AI keeps it as the chat's source text). The bridge keeps it in the chat record (`pageText`, at most
+24,000 characters; the app caps it at 12,000, 40 rows and 300 characters per row) and uses it as the source of every
+turn of that chat. It never sends text the page does not show: no mail bodies, no message histories. Email addresses
+are cut to the part before `@`, control and format characters are removed.
+
+```
+page             id              rows
+---------------  --------------  ---------------------------------------------------------------
+Messaging list   messaging       chat name, network, time, unread count, preview (when sent); unread first
+Email list       email           sender, subject, time, unread, message count, PDF mark
+Reader list      reader          titles and the right column of the tab on screen (Saved, News, PC)
+Coding list      coding          session title, agent, model, workspace, working/idle, new output
+HUD home         hud             time, quotes, unread chats and their lines, unread email, agenda, coding, weather
+Markets company  markets:<sym>   quote lines, overview facts, valuation and forward tables, quarters and fiscal
+                                 years row by row, EPS/EBIT/segment chart values, analyst summary and brokers,
+                                 last close; as the page loaded them
+```
+
+A company chat keeps its symbol as its item, so a later Ask AI on the same company offers its earlier chats; list and
+HUD chats are always new. Needs a bridge with `capabilities.aiPage` (or the phone's own AI).
+
+### Empty chats: a chat starts with its first question
+
+Eugene, 2026-12-18: his AI Chat list showed several empty "New chat" rows. Every way into a new chat (New chat, Ask AI,
+Ctrl+I, Hey Jarvis) used to create the chat before anything was asked. Now the app opens a **draft**
+(`app/src/ai-draft.ts`): the chat page works as before, and the real chat is created by the first question
+(`sayToThread` → `materialize`). Back, Cancel or Jarvis's cancel window create nothing; the Engine menu on a draft only
+changes what it will create; Calendar, Mail or Tools on a draft create it first. The open page keeps the draft id and
+every call by it reaches the real chat. Clean-up: the bridge leaves a chat with no question, no finished turn and no
+turn running out of the list, its count and search; the record stays on disk (nothing is deleted) and opens by id.
+
 **Calendar (2026-12-02):** a chat whose Calendar switch is on (the glasses' long-press menu; the phone's
 **Settings → Calendars** sets it for new chats) also sends the user's Google Calendar events from 7 days back to 30
 days ahead, as a separate data message. Each such question starts with `[Calendar]` on the glasses. The engine may
@@ -433,29 +536,30 @@ Read marks (2026-12-02): list rows and `GET /api/ai/chats/<id>` carry `working`,
 
 Each workspace chat has a separate Claude Code session UUID in its HUD Desk record. Claude writes `<session-id>.jsonl` under `%USERPROFILE%\.claude\projects\<folder-key>\` (or under `%CLAUDE_CONFIG_DIR%\projects\<folder-key>\` if configured). Claude resumes that transcript across turns and bridge restarts. The bridge sends only the new question and any intervening HUD Desk conversation Claude has yet to see, plus the current source and Calendar context when applicable. Deleting the HUD Desk chat removes its record. Claude's transcript and the working files stay on disk.
 
-The routes require the existing bridge bearer token and private-host check. Responses are `no-store`. `GET /api/capabilities` returns `ai: AiEngineId[]` and includes `ai` in `modules` when that array is nonempty. Request and response types are in `app/src/api.ts`.
+The routes require the existing bridge bearer token and private-host check. Responses are `no-store`. `GET /api/capabilities` returns `ai: AiEngineId[]` and includes `ai` in `modules` when that array is nonempty; `aiPage` and `aiTools` (2026-12-18) mark page items and the tool switches. Request and response types are in `app/src/api.ts`.
 
 | Method and path | Request and response |
 |---|---|
 | `GET /api/ai/engines` | Engine IDs, models, suggestions and availability |
 | `GET /api/ai/settings` | Engine entries, `claudeWorkspace: {folder, connectors}` and `keySources` for `openrouter`, `gemini` and `local` (Ollama web). Each key source is `phone`, `file` or null. `ollamaWebNeedsCredits: true` may be present for the active Ollama key |
-| `POST /api/ai/settings` | Patch `{models?, efforts?, webSearch?, claudeWorkspace?, mailNewChats?, openRouterKey?, geminiKey?, ollamaKey?}`. `mailNewChats` (boolean) is the Mail and messages default for new standalone chats; the settings response then carries `mail: {available, newChats}`. Efforts are keyed by engine ID and null resets the effort to Default. Each `webSearch` entry is a boolean keyed by engine ID. The workspace patch accepts `folder` (a PC path or null for the default) and `connectors` (boolean). A string saves a phone key and null removes it. Returns the masked settings response. Engine entries may include `webEnabled: false` |
+| `POST /api/ai/settings` | Patch `{models?, efforts?, webSearch?, claudeWorkspace?, tools?, mailNewChats?, openRouterKey?, geminiKey?, ollamaKey?}`. `tools` (2026-12-18): `{claude-workspace?: {files?, code?}, codex-workspace?: {...}}`, the new-chat switches; engine rows of Claude and Codex then carry `tools` and `folderReady`. A key `claude` or `codex` in models, efforts or webSearch goes to the workspace engine. `mailNewChats` (boolean) is the Mail and messages default for new standalone chats; the settings response then carries `mail: {available, newChats}`. Efforts are keyed by engine ID and null resets the effort to Default. Each `webSearch` entry is a boolean keyed by engine ID. The workspace patch accepts `folder` (a PC path or null for the default) and `connectors` (boolean). A string saves a phone key and null removes it. Returns the masked settings response. Engine entries may include `webEnabled: false` |
 | `POST /api/ai/engines/cursor/models` | Empty object. Refreshes the Cursor catalog and returns the masked settings response |
 | `POST /api/ai/engines/gemini/models` | Empty object. Lists Gemini models with the active key and returns the masked settings response |
 | `GET /api/ai/engines/openrouter/models` | Catalog with `recommended` IDs and `models` entries carrying `id`, `name` and available USD `input` and `output` prices per million tokens |
 | `GET /api/ai/chats?page=0&item=…&size=…` | Eight summaries by default, up to 40 when requested, plus `total`, `unread` and `hasMore`. Omit `item` for all chats or pass a URL-encoded JSON source reference |
-| `POST /api/ai/chats` | `{engine, model?, effort?, item?, title?, calendar?}`. Creates an empty chat and returns its detail. An omitted model uses the engine preset. An omitted effort on the preset model uses the preset effort. Null selects Default. Source chats start with Calendar off |
+| `POST /api/ai/chats` | `{engine, model?, effort?, item?, title?, calendar?, source?, tools?}`. Creates an empty chat and returns its detail. An omitted model uses the engine preset. An omitted effort on the preset model uses the preset effort. Null selects Default. Source chats start with Calendar off. `source`: the page text, required for an item `{kind: 'page', id}` and refused otherwise (2026-12-18). `tools`: the chat's own switches (Claude and Codex). `engine` `claude` or `codex`: the workspace engine with Files and Run code off |
 | `GET /api/ai/chats/<id>` | Metadata, history, working state, elapsed seconds and `files` with the PC paths and recent workspace file names. An in-progress turn includes its pending question and may include `progress: {done, total}` for long documents or `toolStatus` for workspace tools. Long-document replies carry `documentMode`. Failures may include sanitized `quota` or context `size` details beside the existing `error` code |
 | `POST /api/ai/chats/<id>/messages` | `{text}`. Acknowledges once with `{sent}`. Poll chat detail for the answer or error. Another turn or delete while working returns 409 |
 | `POST /api/ai/chats/<id>/delete` | Empty object. Deletes the chat and returns `{ok: true}` |
 | `POST /api/ai/chats/<id>/read` | `{upTo?}` (2026-12-02). Marks the chat read up to `upTo`, else now; returns `{ok, working, unread, listUnread}` |
 | `POST /api/ai/chats/<id>/calendar` | `{on}`. The chat's Calendar switch; returns its detail. [Calendar](calendar.md#private-api) |
+| `POST /api/ai/chats/<id>/tools` | `{files?, code?, web?}` (2026-12-18). The chat's own tool switches (Claude and Codex chats; 409 `tools unavailable` otherwise); returns its detail with `tools` and `toolsOwn` |
 | `POST /api/ai/chats/<id>/mail` | `{on}` (2026-12-15). The chat's Mail and messages switch; returns its detail with `mail` and `mailAvailable`. 409 `mail unavailable` without mail or Beeper on the bridge |
 | `POST /api/ai/chats/<id>/engine` | `{engine, model, effort?}`. Switches an idle chat to an available engine, offered model and supported effort. Null or omitted selects Default. Returns updated detail with the switch recorded in `engineChanges` |
 | `POST /api/ai/chats/<id>/event` | `{event, action: 'add', sendId}` or `{event, action: 'cancel'}`. Adds a reviewed event once |
 | `GET /api/ai/calendar`, `POST /api/ai/calendar` | Settings → Calendars: accounts, calendars and switches, the default calendar, New chats |
 
-A source reference is `{kind: 'reader' | 'chat', id}`, `{kind: 'email', account, id}`, or null. HTTP errors use `{ok: false, error}`. A failed background turn exposes its error in chat detail so the glasses can show it. Automated tests use fixtures for the bridge engines.
+A source reference is `{kind: 'reader' | 'chat', id}`, `{kind: 'email', account, id}`, `{kind: 'page', id}` (2026-12-18), or null. HTTP errors use `{ok: false, error}`. A failed background turn exposes its error in chat detail so the glasses can show it. Automated tests use fixtures for the bridge engines.
 
 Failed turns return allowlisted reasons and safe quota fields to the app. Provider diagnostics, when present, stay in the bridge log. The app shows Gemini's quota type, model, limit and suggested wait when available, and names plan or billing exhaustion when Gemini returns that reason. It labels exhausted web search quotas and says when a zero quota requires billing. Overloaded models report that they are busy and suggest retrying or choosing another model. OpenRouter distinguishes depleted credits from temporary limits and shows a suggested wait when given. A successful answer produced by the no-web retry carries the assistant message notice `web quota fallback`.
 

@@ -1422,7 +1422,7 @@ test('Recent chats keeps each row single-line and moves Chat files into the chat
   // Tapping the compact right-aligned engine/chevron opens the chat sheet with Chat files.
   c.click(list.querySelector('.ai-chat-engine'));
   await settle();
-  const sheet = c.document.querySelector('dialog[aria-label="Engine: Claude (workspace) · opus"]');
+  const sheet = c.document.querySelector('dialog[aria-label="Engine: Claude · opus"]');
   assert.ok(sheet, 'engine/detail sheet opens');
   const filesBtn = sheet.querySelector('.ai-chat-files-row');
   assert.ok(filesBtn, 'Chat files action lives inside the sheet');
@@ -1437,7 +1437,7 @@ test('Recent chats keeps each row single-line and moves Chat files into the chat
   // Contextmenu (desktop hold equivalent) on the row also opens the sheet.
   list.querySelector('.pick-row').dispatchEvent(new c.document.defaultView.Event('contextmenu', { cancelable: true }));
   await settle();
-  assert.ok(c.document.querySelector('dialog[aria-label="Engine: Claude (workspace) · opus"]'), 'hold/contextmenu opens the sheet');
+  assert.ok(c.document.querySelector('dialog[aria-label="Engine: Claude · opus"]'), 'hold/contextmenu opens the sheet');
 });
 
 test('Home > Networks: Sort Recent / Unread first while the bridge sorts; a tap saves the phone and glasses choice', async () => {
