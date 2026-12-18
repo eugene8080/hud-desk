@@ -14771,6 +14771,9 @@ async function connect(reason: 'open' | 'reconnect' = 'reconnect') {
   showNoPcTest();
   const originInput = document.getElementById('bridge-origin') as HTMLInputElement | null;
   if (originInput) originInput.value = typedOrigin;
+  // A saved override stays visible; otherwise the override section stays folded.
+  const addressAdvanced = document.getElementById('conn-address-advanced') as HTMLDetailsElement | null;
+  if (addressAdvanced && typedOrigin) addressAdvanced.open = true;
   const t0 = Date.now();
   setDemo(demoOn);
   demoConnection = demoOn;

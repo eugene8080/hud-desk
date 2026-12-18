@@ -40,8 +40,35 @@ when you sign in to Windows.
    Leave **Bridge address** blank to use it, then tap **Save**.
 
 The pairing code grants access to your bridge. Keep it private. To show it
-again, run `npm run pair` in the clone. Your PC must be awake and signed in
-when you use HUD Desk.
+again, open PowerShell (a normal window, not as administrator), `cd` to the
+clone (the `hud-desk` folder inside the folder where you ran the setup
+command) and run `npm run pair`. Your PC must be awake and signed in when you
+use HUD Desk.
+
+## Pairing troubleshooting
+
+- **Which folder?** The clone is named `hud-desk`. There is no fixed install
+  folder: setup clones it into the folder you ran the setup command from. To
+  find it again run
+  `(Get-ScheduledTask 'HUD Desk Bridge').Actions.WorkingDirectory` in
+  PowerShell; it prints the path.
+- **One field.** Paste the code into **Pairing code** and save. The code (it
+  starts with `eho3.` or `eho2.`) carries the PC's address or route. **Bridge
+  address** sits under **Advanced: bridge address override** and is only for
+  an older `eho1.` code or a different address. `npm run pair` no longer
+  prints an `eho1.` code: with no saved address and no relay it prints what
+  is missing (run setup again so Tailscale Serve and the address are set, or
+  pass `--origin https://<pc>.<tailnet>.ts.net:8443`).
+- **"This code is from an older bridge".** The saved code is an `eho1.` code
+  with no address. Run `npm run pair` again and paste the new code.
+- **A code is already in the field on an account that never paired.** Expected
+  on a phone where HUD Desk was paired under another Even account. HUD Desk
+  stores the code with the Even SDK's `setLocalStorage` / `getLocalStorage`
+  (`app/src/main.ts`, `pairingStore`). That call takes only a key and a value,
+  with no account argument, and the Even app runs the page in one WebView per
+  phone and app id (`com.eugene8080.huddesk`). Nothing in HUD Desk keys the
+  code by Even account, so the saved code shows for every account on that
+  phone. Replace it by pasting a new code, or clear the field and save.
 
 ## Update the bridge
 

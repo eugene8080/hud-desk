@@ -53,7 +53,7 @@ export const ja: Record<Key, string> = {
   launchedNotSent: '起動しましたが指示は未送信です({0})', // upstream
   notPairedDiag: '未設定: 接続コードを貼って保存してください', // upstream
   notPaired: 'スマホの HUD Desk を開いて\n接続コードを設定してください\n\n(PC 側の準備が必要です)', // upstream (Mac -> PC)
-  noRelay: 'この接続コードに対応する接続先が HUD Desk に設定されていません。',
+  noRelay: 'このコードは古いブリッジのもので、アドレスがありません。PC で npm run pair をもう一度実行し、新しいコードを貼り付けてください(または「詳細設定」でブリッジのアドレスを入力してください)。',
   viaCode: '接続コード', // upstream
   diagOk: 'OK {0}ms\n方式: {1}\n接続先: {2}\nスレッド {3}件\nh{4} t{5} c{6} d{7}', // upstream
   diagMail: 'メール表示 {0}ms\n接続先 {1}ms ({2}回) · グラス {3}ms',
@@ -62,7 +62,7 @@ export const ja: Record<Key, string> = {
   diagNg: 'NG {0}\n方式: {1}\n接続先: {2}', // upstream
   offlineTitle: 'PC につながりません', // upstream (Mac -> PC)
   offline: 'PC の中継サーバとトンネルが動いているか確認してください\n\n{0}\n\nクリックで再接続', // upstream (Mac -> PC)
-  badCode: '接続コードの形式が違います。eho1. または eho2. で始まる1行を入力してください。',
+  badCode: '接続コードの形式が違います。eho2. または eho3. で始まる1行を入力してください。',
   pageIntro: 'G2 から PC 上のエージェントの会話を読んで返信できます。新しい Codex セッションの起動には <button type="button" data-external-url="https://github.com/stablyai/orca">Orca</button> を使います。<b>PC 側の準備が必要です。</b>',
   setupTitle: 'PC での準備',
   setupSteps: '<li>PC に Claude Code、Codex CLI、Orca のいずれかをインストール</li><li>Codex に「HUD Desk をセットアップして」と頼む(スキル: <button type="button" data-external-url="https://github.com/eugene8080/hud-desk">github.com/eugene8080/hud-desk</button>)</li><li>設定で接続バーをタップし、表示された接続コードを貼って保存</li>',
@@ -72,7 +72,10 @@ export const ja: Record<Key, string> = {
   langLabel: '言語', // upstream
   langAuto: '自動',
   save: '保存して再接続', // upstream
-  addressLabel: 'ブリッジのアドレス(任意)',
+  addressLabel: 'ブリッジのアドレス',
+  codeFormat: '接続コードは eho2. または eho3. で始まる1行です。',
+  addressAdvanced: '詳細設定: ブリッジのアドレスを指定',
+  addressNote: '古いコード(eho1. で始まる)の場合や、別のアドレスを使う場合だけ必要です。それ以外は空のままにしてください。',
   codeAddress: '接続コードのアドレス: {0}',
   badAddress: 'ブリッジのアドレスは https://名前 または https://名前:ポート で、パスは付けません。',
   diagLabel: '状態',
@@ -966,7 +969,7 @@ export const ja: Record<Key, string> = {
   evenAgentSetup: "PC で npm run even-agent:key -- new を実行します。Even AI > 設定 > エージェント設定 > カスタムエージェントで URL とトークンを貼り付け、保存して選択します。URL が例の場合は、ブリッジのプライベート HTTPS アドレスに置き換えてください。",
   evenAgentSwitch: "このエージェントを選択中は、Even 標準の音声コマンドが無効になります。メガネのダッシュボードで長押しし、エージェントの切り替えから Even Agent を選ぶと元に戻ります。",
   diagTitle: '診断',
-  pairHelp: "PC の HUD Desk フォルダーで <code>npm run pair</code> を実行し、ペアリングコードをコピーします。<button type=\"button\" data-external-url=\"https://eugene8080.github.io/hud-desk/#setup\">セットアップガイド</button>",
+  pairHelp: "PC で PowerShell を(管理者として実行せずに)開き、<code>cd</code> で HUD Desk のフォルダーへ移動して <code>npm run pair</code> を実行し、表示されたコードを貼り付けます。<button type=\"button\" data-external-url=\"https://eugene8080.github.io/hud-desk/#setup\">セットアップガイド</button>",
   pairPlaceholder: 'コードを貼り付け',
   docConvertLabel: '変換:',
   docLocalEngine: '{0} (ローカル)',

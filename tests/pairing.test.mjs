@@ -4,7 +4,7 @@ import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
 import * as bridgeOrigin from '../app/src/bridge-origin.mjs';
-import { pairingCode, printPairingCode } from '../scripts/pair.mjs';
+import { pairingCode, printPairingCode, NO_ADDRESS_MESSAGE } from '../scripts/pair.mjs';
 
 function pairing(origin, fetch, relayOrigin = '') {
   const exports = {};
@@ -112,16 +112,23 @@ test('eho3 rejects invalid addresses and malformed base64url', () => {
   assert.equal(app.parseCode(code).origin, 'https://override.example');
 });
 
-test('pair prints and copies the same code with and without publicOrigin', () => {
-  for (const address of [undefined, 'http://invalid.example', publicOrigin]) {
-    const code = pairingCode({ ...fixtureSecrets, publicOrigin: address });
-    assert.equal(code, address === publicOrigin
-      ? `eho3.${Buffer.from(publicOrigin).toString('base64url')}.secret_1`
-      : 'eho1.fixture.secret_1');
-    const lines = [], clipboard = [];
-    printPairingCode(code, { print: line => lines.push(line), copy: value => clipboard.push(value) });
-    assert(lines.includes(code));
-    assert.deepEqual(clipboard, [code]);
+test('pair prints and copies an eho3 code, and never an eho1 code that has no address', () => {
+  const code = pairingCode({ ...fixtureSecrets, publicOrigin });
+  assert.equal(code, `eho3.${Buffer.from(publicOrigin).toString('base64url')}.secret_1`);
+  const lines = [], clipboard = [];
+  printPairingCode(code, { print: line => lines.push(line), copy: value => clipboard.push(value) });
+  assert(lines.includes(code));
+  assert.deepEqual(clipboard, [code]);
+  // No address (missing or unusable) and no relay: say what is missing instead of printing a code that cannot work.
+  for (const address of [undefined, 'http://invalid.example']) {
+    assert.throws(() => pairingCode({ ...fixtureSecrets, publicOrigin: address }), error => {
+      assert.equal(error.message, NO_ADDRESS_MESSAGE);
+      assert.match(error.message, /Tailscale/);
+      assert.match(error.message, /setup/);
+      assert.match(error.message, /--origin/);
+      assert.doesNotMatch(error.message, /eho1/);
+      return true;
+    });
   }
 });
 
@@ -129,4 +136,48 @@ test('a configured relay remains the fallback when there is no direct address', 
   const relay = { getRelayCode: () => 'eho2.route.key' };
   assert.equal(pairingCode({ ...fixtureSecrets, ...relay }), 'eho2.route.key');
   assert.match(pairingCode({ ...fixtureSecrets, ...relay, publicOrigin }), /^eho3\./);
+});
+
+test('parse and resolve: eho1 needs an address, eho3 and eho2 carry their own route', async () => {
+  const relayOrigin = 'https://relay.example';
+  const app = pairing('', noNetwork, relayOrigin);
+  const eho1 = app.parseCode('eho1.topic.token');
+  // eho1 carries no address: with no typed address and no build origin there is nothing to connect to.
+  assert.equal(await app.resolveBase(eho1), null);
+  assert.equal(await app.resolveBase(eho1, 'https://typed.example:8443'), 'https://typed.example:8443');
+  const eho3 = app.parseCode(`eho3.${Buffer.from(publicOrigin).toString('base64url')}.token`);
+  assert.equal(await app.resolveBase(eho3), publicOrigin);
+  const key = 'A'.repeat(42) + 'A';
+  const eho2 = app.parseCode(`eho2.${key}.${key}`);
+  assert.equal(await app.resolveBase(eho2), relayOrigin);
+});
+
+test('pairing form texts name the new codes and the plain-words fix in all nine languages', () => {
+  for (const lang of ['en', 'de', 'es', 'fr', 'it', 'ja', 'ko', 'zh-Hans', 'zh-Hant']) {
+    const text = readFileSync(new URL(`../app/src/i18n/${lang}.ts`, import.meta.url), 'utf8');
+    const value = key => text.match(new RegExp(`^  ${key}: (.*),\s*(//.*)?$`, 'm'))?.[1] ?? '';
+    assert.match(value('noRelay'), /npm run pair/, `${lang} noRelay`);
+    assert.doesNotMatch(value('noRelay'), /origin configured/i, lang);
+    assert.match(value('badCode'), /eho2\./, `${lang} badCode`);
+    assert.match(value('badCode'), /eho3\./, `${lang} badCode`);
+    assert.doesNotMatch(value('badCode'), /eho1/, `${lang} badCode`);
+    assert.match(value('codeFormat'), /eho2\..*eho3\.|eho3\..*eho2\./, `${lang} codeFormat`);
+    assert(value('addressAdvanced').length > 5, `${lang} addressAdvanced`);
+    assert.match(value('addressNote'), /eho1/, `${lang} addressNote`);
+    assert.match(value('pairHelp'), /PowerShell/, `${lang} pairHelp`);
+    assert.match(value('pairHelp'), /cd/, `${lang} pairHelp`);
+  }
+});
+
+test('the phone form shows one field by default and the bridge address under Advanced', () => {
+  const html = readFileSync(new URL('../app/index.html', import.meta.url), 'utf8');
+  const form = html.slice(html.indexOf('<form id="conn">'), html.indexOf('</form>', html.indexOf('<form id="conn">')));
+  const details = form.match(/<details class="settings-advanced" id="conn-address-advanced">([\s\S]*?)<\/details>/);
+  assert(details, 'bridge address override is a details block');
+  assert.doesNotMatch(details[0], /\sopen[\s>]/, 'folded by default');
+  assert.match(details[1], /data-i18n="addressAdvanced"/);
+  assert.match(details[1], /id="bridge-origin"/);
+  // The pairing code is the only input outside the fold.
+  assert.deepEqual([...form.replace(details[0], '').matchAll(/<input id="([^"]+)"/g)].map(m => m[1]), ['code']);
+  assert.match(form, /data-i18n="codeFormat"/);
 });

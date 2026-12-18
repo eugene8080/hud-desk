@@ -1010,9 +1010,16 @@
       #conn > input { margin: 0; min-width: 0; }
       #conn > p { grid-column: 1 / -1; margin: 0; }
       #conn > button { grid-column: 1 / -1; justify-self: start; margin-top: 2px; }
+      /* The address override folds away; its label and field use the same two columns inside. */
+      #conn > details { grid-column: 1 / -1; }
+      #conn .conn-addr { display: grid; grid-template-columns: minmax(0, auto) minmax(9.5rem, 1fr); align-items: center; gap: 6px 10px; margin-top: 6px; }
+      #conn .conn-addr > label { margin: 0; font-size: var(--s1); color: var(--muted); }
+      #conn .conn-addr > input { margin: 0; min-width: 0; }
+      #conn .conn-addr > p { grid-column: 1 / -1; margin: 0; }
       @media (max-width: 340px) {
         #conn { grid-template-columns: minmax(0, 1fr); gap: 4px; }
-        #conn > label { margin-top: 4px; }
+        #conn .conn-addr { grid-template-columns: minmax(0, 1fr); gap: 4px; }
+        #conn > label, #conn .conn-addr > label { margin-top: 4px; }
       }
       .dot { width: 10px; height: 10px; border-radius: 50%; background: var(--ctl-line); flex: none; }
       .dot.ok { background: var(--ok); }
@@ -2156,12 +2163,22 @@
           <p id="bridge-update-notice" class="note" data-i18n="bridgeUpdateAvailable" hidden>Bridge update available. Run npm run bridge:update in the HUD Desk folder on your computer.</p>
           <form id="conn">
             <label data-i18n="codeLabel"></label>
-            <input id="code" placeholder="Paste the code" autocomplete="off" aria-describedby="pair-code-origin pair-help" />
+            <input id="code" placeholder="eho3.…" autocomplete="off" spellcheck="false" aria-describedby="pair-code-format pair-code-origin pair-help" />
+            <!-- What a valid code looks like (Eugene, 2026-12-18): one field is all a normal user needs. -->
+            <p id="pair-code-format" class="note" data-i18n="codeFormat"></p>
             <p id="pair-code-origin" class="muted" role="status" style="overflow-wrap:anywhere" hidden></p>
             <!-- Where the code comes from, for anyone without help (Eugene, 2026-12-01). -->
             <p id="pair-help" class="note" data-i18n="pairHelp"></p>
-            <label data-i18n="addressLabel"></label>
-            <input id="bridge-origin" placeholder="https://your-pc.your-tailnet.ts.net:8443" autocomplete="off" inputmode="url" />
+            <!-- The address override is rarely needed: an eho2 or eho3 code carries its own route. Only an older
+                 eho1 code, or a different address, needs it (Eugene, 2026-12-18). -->
+            <details class="settings-advanced" id="conn-address-advanced">
+              <summary data-i18n="addressAdvanced">Advanced: bridge address override</summary>
+              <div class="conn-addr">
+                <p class="note" data-i18n="addressNote"></p>
+                <label data-i18n="addressLabel"></label>
+                <input id="bridge-origin" placeholder="https://your-pc.your-tailnet.ts.net:8443" autocomplete="off" inputmode="url" />
+              </div>
+            </details>
             <button id="conn-save" type="submit" data-i18n="save"></button>
           </form>
           </details>
