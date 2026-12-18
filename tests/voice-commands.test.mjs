@@ -130,7 +130,9 @@ test('the labels have one line per Hey Jarvis row in every language, and keys pa
 test('the Hey Jarvis rows are navigation only, and Not a navigation command fits the list home in every language', () => {
   const rows = voiceCommandRows(true).join('\n');
   assert.doesNotMatch(rows, /stock|archive|star this|new chat|ticker|Bloomberg/i);
-  assert.ok(!voiceCommandRows(false).some(row => /^# /.test(row) && row !== '# Hey Jarvis'), 'one section without Hey Even');
+  // Two sections without Hey Even: the navigation commands and the personal answers (2026-12-18, jarvis-answers.ts).
+  const answersHeading = `# ${i18n.dictionaryFor(i18n.getLang()).voiceAnswersHeading}`;
+  assert.deepEqual(JSON.parse(JSON.stringify(voiceCommandRows(false).filter(row => /^# /.test(row)))), ['# Hey Jarvis', answersHeading]);
   const textExports = load('text');
   const { WAKE_HOME_LIST_NATIVE } = load('wake-targets');
   for (const lang of i18n.LANGS) {

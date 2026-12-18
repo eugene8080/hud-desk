@@ -37,6 +37,34 @@ export const MISHEARING_ALIASES: readonly (readonly [heard: string, meant: strin
   ['previews module', 'previous module'], ['text module', 'next module'],
 ];
 
+// The personal answers (jarvis-answers.ts, 2026-12-18) have fixed key words around a free name ("email from <name>"),
+// so the whole-phrase repair above cannot apply. Their key words get their own table: a heard word (or two) becomes
+// the key word, applied only to the words before the name, never to the name itself. Curated from Whisper's usual
+// mishearings of these words; a sentence must still match the answer grammar afterwards.
+export const ANSWER_MISHEARINGS: readonly (readonly [heard: string, meant: string])[] = [
+  ['cloud', 'claude'], ['clod', 'claude'], ['clawed', 'claude'], ['claud', 'claude'], ['clyde', 'claude'], ['claudes', 'claude'],
+  ['code x', 'codex'], ['codecs', 'codex'], ['co decks', 'codex'], ['codexes', 'codex'], ['code ex', 'codex'],
+  ['usages', 'usage'], ['use age', 'usage'], ['you sage', 'usage'], ['useage', 'usage'], ['usag', 'usage'],
+  ['ketch', 'catch'], ['cash', 'catch'], ['kitsch', 'catch'], ['catchme', 'catch me'], ['catch me app', 'catch me up'],
+  ['catch me op', 'catch me up'], ['catch be up', 'catch me up'], ['catch my up', 'catch me up'],
+  ['lettest', 'latest'], ['latests', 'latest'], ['late est', 'latest'], ['laters', 'latest'],
+  ['e mail', 'email'], ['e mails', 'emails'], ['male', 'email'], ['mails', 'emails'], ['e male', 'email'], ['a mail', 'email'],
+  ['he mail', 'email'], ['emil', 'email'], ['form', 'from'], ['frum', 'from'], ['frm', 'from'],
+];
+
+// "ask AI" (Eugene, 2026-12-18): the fixed prefix of the voice Ask AI, as Whisper writes it. Each entry is the heard words
+// after punctuation is removed ("A.I." -> "a i"); the prefix must be exactly one of these, never a classifier's guess.
+export const ASK_AI_PREFIXES: readonly string[] = ['ask ai', 'ask a i', 'ask a eye', 'ask hey i', 'ask hey eye', 'ask eye', 'ask aye',
+  'ask ay', 'ask ay eye', 'asked ai', 'ask the ai'];
+
+// The words of `phrase` (already wakePhrase-normalised) with ANSWER_MISHEARINGS applied, longest heard form first.
+export function repairAnswerWords(phrase: string): string {
+  let text = ` ${phrase} `;
+  const ordered = [...ANSWER_MISHEARINGS].sort((a, b) => b[0].split(' ').length - a[0].split(' ').length);
+  for (const [heard, meant] of ordered) text = text.replaceAll(` ${heard} `, ` ${meant} `);
+  return text.trim().replace(/\s+/g, ' ');
+}
+
 // One consonant skeleton per word: ch/sh/j/dg -> X, ph -> f, soft and hard c, voiced -> voiceless stops (d t, g k, b p,
 // z s, v f), repeats merged, vowels dropped after the first letter. "chat" "chet" "chad" "shat" "jet" -> Xt.
 export function soundKey(word: string): string {

@@ -1,11 +1,14 @@
 # Voice commands: Hey Jarvis, Hey Even, and the keyboard-to-voice review
 
-> **2026-12-16: Hey Jarvis is navigation only** (phase 2 of [jarvis-navigation.md](jarvis-navigation.md)). Stock
-> lookup, price questions, archive / star mail, new chat, "ask Claude …" and every AI Chat path were removed. Anything
-> that is not a navigation command answers **Not a navigation command** and sends nothing anywhere. Sections marked
-> *history* describe 1.0.388 and earlier and are kept for their measurements.
+> **Hey Jarvis does navigation and personal answers, with no AI** (navigation only since 2026-12-16, phase 2 of
+> [jarvis-navigation.md](jarvis-navigation.md); four personal answers added 2026-12-18, see
+> [Personal answers](#personal-answers-2026-12-18)). Stock lookup, price questions, archive / star mail, new chat
+> and "ask Claude …" were removed; the one way into AI is the exact prefix **"ask AI"**
+> ([Ask AI by voice](#ask-ai-by-voice-2026-12-18)), which opens the screen's own Ask AI. Anything that is neither a
+> navigation command, a personal answer nor "ask AI" answers **Not a navigation command** and sends nothing anywhere. Sections marked *history* describe 1.0.388
+> and earlier and are kept for their measurements.
 
-Generated: 2026-12-16 (Speech errors section: 2026-12-18)
+Generated: 2026-12-16 (Speech errors section: 2026-12-18; Personal answers: 2026-12-18)
 
 The glasses' **?** page has two pages. Page 1 lists the keys (`keysAll` in `app/src/i18n/*.ts`). Page 2 lists the
 voice commands (`app/src/voice-commands.ts`). A swipe, **Right** / **PgDn** or a short **Space** turns to page 2;
@@ -200,6 +203,75 @@ produce no funnel run. Not measured with a provider: Understanding still decides
 To check on the glasses: say "Hey Jarvis" and then "AI chat" a few times, "open messaging", "open email" and "check my
 mail" (it must stay **Not a navigation command**). Mishearings of AI chat as "chet" or "check" should now open AI Chat;
 the bridge timing log shows `Hey Jarvis funnel alias -> ai` for them.
+
+## Personal answers (2026-12-18)
+
+Eugene, 2026-12-18: "Yes add" four answers to Hey Jarvis, with **no AI and no tokens**: fixed phrases, data the app
+already reads, and fixed-wording answers. Code: `app/src/jarvis-answers.ts` (grammar, name matching, answer rows),
+`runJarvisAnswer` / `showJarvisAnswer` in `app/src/main.ts`. Tests: `tests/jarvis-answers.test.mjs` and the
+`Jarvis answers:` tests in `tests/ui.test.mjs`.
+
+| Answer | Phrases (English, as every Jarvis phrase) | What it shows | Data |
+| --- | --- | --- | --- |
+| Usage | claude usage, codex usage, my usage, usage, how much usage left, how much usage do I have left, what's my Claude usage, how much is left on codex | Per provider a heading, then one row per window: `5h 12% used · resets 3:00 PM`, `week 39% used · resets Thu 9:00 AM` ("left" questions show `88% left`). A named provider shows only that one; "my usage" shows every provider of the usage dials. | `GET /api/usage` (the usage dials and the Usage page). Reset times in the Usage page's chosen form. Without the PC bridge: the last read of this app session, under `Saved 14:05 · PC not connected`; with none, `Usage needs the PC bridge`. Kept in memory only. |
+| Catch me up | catch me up, catch up, catch me up on everything, what did I miss | `Chats · 5 unread`, the newest three unread chats (`title: newest message`, time), `Email · 12 unread`, the newest three unread threads (`sender: subject`, time). One row each. | The Messaging and Email modules of the active source (PC bridge or Chesly), as the HUD tiles read them. A module that is not set up: `Messaging is not connected` / `Email is not connected`. |
+| Email from &lt;name&gt; | email from &lt;name&gt;, emails / mail from &lt;name&gt;, any email from &lt;name&gt;, show me the latest mail from &lt;name&gt; | The sender's newest three threads: subject, time, `/` in the gutter when unread. | The senders of the newest Inbox threads (two list pages) plus the email search (Ctrl+F's search: Gmail, IMAP or Chesly) for the spoken name, grouped by address and matched by name. A sender found under another spelling is searched again under its own name. |
+| Latest from &lt;name&gt; | latest from &lt;name&gt;, the latest / last message from &lt;name&gt;, what did &lt;name&gt; say | Who said it (`You` for your own message) and when, then the message text wrapped onto as many rows as it needs (at most 12, then pages). | The Messaging search pool (up to 400 chats, kept 30 s) and that chat's messages. Reading them does not mark the chat read. |
+
+Rules:
+
+- **Grammar first.** `matchJarvisAnswer` runs after the navigation grammar (`matchWakeCommand`) missed and before the
+  number correction, the funnel and Understanding. The navigation grammar is unchanged: it never returns an answer.
+- **Mishearings.** The key words are repaired by the funnel's `ANSWER_MISHEARINGS` (`app/src/voice-funnel.ts`): "cloud
+  usage", "codecs usage", "ketch me up", "male from Sam", "lettest from Ben", "e mail form Dana". Only the words before
+  the name are repaired, never the name ("latest from Cloud Nine" keeps Cloud).
+- **Names** use the Messaging search's matcher (`app/src/chat-search.ts`: phonetic key and edit distance per word,
+  0.70 minimum, close = within 0.15 of the best). One clear match answers at once; several close ones give a numbered
+  choice (at most five, `+N more: say more of the name`) picked by tap, by the number key 1-9, or by saying the
+  number while Jarvis listens. Spelled-out names work as in the search: "latest from Eiden spelled E I D E N", "email
+  from E-I-D-E-N", "... veronika with a K". No match: `No chat matches <name>` / `No email from <name>`.
+- **Understanding** (the closed-list classifier) gets two more choices, `answer_usage` and `answer_catch_up`, so a
+  paraphrase ("how am I doing on my limits") can reach them. Never a name answer: a classifier cannot fill a name, and
+  no text-generating model is ever used. The benchmark scripts do not offer these choices, so the measurements above
+  are unchanged; they were not re-run with them.
+- **Display.** A Jarvis answer page in the list font (native or pixel): row 0 `JARVIS · <answer>` where it fits beside
+  the Jarvis standby slot, otherwise row 0 `JARVIS` and the answer's title as the first row, so a name is never cut.
+  Rows are wrapped to the row width in that font (tested in the narrowest pixel list font in all nine languages);
+  longer answers turn pages with a swipe (`1/2` in row 0's right). A tap on a row (or its number) opens that chat,
+  email or, for usage, the Usage page; back from it returns to the answer, and a double tap on the answer returns to the
+  page Jarvis was called from. The popup shows `Looking it up…` while the data is read (at most 10 s per read).
+- **Privacy.** The timing line and the bridge log name only the kind (`answer latest from`), never the name.
+- Labels and answer text are in nine languages (translations by the worker, not native-reviewed). The `?` voice page
+  has a **Jarvis answers** section; the phone's Hey Jarvis card lists the phrases.
+
+Not done: no live check on glasses or against a real Beeper, Gmail or Chesly account (fixtures only); the usage
+fallback does not survive an app restart; "anything from &lt;name&gt;" (mail or chat) is not a phrase, as it is ambiguous.
+
+## Ask AI by voice (2026-12-18)
+
+Eugene approved, 2026-12-18, after the personal answers: Ask AI is "the precise instrument", so Jarvis opens it rather
+than replacing it. Code: `app/src/jarvis-ask-ai.ts` (grammar), `runAskAiByVoice` / `confirmAskAiPrompt` in
+`app/src/main.ts`. Tests: the `ask AI` test in `tests/jarvis-answers.test.mjs`, the `Jarvis ask AI` tests in
+`tests/ui.test.mjs`.
+
+- **"ask AI"** (also "open Ask AI"): navigation. Opens the screen's Ask AI exactly as the long-press menu's **Ask AI…**
+  does: a new chat about the page, or **New chat** and the earlier chats about it. Tap and hold to talk, cancel and
+  re-record, and the model choice are Ask AI's own.
+- **"ask AI &lt;words&gt;"**, **"ask AI to &lt;words&gt;"**, "ask AI: &lt;words&gt;": one voice prompt. A Jarvis page shows the words
+  (`JARVIS · Ask AI`, the prompt in quotes, `Sends in 3 s · double tap cancels`, **Send now**, **Cancel**). After 3 s the
+  words go to a new Ask AI chat about the page, with the default model, as typed text. **Send now** sends at once;
+  **Cancel**, a double tap or "Hey Jarvis, cancel" return to the page and send nothing. Decision: a cancel window
+  rather than a confirm tap, because the words follow a fixed prefix said on purpose; the window covers a mishearing.
+  The prompt keeps the words as heard (case and punctuation), at most 500 characters.
+- **The prefix must match exactly**: "ask AI", "ask the AI", and Whisper's spellings of it ("Ask A.I.", "ask a eye",
+  "ask hey I", "asked AI"; `ASK_AI_PREFIXES` in `app/src/voice-funnel.ts`). Understanding has no Ask AI choice: a
+  classifier never guesses into AI. "ask Claude what time it is" is still **Not a navigation command**.
+- **Where:** a Messaging chat, an email or a Reader document (the pages whose long-press menu has Ask AI…), with the AI
+  Chat module on and the PC bridge reachable or the phone's own AI set up. Anywhere else: **Ask AI is not available
+  here** (`wakeAskAiUnavailable`, nine languages).
+- The timing line says `ask ai` or `ask ai prompt`, never the words.
+- Built on the reader's existing Ask AI path (`askAi`, `startDefaultAiChat`). The ask-ai worker's
+  `openAskAi({ context, prompt })` (docs/ai-chat.md) was not on main on 2026-12-18; switch to it when it merges.
 
 ## Stocks by voice (removed 2026-12-16)
 
