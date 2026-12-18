@@ -12,7 +12,10 @@ import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { ENGINE_IDS, ENGINE_NAMES } from '../bridge/ai-engines.mjs';
 import { loadI18n } from './load-i18n.mjs';
 
-const EXPECTED = ['local', 'claude', 'claude-workspace', 'codex', 'codex-workspace', 'cursor', 'openrouter', 'antigravity', 'gemini'];
+// 2026-12-18: one Claude and one Codex (the workspace engines); the plain ids stay in the app type for old chats.
+const EXPECTED = ['local', 'claude-workspace', 'codex-workspace', 'cursor', 'openrouter', 'antigravity', 'gemini'];
+// The picker rows: the type's order without the plain Claude and Codex.
+const EXPECTED_ROWS = ['local', 'claude-workspace', 'codex-workspace', 'cursor', 'openrouter', 'openrouter-phone', 'antigravity', 'gemini'];
 const EXPECTED_APP = ['local', 'claude', 'claude-workspace', 'codex', 'codex-workspace', 'cursor', 'openrouter', 'openrouter-phone', 'antigravity', 'gemini'];
 
 // Same loader as tests/ui-languages.test.mjs: transpile one app module to CommonJS and run it in a sandbox.
@@ -33,13 +36,16 @@ test('bridge ENGINE_IDS lists the Google engines (Antigravity, Gemini) together 
 });
 
 test('the glasses and phone engine pickers use the same order, whatever order the bridge sends', () => {
-  for (const sent of [[...EXPECTED].reverse(), ['gemini', 'antigravity', 'local', 'claude-workspace', 'openrouter', 'cursor', 'codex-workspace', 'codex', 'claude']]) {
+  for (const sent of [[...EXPECTED].reverse(), ['gemini', 'antigravity', 'local', 'claude-workspace', 'openrouter', 'cursor', 'codex-workspace']]) {
     const rows = ai.aiEngineRows(sent.map(id => ({ id, model: 'fixture', models: [], available: true })));
     assert.deepEqual(rows.map(row => row.id), EXPECTED);
   }
   // Unavailable engines are left out; the rest keep the order.
   const some = ai.aiEngineRows(EXPECTED.map(id => ({ id, model: 'fixture', models: [], available: id !== 'cursor' && id !== 'local' })));
-  assert.deepEqual(some.map(row => row.id), ['claude', 'claude-workspace', 'codex', 'codex-workspace', 'openrouter', 'antigravity', 'gemini']);
+  assert.deepEqual(some.map(row => row.id), ['claude-workspace', 'codex-workspace', 'openrouter', 'antigravity', 'gemini']);
+  // An older bridge that sends both plain and workspace engines: only the workspace rows show; plain alone still shows.
+  assert.deepEqual(ai.aiEngineRows(['claude', 'claude-workspace', 'codex'].map(id => ({ id, model: 'f', models: [], available: true })))
+    .map(row => row.id), ['claude-workspace', 'codex']);
 });
 
 test('the app engine ID type keeps bridge order and includes OpenRouter on the phone', () => {
@@ -48,7 +54,7 @@ test('the app engine ID type keeps bridge order and includes OpenRouter on the p
   assert.ok(union, 'app/src/api.ts declares AiEngineId');
   assert.deepEqual([...union.matchAll(/'([a-z-]+)'/g)].map(match => match[1]), EXPECTED_APP);
   assert.deepEqual(ai.aiEngineRows([...EXPECTED_APP].reverse().map(id => ({ id, model: 'fixture', models: [], available: true })))
-    .map(row => row.id), EXPECTED_APP);
+    .map(row => row.id), EXPECTED_ROWS);
 });
 
 test('glasses engine rows follow consistent name + payment + PC bridge suffix rule across all nine languages', () => {
@@ -60,9 +66,7 @@ test('glasses engine rows follow consistent name + payment + PC bridge suffix ru
     assert.deepEqual(enRows.map(row => row.label), [
       'Ollama · free, PC bridge',
       'Claude · your plan, PC bridge',
-      'Claude (workspace) · your plan, PC bridge',
       'Codex · your plan, PC bridge',
-      'Codex (workspace) · your plan, PC bridge',
       'Cursor · your plan, PC bridge',
       'OpenRouter · your key, PC bridge',
       'OpenRouter · your key',
@@ -102,4 +106,19 @@ test('glasses engine rows follow consistent name + payment + PC bridge suffix ru
   } finally {
     i18n.setLang('en');
   }
+});
+
+test('an old saved plain default resolves to its workspace engine and keeps the old id for new chats', () => {
+  const rows = ['local', 'claude-workspace', 'codex-workspace'].map(id => ({ id, model: 'fixture', models: [], available: true }));
+  const claude = ai.resolveAiDefault(rows, 'claude');
+  assert.deepEqual([claude.engine.id, claude.fallback, claude.legacy], ['claude-workspace', false, 'claude']);
+  const codex = ai.resolveAiDefault(rows, 'codex');
+  assert.deepEqual([codex.engine.id, codex.fallback, codex.legacy], ['codex-workspace', false, 'codex']);
+  // A workspace default is exact (no legacy); names read Claude and Codex for both ids.
+  assert.equal(ai.resolveAiDefault(rows, 'claude-workspace').legacy, undefined);
+  for (const id of ['claude', 'claude-workspace']) assert.equal(ai.aiEngineName(id), 'Claude');
+  for (const id of ['codex', 'codex-workspace']) assert.equal(ai.aiEngineName(id), 'Codex');
+  // Without the workspace engine the old default falls back like any missing engine.
+  const fallback = ai.resolveAiDefault([rows[0]], 'claude');
+  assert.deepEqual([fallback.engine.id, fallback.fallback, fallback.legacy], ['local', true, undefined]);
 });

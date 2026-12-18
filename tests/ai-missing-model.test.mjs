@@ -40,8 +40,8 @@ test('an empty Ollama catalog still makes local unavailable and invents no missi
 
 test('Claude keeps any saved alias: its list is not a full catalog', async () => {
   const claude = (await createAiEngines({ commands: { claude: { file: 'claude-stub' } }, readerConfig: { cloudProxy: false },
-    log() {}, proxyOptions: { routeFile: null }, transport: ollama([]) }).engines({ claude: 'claude-custom-9' }, {}))
-    .find(row => row.id === 'claude');
+    log() {}, proxyOptions: { routeFile: null }, transport: ollama([]) }).engines({ 'claude-workspace': 'claude-custom-9' }, {}))
+    .find(row => row.id === 'claude-workspace');
   assert.deepEqual([claude.model, claude.available, 'missingModel' in claude], ['claude-custom-9', true, false]);
 });
 

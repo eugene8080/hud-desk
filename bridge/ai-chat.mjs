@@ -5,10 +5,10 @@ import { fileURLToPath } from 'node:url';
 import { AiError, CATALOG_ENGINES, createAiEngines, ENGINE_IDS, estimateTokens, safeAiFailure, sourceCost, tooLarge } from './ai-engines.mjs';
 import { answerFromDocument, cacheableDocument, documentSize, indexDocument, wholeDocumentRequest } from './ai-long-document.mjs';
 import { quotaLog, safeQuota } from './ai-quota.mjs';
-import { boundedHistory, cloudSynced, codexHome, codexTranscript, CODEX_WORKSPACE_ENGINE, engineScratch, findLibreOffice,
-  folderState, removeCodexWorkspaceScratch, removeWorkspaceScratch, snapshotFolder, sweepNewCode, transcriptFolder,
-  validWorkspaceFolder, workingFolder, workspaceProjects, workspaceSettings, workspaceTranscript,
-  WORKSPACE_ENGINE, WORKSPACE_ENGINES, WORKSPACE_RECORD } from './ai-workspace.mjs';
+import { boundedHistory, cloudSynced, codexHome, codexTranscript, CODEX_WORKSPACE_ENGINE, effectiveTools, engineScratch,
+  findLibreOffice, folderState, LEGACY_ENGINE, LOCKED_TOOLS, PLAIN_RUNNER, removeCodexWorkspaceScratch, removeWorkspaceScratch,
+  snapshotFolder, sweepNewCode, toolPatch, transcriptFolder, validWorkspaceFolder, workingFolder, workspaceProjects,
+  workspaceSettings, workspaceTranscript, WORKSPACE_ENGINE, WORKSPACE_ENGINES, WORKSPACE_RECORD } from './ai-workspace.mjs';
 import { pcZone, validZone } from './calendar.mjs';
 import { MAX_RESULTS, matchesWords, pageOf, readSearch, snippetOf } from './search.mjs';
 
@@ -26,13 +26,25 @@ const supportsEffort = (engine, model, effort) =>
   typeof effort === 'string' && ((Object.hasOwn(engine.efforts ?? {}, model) && engine.efforts[model].includes(effort)) ||
     Object.hasOwn(effortGroup(engine, model)?.variants ?? {}, effort));
 
+// Ask AI from a page (2026-12-18): a module list (Messaging, Email, Reader, Coding), the HUD home or a Markets company
+// page. The app sends what the page shows as text with the new chat (POST /api/ai/chats `source`); the bridge keeps that
+// snapshot in the chat record (pageText) and uses it as the source on every turn. Ids: 'messaging', 'email', 'reader',
+// 'coding', 'hud' or 'markets:<symbol>'.
+const PAGE_ID = /^(?:messaging|email|reader|coding|hud|markets:[A-Za-z0-9.^=:_-]{1,32})$/;
+// The largest page snapshot kept (the app caps it lower, app/src/ask-ai.ts PAGE_CONTEXT_MAX).
+export const PAGE_TEXT_MAX = 24_000;
 function itemRef(item) {
   if (item === null || item === undefined) return null;
   if (!validId(item?.id)) throw bad();
   if (item.kind === 'email' && validId(item.account)) return { kind: 'email', account: item.account, id: item.id };
   if (item.kind === 'reader' || item.kind === 'chat') return { kind: item.kind, id: item.id };
+  if (item.kind === 'page' && PAGE_ID.test(item.id)) return { kind: 'page', id: item.id };
   throw bad();
 }
+// A chat is listed once the user sent a question (2026-12-18, Eugene: his AI Chat list showed several empty 'New chat'
+// rows from Ask AI opened and left). A chat with no question, no finished turn and no turn running stays on disk (no
+// data is deleted) but is left out of the list, its count and search.
+const hasQuestion = record => Array.isArray(record.history) && record.history.some(message => message.role === 'user');
 
 export function emailContext({ subject, messages }) {
   let imageNumber = 0;
@@ -131,6 +143,25 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
   let ollamaWebCredits;
   let setup;
   let updating = Promise.resolve();
+  // Tool switches (2026-12-18). Settings > AI Chat > Claude and Codex each hold the defaults (settings.tools[id] for
+  // files and code, settings.webSearch[id] for web; code falls back to the older shared Run code and skills switch).
+  // A chat that has its own switches (record.tools: a migrated chat, or set from the glasses' long-press menu) keeps
+  // them; any other workspace chat follows Settings on its next turn, as web search always did.
+  const toolDefaults = id => ({ files: settings.tools?.[id]?.files !== false,
+    code: settings.tools?.[id]?.code ?? configuredWorkspace().code, web: settings.webSearch?.[id] !== false });
+  const chatTools = record => WORKSPACE_ENGINES.has(record.engine)
+    ? effectiveTools({ ...toolDefaults(record.engine), ...record.tools }) : null;
+  // The plain-engine switch an old chat or old app came with: its web search as it was, files and code off, so a move
+  // to the workspace engine never widens what the chat could do.
+  const legacyTools = old => ({ ...LOCKED_TOOLS, web: settings.webSearch?.[old] !== false });
+  // An old chat on the plain Claude or Codex engine (2026-12-18) moves to the workspace engine with its own switches
+  // off. In memory now; the next write of the chat stores it. Its answers keep their engine id ('claude'); the app
+  // labels both ids 'Claude'.
+  function migrateLegacy(record) {
+    if (!Object.hasOwn(LEGACY_ENGINE, record.engine ?? '')) return;
+    const old = record.engine;
+    Object.assign(record, { engine: LEGACY_ENGINE[old], tools: { ...legacyTools(old), ...record.tools }, migratedFrom: old });
+  }
   const load = () => setup ??= (async () => {
     await mkdir(folder, { recursive: true, mode: 0o700 });
     const optional = (file, fallback) => readFile(file, 'utf8').catch(error => {
@@ -153,6 +184,8 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
             ...(record.model === 'auto' && message.documentMode && { autoModel: true }) });
         }
       }
+      // After the labels above, so an old chat's answers keep the plain engine that wrote them.
+      migrateLegacy(record);
       records.set(id, record);
     }
     // A damaged reads.json counts every chat read (the safe side: no false unread marks).
@@ -201,7 +234,10 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
       engines: choices.map(engine => {
         const effort = settings.efforts?.[engine.id];
         return { ...engine, ...(supportsEffort(engine, engine.model, effort) && { effort }),
-          ...(settings.webSearch?.[engine.id] === false && { webEnabled: false }) };
+          ...(settings.webSearch?.[engine.id] === false && { webEnabled: false }),
+          // The new-chat tool switches of Claude and Codex (2026-12-18).
+          // As saved: code may read true while files is off (the phone shows it greyed; a turn runs it off).
+          ...(WORKSPACE_ENGINES.has(engine.id) && { tools: toolDefaults(engine.id) }) };
       }),
       keySources,
       ...(credits === ollamaWebCredits && credits.needed && { ollamaWebNeedsCredits: true }),
@@ -268,11 +304,11 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
     const result = { ...await engineSettings({ fresh: true }),
       claudeWorkspace: { ...configuredWorkspace(), libreOffice: findLibreOffice(workspaceEnv) },
       ...(mailContext?.available() && { mail: { available: true, newChats: settings.mailNewChats === true } }) };
-    const codex = result.engines.find(engine => engine.id === 'codex');
+    const codex = result.engines.find(engine => engine.id === CODEX_WORKSPACE_ENGINE);
     if (!codex) return result;
     const latest = new Map();
     for (const record of records.values()) {
-      if (record.engine !== 'codex' || (record.error !== 'model unavailable' && (record.error || !record.history.length))) continue;
+      if (record.engine !== CODEX_WORKSPACE_ENGINE || (record.error !== 'model unavailable' && (record.error || !record.history.length))) continue;
       if (!latest.has(record.model) || latest.get(record.model).updatedAt < record.updatedAt) latest.set(record.model, record);
     }
     const unavailableModels = [...latest.values()].filter(record => record.error === 'model unavailable').map(record => record.model);
@@ -306,13 +342,22 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
   const isUnread = record => !pending.has(record.id) && Number.isFinite(record.repliedAt) &&
     !(readMarks.get(record.id) >= record.repliedAt);
   const marks = record => ({ working: pending.has(record.id), unread: isUnread(record) });
+  // Listed: a question was sent, a turn finished or is running (hasQuestion above).
+  const listed = record => pending.has(record.id) || hasQuestion(record) || Number.isFinite(record.repliedAt);
+  // The tool switches the app shows (2026-12-18): what the next turn uses, and whether the chat has its own.
+  const toolFields = record => {
+    const tools = chatTools(record);
+    return tools ? { tools, ...(record.tools && { toolsOwn: true }) } : {};
+  };
   function summary(record) {
-    const { history, engineChanges, error, quota, size, longDocument, claudeWorkspace, codexWorkspace, ...fields } = record;
-    return { ...fields, ...marks(record), hasFiles: true };
+    const { history, engineChanges, error, quota, size, longDocument, claudeWorkspace, codexWorkspace, pageText,
+      tools: _tools, ...fields } = record;
+    return { ...fields, ...marks(record), hasFiles: true, ...toolFields(record) };
   }
   function detail(record) {
     const run = pending.get(record.id);
-    const { error, quota, size, longDocument, claudeWorkspace, codexWorkspace, draftSaved: lastDraftSaved, ...fields } = record;
+    const { error, quota, size, longDocument, claudeWorkspace, codexWorkspace, draftSaved: lastDraftSaved, pageText,
+      tools: _tools, ...fields } = record;
     const safe = error === 'rate limited' || error === 'quota used up' ? safeQuota(quota) : undefined;
     // Both workspace engines (2026-12-15): one folder; each engine's own session file; the files written, the scratch
     // and what the sweep moved, of the engine in use first.
@@ -330,7 +375,7 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
         ...(moved.length && { moved }),
       } : {}) };
     const draftSaved = run ? Boolean(run.draftReceipts?.length) : lastDraftSaved === true;
-    return { ...fields, ...(draftSaved && { draftSaved: true }),
+    return { ...fields, ...(draftSaved && { draftSaved: true }), ...toolFields(record),
       unread: isUnread(record), working: !!run, elapsedSeconds: run ? Math.max(0, Math.floor((now() - run.startedAt) / 1000)) : null,
       files,
       ...(run ? { pending: run.text, ...(run.calendar && { pendingCalendar: true }), ...(run.mail && { pendingMail: true }),
@@ -349,10 +394,24 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
     return { ...result, ...(calendar && { calendarAvailable: await calendar.available() }),
       ...(mailContext && { mailAvailable: mailContext.available() }) };
   };
+  // Returns the engine choice; for an old plain id ('claude', 'codex', from an app's saved default or an older app) that
+  // the bridge no longer lists, the matching workspace engine and `legacy`, the old id (2026-12-18).
   async function chatEngine(input, usePreset = false) {
     // Fresh probe: capabilities may serve a stale "available"; generation must not pick a wrong engine.
-    const engine = (await safeModels({ fresh: true })).find(row => row.id === input?.engine && row.available);
+    const rows = await safeModels({ fresh: true });
+    let engine = rows.find(row => row.id === input?.engine && row.available);
+    let legacy;
+    if (!engine && typeof input?.engine === 'string' && Object.hasOwn(LEGACY_ENGINE, input.engine) &&
+        !rows.some(row => row.id === input.engine)) {
+      legacy = input.engine;
+      engine = rows.find(row => row.id === LEGACY_ENGINE[legacy] && row.available);
+    }
     if (!engine) throw new AiError('engine unavailable', 503);
+    // An old id's preset: its own saved model and effort when set, else the workspace engine's.
+    if (legacy && input.model === undefined && settings[legacy] && (settings[legacy] === engine.model || engine.models?.includes(settings[legacy]))) {
+      input = { ...input, model: settings[legacy], ...(input.effort === undefined && settings.efforts?.[legacy] !== undefined
+        && supportsEffort(engine, settings[legacy], settings.efforts[legacy]) && { effort: settings.efforts[legacy] }) };
+    }
     if (input.model !== undefined && (!input.model || (input.model !== engine.model && !engine.models?.includes(input.model)))) {
       throw new AiError('model unavailable', 400);
     }
@@ -362,21 +421,35 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
     if (effort != null && !supportsEffort(engine, model, effort)) throw new AiError('effort unavailable', 400);
     const hasEfforts = !!group || (Object.hasOwn(engine.efforts ?? {}, model) && engine.efforts[model].length > 0);
     return { engine: engine.id, model: (effort && group?.variants[effort]) || model,
-      ...(group && { modelLabel: group.label }), ...(hasEfforts && { effort: effort ?? null }) };
+      ...(group && { modelLabel: group.label }), ...(hasEfforts && { effort: effort ?? null }),
+      ...(legacy && { legacy }) };
   }
   async function create(input) {
-    const choice = await chatEngine(input, true);
+    if (!input || typeof input !== 'object' || Array.isArray(input)) throw bad();
+    const { legacy, ...choice } = await chatEngine(input, true);
     if (input.calendar !== undefined && typeof input.calendar !== 'boolean') throw bad();
     if (input.mail !== undefined && typeof input.mail !== 'boolean') throw bad();
+    // tools (2026-12-18): the chat's own switches from the start (Claude and Codex only).
+    const ownTools = input.tools === undefined ? null : toolPatch(input.tools);
+    if (input.tools !== undefined && (!ownTools || !WORKSPACE_ENGINES.has(choice.engine))) throw bad();
     const item = itemRef(input.item);
-    const title = item ? (await context(item, singleLine(input.title))).title : '';
+    // A page snapshot comes with the request; every other source is read from its module.
+    let pageText;
+    if (item?.kind === 'page') {
+      pageText = typeof input.source === 'string' ? input.source.replace(/\0/g, '').trim() : '';
+      if (!pageText || pageText.length > PAGE_TEXT_MAX) throw bad();
+    } else if (input.source !== undefined) throw bad();
+    const title = item?.kind === 'page' ? singleLine(input.title).slice(0, 200)
+      : item ? (await context(item, singleLine(input.title))).title : '';
     const withCalendar = Boolean(calendar && !item &&
       (input.calendar === undefined ? await calendar.startsOn() : input.calendar && await calendar.available()));
     // Mail and messages (2026-12-15): like Calendar, only standalone chats take the Settings default.
     const withMail = Boolean(mailContext?.available() && !item &&
       (input.mail === undefined ? settings.mailNewChats === true : input.mail));
+    const tools = legacy ? { ...legacyTools(legacy), ...ownTools } : ownTools ? { ...toolDefaults(choice.engine), ...ownTools } : null;
     const record = { id: randomUUID(), item, title: singleLine(title), ...choice,
-      updatedAt: now(), history: [], ...(withCalendar && { calendar: true }), ...(withMail && { mail: true }) };
+      updatedAt: now(), history: [], ...(withCalendar && { calendar: true }), ...(withMail && { mail: true }),
+      ...(tools && { tools }), ...(pageText && { pageText }) };
     await save(record);
     return detailFor(record);
   }
@@ -404,7 +477,11 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
     const withCalendar = Boolean(record.calendar && calendar);
     const withMail = Boolean(record.mail && mailContext?.available());
     const run = { text, startedAt: now(), calendar: withCalendar, mail: withMail };
-    const webEnabled = settings.webSearch?.[record.engine] !== false;
+    // Claude and Codex (2026-12-18): the chat's tool switches pick the run. Files on: the workspace run in the working
+    // folder (code and web by their switches). Files off: the plain runner, as the old Claude or Codex engine ran.
+    const tools = chatTools(record);
+    const webEnabled = tools ? tools.web : settings.webSearch?.[record.engine] !== false;
+    const runner = tools && !tools.files ? PLAIN_RUNNER[record.engine] : record.engine;
     const workspaceConfig = configuredWorkspace();
     pending.set(id, run);
     // The send acknowledgement is immediate. Polling works on both private HTTP and the relay,
@@ -430,13 +507,14 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
         const credits = record.engine === 'local' ? ollamaCreditState(keyForTurn) : undefined;
         const revision = record.item?.kind === 'reader' ? await context.readerRevision?.(record.item.id) : undefined;
         if (document && document.revision !== revision) document = undefined;
-        const source = record.item ? document?.text ?? (await context(record.item, record.title)).text : null;
+        const source = record.item?.kind === 'page' ? record.pageText ?? ''
+          : record.item ? document?.text ?? (await context(record.item, record.title)).text : null;
         // Read fresh for every turn (cached a minute in bridge/calendar.mjs): never stored in the chat file.
         const calendarText = withCalendar ? await calendar.context({ zone, at: now() }) : null;
         question = { role: 'user', content: text, ...(withCalendar && { calendar: true }), ...(withMail && { mail: true }) };
         const history = [...record.history, question];
         let workspace, seen = 0;
-        sessionKey = WORKSPACE_RECORD[record.engine];
+        sessionKey = runner === record.engine ? WORKSPACE_RECORD[record.engine] : undefined;
         const codexTurn = record.engine === CODEX_WORKSPACE_ENGINE;
         if (sessionKey) {
           const stored = record[sessionKey];
@@ -477,7 +555,7 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
           // shell can write a script there even with code off; the sweep moves it out.
           const scratchKey = codexTurn ? session.scratchKey : session.sessionId;
           const synced = cloudSynced(cwd, workspaceEnv);
-          const wantsCode = workspaceConfig.code && !withMail;
+          const wantsCode = tools.code && !withMail;
           const scratch = wantsCode || (codexTurn && synced)
             ? await engineScratch(record.engine, { sessionId: scratchKey, cwd, stored: session.scratch, env: workspaceEnv }) : null;
           if (wantsCode && scratch) workspace.code = { scratch, synced, libreOffice: findLibreOffice(workspaceEnv) };
@@ -486,8 +564,8 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
         }
         // Mail search runs fresh. Draft receipts come from Gmail, independently of the model's answer.
         if (withMail) {
-          mailTurn = await mailContext.turn({ engine: record.engine, question: text,
-            folder: workspace?.folder ?? null, toolEngine: MAIL_TOOL_ENGINES.has(record.engine),
+          mailTurn = await mailContext.turn({ engine: runner, question: text,
+            folder: workspace?.folder ?? null, toolEngine: MAIL_TOOL_ENGINES.has(runner),
             previousDraft: record.history.at(-1)?.draftId, canWrite: () => records.get(id)?.mail === true });
           run.draftReceipts = mailTurn.draftReceipts;
         }
@@ -500,7 +578,7 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
           unseen = unseen.slice(bounded.omitted);
           workspace.handoff = { state: await folderState(workspace.folder), omitted: bounded.omitted };
         }
-        turn = { id: record.engine, model: record.model, key: keyForTurn, source, webEnabled,
+        turn = { id: runner, model: record.model, key: keyForTurn, source, webEnabled,
           ...(record.effort && { effort: record.effort }),
           ...(record.item?.kind === 'reader' && { quietDiagnostics: true }),
           ...(calendarText && { calendar: { text: calendarText.text, rules: calendarText.rules } }),
@@ -627,14 +705,16 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
     if (pending.has(id)) throw new AiError('already thinking', 409);
     if (typeof input?.engine !== 'string' || typeof input?.model !== 'string' ||
         Object.keys(input).some(key => !['engine', 'model', 'effort'].includes(key))) throw bad();
-    const choice = await chatEngine(input);
+    const { legacy, ...choice } = await chatEngine(input);
     const next = await serial(id, async () => {
       const record = recordOf(id);
       if (pending.has(id)) throw new AiError('already thinking', 409);
+      // An older app that picks plain Claude or Codex gets the workspace engine with its tools as the plain one had.
+      const tools = legacy ? { tools: { ...legacyTools(legacy) } } : {};
       if (record.engine === choice.engine && record.model === choice.model &&
-          (record.effort ?? null) === (choice.effort ?? null)) return record;
+          (record.effort ?? null) === (choice.effort ?? null) && !legacy) return record;
       const change = { after: record.history.length, ...choice };
-      const changed = { ...record, modelLabel: undefined, effort: undefined, ...choice, engineChanges: [...(record.engineChanges ?? []), change],
+      const changed = { ...record, modelLabel: undefined, effort: undefined, ...choice, ...tools, engineChanges: [...(record.engineChanges ?? []), change],
         updatedAt: now(), error: undefined, quota: undefined, size: undefined,
         // Keep the indexed source, but make future summaries with the newly selected model.
         longDocument: record.longDocument && { ...record.longDocument, summaries: [] } };
@@ -669,6 +749,22 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
     const next = await serial(id, async () => {
       const { mail: _old, ...rest } = recordOf(id);
       const changed = input.on ? { ...rest, mail: true } : rest;
+      await save(changed);
+      return changed;
+    });
+    return detailFor(next);
+  }
+  // POST /api/ai/chats/<id>/tools { files?, code?, web? } (2026-12-18): the chat's own tool switches (the glasses'
+  // long-press menu, the phone's chat sheet). Claude and Codex chats only. From then on Settings no longer changes
+  // this chat's tools. Applies to the next question.
+  async function setChatTools(id, input) {
+    const patch = toolPatch(input);
+    if (!patch) throw bad();
+    if (!WORKSPACE_ENGINES.has(recordOf(id).engine)) throw new AiError('tools unavailable', 409);
+    if (pending.has(id)) throw new AiError('already thinking', 409);
+    const next = await serial(id, async () => {
+      const latest = recordOf(id);
+      const changed = { ...latest, tools: { ...toolDefaults(latest.engine), ...latest.tools, ...patch } };
       await save(changed);
       return changed;
     });
@@ -715,9 +811,20 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
   function updateSettings(input) {
     const work = updating.then(async () => {
       if (!input || typeof input !== 'object' || Array.isArray(input)) throw bad();
-      const models = input.models;
-      const efforts = input.efforts;
-      const webSearch = input.webSearch;
+      // An older app still keys plain Claude or Codex (2026-12-18): its value goes to the workspace engine unless the
+      // same patch names that engine too.
+      const aliased = map => {
+        if (!map || typeof map !== 'object' || Array.isArray(map)) return map;
+        const out = {};
+        for (const [id, value] of Object.entries(map)) {
+          if (Object.hasOwn(LEGACY_ENGINE, id)) { if (!Object.hasOwn(map, LEGACY_ENGINE[id])) out[LEGACY_ENGINE[id]] = value; }
+          else out[id] = value;
+        }
+        return out;
+      };
+      const models = aliased(input.models);
+      const efforts = aliased(input.efforts);
+      const webSearch = aliased(input.webSearch);
       const workspace = input.claudeWorkspace;
       // mailNewChats (2026-12-15): Settings > AI Chat > Mail and messages in new chats.
       const mailNewChats = input.mailNewChats;
@@ -748,13 +855,22 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
       for (const [id, enabled] of Object.entries(webSearch ?? {})) {
         if (!ENGINE_IDS.includes(id) || typeof enabled !== 'boolean') throw bad();
       }
+      // tools (2026-12-18): { claude-workspace?: { files?, code? }, codex-workspace?: {...} }, the new-chat defaults of
+      // Claude and Codex. Web search keeps its own field (webSearch) so older apps and settings files still agree.
+      const tools = input.tools;
+      if (tools !== undefined && (!tools || typeof tools !== 'object' || Array.isArray(tools) ||
+          Object.entries(tools).some(([id, patch]) => !WORKSPACE_ENGINES.has(id) || !toolPatch(patch) || 'web' in patch))) throw bad();
       for (const id of KEY_ENGINES) {
         const nextKey = input[KEY_FIELDS[id]];
         if (nextKey !== undefined && nextKey !== null && !validKey(nextKey)) throw bad();
       }
-      if (models || webSearch || efforts || workspace || mailNewChats !== undefined) {
+      if (models || webSearch || efforts || workspace || tools || mailNewChats !== undefined) {
         const next = { ...settings, ...models, ...(webSearch && { webSearch: { ...settings.webSearch, ...webSearch } }),
           ...(mailNewChats !== undefined && { mailNewChats }) };
+        if (tools) {
+          next.tools = { ...settings.tools };
+          for (const [id, patch] of Object.entries(tools)) next.tools[id] = { ...settings.tools?.[id], ...patch };
+        }
         if (workspace) next.claudeWorkspace = { ...settings.claudeWorkspace, ...workspace };
         if (efforts || settings.efforts) {
           next.efforts = { ...settings.efforts, ...efforts };
@@ -808,7 +924,7 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
       try { if (q.has('item')) item = JSON.stringify(itemRef(JSON.parse(q.get('item')))); }
       catch { throw bad(); }
       const rows = [...records.values()]
-        .filter(record => item === null || item === JSON.stringify(record.item))
+        .filter(record => listed(record) && (item === null || item === JSON.stringify(record.item)))
         .sort((a, b) => b.updatedAt - a.updatedAt || b.id.localeCompare(a.id));
       const start = page * size;
       const end = start + size;
@@ -826,6 +942,7 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
       const hits = [];
       for (const record of [...records.values()].sort((a, b) => b.updatedAt - a.updatedAt || b.id.localeCompare(a.id))) {
         if (hits.length >= MAX_RESULTS) break;
+        if (!listed(record)) continue;
         const messages = (record.history ?? []).map(message => String(message.content ?? ''));
         if (!matchesWords([record.title ?? '', ...messages].join('\n'), words)) continue;
         hits.push({ ...summary(record), snippet: snippetOf([...messages, record.title ?? ''], words) });
@@ -850,7 +967,7 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
   function routeFor(method, path) {
     const fixed = routes[method + ' ' + path];
     if (fixed) return wrap(fixed);
-    const match = /^\/api\/ai\/chats\/([0-9a-f-]{36})(?:\/(messages|delete|read|calendar|mail|engine|event))?$/.exec(path);
+    const match = /^\/api\/ai\/chats\/([0-9a-f-]{36})(?:\/(messages|delete|read|calendar|mail|engine|event|tools))?$/.exec(path);
     if (!match) return undefined;
     const [, id, action] = match;
     if (method === 'GET' && !action) return wrap(() => detailFor(recordOf(id)));
@@ -859,6 +976,7 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
     if (method === 'POST' && action === 'engine') return wrap((_q, input) => setChatEngine(id, input));
     if (method === 'POST' && action === 'calendar') return wrap((_q, input) => setChatCalendar(id, input));
     if (method === 'POST' && action === 'mail') return wrap((_q, input) => setChatMail(id, input));
+    if (method === 'POST' && action === 'tools') return wrap((_q, input) => setChatTools(id, input));
     if (method === 'POST' && action === 'event') return wrap((_q, input) => eventAction(id, input));
     // Opened on the glasses (2026-12-02): { upTo? } = the repliedAt the app was shown, so a turn that finishes
     // between the app's read of the chat and this call stays unread. Without upTo: read up to now. Never moves
@@ -879,7 +997,7 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
         await write;
       }
       // listUnread: the whole list's unread count after this read, for row 0's '[AI Chat {N}]'.
-      return { ok: true, ...marks(record), listUnread: [...records.values()].filter(isUnread).length };
+      return { ok: true, ...marks(record), listUnread: [...records.values()].filter(row => listed(row) && isUnread(row)).length };
     });
     if (method === 'POST' && action === 'delete') return wrap(() => serial(id, async () => {
       const current = recordOf(id);
@@ -910,7 +1028,9 @@ export function createAi({ dir = DEFAULT_DIR, keyDir = dirname(dir), now = Date.
   // picture rows use the CLI paths already proven for Reader PDF pages. No model ID is guessed.
   async function modelForModality(engineId, modality) {
     const choices = await safeModels();
-    const row = choices.find(engine => engine.id === engineId);
+    // Pictures still names the plain engines; their model is the workspace engine's (2026-12-18).
+    const row = choices.find(engine => engine.id === engineId) ??
+      (Object.hasOwn(LEGACY_ENGINE, engineId) ? choices.find(engine => engine.id === LEGACY_ENGINE[engineId]) : undefined);
     if (!row?.model) {
       return { model: null, supports: false, why: `Choose a ${engineId} model in Settings → AI Chat.` };
     }

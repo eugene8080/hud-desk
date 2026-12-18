@@ -383,7 +383,8 @@ test('a chat carries the calendar only with its switch on; each question is mark
     [['user', false], ['assistant', false], ['user', true], ['assistant', false]]);
   // The calendar text is never saved in the chat file.
   const files = (await get('/api/ai/chats')).data.items;
-  assert.ok(files.length >= 2);
+  // Chats with a question only (2026-12-18: a chat never asked anything is not listed).
+  assert.ok(files.length >= 1);
   assert.equal((await post(`/api/ai/chats/${second.id}/messages`, { text: 'x', timeZone: 'Not/AZone' })).status, 400);
   // Off again.
   assert.equal((await post(`/api/ai/chats/${second.id}/calendar`, { on: false })).data.calendar, undefined);

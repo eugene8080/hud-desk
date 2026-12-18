@@ -144,6 +144,7 @@ import { addCompanyShare, COMPANY_SHARE_FORMAT_KEY, companyShareAttempts, compan
 import { anrPeriodLabel, quotePicturePages, renderCompanyPage, tickerCompanyFooter } from './markets-company-glasses';
 import type { AnalystPeriod } from './markets-contract';
 import { deskAi, isPhoneAi, PHONE_AI, PhoneAi, PhoneAiError } from './ai-phone';
+import { createAiDrafts, withAiDrafts } from './ai-draft';
 import type { CompanyRead, MarketsProviderInfo } from './markets-contract';
 import { TWELVE_DATA } from './markets-twelve-data';
 import { FMP, FMP_SOURCE } from './markets-fmp';
@@ -700,10 +701,19 @@ function selectThread(t: Thread | null) {
 
 async function sayToThread(thread: Thread, text: string) {
   try {
-    if (isAiHandle(thread.handle) && isPhoneAi(thread.handle.slice(3))) {
-      await phoneAi.send(thread.handle.slice(3), text, undefined, phoneAiSendOptions());
+    // A draft AI chat (app/src/ai-draft.ts) is created here, by its first question; the page keeps the draft id.
+    let handle = thread.handle;
+    if (isAiHandle(handle) && aiDesk.drafts.isDraft(handle.slice(3))) {
+      handle = 'ai:' + await aiDesk.drafts.materialize(handle.slice(3));
+      moduleCache.delete('ai');
+    }
+    if (isAiHandle(handle) && isPhoneAi(handle.slice(3))) {
+      await phoneAi.send(handle.slice(3), text, undefined, phoneAiSendOptions());
       phone?.refreshAiChats();
-    } else await api.say(thread.handle, text);
+    } else {
+      await api.say(handle, text);
+      if (handle !== thread.handle) phone?.refreshAiChats();
+    }
   }
   catch (error) {
     if (isAiHandle(thread.handle)) throw new Error(aiError((error as Error).message));
@@ -6184,27 +6194,24 @@ async function startDefaultAiChat(back: () => void, source: AiSource | null = nu
       modelLabel: aiModelName(engine, engine.model),
       effort: engine.effort ?? null,
     };
-    const model = engine.model || undefined;
-    const effort = (aiChatEngineOffered || engine.id === PHONE_AI) ? engine.effort : undefined;
-    const chat = await aiDesk.create(engine.id, source?.item ?? null, source?.title, model, effort, source?.phoneText);
-    if (isPhoneAi(chat.id)) phone?.refreshAiChats();
-    if (current !== owner || revision !== moduleRevision || !active()) {
-      if (question) await aiDesk.delete(chat.id).catch(() => {});
-      return;
-    }
+    // An old saved plain default ('claude', 'codex'; 2026-12-18) sends its old id with no model or effort, so the bridge
+    // opens the workspace engine with the plain engine's preset and its tools off (ai-chat.ts resolveAiDefault).
+    const model = resolved.legacy ? undefined : engine.model || undefined;
+    const effort = resolved.legacy ? undefined : (aiChatEngineOffered || engine.id === PHONE_AI) ? engine.effort : undefined;
+    // A draft (app/src/ai-draft.ts, 2026-12-18): the chat is created when its first question is sent, so opening Ask AI
+    // or New chat and leaving without a question leaves no empty chat.
+    const chat = aiDesk.drafts.open({ engine: resolved.legacy ?? engine.id, shown: engine.id, model, effort,
+      modelLabel: aiModelName(engine, engine.model), item: source?.item ?? null, title: source?.title, source: source?.phoneText });
+    if (current !== owner || revision !== moduleRevision || !active()) { aiDesk.drafts.discard(chat.id); return; }
     const notice = resolved.fallback && resolved.saved ? aiDefaultFallbackLine(resolved.saved, engine.id) : undefined;
-    const result = await openAi(chat.id, back, chat, notice);
+    const result = await openAi(chat.id, () => { if (!aiDesk.drafts.sent(chat.id)) aiDesk.drafts.discard(chat.id); back(); }, chat, notice);
     if (result === 'opened' && question && active()) {
       const thread = selectedThread;
       if (thread?.handle !== 'ai:' + chat.id) return;
       void sayToThread(thread, question).catch(() => diag('Hey Jarvis: AI Chat question failed', true, 'wake-word'));
       return true;
     }
-    if (result !== 'failed') return;
-    if ((chat.history?.length ?? 0) > 0 || chat.pending || chat.working) return;
-    await aiDesk.delete(chat.id).catch(e => diag((e as Error).message));
-    moduleCache.delete('ai');
-    phone?.refreshAiChats();
+    if (result !== 'opened') aiDesk.drafts.discard(chat.id);
   } catch (error) {
     if (current === owner && revision === moduleRevision) {
       if (wakeDispatching()) throw error;
@@ -14975,7 +14982,9 @@ const phoneAiSendOptions = () => ({
   calendarContext: (zone: string) => api.ai.calendarContext(zone),
   mailContext: !demoConnection && chesly.hasKey ? (question: string) => chesly.aiContext(question) : undefined,
 });
-const aiDesk = deskAi(api.ai, phoneAi, () => aiConnection, () => aiCalendarOffered, () => !demoConnection && chesly.hasKey);
+// Draft-aware (app/src/ai-draft.ts, 2026-12-18): a new chat exists only once its first question is sent.
+const aiDeskBase = deskAi(api.ai, phoneAi, () => aiConnection, () => aiCalendarOffered, () => !demoConnection && chesly.hasKey);
+const aiDesk = withAiDrafts(aiDeskBase, createAiDrafts(aiDeskBase));
 const realPrefs = preferenceStore(pairingStore, false);
 const demoPrefs = preferenceStore(pairingStore, true);
 let prefs = realPrefs;
