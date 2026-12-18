@@ -10748,7 +10748,7 @@ test('Glasses Usage renders Claude Fable and Cursor model groups with the legacy
 
 test('Glasses Usage shows both Antigravity pools and the existing unavailable note', async () => {
   const h = await harness();
-  const limit = (usedPercent, resetDescription) => ({ usedPercent, resetDescription });
+  const limit = (usedPercent, resetDescription) => ({ usedPercent, remainingPercent: 100 - usedPercent, resetDescription });
   const gemini = { session: limit(18, 'Fri 10:10 AM'), weekly: limit(42, 'Mon 9:45 AM') };
   h.api.usage = async () => ({
     cursor: { provider: 'cursor', status: 'unavailable' },
@@ -10758,8 +10758,8 @@ test('Glasses Usage shows both Antigravity pools and the existing unavailable no
   });
   await h.menu(1003);
   assert.ok(sameTiles(h, usageTiles([
-    { name: 'Antigravity · Gemini', bars: [{ label: '5h', percent: 18, reset: 'Fri 10:10 AM' }, { label: 'week', percent: 42, reset: 'Mon 9:45 AM' }] },
-    { name: '  Claude + GPT', bars: [{ label: '5h', percent: 9, reset: 'Fri 11:35 AM' }, { label: 'week', percent: 27, reset: '' }] },
+    { name: 'Antigravity · Gemini (% left)', bars: [{ label: '5h', percent: 82, reset: 'Fri 10:10 AM' }, { label: 'week', percent: 58, reset: 'Mon 9:45 AM' }] },
+    { name: '  Claude + GPT (% left)', bars: [{ label: '5h', percent: 91, reset: 'Fri 11:35 AM' }, { label: 'week', percent: 73, reset: '' }] },
   ], 'Computer time', 'Unavailable: Cursor')));
 });
 

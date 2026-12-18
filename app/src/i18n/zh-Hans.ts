@@ -588,6 +588,7 @@ export const zhHans: Record<Key, string> = {
   connUnpaired: '未连接 · 点按以配对',
   usageUnavailable: '用量不可用',
   usageGemini: 'Gemini',
+  usageRemainingGroup: '{0}（剩余%）',
   usageClaudeGpt: 'Claude 和 GPT',
   usageCursorModels: 'Cursor 模型',
   usageOtherModels: '其他模型',

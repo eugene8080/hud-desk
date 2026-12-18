@@ -197,7 +197,7 @@ export type ChoiceMenu = { id: string; question: string; options: ChoiceOption[]
 export type Provider = { id: string; models: string[]; ok: boolean; note: string };
 export type Workspace = { id: string; name: string; lastActivityAt?: number; hermes?: 'bot' | 'session' | 'job' };
 export type Activity = 'working' | 'waiting' | 'attention' | 'unknown';
-export type UsageLimit = { usedPercent: number; resetDescription: string; resetsAt?: number | null; computerResetDescription?: string };
+export type UsageLimit = { usedPercent: number; remainingPercent?: number; resetDescription: string; resetsAt?: number | null; computerResetDescription?: string };
 type Limit = UsageLimit | null;
 type UsageWindows = { session?: Limit; weekly?: Limit; monthly?: Limit };
 export type ProviderUsage = UsageWindows & {
@@ -205,7 +205,7 @@ export type ProviderUsage = UsageWindows & {
   status: string;
   error?: string | null;
   fable?: Limit;
-  groups?: Partial<Record<'gemini' | 'claudeGpt' | 'cursorModels' | 'otherModels', UsageWindows>>;
+  groups?: Partial<Record<'gemini' | 'claudeGpt' | 'argon' | 'cursorModels' | 'otherModels', UsageWindows>>;
 };
 export type Usage = Record<string, ProviderUsage>;
 // address: the mailbox address (bridges before 1.0.62 send only the short letter).

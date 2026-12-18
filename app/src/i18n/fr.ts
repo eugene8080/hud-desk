@@ -587,6 +587,7 @@ export const fr: Record<Key, string> = {
   connUnpaired: 'Non connecté · touchez pour appairer',
   usageUnavailable: 'Utilisation indisponible',
   usageGemini: 'Gemini',
+  usageRemainingGroup: '{0} (% restant)',
   usageClaudeGpt: 'Claude et GPT',
   usageCursorModels: 'Modèles Cursor',
   usageOtherModels: 'Autres modèles',

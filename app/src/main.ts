@@ -60,7 +60,7 @@ import { checkPage, describePage, fitPage, PAGE_LIMITS, type PageLike } from './
 import { clipBytes, tailBytes, textSections, readerPages, ROW_BREAK, NO_ROWS, latestResponseStart, choiceNumber, readerContent, askOptionRow, glassTextWidth, type ReaderPage } from './text';
 import { readerStatus, statusPixels, SPINNER, workingLabels } from './reader-status';
 import { statusRight } from './footer-hint';
-import { formatReset, RESET_MODES, resetModeLabel, usageProviders, usageSections, type ResetMode } from './usage-reset';
+import { formatReset, RESET_MODES, resetModeLabel, usageProviders, usageSectionLabel, usageSections, type ResetMode } from './usage-reset';
 import { filterAgents, agentFilterName, codingThreads, originLabel, originToggleRow, nextSessionOrigin, parseSessionOrigin, SESSION_ORIGIN_KEY, workspaceScopes, workspaceSections, toggleWorkspace, workspaceSummary, pruneFilter, availableAgent, availableWorkspaces, type PickerRow, type SessionOrigin, type WorkspaceScope, type WorkspaceSelections } from './filters';
 import { createPhone, keepInPlace, type Connection, type GlassesList, type ListModule } from './phone';
 import { bridgeUpdateAvailable } from './bridge-version';
@@ -14116,10 +14116,15 @@ function usagePage(u: Usage, mode: ResetMode): UsagePage {
   const all = usageProviders(u);
   const ok = all.filter(([, v]) => v.status === 'ok');
   const ng = all.filter(([, v]) => v.status !== 'ok').map(([name, v]) => providerName(v.provider || name));
-  const groups = ok.flatMap(([name, v]) => usageSections(v, 'glasses').map(({ label, rows }, index) => ({
-    name: index ? `  ${label}` : [providerName(v.provider || name), label].filter(Boolean).join(' · '),
-    bars: rows.map(({ label, limit }) => ({ label, percent: limit.usedPercent, reset: formatReset(limit, mode) })),
-  })));
+  const groups = ok.flatMap(([name, v]) => usageSections(v, 'glasses').map((section, index) => {
+    const label = usageSectionLabel(section);
+    return {
+      name: index ? `  ${label}` : [providerName(v.provider || name), label].filter(Boolean).join(' · '),
+      bars: section.rows.map(({ label, limit }) => ({
+        label, percent: limit.remainingPercent ?? limit.usedPercent, reset: formatReset(limit, mode),
+      })),
+    };
+  }));
   return { title: tr('usageTitle'), reset: tr('resetLine', resetModeLabel(mode)), groups,
     note: ng.length ? tr('unavailable', ng.join(', ')) : '', none: tr('noInfo') };
 }

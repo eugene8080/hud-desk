@@ -587,9 +587,9 @@ export async function sendToThread(handle, text, enter) {
 }
 
 export async function usage() {
-  const result = await orca(['account', 'list']).catch(() => null);
-  const { collectUsage } = await import('./usage.mjs');
-  return collectUsage(result?.rateLimits);
+  const { antigravityUsage, collectUsage } = await import('./usage.mjs');
+  const [result, agy] = await Promise.all([orca(['account', 'list']).catch(() => null), antigravityUsage()]);
+  return collectUsage(result?.rateLimits, undefined, agy);
 }
 
 export async function listWorkspaces() {

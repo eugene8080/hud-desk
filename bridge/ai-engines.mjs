@@ -9,7 +9,7 @@ import { connect as tlsConnect } from 'node:tls';
 import { homedir, tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { cli } from './local-agents.mjs';
-import { executable } from './platform.mjs';
+import { antigravityExecutable, executable } from './platform.mjs';
 import { localModelName } from './chat-translate.mjs';
 import { ollamaJson } from './ollama.mjs';
 import { geminiChatCatalog, geminiPricing, geminiTextId } from './gemini-models.mjs';
@@ -222,9 +222,7 @@ function cursorCommand() {
 }
 
 function antigravityCommand() {
-  const installed = process.platform === 'win32' && process.env.LOCALAPPDATA
-    ? join(process.env.LOCALAPPDATA, 'agy', 'bin', 'agy.exe') : null;
-  const file = executable(process.platform === 'win32' ? 'agy.exe' : 'agy') || (installed && existsSync(installed) ? installed : null);
+  const file = antigravityExecutable();
   return file ? { file } : null;
 }
 

@@ -9,7 +9,7 @@
 // The grammar is prescriptive, like WAKE_COMMANDS: a short fixed phrase plus, for two answers, a name. The key words
 // are repaired for Whisper's mishearings first (voice-funnel.ts ANSWER_MISHEARINGS), never the name. Names go through
 // the Messaging search's matcher (chat-search.ts: phonetic key + edit distance, spelled-out letters).
-import type { ChatItem, ChatMessage, MailThread, ProviderUsage, Usage, UsageLimit } from './api';
+import type { ChatItem, ChatMessage, MailThread, Usage, UsageLimit } from './api';
 import { CLOSE_MARGIN, MAX_CHOICES, nameScore, nameWords, parseSpelled, WORD_MIN } from './chat-search';
 import { t } from './i18n';
 import { wrapStart, keepStart, type Measure } from './jarvis-display';
@@ -31,14 +31,13 @@ export type JarvisAnswerKind = JarvisAnswer['kind'];
 // Each one must match its own kind (tests/jarvis-answers.test.mjs).
 export const JARVIS_ANSWER_ORDER: readonly JarvisAnswerKind[] = ['usage', 'catchUp', 'mailFrom', 'latestFrom'];
 export const JARVIS_ANSWER_PHRASES: Record<JarvisAnswerKind, string> = {
-  usage: 'claude usage · my usage',
+  usage: 'Cursor usage · my usage',
   catchUp: 'catch me up',
   mailFrom: 'email from <name>',
   latestFrom: 'latest from <name>',
 };
 
 const PROVIDERS = ['claude', 'codex', 'cursor', 'antigravity', 'gemini'] as const;
-const providerId = (word: string) => word === 'gemini' ? 'antigravity' : word;
 const PROVIDER = `(?:${PROVIDERS.join('|')})`;
 
 // Words that may come before the key words of an answer: "show me", "what's", "any", "my", "the".
@@ -98,7 +97,7 @@ export function matchJarvisAnswer(text: string): JarvisAnswer | undefined {
   for (const pattern of USAGE_PATTERNS) {
     const match = pattern.exec(repaired);
     if (!match) continue;
-    const providers = [...new Set(match.slice(1).filter(Boolean).map(providerId))];
+    const providers = [...new Set(match.slice(1).filter(Boolean))];
     return { kind: 'usage', providers, left: /\b(?:left|remaining)\b/.test(repaired) };
   }
   return undefined;
@@ -168,30 +167,39 @@ export function usageAnswer(answer: Extract<JarvisAnswer, { kind: 'usage' }>, us
   reset: (limit: UsageLimit) => string, saved?: string): AnswerView {
   const title = t('jarvisUsageTitle');
   if (!usage) return { title, rows: [{ text: t('jarvisUsageNeedsPc') }] };
-  const all = usageProviders(usage);
-  const wanted = answer.providers.length ? all.filter(([name, value]) => answer.providers.includes(value.provider || name)) : all;
+  const all = new Map(usageProviders(usage).map(([name, value]) => [value.provider || name, value]));
+  const named = answer.providers.length > 0;
+  // Asking for Gemini means Gemini's pools only. Asking for Antigravity includes the third-party pool.
+  const ids = named ? answer.providers.filter(id => id !== 'gemini' || !answer.providers.includes('antigravity')) : [...all.keys()];
   const rows: AnswerRow[] = [];
   if (saved) rows.push({ text: t('jarvisUsageSaved', saved), heading: true });
-  for (const id of answer.providers) {
-    if (!wanted.some(([name, value]) => (value.provider || name) === id)) rows.push({ text: t('jarvisUsageUnavailable', providerLabel(id)) });
-  }
-  for (const [name, value] of wanted) {
-    const label = providerLabel(value.provider || name);
-    if (value.status !== 'ok') { rows.push({ text: t('jarvisUsageUnavailable', label) }); continue; }
+  for (const id of ids) {
+    const value = all.get(id === 'gemini' ? 'antigravity' : id);
+    const label = providerLabel(id);
+    if (value?.status !== 'ok') {
+      if (named) rows.push({ text: t('jarvisUsageUnavailable', label) });
+      continue;
+    }
+    const sections = usageSections(value, 'glasses').filter(section => section.rows.length && (id !== 'gemini' || section.group !== 'claudeGpt'));
+    if (!sections.length) {
+      if (named) rows.push({ text: t('jarvisUsageUnavailable', label) });
+      continue;
+    }
     rows.push({ text: label, heading: true });
-    const sections = usageSections(value as ProviderUsage, 'glasses');
     for (const section of sections) {
       for (const { label: windowLabel, limit } of section.rows) {
-        const used = Math.max(0, Math.min(100, Math.round(limit.usedPercent)));
-        const percent = answer.left ? t('jarvisUsageLeft', 100 - used) : t('jarvisUsageUsed', used);
+        const left = answer.left || limit.remainingPercent !== undefined;
+        const raw = left ? limit.remainingPercent ?? 100 - limit.usedPercent : limit.usedPercent;
+        const precision = id === 'cursor' || limit.remainingPercent !== undefined ? 10 : 1;
+        const amount = Math.round(Math.max(0, Math.min(100, raw)) * precision) / precision;
+        const percent = t(left ? 'jarvisUsageLeft' : 'jarvisUsageUsed', amount);
         const when = reset(limit);
-        const head = [section.label, windowLabel].filter(Boolean).join(' ');
+        const head = [id === 'gemini' && section.group === 'gemini' ? '' : section.label, windowLabel].filter(Boolean).join(' ');
         rows.push({ text: `${head} ${percent}${when ? ` · ${t('jarvisUsageResets', when)}` : ''}`, maxLines: 2, open: { usage: true } });
       }
     }
-    if (!sections.some(section => section.rows.length)) rows.push({ text: t('jarvisUsageNoWindows') });
   }
-  if (!rows.length) rows.push({ text: t('jarvisUsageNeedsPc') });
+  if (rows.length === Number(!!saved)) rows.push({ text: t('jarvisUsageNoWindows') });
   return { title, rows };
 }
 
