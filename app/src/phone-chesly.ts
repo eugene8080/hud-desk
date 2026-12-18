@@ -81,10 +81,13 @@ type PanelRefs = {
   privacyNote: HTMLParagraphElement;
   privacyPc: HTMLParagraphElement;
   discountNote: HTMLParagraphElement;
-  repliesRow?: HTMLLabelElement;
-  repliesInput?: HTMLInputElement;
-  repliesLabel?: HTMLSpanElement;
-  repliesNote?: HTMLParagraphElement;
+  aboutSummary: HTMLElement;
+  sourceNow: HTMLParagraphElement;
+  repliesRow: HTMLLabelElement;
+  repliesInput: HTMLInputElement;
+  repliesLabel: HTMLSpanElement;
+  repliesNote: HTMLParagraphElement;
+  emailReplyNote?: HTMLParagraphElement;
   replacing: boolean;
 };
 
@@ -147,10 +150,28 @@ export function createPhoneChesly(deps: PhoneCheslyDeps, doc: Document = documen
     const discountNote = el(doc, 'p', 'note chesly-discount');
     discountNote.hidden = true;
 
+    // The long Chesly text (what it is, price, privacy facts, discount, terms) sits in one closed disclosure, like the other
+    // folded notes in Settings; the summary is its one short line (Eugene, 2026-12-18).
+    const about = el(doc, 'details', 'settings-advanced chesly-about');
+    const aboutSummary = el(doc, 'summary');
+    about.append(aboutSummary, explainer, privacyNote, privacyPc, discountNote, termsWrap);
+    const sourceNow = el(doc, 'p', 'note chesly-source-now');
+
+    // The Allow replies switch is one saved setting for Messaging and Email; each panel shows it so Email replies are findable.
+    const repliesRow = el(doc, 'label', 'check chesly-replies-row');
+    const repliesInput = el(doc, 'input');
+    repliesInput.type = 'checkbox';
+    repliesInput.id = kind === 'chat' ? 'chesly-allow-replies' : 'chesly-allow-replies-mail';
+    repliesInput.setAttribute('role', 'switch');
+    const repliesLabel = el(doc, 'span');
+    repliesRow.append(repliesInput, repliesLabel);
+    const repliesNote = el(doc, 'p', 'note chesly-replies-note');
+
     const refs: PanelRefs = {
       root, sourceBox, bridgeRadio, bridgeRow, bridgeLabel, cheslyRadio, cheslyRow, cheslyLabel,
       panel, keyLabel, getKeyLink, keyField: null as unknown as KeyFieldHandle,
-      statusNote, explainer, termsLink, privacyLink, privacyNote, privacyPc, discountNote, replacing: false,
+      statusNote, explainer, termsLink, privacyLink, privacyNote, privacyPc, discountNote, aboutSummary, sourceNow,
+      repliesRow, repliesInput, repliesLabel, repliesNote, replacing: false,
     };
 
     const toggleReplace = (replacing: boolean) => {
@@ -183,30 +204,21 @@ export function createPhoneChesly(deps: PhoneCheslyDeps, doc: Document = documen
       onCancel: () => toggleReplace(false),
     });
 
-    panel.append(keyHead, refs.keyField.root, statusNote, explainer, privacyNote, privacyPc, discountNote, termsWrap);
-
-    if (kind === 'chat') {
-      const repliesRow = el(doc, 'label', 'check chesly-replies-row');
-      const repliesInput = el(doc, 'input');
-      repliesInput.type = 'checkbox';
-      repliesInput.id = 'chesly-allow-replies';
-      repliesInput.setAttribute('role', 'switch');
-      const repliesLabel = el(doc, 'span');
-      repliesRow.append(repliesInput, repliesLabel);
-      const repliesNote = el(doc, 'p', 'note chesly-replies-note');
-      repliesInput.addEventListener('change', () => {
-        if (busy) { repliesInput.checked = deps.status().allowReplies; return; }
-        const next = repliesInput.checked;
-        busy = true;
-        render();
-        void deps.setAllowReplies(next).finally(() => { busy = false; render(); });
-      });
-      panel.append(repliesRow, repliesNote);
-      refs.repliesRow = repliesRow;
-      refs.repliesInput = repliesInput;
-      refs.repliesLabel = repliesLabel;
-      refs.repliesNote = repliesNote;
+    repliesInput.addEventListener('change', () => {
+      if (busy) { repliesInput.checked = deps.status().allowReplies; return; }
+      const next = repliesInput.checked;
+      busy = true;
+      render();
+      void deps.setAllowReplies(next).finally(() => { busy = false; render(); });
+    });
+    // Order: key, status, Allow replies directly under them (standard row spacing), then the closed About disclosure.
+    panel.append(keyHead, refs.keyField.root, statusNote, repliesRow, repliesNote);
+    if (kind === 'mail') {
+      const emailReplyNote = el(doc, 'p', 'note chesly-email-reply-note');
+      panel.append(emailReplyNote);
+      refs.emailReplyNote = emailReplyNote;
     }
+    panel.append(about);
 
     bridgeRadio.addEventListener('change', () => {
       if (!bridgeRadio.checked || busy) return;
@@ -224,7 +236,7 @@ export function createPhoneChesly(deps: PhoneCheslyDeps, doc: Document = documen
       void fn('chesly').finally(() => { busy = false; render(); });
     });
 
-    root.replaceChildren(sourceBox, panel);
+    root.replaceChildren(sourceBox, sourceNow, panel);
     return refs;
   };
 
@@ -240,9 +252,10 @@ export function createPhoneChesly(deps: PhoneCheslyDeps, doc: Document = documen
     refs.root.hidden = false;
     const st = deps.status();
     if (!st.keySaved) refs.replacing = false;
+    // The PC bridge is a source for a module only when it has that module (a bridge with no mail set up cannot serve Email).
     const bridgeAvailable = kind === 'chat'
       ? deps.bridgeConnected() && deps.bridgeHasChat()
-      : deps.bridgeConnected();
+      : deps.bridgeConnected() && deps.bridgeHasMail();
     const chosen = kind === 'chat' ? deps.chatSource() : deps.mailSource();
     const usingChesly = kind === 'chat' ? deps.chatUsingChesly() : deps.mailUsingChesly();
     const cheslySelected = chosen === 'chesly' || usingChesly || !bridgeAvailable;
@@ -264,6 +277,11 @@ export function createPhoneChesly(deps: PhoneCheslyDeps, doc: Document = documen
     refs.privacyNote.textContent = tr('cheslyPrivacyNote');
     refs.privacyPc.textContent = tr('cheslyPrivacyPc');
     refs.explainer.textContent = tr(kind === 'chat' ? 'cheslyExplainer' : 'cheslyEmailExplainer');
+    refs.aboutSummary.textContent = tr('cheslyAboutSummary');
+    // Which source this module reads from right now (Chesly or the PC bridge), in plain words.
+    refs.sourceNow.hidden = !st.keySaved && !bridgeAvailable;
+    refs.sourceNow.textContent = tr('cheslySourceNow', tr(usingChesly
+      ? 'cheslySourceOwn' : kind === 'chat' ? 'cheslySourceBridgeChat' : 'cheslySourceBridgeMail'));
 
     const code = discountCode();
     refs.discountNote.hidden = !code;
@@ -300,7 +318,7 @@ export function createPhoneChesly(deps: PhoneCheslyDeps, doc: Document = documen
     refs.statusNote.textContent = statusLine;
     refs.statusNote.classList.toggle('bad', !!st.errorCode || (st.keySaved && !st.checking && st.scope === 'read'));
 
-    if (refs.repliesRow && refs.repliesInput && refs.repliesLabel && refs.repliesNote) {
+    {
       const readOnly = st.keySaved && !st.checking && (st.scope === 'read' || st.plan === 'read');
       refs.repliesRow.hidden = !st.keySaved;
       refs.repliesNote.hidden = !st.keySaved;
@@ -308,6 +326,10 @@ export function createPhoneChesly(deps: PhoneCheslyDeps, doc: Document = documen
       refs.repliesInput.checked = !readOnly && st.allowReplies;
       refs.repliesInput.disabled = busy || readOnly || st.checking;
       refs.repliesNote.textContent = tr(readOnly ? 'cheslyReadOnlyRepliesNote' : 'cheslyAllowRepliesNote');
+      if (refs.emailReplyNote) {
+        refs.emailReplyNote.hidden = !st.keySaved;
+        refs.emailReplyNote.textContent = tr('cheslyEmailReplyNote');
+      }
     }
   }
 

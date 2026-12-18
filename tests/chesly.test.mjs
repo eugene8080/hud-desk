@@ -354,6 +354,8 @@ async function startFakeChesly(overrides = {}) {
     origin: `http://127.0.0.1:${port}`,
     calls,
     sentMessages,
+    chats,
+    messagesByChat,
     pushSse(chunk) { for (const r of streamClients) r.write(chunk); },
     closeStreams() { for (const r of [...streamClients]) r.end(); streamClients = []; },
     async close() {
@@ -845,6 +847,146 @@ test('HUD feed and phone AI Chat Mail context work with Chesly when PC bridge is
   } finally {
     await fake.close();
   }
+});
+
+const unreadEmail = (id, name, from) => ({
+  id, account_id: 'acct_em1', network: 'email', name, type: 'dm', unread_count: 1, is_marked_unread: false,
+  last_message_at: '2026-12-15T18:10:00Z', is_archived: false, is_pinned: false, is_muted: false, is_message_request: false, member_count: 2,
+});
+
+test('HUD reads (Chesly): unread chat count, newest-first message rows and the email count do not depend on a page size', async () => {
+  const fake = await startFakeChesly({ fullPlan: 'starter' });
+  try {
+    const chesly = new CheslyClient({ prefs: makePrefs(), origin: fake.origin });
+    await chesly.setKey(FULL_KEY);
+    // Two unread emails (the live test showed 1 for 2): the old HUD read the Email list's 1-row page.
+    fake.chats.push(unreadEmail('chat_em_2', 'Dock fees', 'billing@example.org'));
+    const onePage = await chesly.mail.threads(['acct_em1:INBOX'], 0, 1);
+    assert.equal(onePage.unread, 1, 'a 1-row page can count at most 1 unread thread (the old HUD result)');
+    assert.equal(await chesly.hud.mailUnread(), 2, 'the HUD count covers every unread email thread');
+
+    const msgs = await chesly.hud.messages(7);
+    assert.equal(msgs.unread, 3, 'unread chats, email excluded (the same count Messaging shows)');
+    assert.equal(msgs.items.length, 3);
+    assert.deepEqual(JSON.parse(JSON.stringify(msgs.items[0])), { from: 'Nora Lin', text: 'See you at the dock at 7' }, 'newest chat first: sender and latest incoming text');
+    assert.ok(msgs.items.every(item => item.from), 'every row names its sender or chat');
+    assert.ok(!msgs.items.some(item => /dock fees|ferry/i.test(item.text + item.from)), 'email threads are not message rows');
+    const lastCall = fake.calls.filter(c => c.path === '/v1/chats' && c.query.unread === 'true' && !c.query.network);
+    assert.ok(lastCall.length >= 1, 'asked Chesly for unread chats only');
+  } finally { await fake.close(); }
+});
+
+test('HUD feed shows Chesly messages and mail with the bridge up or away, and bridge values when the bridge is the source', async () => {
+  const fake = await startFakeChesly({ fullPlan: 'starter' });
+  try {
+    const chesly = new CheslyClient({ prefs: makePrefs(), origin: fake.origin });
+    await chesly.setKey(FULL_KEY);
+    fake.chats.push(unreadEmail('chat_em_2', 'Dock fees', 'billing@example.org'));
+    const build = (bridgeUp, viaChesly) => {
+      let changed = 0;
+      const feed = createHudFeed({
+        now: () => 1_700_000_000_000,
+        bridge: () => bridgeUp,
+        messagesAvailable: () => bridgeUp || viaChesly,
+        mailAvailable: () => bridgeUp || viaChesly,
+        phoneMessages: () => viaChesly,
+        phoneMail: () => viaChesly,
+        provider: () => 'demo', quotas: () => [], markets: () => [],
+        needs: () => ({ messages: true, codingMessages: false, agenda: false, usage: false, mail: true, coding: false, weather: false, battery: false }),
+        readQuotes: async () => ({}),
+        readMessages: async () => (viaChesly ? chesly.hud.messages(7) : { items: [{ from: 'Bridge Person', text: 'from the bridge' }], unread: 5 }),
+        readCodingMessages: async () => [], readAgenda: async () => undefined, readUsage: async () => ({}),
+        readMailUnread: async () => (viaChesly ? chesly.hud.mailUnread() : 4),
+        readCoding: async () => null, readWeather: async () => null, readBatteries: async () => ({}),
+        changed: () => { changed++; },
+      });
+      return { feed, changed: () => changed };
+    };
+    for (const bridgeUp of [false, true]) {
+      const { feed, changed } = build(bridgeUp, true);
+      await feed.tick();
+      assert.equal(feed.state.unread, 3, `Chesly unread chats (bridge ${bridgeUp ? 'up' : 'away'})`);
+      assert.equal(feed.state.messages.length, 3, 'the HUD message list is filled');
+      assert.equal(feed.state.messages[0].from, 'Nora Lin');
+      assert.equal(feed.state.mailUnread, 2);
+      assert.ok(changed() >= 1);
+    }
+    const { feed } = build(true, false);
+    await feed.tick();
+    assert.equal(feed.state.unread, 5, 'bridge source: the bridge count');
+    assert.equal(feed.state.messages[0].from, 'Bridge Person');
+    assert.equal(feed.state.mailUnread, 4);
+  } finally { await fake.close(); }
+});
+
+test('Chesly email Reply all: shows the recipient set (own address left out), sends once per send id, needs Full access and Allow replies', async () => {
+  const fake = await startFakeChesly({ fullPlan: 'starter' });
+  try {
+    const prefs = makePrefs();
+    const chesly = new CheslyClient({ prefs, origin: fake.origin });
+    await chesly.setKey(FULL_KEY);
+    // A group mail: from Port Authority, to me and a colleague, Cc a third person.
+    fake.messagesByChat.chat_em_1[0].email.to = [{ name: 'Sam Reyes', address: 'sam@example.com' }, { name: 'Ada Ng', address: 'ada@example.org' }];
+    fake.messagesByChat.chat_em_1[0].email.cc = [{ name: null, address: 'ops@example.org' }];
+    const info = await chesly.mail.replyAllInfo('chat_em_1');
+    assert.equal(info.to, 'Port Authority <notices@example.org>, Ada Ng <ada@example.org>');
+    assert.equal(info.cc, 'ops@example.org');
+    assert.equal(info.subject, 'Re: Ferry schedule update');
+
+    assert.equal(chesly.canReply(), false, 'Allow replies is off by default');
+    await assert.rejects(() => chesly.mail.sendReplyAll('chat_em_1', 'Thanks, noted.', 'send-1'), /Replies are turned off/);
+    assert.equal(fake.sentMessages.length, 0);
+
+    await chesly.setAllowReplies(true);
+    assert.equal(chesly.canReply(), true);
+    await chesly.mail.sendReplyAll('chat_em_1', 'Thanks, noted.', 'send-1');
+    await chesly.mail.sendReplyAll('chat_em_1', 'Thanks, noted.', 'send-1');
+    assert.equal(fake.sentMessages.length, 1, 'the same send id sends one mail');
+    assert.equal(fake.sentMessages[0].chat_id, 'chat_em_1');
+    assert.ok(fake.calls.some(c => c.method === 'POST' && c.path === '/v1/chats/chat_em_1/messages' && c.idempotencyKey === 'send-1'));
+
+    // A Read-only key cannot reply, even with the switch on.
+    const readOnly = new CheslyClient({ prefs: makePrefs({ 'chesly-allow-replies': 'on' }), origin: fake.origin });
+    await readOnly.setKey(READ_KEY);
+    assert.equal(readOnly.canReply(), false);
+    await assert.rejects(() => readOnly.mail.sendReplyAll('chat_em_1', 'x', 'send-2'));
+  } finally { await fake.close(); }
+});
+
+test('Settings Chesly panel: long text is one closed disclosure, Allow replies sits right under the key, each module names its source', async () => {
+  const { document } = parseHTML(INDEX);
+  const state = {
+    keySaved: true, keyHint: 'ck_live_****full', checking: false, scope: 'full', plan: 'starter', planStatus: 'active',
+    canWrite: true, allowReplies: true, streamState: 'idle', errorCode: null, accounts: [],
+  };
+  let chatChesly = true, mailChesly = false;
+  const ui = createPhoneChesly({
+    status: () => state, chatSource: () => 'chesly', mailSource: () => 'auto',
+    chatUsingChesly: () => chatChesly, mailUsingChesly: () => mailChesly,
+    bridgeConnected: () => true, bridgeHasChat: () => true, bridgeHasMail: () => true,
+    demo: () => false, setKey: async () => {}, setChatSource: async () => {}, setMailSource: async () => {}, setAllowReplies: async () => {},
+  }, document);
+  ui.render();
+  for (const id of ['chat-chesly-host', 'mail-chesly-host']) {
+    const host = document.getElementById(id);
+    const about = host.querySelector('details.chesly-about');
+    assert.ok(about, `${id}: the long text is in a disclosure`);
+    assert.equal(about.hasAttribute('open'), false, `${id}: closed by default`);
+    assert.ok(about.querySelector('.chesly-privacy') && about.querySelector('.chesly-explainer') && about.querySelector('.chesly-terms') && about.querySelector('.chesly-discount'));
+    assert.equal(about.querySelector('summary').textContent, 'About Chesly: price, privacy, terms');
+    const panel = host.querySelector('.chesly-panel');
+    const kids = [...panel.children];
+    const replies = kids.findIndex(k => k.classList.contains('chesly-replies-row'));
+    assert.ok(replies >= 0 && replies < kids.indexOf(about), `${id}: Allow replies comes before the closed text`);
+    assert.ok(host.querySelector('input[role="switch"]'), `${id}: has the Allow replies switch`);
+  }
+  assert.equal(document.getElementById('chat-chesly-host').querySelector('.chesly-source-now').textContent, 'Now using: Chesly (your key)');
+  assert.equal(document.getElementById('mail-chesly-host').querySelector('.chesly-source-now').textContent, 'Now using: PC bridge (Gmail / IMAP)');
+  assert.match(document.getElementById('mail-chesly-host').querySelector('.chesly-email-reply-note').textContent, /Reply all/);
+  mailChesly = true; chatChesly = false;
+  ui.render();
+  assert.equal(document.getElementById('mail-chesly-host').querySelector('.chesly-source-now').textContent, 'Now using: Chesly (your key)');
+  assert.equal(document.getElementById('chat-chesly-host').querySelector('.chesly-source-now').textContent, 'Now using: PC bridge (Beeper)');
 });
 
 test('createSseParser handles split chunks, CRLF, comments, retry, and cursor-only frames', () => {

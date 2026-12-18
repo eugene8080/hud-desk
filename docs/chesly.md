@@ -87,3 +87,52 @@ against `agents.chesly.app/docs/api.md`, `events.md` and `errors.md`: every endp
   (unpaired, offline, or No-PC test). The HUD home can read message previews, message unread counts, and mail unread
   counts directly from Chesly without a bridge. Phone OpenRouter AI Chat can also enable read-only **Mail & chats**
   context backed by Chesly `catch_up` and `messages/search`.
+
+## Which source each module uses (2026-12-18)
+
+`cheslyChatActive()` and `cheslyMailActive()` in `app/src/main.ts` decide it, per module, from the saved choice
+(Settings: PC bridge or Chesly) and what exists:
+
+```
+choice = Chesly                  -> Chesly (a key must be saved)
+choice = PC bridge               -> PC bridge
+choice = auto (nothing chosen)   -> Chesly when there is a key AND (no PC bridge OR the bridge has no such module)
+                                    else PC bridge
+```
+
+So with the toggle "Act as if there is no PC bridge" OFF and the bridge reachable, Email is still Chesly when the bridge
+has no mail account, or when Chesly was chosen for Email. Settings > Messaging networks and Settings > Email accounts now
+say "Now using: ..." for the module. The PC bridge radio shows for Email only when the bridge has mail
+(`bridgeHasMail`), not just when it is connected. With the bridge source the full mail features (reply, reply all,
+forward, compose, archive, star, undo) are unchanged since 1.0.422.
+
+## Email through Chesly: Reply all, no compose
+
+Chesly's API sends only into an existing chat (`POST /v1/chats/{id}/messages`), and on an email chat it answers
+everyone on the thread. So (`app/src/chesly.ts` `mail.replyAllInfo`, `mail.sendReplyAll`; `app/src/main.ts`
+`startMailDraft`, `composeSend`):
+- With a Full access key and **Allow replies** on, `r` or `a` in an email (reader or list), or Reply all in the command
+  palette, opens the same draft page as bridge mail. To, Cc and Subject show the recipient set (the latest incoming
+  message's sender, To and Cc, minus your own address) and are locked on the phone and the glasses; you type only the
+  body, review, send. The draft's send id is the idempotency key, so a retry cannot send two mails.
+- Compose, forward, archive, star and undo are not offered for Chesly mail (no API call documented): `c`, `n` and the
+  Compose palette entry are hidden, no dead button.
+- Allow replies is one saved setting; both Messaging and Email panels show it.
+
+## HUD counts and message list from Chesly
+
+`chesly.hud.messages()` and `chesly.hud.mailUnread()` (`app/src/chesly.ts`) are the HUD's own reads when the module's
+source is Chesly (`hudMessages`, `hudMailUnread` in `app/src/main.ts`). They do not use the Messaging or Email module
+objects. The old reads failed: Email asked for a 3-row list, which became a 1-thread page, and the unread count was the
+unread threads on that page (1 for 2). Messages read through `chat.list`, which needs the module object and the module
+list; the HUD list is now built from `GET /v1/chats?unread=true` (count = unread chats, email excluded, the number the
+Messaging list shows) and one `GET /v1/catch_up` (latest incoming text per chat, newest first).
+
+## How often the HUD message and mail tiles refresh
+
+No setting controls it. Bridge source: a live wait on the bridge while the glasses show the HUD (`api.hud.changes`),
+else every 10 s while the HUD is in the foreground and every 60 s otherwise (`app/src/hud-home/hud-feed.ts`,
+`HUD_FALLBACK_MS`, `MESSAGES_EVERY_MS`, `COUNTS_EVERY_MS`). Chesly source: each stream event (`onCheslyEvent`) marks the
+tile stale and reads again after 350 ms; with no event, or while the stream is paused (app hidden) or polling, the HUD
+tick reads every 60 s. Settings > HUD home says this in one line (`hudUpdatesNote`).
+

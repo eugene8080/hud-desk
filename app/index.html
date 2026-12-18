@@ -1376,7 +1376,10 @@
       .chesly-panel .key-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 10px; margin-bottom: 4px; }
       .chesly-panel .key-head label { margin: 0; }
       .chesly-status.bad { color: var(--bad-text); }
-      .chesly-replies-row { border-top: 1px solid var(--line); margin-top: 6px; }
+      .chesly-replies-row { border-top: 1px solid var(--line); margin-top: 0; }
+      .chesly-source-now { margin: 2px 0 4px; }
+      .chesly-about { margin-top: 6px; }
+      .chesly-about > summary { min-height: 0; padding: 6px 0; }
       .chesly-terms { margin-top: 2px; }
       /* Markets company view (2026-12-10; app/src/phone-company.ts, docs/markets.md 'Company view'). The ticker is a
          button in the link colour (underlined while open): it opens the security on the glasses and its sections under
@@ -2143,6 +2146,7 @@
         <div id="hud-slots"></div>
         <button type="button" class="btn" id="hud-reset">Reset to v1.2</button>
         </details>
+        <p class="note" data-i18n="hudUpdatesNote">Message and mail counts update as they arrive while HUD Desk is open, and otherwise about once a minute. There is no interval setting.</p>
         <div id="hud-licence" class="reader-folder" hidden>
           <h5 class="send-part"><button type="button" class="card-toggle part-toggle" id="part-licence-toggle" aria-expanded="false" aria-controls="part-licence-fold"><span class="card-tt" data-i18n="hudLicenceTitle">Licence</span><span class="chip" id="hud-licence-chip"></span><span class="chev" aria-hidden="true"></span></button></h5>
           <div id="part-licence-fold" hidden></div>

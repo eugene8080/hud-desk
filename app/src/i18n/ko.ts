@@ -1792,6 +1792,10 @@ export const ko: Record<Key, string> = {
   cheslyPrivacyLink: "Chesly 개인정보 처리방침",
   cheslyStreamLive: "실시간 업데이트 켜짐",
   cheslyStreamPolling: "주기적 업데이트 중",
+  cheslyAboutSummary: "Chesly 정보: 요금, 개인정보, 약관",
+  cheslySourceNow: "현재 사용 중: {0}",
+  cheslyEmailReplyNote: "이메일 답장은 스레드의 모든 사람에게 갑니다(전체 답장). Chesly는 새 이메일을 보낼 수 없어 작성 메뉴는 숨겨집니다.",
+  hudUpdatesNote: "메시지와 메일 개수는 HUD Desk가 열려 있는 동안 도착하는 대로, 그 외에는 약 1분마다 업데이트됩니다. 간격 설정은 없습니다.",
   cheslyNoEmailAccounts: "Chesly에 연결된 이메일 계정이 없습니다.",
   cheslyAiMailNote: "켜면 휴대전화 AI 채팅이 Chesly 채팅과 이메일을 읽기 전용으로 검색하고 참조할 수 있습니다.",
 };
