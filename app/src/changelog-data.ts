@@ -12,6 +12,15 @@ export const RECENT_CHANGELOG_COUNT = 10;
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "1.0.431",
+    "date": "2026-12-18",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "Messaging search: clear a search from the glasses or the phone, the phone shows the Filter row, and going back from a voice search returns to your chats."
+    ]
+  },
+  {
     "version": "1.0.430",
     "date": "2026-12-18",
     "publicRelease": false,
