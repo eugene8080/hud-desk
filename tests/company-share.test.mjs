@@ -79,7 +79,9 @@ test('Chromium prints searchable A4 PDF and the same PNG pages, with table conti
         assert.ok(Math.abs(photos[i - 1].readUInt32BE(16) - 1131) < 3);
         assert.ok(Math.abs(photos[i - 1].readUInt32BE(20) - 1600) < 3);
         const rows = items.filter(item => /^Fixture row /.test(item.str));
-        for (const row of rows) assert.ok(row.height * 1600 / height >= 22);
+        // Legibility on the 1131 x 1600 WhatsApp photo: the print scale's body size is Excel's 9 pt (Eugene, 2026-12-18), which
+        // is 17 px of text height at 1600 px; it was 22 px at the earlier 16.5 px body size.
+        for (const row of rows) assert.ok(row.height * 1600 / height >= 16);
         if (i === doc.numPages) assert.ok(height - rows.at(-1).transform[5] >= height * 0.30);
       }
       assert.equal(texts.join(' ').match(/Fixture row \d+\b/g).length, 100);
@@ -111,7 +113,7 @@ test('the last broker page fills at least 30 percent of the printable body', { s
         const lowest = Math.min(...items.filter(item => item.transform[5] > footer.transform[5] + 14).map(item => item.transform[5]));
         const fraction = (heading.transform[5] - lowest) / (heading.transform[5] - footer.transform[5]);
         assert.ok(fraction >= 0.30, `last broker page fill: ${fraction}`);
-        assert.ok(rows.every(row => row.height * 1600 / height >= 22));
+        assert.ok(rows.every(row => row.height * 1600 / height >= 16));
       }
     }
     assert.deepEqual(brokerNumbers, Array.from({ length: brokerCount }, (_, i) => i + 1));
@@ -172,13 +174,13 @@ test('A4 chart labels stay inside the plot and above neighbouring bars', { skip:
   const content = `<div class="cv"><figure class="cv-chart"><figcaption>Chart fit</figcaption>
     <svg class="cv-svg" viewBox="0 0 240 150">
       <path d="M60 120V103H80V120Z" class="cv-bar"/>
-      <path d="M85 120V76H115V120Z" class="cv-bar"/>
-      <text x="75" y="99" text-anchor="middle" class="cv-val">160,298</text>
+      <path d="M85 120V92H115V120Z" class="cv-bar"/>
+      <text x="80" y="99" text-anchor="middle" class="cv-val">160,298</text>
       <text x="233" y="50" text-anchor="middle" class="cv-val">900,562</text>
       <line x1="40" x2="40" y1="20" y2="120" class="cv-axis"/>
       <line x1="40" x2="237" y1="120" y2="120" class="cv-axis"/>
       <line x1="40" x2="237" y1="120" y2="120" class="cv-zero"/>
-      <text x="15" y="76">Bar top</text><text x="237" y="22" text-anchor="end">Right edge</text>
+      <text x="15" y="92">Bar top</text><text x="237" y="22" text-anchor="end">Right edge</text>
     </svg></figure></div>`;
   const [pdf] = await printAnalysis(analysisLayout({ ...demo(), content }), 'pdf');
   const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
@@ -580,4 +582,50 @@ test('ambiguous or incomplete WhatsApp identity and a mismatched Gmail profile f
   h.state.profile = 'different@example.test';
   assert.equal((await h.send('email')).status, 502);
   assert.equal(h.mailWrites.length, 0);
+});
+
+// Print type scale (Eugene, 2026-12-18: select everything and change the size): every text of the A4 share is one of
+// three sizes derived from the one base token (title = base + 2 pt, body = base, label = base - 1.5 pt), chart text
+// included, and changing the base resizes the whole document. Sizes are read from the printed PDF's text items.
+test('every A4 text is one of three sizes that follow the one print base token', { skip: !analysisBrowser() }, async () => {
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const sizesAt = async printBase => {
+    const [pdf] = await printAnalysis(analysisLayout({ ...demo(), printBase }), 'pdf');
+    const task = getDocument({ data: new Uint8Array(pdf), verbosity: 0 });
+    const doc = await task.promise;
+    try {
+      assert.equal(doc.numPages, 3, `three A4 pages at ${printBase} pt`);
+      const found = new Map();
+      for (let i = 1; i <= doc.numPages; i++) {
+        for (const item of (await (await doc.getPage(i)).getTextContent()).items) {
+          if (!item.str.trim()) continue;
+          // The text's own scale is its font size in pt, chart text (scaled SVG units) included.
+          const size = Math.round(Math.hypot(item.transform[2], item.transform[3]) * 10) / 10;
+          found.set(size, [...(found.get(size) ?? []), item.str]);
+        }
+      }
+      return found;
+    } finally { await task.destroy(); }
+  };
+  for (const base of [9, 12]) {
+    const found = await sizesAt(base);
+    const expected = [base - 1.5, base, base + 2];
+    assert.deepEqual([...found.keys()].sort((a, b) => a - b), expected,
+      `text sizes at base ${base}: ${JSON.stringify([...found].map(([size, text]) => [size, text.slice(0, 3)]))}`);
+    // The roles: titles, body figures and chart ticks land on their step.
+    assert.ok(found.get(base + 2).some(text => /^Valuation/.test(text)), 'section heads are the title size');
+    assert.ok(found.get(base).includes('Shares (m)'), 'table text is the body size');
+    assert.ok(found.get(base - 1.5).includes('FY21'), 'chart ticks are the label size');
+  }
+});
+
+test('the FY | LTM divider is drawn only where an LTM bar follows fiscal years', () => {
+  const { document } = parseHTML('<html><body></body></html>');
+  const company = { view: sampleMarkets.company('NWTR US Equity'), intraday: sampleMarkets.intraday('NWTR US Equity') };
+  const report = companyShareReport(document, company, 'demo', '2Y', Date.parse('2026-12-17T10:01:00Z'));
+  const charts = [...parseHTML(`<body>${report.content}</body>`).document.querySelectorAll('figure.cv-chart')];
+  const dividers = charts.filter(chart => chart.querySelector('.cv-divider'));
+  assert.equal(dividers.length, 1, 'only the EBIT chart (FY bars then LTM) has the divider');
+  assert.match(dividers[0].textContent, /LTM/);
+  assert.ok(charts.some(chart => !chart.querySelector('.cv-divider') && !/LTM/.test(chart.textContent)), 'the EPS chart has no LTM bar, so no divider');
 });

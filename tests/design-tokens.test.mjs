@@ -244,3 +244,16 @@ test('shares are one system with the app: the PDF / image page uses the tokens, 
   assert.ok(chartRulesFrom('.cv-bar { fill: var(--cv-actual); } .other { color: red; }').includes('.cv-bar'));
   assert.ok(!chartRulesFrom('.other { color: red; }').includes('red'));
 });
+
+test('the print type scale is one base token with derived steps, on share pages only', () => {
+  const at = base => tokens.printDeclarations({ ...tokens.SYSTEM, print: { base } }).join(' ');
+  assert.match(at(9), /--pt-base: 9pt;/);
+  assert.match(at(10.5), /--pt-base: 10.5pt;/);
+  // Every other step is a calc() from --pt-base, so one change resizes them all.
+  for (const name of ['small', 'title', 'gap']) assert.match(at(9), new RegExp(`--pt-${name}: calc[(]var[(]--pt-base[)]`));
+  assert.match(at(9), /--s1: var\(--pt-small\);.*--s2: var\(--pt-base\);.*--s3: var\(--pt-title\);.*--s4: var\(--pt-title\);/);
+  assert.ok(tokens.shareDeclarations().some(line => line.startsWith('--pt-base:')));
+  assert.ok(!tokens.rootDeclarations().some(line => line.startsWith('--pt-')), "the phone's :root carries no print tokens");
+  assert.deepEqual(tokens.validateSystem({ ...tokens.SYSTEM, print: { base: 20 } }).length, 1);
+  assert.deepEqual(tokens.validateSystem(tokens.normalizeSystem({ ...tokens.SYSTEM, print: undefined })), []);
+});

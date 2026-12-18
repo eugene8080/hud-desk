@@ -504,6 +504,14 @@ function barChart(doc: Document, chart: BarChartModel, width: number, id: string
   for (const tick of yTicks) if (Math.abs(tick.value) > 1e-9) {
     root.append(svg(doc, 'line', { x1: plotLeft, x2: plotRight, y1: tick.y, y2: tick.y, class: 'cv-grid' }));
   }
+  // FY | LTM divider (Eugene, 2026-12-18): a hairline in the half-slot gap where the last twelve months follow the fiscal
+  // years, because they are separate series. Only where an LTM bar follows FY bars. Same rule on the A4 share, the phone
+  // and the glasses (docs/design-system.md 'FY | LTM divider').
+  const firstLtm = chart.points.findIndex(p => p.kind === 'ltm');
+  if (firstLtm > 0) {
+    const dx = (plotLeft + slot * (firstLtm + 0.25)).toFixed(2);
+    root.append(svg(doc, 'line', { x1: dx, x2: dx, y1: LABEL_ROOM, y2: plotBottom, class: 'cv-divider' }));
+  }
   // The value labels: with the currency's mark when every one fits its bar, else without it, else on every other bar.
   const marked = labelStep(chart.points.map(p => p.text), slot) === 1;
   const texts = chart.points.map(p => marked ? p.text : p.bare);

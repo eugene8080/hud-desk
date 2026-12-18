@@ -632,6 +632,43 @@ chart colour. Tests: `tests/design-tokens.test.mjs` (the share page carries the 
 chart rules; no colour literal in the share layout or stylesheet), `tests/company-share.test.mjs` (the real print of a
 PDF and PNG pages, unchanged and passing).
 
+### 17.1 Print type scale (A4 shares)
+
+Eugene, 2026-12-18: "In Excel or Word I just select everything and change the font size ... maybe we need to extend our
+design system"; "ONE unified standard: one size for titles, one for body, one for labels". The share does not use the
+phone's pixel sizes. `SYSTEM.print.base` (pt, default **9**, Excel's body size; range 7 to 12) is the one control; every
+other size derives from it (`PRINT_STEPS`, `printDeclarations` in `app/src/design/tokens.mjs`):
+
+```
+token        value at 9 pt          used for
+-----------  ---------------------  -------------------------------------------
+--pt-title   base + 2 pt  = 11 pt   page title, section heads, chart titles
+--pt-base    9 pt (the one token)   tables, valuation, multiples, legends, text
+--pt-small   base - 1.5 pt = 7.5 pt chart values and axis ticks, notes, footers
+--pt-gap     base x 1.6   = 14.4 pt space between stacked or side-by-side
+                                    blocks (tables, charts), vertical and horizontal
+```
+
+`printDeclarations` also points the phone's `--s1..--s4` at these (small, base, title, title), so the `.cv-*` rules the share
+shares with the phone print in the scale; the phone's `:root` carries none of it. No block has its own size. Chart text is
+SVG, drawn in its own units and scaled to its column, so `paginateAnalysis` sets `--svg-k` (1 / the scale the page gives
+each SVG) and `.cv svg text` is `--s1 * --svg-k`: an axis tick and a value label print at exactly `--pt-small`. The phone's
+0.82 tick shrink is dropped in print. Layout follows the standard, in this order: a block that fits at the standard size
+fits; if not, rows or columns shift or the layout re-flows; lowering the standard (the one base token) is the last resort,
+never one table. Where the standard leaves room, tables that sat in two rows share one row (the two segment tables).
+Hard-coded sizes left: none in `share-css.mjs`, the chart renderers or `paginateAnalysis`; the email HTML in
+`bridge/analysis-layout.mjs` keeps its `font-size` in px because mail clients read neither CSS variables nor pt reliably.
+Test: `tests/company-share.test.mjs` prints the demo at base 9 and 12 and requires the PDF text to be exactly the three sizes
+at each, on their roles. The playground's Share menu has the base size.
+
+### 17.2 FY | LTM divider
+
+Where an LTM bar follows fiscal-year bars (the EBIT chart; the EPS chart when it has one), a hairline stands in the
+half-slot gap between the last FY bar and the LTM bar, because they are separate series: `--ctl-line` (the grid rule colour),
+1 px, dashed 3 3 (`.cv-divider`, `barChart` in `app/src/phone-company.ts`). The same rule holds on the A4 share and the phone
+(one renderer) and on the glasses (`drawBarChart` in `app/src/markets-company-glasses.ts`: a dotted line of 1 x 2 px dashes in the
+rule ink). No LTM bar, no divider.
+
 ## 18. The shipped system and the colour themes (2026-12-18)
 
 Eugene, 2026-12-18: "For evertying but the following adjustments, i want Option 1: multiple color themes selectable ...
