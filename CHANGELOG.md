@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.430 — 2026-12-18
+
+- Coding now lists Claude Code sessions from the editor extension's side panel (VS Code, Cursor, Antigravity), tagged IDE. Update the PC bridge to get them.
+
 ## 1.0.429 — 2026-12-18
 
 - 'Act as if there is no PC bridge' now switches each module to its no-PC provider (Chesly, Twelve Data/FMP, OpenRouter) and restores your previous sources when you turn it off.

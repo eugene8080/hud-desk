@@ -18,7 +18,7 @@ import { allowPrivateHost, before, createMail, readMailConfig } from './mail.mjs
 import { BeeperError, createBeeper, MAX_SHARE_BODY_BYTES, readBeeperConfig } from './beeper.mjs';
 import { createImaging, ImageError, readView } from './image.mjs';
 import { relayIdentity, relayOrigin } from './relay-config.mjs';
-import { createLocalAgents, isLocalAgent, localAgentKey } from './local-agents.mjs';
+import { CLAUDE_PANEL_OPEN, createLocalAgents, isLocalAgent, localAgentKey } from './local-agents.mjs';
 import { patientConnections } from './network.mjs';
 import { leaveOnStop } from './lifecycle.mjs';
 import { createWakeWord, MAX_WAKE_WORD_BYTES, WakeWordError } from './wake-word.mjs';
@@ -1014,6 +1014,7 @@ async function handle(req, res, token, routes, capabilities, mail, chat, private
     res.writeHead(200, { 'content-type': MIME[extname(file)] || 'application/octet-stream' });
     res.end(data);
   } catch (e) {
+    if (e.code === CLAUDE_PANEL_OPEN) return send(res, 409, { error: e.message, code: e.code });
     if (e instanceof BoardError) return send(res, e.status, { error: e.code });
     if (e instanceof WakeWordError) return send(res, e.status, { error: e.message });
     if (e instanceof ImageError || e instanceof SearchError || e instanceof LocalCloudError) {

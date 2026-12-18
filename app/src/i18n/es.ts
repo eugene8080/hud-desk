@@ -353,6 +353,7 @@ export const es: Record<Key, string> = {
   hintTapShort: '[Mantén]',
   hintTapTiny: '[T&H]',
   hintReadOnly: '[Solo lectura]',
+  closeClaudePanel: 'Cierra el panel de Claude en tu editor antes de responder.',
   hintChoices: '[Opciones]',
   hintChoicesShort: '[Toca]',
   pageCounter: 'p.{0}/{1}',

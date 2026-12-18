@@ -15,6 +15,10 @@ const UUID = '[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}';
 const FILES = { claude: new RegExp(`^(${UUID})\\.jsonl$`, 'i'), codex: new RegExp(`^rollout-.+-(${UUID})\\.jsonl$`, 'i') };
 const SAMPLE_BYTES = 256 * 1024;
 const QUIET_MS = 30_000;
+const CLAUDE_IDE = 'claude-vscode';
+const CLAUDE_ENTRYPOINTS = new Set(['cli', 'print', CLAUDE_IDE]);
+const CLAUDE_TURN_END = new Set(['end_turn', 'stop_sequence', 'max_tokens', 'refusal']);
+export const CLAUDE_PANEL_OPEN = 'claude-panel-open';
 // How long a kept process-table answer is considered fresh before a background refresh
 // (GET /api/threads stale-while-revalidate, 2026-12-04). Sessions start/stop rarely; transcript
 // writes already mark a working session. Tests may pass processCacheMs.
@@ -142,10 +146,12 @@ async function summarize({ agent, id, file, size }) {
     const first = claude ? head.find(r => ['user', 'assistant'].includes(r.type) && !r.isSidechain) : head[0];
     const meta = claude ? first : first?.type === 'session_meta' ? first.payload : null;
     const nativeId = claude ? meta?.sessionId : meta?.id || meta?.session_id;
-    // Exclude known IDE, SDK, sidechain and other non-CLI transcripts.
+    // The Claude Code editor extension writes the same transcript format as its terminal CLI.
+    // Keep other non-CLI entrypoints and sidechain-only files out of the list.
     if (nativeId !== id || typeof meta.cwd !== 'string' || !isAbsolute(meta.cwd) ||
-        (claude ? meta.entrypoint && !['cli', 'print'].includes(meta.entrypoint) :
+        (claude ? meta.entrypoint && !CLAUDE_ENTRYPOINTS.has(meta.entrypoint) :
           meta.source && !['cli', 'exec'].includes(meta.source))) return null;
+    const ide = claude && meta.entrypoint === CLAUDE_IDE;
     const visible = claude ? visibleClaudeMessage : visibleMessage;
     const firstUser = head.map(visible).find(message => message?.role === 'user' && message.text);
     const summary = claude ? [...tail].reverse().find(r => r.type === 'summary' && typeof r.summary === 'string')?.summary : null;
@@ -155,14 +161,17 @@ async function summarize({ agent, id, file, size }) {
     // (Eugene on G2, 2026-11-29), so this comes before the first user message.
     const aiTitle = sample => [...sample].reverse().find(r => r.type === 'ai-title' && typeof r.aiTitle === 'string' && r.aiTitle.trim())?.aiTitle.trim();
     const named = claude ? aiTitle(tail) || aiTitle(head) : null;
-    let model = modelLabel(meta.model), unfinished = false;
+    // A panel transcript needs a completed turn before we hand it over to the CLI.
+    // A tail sample without a turn record does not establish that it ended.
+    let model = modelLabel(meta.model), unfinished = ide;
     for (const record of tail) {
       if (claude && !record.isSidechain) {
         if (record.type === 'assistant') {
           model = modelLabel(record.message?.model) || model;
           const reason = record.message?.stop_reason;
-          unfinished = reason ? !['end_turn', 'stop_sequence', 'max_tokens', 'refusal'].includes(reason)
-            : !visibleClaudeMessage(record);
+          if (ide) {
+            if (!record.isMeta) unfinished = record.message?.role !== 'assistant' || !CLAUDE_TURN_END.has(reason);
+          } else unfinished = reason ? !CLAUDE_TURN_END.has(reason) : !visibleClaudeMessage(record);
         } else if (record.type === 'user' && !record.isMeta && !record.isCompactSummary) unfinished = true;
       } else if (!claude && record.type === 'turn_context') {
         model = modelLabel(record.payload?.model, record.payload?.effort) || model;
@@ -175,7 +184,7 @@ async function summarize({ agent, id, file, size }) {
       }
     }
     const title = (named || firstUser?.text || summary?.trim() || (claude ? 'Claude Code session' : 'Codex session')).replace(/\s+/g, ' ').slice(0, 160);
-    return { title, cwd: meta.cwd, model: model || undefined, unfinished };
+    return { title, cwd: meta.cwd, model: model || undefined, unfinished, ide };
   } finally { await fd.close(); }
 }
 
@@ -293,12 +302,13 @@ export function createLocalAgents(input, { running = runningLocalAgents, now = D
   }
 
   function status(session, active, ownSend = false) {
-    const { agent, directory, root, info, unfinished } = session;
+    const { agent, directory, root, info, unfinished, ide } = session;
     const recentWrite = now() - info.mtimeMs < QUIET_MS;
     const working = (inFlight.has(agent) && !ownSend) || (recentWrite && unfinished);
-    const readOnly = (inFlight.has(agent) && !ownSend) || recentWrite || active === null ||
+    const panelReplyBlocked = ide && (recentWrite || unfinished || active?.has(agent) === true);
+    const readOnly = (inFlight.has(agent) && !ownSend) || recentWrite || panelReplyBlocked || active === null ||
       active.has(agent) || basename(root) !== directory || !cli(session) || !existsSync(session.cwd);
-    return { working, readOnly };
+    return { working, readOnly, panelReplyBlocked };
   }
 
   // worktrees: Orca's worktree records from the same listing (`orca worktree ps`), empty without Orca.
@@ -317,13 +327,14 @@ export function createLocalAgents(input, { running = runningLocalAgents, now = D
       sampled[candidate.agent]++;
       const session = await describe(candidate);
       if (!session) continue;
-      const { handle, title, agent, cwd, model, info } = session;
-      const { working, readOnly } = status(session, active);
+      const { handle, title, agent, cwd, model, info, ide } = session;
+      const { working, readOnly, panelReplyBlocked } = status(session, active);
       // The repo and the worktree, not the folder's own name (a child worktree's folder is the worktree:
       // 'phone-lists' for a session of the orca-glass repo). In one of Orca's worktrees the row takes
       // that worktree's ID, so the picker lists it with the worktree's Orca panes.
       const where = await place(cwd, Array.isArray(worktrees) ? worktrees : []);
-      rows.push({ handle, title, agent, ...where, model, lastOutputAt: info.mtimeMs, state: working ? 'busy' : 'idle', readOnly });
+      rows.push({ handle, title, agent, ...where, model, lastOutputAt: info.mtimeMs, state: working ? 'busy' : 'idle', readOnly,
+        ...(ide && { source: 'ide', panelReplyBlocked }) });
     }
     return rows;
   }
@@ -353,6 +364,7 @@ export function createLocalAgents(input, { running = runningLocalAgents, now = D
       new Error('This local session is read-only. Close running agent terminals and try again after transcript writes stop.'),
       { code: 'read-only' },
     );
+    const panelError = () => Object.assign(new Error('Close the Claude panel in your editor before replying.'), { code: CLAUDE_PANEL_OPEN });
     if (inFlight.has(agent)) throw readOnlyError();
     inFlight.add(agent);
     try {
@@ -360,8 +372,11 @@ export function createLocalAgents(input, { running = runningLocalAgents, now = D
       // before checking so another request in this bridge cannot race this one.
       if ((await excluded()).has(handle)) throw readOnlyError();
       const active = await loadProcesses();
-      if (status(session, active, true).readOnly || await realpath(file).catch(() => null) !== file ||
-          !sameVersion(info, await stat(file)) || !await stat(cwd).then(s => s.isDirectory(), () => false)) throw readOnlyError();
+      const availability = status(session, active, true);
+      if (availability.panelReplyBlocked) throw panelError();
+      if (availability.readOnly || !await stat(cwd).then(s => s.isDirectory(), () => false) ||
+          await realpath(file).catch(() => null) !== file) throw readOnlyError();
+      if (!sameVersion(info, await stat(file))) throw session.ide ? panelError() : readOnlyError();
       const command = cli(session);
       if (!command) throw readOnlyError();
       const args = agent === 'claude' ? ['-p', '--resume', id] : ['exec', 'resume', '--skip-git-repo-check', id, '-'];
@@ -384,8 +399,9 @@ export function createLocalAgents(input, { running = runningLocalAgents, now = D
     capabilities: () => Object.fromEntries(settings.providers.map(provider => [provider.agent, { resume: !!cli(provider) }])),
     async activity(handle) {
       const session = await selected(handle);
-      const { working, readOnly } = status(session, await processes());
-      return { state: working ? 'working' : 'waiting', elapsedSeconds: null, readOnly };
+      const { working, readOnly, panelReplyBlocked } = status(session, await processes());
+      return { state: working ? 'working' : 'waiting', elapsedSeconds: null, readOnly,
+        ...(session.ide && { panelReplyBlocked }) };
     },
     async image(handle, index) {
       const session = await selected(handle);

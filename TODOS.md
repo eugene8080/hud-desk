@@ -24,15 +24,24 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   5. FMP affiliate (2026-12-18): FMP agreed commission, a user discount, a coupon code and a quarterly audit; KYC and
      a call pending, then the agreement, then FMP sends the affiliate link and coupon code. FMP asks for a credit: a small
      "Data powered by FMP" label on the glasses and the affiliate link on the phone's Get your key button (BUILT: glasses credit in beta 1.0.422). Eugene's reply sent 2026-12-18 (password via WhatsApp, call booked, credit agreed, asked whether
-     coupon sales count across browsers, a soft ask for a small free-plan perk). When the link arrives: set FMP_SIGNUP_URL,
+     coupon sales count across browsers, a soft ask for a small free-plan perk). Terms (FMP 16 Dec): users get up to
+     20% off personal plans via our link OR coupon code; NO cookie window (only sign-ups through the link or with the code
+     count). Ask for BOTH the link and the checkout code. App wording to add with them (Eugene 2026-12-18, reward + ask):
+     'Get up to 20% off FMP with HUD Desk's link. Signing up through it also supports HUD Desk, which is free and open
+     source. (Affiliate link)' + 'Upgrading later? Use code <CODE> at checkout for the same discount.' Same message on
+     the site, video descriptions and socials. When the link arrives: set FMP_SIGNUP_URL,
      run npm run site:redirects, edit site/index.html's FMP link, release. Public Even Hub publishing waits for it.
      Chesly: reply sent 2026-12-18 (complimentary plan to the supporters' address, discount code, event stream, testers
      offer, privacy wording check, company details). Chesly: Nino 2026-12-18: Starter free to June 2027 on the supporters' account, code HUDDESK (in the app since 1.0.423).
      Live check PASSED 2026-12-18 (throwaway Gmail via app password + Discord; fixes 1.0.426-1.0.429 confirmed).
      Revoke the test app password when done. FMP call: Sat 19 Dec 00:30 HKT (18 Dec 16:30 UTC).
   6. Phone checks 2026-12-18 (Eugene): CONFIRMED share (Markets), HUD names/initials, phone extra pinch and bottom bar,
-     Markets cache second-open speed, Hey Jarvis mishearing (works well). Still open: WhatsApp album (share as
-     images to WhatsApp arrives as one grouped album of A4 pages), Gmail table alignment, colour themes, money links.
+     Markets cache second-open speed, Hey Jarvis mishearing (works well). WhatsApp images CHECKED: 3 A4 pages arrive in
+     order with the caption on page 1; Beeper stacks them, WhatsApp shows 3 separate images (WhatsApp groups only 4+
+     photos; not ours to change). Still open: Gmail table alignment, colour themes, money links.
+  8. Reddit promise (2026-12-18): Eugene told the user who asked for Claude Code extension side-panel sessions that it
+     ships in HUD Desk 1.0.430 and that he will reply in that thread when it is public. When the next public Even
+     Hub release (1.0.430 or newer) is live, remind Eugene to reply there (update HUD Desk and the PC bridge).
   7. Open decisions he raised: Report a bug via GitHub copy vs form; the 'power level' public G2 easter egg may move to the
      private repo (not asked yet); optional history purge of old 'power level' changelog text (needs his go).
 

@@ -26,7 +26,7 @@ async function fixture(t) {
   return {
     dir: resolvedDir, cwd, claude, codex,
     // extra: Claude records placed after the first user message (e.g. ai-title records).
-    async put(agent, n, { at = old, pending = false, source = 'cli', folder, extra = [] } = {}) {
+    async put(agent, n, { at = old, pending = false, source = 'cli', folder, extra = [], sidechain = false } = {}) {
       const sessionId = id(n);
       const file = agent === 'claude'
         ? join(claude, folder ?? 'project', `${sessionId}.jsonl`)
@@ -34,9 +34,9 @@ async function fixture(t) {
       await mkdir(dirname(file), { recursive: true });
       const records = agent === 'claude' ? [
         { type: 'attachment', attachment: { kind: 'fixture' } },
-        { type: 'user', sessionId, cwd, entrypoint: source, message: { role: 'user', content: 'Inspect the fixture\nsecond line' } },
+        { type: 'user', sessionId, cwd, entrypoint: source, isSidechain: sidechain, message: { role: 'user', content: 'Inspect the fixture\nsecond line' } },
         ...extra.map(row => ({ sessionId, ...row })),
-        ...(!pending ? [{ type: 'assistant', sessionId, cwd, message: { role: 'assistant', content: [{ type: 'text', text: 'Fixture inspected.' }], model: 'claude-sonnet-4-6', stop_reason: 'end_turn' } }] : []),
+        ...(!pending ? [{ type: 'assistant', sessionId, cwd, entrypoint: source, isSidechain: sidechain, message: { role: 'assistant', content: [{ type: 'text', text: 'Fixture inspected.' }], model: 'claude-sonnet-4-6', stop_reason: 'end_turn' } }] : []),
       ] : [
         { type: 'session_meta', payload: { id: sessionId, cwd, source } },
         { type: 'turn_context', payload: { model: 'gpt-6.2-sol', effort: 'medium' } },
@@ -105,6 +105,23 @@ test('discovers recent CLI transcripts, skips Orca bindings and ambiguous IDs, a
   assert.equal((await agents.list())[0].handle, fresh);
   assert.deepEqual(await agents.activity(fresh), { state: 'working', elapsedSeconds: null, readOnly: true });
   assert.deepEqual(await createLocalAgents({ enabled: false }).list(), []);
+});
+
+test('lists Claude terminal, print and editor sessions, excluding SDK and sidechain-only transcripts', async t => {
+  const f = await fixture(t);
+  const cli = await f.put('claude', 1);
+  const print = await f.put('claude', 2, { source: 'print' });
+  const ide = await f.put('claude', 3, { source: 'claude-vscode' });
+  for (const [index, source] of ['sdk-ts', 'sdk-py', 'sdk-cli', 'claude-desktop', 'vscode'].entries()) {
+    await f.put('claude', index + 4, { source });
+  }
+  const sidechain = await f.put('claude', 9, { source: 'claude-vscode', sidechain: true });
+  const agents = createLocalAgents({ claude: { root: f.claude }, codex: false },
+    { running: async () => new Set(), records: async () => null });
+  const rows = await agents.list();
+  assert.deepEqual(new Map(rows.map(row => [row.handle, row.source])), new Map([[cli, undefined], [print, undefined], [ide, 'ide']]));
+  assert.equal((await agents.read(ide)).text, '/ Inspect the fixture\n  second line\n> Fixture inspected.');
+  await assert.rejects(agents.read(sidechain), /identity could not be verified/);
 });
 
 // Eugene on G2, 2026-11-29: after a reboot a resumed Claude Code session showed its new transcript's
@@ -193,6 +210,16 @@ test('bridge discovers, reads, refuses live replies, and sends exact resume argv
   const claude = await f.put('claude', 1);
   const codex = await f.put('codex', 2, { at: older });
   const recent = await f.put('codex', 3, { at: new Date(), pending: true });
+  const ide = await f.put('claude', 4, { source: 'claude-vscode', at: older });
+  const recentIde = await f.put('claude', 5, { source: 'claude-vscode', at: new Date() });
+  const unfinishedIde = await f.put('claude', 6, {
+    source: 'claude-vscode', pending: true,
+    extra: [{ type: 'assistant', message: { role: 'assistant', stop_reason: 'tool_use', content: [{ type: 'text', text: 'About to use a tool.' }] } }],
+  });
+  const interruptedIde = await f.put('claude', 7, {
+    source: 'claude-vscode', pending: true,
+    extra: [{ type: 'assistant', message: { role: 'assistant', stop_reason: null, content: [{ type: 'text', text: 'Partial output.' }] } }],
+  });
   const savedOrca = process.env.ORCA_BIN;
   process.env.ORCA_BIN = join(f.dir, 'missing-orca');
   const { createBridge } = await import('../bridge/server.mjs');
@@ -225,16 +252,24 @@ test('bridge discovers, reads, refuses live replies, and sends exact resume argv
   assert.ok(caps.modules.includes('coding'));
   assert.deepEqual((await call('workspaces')).data, []);
   assert.deepEqual((await call('providers')).data, []);
-  assert.deepEqual((await call('threads')).data.map(row => [row.handle, row.readOnly]), [[recent, true], [claude, false], [codex, false]]);
+  assert.deepEqual(new Map((await call('threads')).data.map(row => [row.handle, [row.readOnly, row.panelReplyBlocked]])),
+    new Map([[recent, [true, undefined]], [claude, [false, undefined]], [codex, [false, undefined]],
+      [ide, [false, false]], [recentIde, [true, true]], [unfinishedIde, [true, true]], [interruptedIde, [true, true]]]));
+  assert.equal((await call(`activity?handle=${recentIde}`)).data.panelReplyBlocked, true);
   assert.equal((await call(`history?handle=${claude}`)).data.source, 'claude-transcript');
   assert.equal((await call(`thread?handle=${codex}`)).data.text, '/ Check the fixture\n> Fixture checked.');
 
   // Simulate a quiet interactive terminal opened after the list is displayed.
   live = new Set(['claude']);
+  const panelError = { status: 409, data: { error: 'Close the Claude panel in your editor before replying.', code: 'claude-panel-open' } };
+  assert.deepEqual(await call('say', { handle: ide, text: 'Blocked by the active process' }), panelError);
   assert.match((await call('say', { handle: claude, text: 'Blocked' })).data.error, /read-only/);
   live = null;
   assert.match((await call('reply', { handle: codex, index: 0 })).data.error, /read-only/);
   live = new Set();
+  assert.deepEqual(await call('say', { handle: recentIde, text: 'Recent write' }), panelError);
+  assert.deepEqual(await call('reply', { handle: unfinishedIde, index: 0 }), panelError);
+  assert.deepEqual(await call('say', { handle: interruptedIde, text: 'Interrupted response' }), panelError);
   assert.match((await call('say', { handle: recent, text: 'Still writing' })).data.error, /read-only/);
   assert.match((await call('choice', { handle: codex, menuId: 'fake', value: '1' })).data.error, /terminal choices/);
   await assert.rejects(args(), { code: 'ENOENT' });
@@ -245,6 +280,10 @@ test('bridge discovers, reads, refuses live replies, and sends exact resume argv
   assert.equal(await stdin(), reviewed);
   let homes = (await readFile(join(f.cwd, 'fake-homes'), 'utf8')).split(/\r?\n/);
   assert.equal(homes[0], dirname(f.claude));
+
+  assert.equal((await call('say', { handle: ide, text: 'Continue from the editor session' })).status, 200);
+  assert.deepEqual(await args(), ['-p', '--resume', id(4)]);
+  assert.equal(await stdin(), 'Continue from the editor session');
 
   assert.equal((await call('reply', { handle: codex, index: 0 })).status, 200);
   assert.deepEqual(await args(), ['exec', 'resume', '--skip-git-repo-check', id(2), '-']);

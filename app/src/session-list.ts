@@ -7,9 +7,9 @@ export const sessionListTitle = (count: number) => `HUD Desk ${__APP_VERSION__} 
 // Preserve the handle/provider suffix inside the native 48-byte compact text-row budget.
 // `marker` is the row's gutter mark (app/src/coding-read.ts readMarker): '/' unread, '-' read,
 // '?' unknown, '' working, shown as '*' because the compact row has no moving dot.
-export function sessionRow(title: string, handle: string, agent: string, marker: string, workspace = '', worktree = ''): string {
+export function sessionRow(title: string, handle: string, agent: string, marker: string, workspace = '', worktree = '', source?: 'ide'): string {
   const prefix = `${marker || '*'} `;
-  const suffix = ` · ${handle.slice(-6)} ${sessionAgentLabel(workspace, agent, worktree)}`;
+  const suffix = ` · ${handle.slice(-6)} ${sessionAgentLabel(workspace, agent, worktree, source)}`;
   const budget = Math.max(0, 48 - new TextEncoder().encode(prefix + suffix).length);
   return prefix + clipBytes(title, budget) + suffix;
 }
@@ -182,12 +182,13 @@ export function glassWidth(text: string): number {
 // full stops, not U+2026: the label is drawn in the pixel fonts too, and Sony 8x16 and Cronyx 17 have
 // no '…' (fine-text.ts ellipsisFor). A pixel font fits the same parts in its own widths (rightFit).
 export const RIGHT_ROOM = MENU_RIGHT.width - 6;
-export function sessionAgentFit(workspace: string, agent: string, worktree = ''): RightFit | undefined {
-  return workspace ? { parts: worktree ? [workspace, worktree] : [workspace], keep: agentLabel(agent) } : undefined;
+const sessionAgent = (agent: string, source?: 'ide') => agentLabel(agent) + (source === 'ide' ? ' IDE' : '');
+export function sessionAgentFit(workspace: string, agent: string, worktree = '', source?: 'ide'): RightFit | undefined {
+  return workspace ? { parts: worktree ? [workspace, worktree] : [workspace], keep: sessionAgent(agent, source) } : undefined;
 }
-export function sessionAgentLabel(workspace: string, agent: string, worktree = ''): string {
-  const fit = sessionAgentFit(workspace, agent, worktree);
-  return fit ? fitLabel(fit.parts, fit.keep, text => glassWidth(text) <= RIGHT_ROOM) : `[${agentLabel(agent)}]`;
+export function sessionAgentLabel(workspace: string, agent: string, worktree = '', source?: 'ide'): string {
+  const fit = sessionAgentFit(workspace, agent, worktree, source);
+  return fit ? fitLabel(fit.parts, fit.keep, text => glassWidth(text) <= RIGHT_ROOM) : `[${sessionAgent(agent, source)}]`;
 }
 // The Filter by Agent row's right label under Sessions Orca Panes or Unattached (2026-11-30): the
 // setting, then the agent when one is chosen: '[Orca Panes]', '[Unattached · Claude]'. The setting's name is

@@ -12,6 +12,15 @@ export const RECENT_CHANGELOG_COUNT = 10;
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "1.0.430",
+    "date": "2026-12-18",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "Coding now lists Claude Code sessions from the editor extension's side panel (VS Code, Cursor, Antigravity), tagged IDE. Update the PC bridge to get them."
+    ]
+  },
+  {
     "version": "1.0.429",
     "date": "2026-12-18",
     "publicRelease": false,

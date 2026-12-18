@@ -666,6 +666,7 @@ function setReplyTarget(target: ReplyTarget | null) {
   }
   replyTarget = target;
   document.getElementById('composer')!.hidden = !target || !!target.readOnly;
+  document.getElementById('coding-panel-reply-note')!.hidden = !target?.thread?.panelReplyBlocked;
   document.getElementById('reply-target')!.textContent = target?.label ?? '';
   // Add to calendar (2026-12-02) shows only with its AI chat open on the glasses.
   if (aiCalendarOffered) syncPhoneEvent();
@@ -3222,7 +3223,7 @@ function home(askedPage?: number, askedRow?: number, mounted?: SessionMenuScreen
       ],
       ...(keepRow !== undefined && { keepRow }),
       items: [...lead.map(action => compactRow(action.columns)),
-        ...visible.map(t => sessionRow(t.title, t.handle, t.agent, readMarker(t, codingSeen), t.workspaceName, t.worktreeName))],
+        ...visible.map(t => sessionRow(t.title, t.handle, t.agent, readMarker(t, codingSeen), t.workspaceName, t.worktreeName, t.source))],
       onPick: i => i < lead.length ? lead[i]?.run() : visible[i - lead.length] && thread(visible[i - lead.length]) };
     await showModuleList('coding', page, selected, content, mounted);
     // The kept row places this read's cursor only: a later redraw of the cached page (a module switch back)
@@ -3238,7 +3239,7 @@ const codingListOf = (allThreads: Thread[]) => codingOrder(codingThreads(allThre
   codingSortNow(), t => readMarker(t, codingSeen) === '/');
 // A session's row: '[repo/worktree/Agent]' fitted for native text; rightFit lets a pixel font fit it in its own widths.
 const codingColumns = (t: Thread): SessionColumns => ({ marker: readMarker(t, codingSeen), title: compactSessionTitle(t.title, t.handle),
-  right: sessionAgentLabel(t.workspaceName || '', t.agent, t.worktreeName), rightFit: sessionAgentFit(t.workspaceName || '', t.agent, t.worktreeName),
+  right: sessionAgentLabel(t.workspaceName || '', t.agent, t.worktreeName, t.source), rightFit: sessionAgentFit(t.workspaceName || '', t.agent, t.worktreeName, t.source),
   busy: t.state === 'busy', handle: t.handle });
 
 // The same aligned list renderer as Coding, with its own cursor and page.
@@ -8937,12 +8938,18 @@ function thread(t: Thread, note = '', back: () => unknown = home) {
     const text = [readerContent(conversationText, snapshot.menu, snapshot.progress, state.state === 'working' && codingShowsProgress(t, snapshot.progress), tr('askTypeSomething')),
       snapshot.dialog ? tr('askDialogUnreadable') : ''].filter(Boolean).join('\n');
     if ('readOnly' in state && typeof state.readOnly === 'boolean') t.readOnly = state.readOnly;
+    if ('panelReplyBlocked' in state && typeof state.panelReplyBlocked === 'boolean') t.panelReplyBlocked = state.panelReplyBlocked;
     const codingReplyPending = state.state === 'working' && latestResponseStart(conversationText) >= 0;
     const model = codingReaderModel(t.agent, snapshot.model, useSaved ? saved!.model : undefined) || t.model;
     return { text, conversationText, codingReplyPending, choiceMenu: snapshot.menu, model, activityState: state.state, reportedSeconds: state.state === 'working' ? state.elapsedSeconds ?? null : null, activityLabel: activityLabel(state.state), savedHistory: useSaved };
   };
   const source = { title: `${t.title}${note ? `  ${note}` : ''}`, load, coding: t,
-    hold: () => { if (!t.readOnly) void record({ thread: t }, true); },
+    hold: () => {
+      if (t.panelReplyBlocked) {
+        const reopen = () => { void thread(t, note, back); };
+        void show({ kind: 'text', title: t.title, text: tr('closeClaudePanel'), onBack: reopen, onClick: reopen });
+      } else if (!t.readOnly) void record({ thread: t }, true);
+    },
     image: (n: number, request?: ImageRequest) => api.historyImage(t.handle, n, request) };
   return guard(t.title, async () => {
     const screen = await openReader(source, () => { void back(); }, () => {
@@ -9930,7 +9937,7 @@ async function quickOpenItems(): Promise<FinderItem[]> {
     const pages = await Promise.all([0, 1, 2, 3, 4].map(page => aiDesk.chats(page).catch(() => null)));
     return pages.flatMap(page => page?.items ?? []).map(item => ({ label: aiTitle(item), run: () => openAi(item.id, () => { void aiHome(); }) }));
   }
-  return (await api.threads()).map(t => ({ label: `${t.title} [${sessionAgentLabel(t.workspaceName || '', t.agent, t.worktreeName).replace(/^\[|\]$/g, '')}]`, run: () => thread(t) }));
+  return (await api.threads()).map(t => ({ label: `${t.title} ${sessionAgentLabel(t.workspaceName || '', t.agent, t.worktreeName, t.source)}`, run: () => thread(t) }));
 }
 
 // Ctrl+Shift+P: every action that makes sense from here.
@@ -10943,6 +10950,10 @@ function gmailKey(ev: KeyboardEvent, s: Screen, glassEvent: (type: OsEventTypeLi
   }
   const email = activeModule === 'email' && (!!moduleList || !!reader?.reader?.mail);
   if (!email) {
+    if (key === 'r' && reader?.reader && !(reader.reader instanceof DocReader) && replyTarget?.thread?.panelReplyBlocked) {
+      reader.reader.hold?.();
+      return true;
+    }
     if (key === 'r' && reader && replyTarget && !replyTarget.readOnly) { void startReplyDraft(); return true; }
     // '/' in a Coding session whose replies run slash commands (2026-12-03): the reply with '/' typed, and the picker.
     if (key === '/' && reader && replyTarget && !replyTarget.readOnly && slashOffered(replyTarget.thread, slashAgentsOffered)) {
@@ -11161,8 +11172,12 @@ function startReaderUpdates(screen: Screen | null): (() => Promise<void>) | unde
       return { state: 'unknown', elapsedSeconds: null };
     });
     if (current === screen) {
-      if ('readOnly' in activity && typeof activity.readOnly === 'boolean' && t.readOnly !== activity.readOnly) {
-        t.readOnly = activity.readOnly;
+      const readOnly = 'readOnly' in activity && typeof activity.readOnly === 'boolean' ? activity.readOnly : t.readOnly;
+      const panelReplyBlocked = 'panelReplyBlocked' in activity && typeof activity.panelReplyBlocked === 'boolean'
+        ? activity.panelReplyBlocked : t.panelReplyBlocked;
+      if (t.readOnly !== readOnly || t.panelReplyBlocked !== panelReplyBlocked) {
+        t.readOnly = readOnly;
+        t.panelReplyBlocked = panelReplyBlocked;
         selectThread(t);
       }
       if (chat) showAiReplyFailure(chat);

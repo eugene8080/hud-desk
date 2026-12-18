@@ -353,6 +353,7 @@ export const ko: Record<Key, string> = {
   hintTapShort: '[길게 누르기]',
   hintTapTiny: '[T&H]',
   hintReadOnly: '[읽기 전용]',
+  closeClaudePanel: '답장하기 전에 에디터에서 Claude 패널을 닫으세요.',
   hintChoices: '[탭: 선택]',
   hintChoicesShort: '[선택]',
   pageCounter: '{0}/{1}쪽',

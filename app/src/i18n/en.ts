@@ -360,6 +360,7 @@ export const en = {
   hintTapShort: '[Tap&Hold]',
   hintTapTiny: '[T&H]',
   hintReadOnly: '[Read-only]',
+  closeClaudePanel: 'Close the Claude panel in your editor before replying.',
   hintChoices: '[Click:choices]',
   hintChoicesShort: '[Click]',
   pageCounter: 'Pg{0}/{1}',
