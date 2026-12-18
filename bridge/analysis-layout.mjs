@@ -177,6 +177,14 @@ export function paginateAnalysis() {
       if (!fits()) throw new Error('analysis-page-limit');
       continue;
     }
+    if (table.matches('.cv-brokers-table') && table.tHead?.rows.length === 1) {
+      // Keep the same columns when the continuation contains a different mix of names and ratings.
+      const headings = Array.from(table.tHead.rows[0].cells);
+      const widths = headings.map(cell => cell.getBoundingClientRect().width);
+      const totalWidth = table.getBoundingClientRect().width;
+      headings.forEach((cell, i) => { cell.style.width = `${widths[i] / totalWidth * 100}%`; });
+      table.style.tableLayout = 'fixed';
+    }
     element.remove();
     const rows = Array.from(tbody.rows);
     // Use the remaining space before starting a continuation, repeating the heading and column labels.
@@ -225,6 +233,42 @@ export function paginateAnalysis() {
     } else if (tail && previous.children.length > 1) {
       main.prepend(tail);
       if (!fits() || fill(previous) < 0.30) previous.append(tail);
+    }
+  }
+  // The phone chooses labels by bar spacing. On paper a wide label can still cross an axis
+  // or a taller neighbouring bar, so check the actual glyph bounds at the print font size.
+  for (const chart of document.querySelectorAll('.sheet .cv-svg:has(.cv-val)')) {
+    const [yAxis, xAxis] = chart.querySelectorAll('.cv-axis');
+    const baseline = chart.querySelector('.cv-zero');
+    if (!yAxis || !xAxis || !baseline) continue;
+    const left = Number(yAxis.getAttribute('x1'));
+    const right = Number(xAxis.getAttribute('x2'));
+    const bottom = Number(xAxis.getAttribute('y1'));
+    const zero = Number(baseline.getAttribute('y1'));
+    const obstacles = Array.from(chart.querySelectorAll('.cv-bar, .cv-seg, .cv-net, .cv-net-ring'), bar => bar.getBBox());
+    const gap = 1.5;
+    const intersects = (x, y, w, h, rect) => x < rect.x + rect.width + gap &&
+      x + w + gap > rect.x && y < rect.y + rect.height + gap && y + h + gap > rect.y;
+    // The latest value takes priority if there is room for only one label.
+    for (const label of Array.from(chart.querySelectorAll('.cv-val')).reverse()) {
+      const box = label.getBBox();
+      const x = Math.max(left + gap, Math.min(box.x, right - gap - box.width));
+      let y = box.y;
+      const above = Number(label.getAttribute('y')) <= zero;
+      let collisions = obstacles.filter(rect => intersects(x, y, box.width, box.height, rect));
+      while (collisions.length) {
+        y = above
+          ? Math.min(...collisions.map(rect => rect.y)) - box.height - gap - 0.01
+          : Math.max(...collisions.map(rect => rect.y + rect.height)) + gap + 0.01;
+        collisions = obstacles.filter(rect => intersects(x, y, box.width, box.height, rect));
+      }
+      if (x + box.width > right - gap || y < gap || y + box.height > bottom - gap || Math.abs(y - box.y) > 2 * box.height) {
+        label.remove();
+        continue;
+      }
+      label.setAttribute('x', Number(label.getAttribute('x')) + x - box.x);
+      label.setAttribute('y', Number(label.getAttribute('y')) + y - box.y);
+      obstacles.push({ x, y, width: box.width, height: box.height });
     }
   }
   return sheets.map((sheet, i) => {

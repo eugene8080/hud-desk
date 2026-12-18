@@ -34,8 +34,8 @@ const textWidth = (text: string) => [...text].reduce((w, ch) => w + (/[\u1100-\u
 const axisWidth = (text: string) => textWidth(text) * AXIS_SCALE;
 // Every `step`-th label, counted back from the last bar (the latest is always labelled): 1 when all fit their slot, else
 // the smallest step whose labels fit `step` slots. The table above the charts holds every figure.
-function labelStep(texts: string[], slot: number, labelScale: number): number {
-  const widest = Math.max(0, ...texts.map(textWidth)) * labelScale;
+function labelStep(texts: string[], slot: number): number {
+  const widest = Math.max(0, ...texts.map(textWidth));
   return Math.max(1, Math.ceil((widest + 4) / slot));
 }
 const shown = (i: number, count: number, step: number) => (count - 1 - i) % step === 0;
@@ -482,7 +482,7 @@ export function chartStyle(doc: Document): ChartStyle {
   };
 }
 
-function barChart(doc: Document, chart: BarChartModel, width: number, id: string, height: number, labelScale: number): HTMLElement {
+function barChart(doc: Document, chart: BarChartModel, width: number, id: string, height: number): HTMLElement {
   const style = chartStyle(doc);
   const { figure, caption } = chartFrame(doc, chart.title, id);
   const kinds = new Set(chart.points.map(p => p.kind === 'ltm' ? 'actual' : p.kind));
@@ -505,9 +505,9 @@ function barChart(doc: Document, chart: BarChartModel, width: number, id: string
     root.append(svg(doc, 'line', { x1: plotLeft, x2: plotRight, y1: tick.y, y2: tick.y, class: 'cv-grid' }));
   }
   // The value labels: with the currency's mark when every one fits its bar, else without it, else on every other bar.
-  const marked = labelStep(chart.points.map(p => p.text), slot, labelScale) === 1;
+  const marked = labelStep(chart.points.map(p => p.text), slot) === 1;
   const texts = chart.points.map(p => marked ? p.text : p.bare);
-  const valueStep = labelStep(texts, slot, labelScale);
+  const valueStep = labelStep(texts, slot);
   chart.points.forEach((p, i) => {
     const x = centre(i) - barW / 2, end = y(p.value);
     const estimate = p.kind === 'estimate';
@@ -527,7 +527,7 @@ function barChart(doc: Document, chart: BarChartModel, width: number, id: string
 }
 
 export const SEGMENT_CLASSES = ['cv-s0', 'cv-s1', 'cv-s2', 'cv-s3', 'cv-s4', 'cv-s5'];
-function stackChart(doc: Document, chart: StackChartModel, width: number, id: string, height: number, labelScale: number): HTMLElement {
+function stackChart(doc: Document, chart: StackChartModel, width: number, id: string, height: number): HTMLElement {
   const style = chartStyle(doc);
   const { figure, caption } = chartFrame(doc, chart.title, id);
   const columns = stackColumns(chart);
@@ -551,7 +551,7 @@ function stackChart(doc: Document, chart: StackChartModel, width: number, id: st
   for (const tick of yTicks) if (Math.abs(tick.value) > 1e-9) {
     root.append(svg(doc, 'line', { x1: plotLeft, x2: plotRight, y1: tick.y, y2: tick.y, class: 'cv-grid' }));
   }
-  const valueStep = labelStep(chart.totalText, slot, labelScale);
+  const valueStep = labelStep(chart.totalText, slot);
   columns.forEach((column, i) => {
     const x = centre(i) - barW / 2;
     const outermost = { up: column.pieces.filter(p => p.value > 0).at(-1), down: column.pieces.filter(p => p.value < 0).at(-1) };
@@ -696,13 +696,12 @@ export function renderCompanyPanel(doc: Document, view: CompanyRead, provider: s
   panel.id = id;
   const w = Math.max(240, Math.round(width));
   const chartHeight = compact ? 150 : CHART_HEIGHT;
-  const labelScale = compact ? 15 / 12 : 1;
   const eps = epsChart(view), ebit = ebitChart(view), revenue = segmentChart(view, 'revenue'), segEbit = segmentChart(view, 'ebit');
   const charts = [
-    eps && barChart(doc, eps, w, `${id}-eps`, chartHeight, labelScale),
-    ebit && barChart(doc, ebit, w, `${id}-ebit`, chartHeight, labelScale),
-    revenue && stackChart(doc, revenue, w, `${id}-rs`, chartHeight, labelScale),
-    segEbit && stackChart(doc, segEbit, w, `${id}-es`, chartHeight, labelScale),
+    eps && barChart(doc, eps, w, `${id}-eps`, chartHeight),
+    ebit && barChart(doc, ebit, w, `${id}-ebit`, chartHeight),
+    revenue && stackChart(doc, revenue, w, `${id}-rs`, chartHeight),
+    segEbit && stackChart(doc, segEbit, w, `${id}-es`, chartHeight),
   ].filter(chart => chart !== null);
   const intraday = prices?.intraday && renderIntradayPanel(doc, prices.intraday, provider, width, prices.intradayError, undefined, compact ? 115 : undefined);
   const firstChart = intraday || charts[0];
