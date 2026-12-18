@@ -35,6 +35,7 @@ const voiceCommandsExports = appLoader({ stubs: { i18n: i18nExports } })('voice-
 const voiceIntentExports = appLoader({ stubs: { i18n: i18nExports } })('voice-intent');
 const voiceFunnelExports = appLoader()('voice-funnel');
 const jarvisAnswersExports = appLoader({ stubs: { i18n: i18nExports } })('jarvis-answers');
+const jarvisAskAiExports = appLoader()('jarvis-ask-ai');
 const voiceMishearingsExports = appLoader()('voice-mishearings');
 const glassesTransport = appLoader()('glasses-transport');
 const bootJarvisExports = appLoader()('boot-jarvis');
@@ -437,6 +438,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './voice-intent': voiceIntentExports,
     './voice-funnel': voiceFunnelExports,
     './jarvis-answers': jarvisAnswersExports,
+    './jarvis-ask-ai': jarvisAskAiExports,
     './voice-mishearings': voiceMishearingsExports,
     './ai-chat': aiExports,
     './chesly': cheslyExports,
@@ -7291,6 +7293,64 @@ test('Jarvis answers: email from works without an email search and from another 
   await sayWake(h, 'Email from Test Desk.');
   await answerSettle(h);
   assert.deepEqual(answerBody(h), ['Email from Test Desk', 'Field survey', 'Field survey', 'Field survey']);
+});
+// "Hey Jarvis, ask AI" (Eugene approved 2026-12-18; app/src/jarvis-ask-ai.ts): the bare phrase opens the screen's Ask AI;
+// with words, a Jarvis page shows them for 3 s (Send now, Cancel, double tap) and then sends them in a new Ask AI chat.
+async function askAiHarness() {
+  const fake = fakeAi();
+  const h = await moduleHarness({ ...wakePaging, chat: chatFixture().chat, ai: fake.api,
+    capabilities: { ...aiCaps, wakeWord: true, modules: ['coding', 'chat', 'ai'] }, storage: { ...wakePaging.storage, module: 'chat' } });
+  await h.pickRow(2);
+  await answerSettle(h);
+  return { h, fake };
+}
+const fireTimer = (h, delay) => {
+  const entry = [...h.timeouts].find(([, timer]) => timer.delay === delay);
+  assert.ok(entry, `a ${delay} ms timer`);
+  h.timeouts.delete(entry[0]);
+  entry[1].fn();
+};
+
+test('Jarvis ask AI: the bare phrase opens the chat page\'s Ask AI; a list has none and says so', async () => {
+  const { h, fake } = await askAiHarness();
+  await sayWake(h, 'Hey Jarvis, ask AI.');
+  await answerSettle(h);
+  assert.deepEqual(fake.calls.find(([verb]) => verb === 'create'), ['create', 'local', 'chat'], 'a new Ask AI chat about this chat');
+  assert.deepEqual(h.sends, [], 'nothing is asked: the user asks in Ask AI');
+  const list = await harness(5, true, 'tap', '', 0, false, '', '', '', { ...wakePaging, capabilities: { wakeWord: true } });
+  await sayWake(list, 'Ask AI what this is.');
+  assert.match(jarvisShown(list), /Ask AI is not available here/);
+});
+
+test('Jarvis ask AI with words: the prompt shows for 3 s, then goes to a new Ask AI chat; Cancel and double tap stop it', async () => {
+  const { h, fake } = await askAiHarness();
+  const opening = container(h, 'body').content;
+  await sayWake(h, 'Ask AI to summarise this chat in two lines.');
+  await answerSettle(h);
+  assert.equal(answerHead(h), 'JARVIS · Ask AI');
+  assert.deepEqual(answerBody(h), ['“summarise this chat in two lines.”', 'Sends in 3 s · double tap cancels', 'Send now', 'Cancel']);
+  assert.equal(fake.calls.filter(([verb]) => verb === 'create').length, 0, 'nothing before the window ends');
+  fireTimer(h, 3000);
+  await answerSettle(h);
+  assert.deepEqual(fake.calls.find(([verb]) => verb === 'create'), ['create', 'local', 'chat']);
+  assert.ok(h.sends.some(send => send.handle.startsWith('ai:') && send.text === 'summarise this chat in two lines.'), JSON.stringify(h.sends));
+  // Cancel: the row, then the page as it was; the timer finds another page and sends nothing.
+  const second = await askAiHarness();
+  await sayWake(second.h, 'Ask A.I. what is next');
+  await answerSettle(second.h);
+  assert.equal(answerBody(second.h)[0], '“what is next”');
+  await second.h.scroll('down'); await second.h.tap(); await answerSettle(second.h);
+  assert.equal(container(second.h, 'body').content, opening);
+  fireTimer(second.h, 3000);
+  await answerSettle(second.h);
+  assert.equal(second.fake.calls.filter(([verb]) => verb === 'create').length, 0);
+  // Double tap on the prompt page does the same.
+  await sayWake(second.h, 'ask a eye what is next');
+  await answerSettle(second.h);
+  await second.h.back(); await answerSettle(second.h);
+  fireTimer(second.h, 3000);
+  await answerSettle(second.h);
+  assert.equal(second.fake.calls.filter(([verb]) => verb === 'create').length, 0);
 });
 test('Jarvis home fits a native line on native lists/text, omits native overlays on pixel pages, and keeps long captions on one line', async () => {
   const h = await harness(5, true, 'tap', '', 0, false, '', '', '', {

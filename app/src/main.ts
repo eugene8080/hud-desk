@@ -31,6 +31,7 @@ import type { AiEngineChoice, NewsOverview, PictureEngine, ProcessingModel } fro
 import { calendarError, eventReviewLines, pendingEvent } from './ai-calendar';
 import { applyPage, extraDimmingLabel, getLang, LANG_AUTO, LANG_NAMES, parseLangPref, resolveLang, setLang, t as tr, type Key, type Lang, type LangPref } from './i18n';
 import { funnelTranscript } from './voice-funnel';
+import { ASK_AI_PHRASES, matchAskAi, type AskAiCommand } from './jarvis-ask-ai';
 import { answerHead, answerPages, catchUpAnswer, CATCH_UP_ITEMS, choiceAnswer, displayName, latestAnswer, layoutAnswer, mailFromAnswer,
   JARVIS_ANSWER_PHRASES, MAIL_FROM_ITEMS, matchJarvisAnswer, matchName, sendersOf, usageAnswer, type AnswerLine, type AnswerOpen, type AnswerView,
   type CatchUpChats, type CatchUpMail, type JarvisAnswer } from './jarvis-answers';
@@ -13308,9 +13309,12 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
   }
   // The personal answers (jarvis-answers.ts, Eugene 2026-12-18): fixed phrases after the navigation grammar missed, before
   // the number correction, the funnel and Understanding. No model sees these words.
+  // "ask AI" / "ask AI <words>" (jarvis-ask-ai.ts): the exact prefix only, never Understanding's guess.
   if (!command && !failed && !resolved) {
-    const answer = matchJarvisAnswer(heard);
-    if (answer) command = { answer };
+    const ask = matchAskAi(heard);
+    const answer = ask ? undefined : matchJarvisAnswer(heard);
+    if (ask) command = { askAi: ask };
+    else if (answer) command = { answer };
   }
   if (!command && !failed) {
     const target = wakeNumberCorrection(heard, prompt.targets.length);
@@ -13523,6 +13527,7 @@ async function dispatchWakeCommand(command: Exclude<WakeCommand, 'powerLevel' | 
     }
     if ('page' in command) return jumpWakePage(s, command.page, active);
     if ('answer' in command) return runJarvisAnswer(command.answer, s, active);
+    if ('askAi' in command) return runAskAiByVoice(command.askAi, s);
     if (s.kind !== 'text' || !(s.reader instanceof DocReader) || !s.reader.real || !s.reader.structure) return false;
     const offset = goToOffset(String(command.percent), s.text.length, []);
     if (offset === null) return false;
@@ -13786,6 +13791,64 @@ function openJarvisAnswerItem(owner: Screen, view: AnswerView, page: number, tar
     return usage();
   }
   return target.run();
+}
+
+// ---- "Hey Jarvis, ask AI" (Eugene approved 2026-12-18; app/src/jarvis-ask-ai.ts) ----
+// Ask AI is offered where the long-press menu offers it: a chat, email or Reader document page (aiSource), with the AI
+// Chat module on and the PC bridge reachable or the phone's own AI set up. Anywhere else Jarvis says so.
+// Uses the reader's existing Ask AI path (askAi, startDefaultAiChat): the ask-ai worker's openAskAi({ context, prompt })
+// was not on main when this was written (2026-12-18).
+const ASK_AI_CANCEL_MS = 3000;
+function askAiOffered(s: Screen): s is TextScreen {
+  return s.kind === 'text' && !!aiSource(s) && modules.includes('ai') && (!bridgeAway || phoneAiAvailable());
+}
+
+async function runAskAiByVoice(ask: AskAiCommand, s: Screen): Promise<boolean | string> {
+  if (!askAiOffered(s)) return tr('wakeAskAiUnavailable');
+  // "ask AI": the screen's Ask AI as the long-press menu opens it (a new chat, or New and Continue).
+  if (!ask.prompt) {
+    await askAi(s);
+    return current !== s;
+  }
+  await confirmAskAiPrompt(s, ask.prompt);
+  return current !== s;
+}
+
+// "ask AI <words>": the prompt on a Jarvis page for ASK_AI_CANCEL_MS, then sent in a new Ask AI chat about this screen.
+// Decision (2026-12-18): a cancel window rather than a confirm tap, as the coordinator's brief offered; the words were
+// said on purpose after a fixed prefix, so the common case needs no second step. Send now skips the wait; Cancel, a
+// double tap or "Hey Jarvis, cancel" stop it and return to the page. Leaving the page in any other way stops it too.
+async function confirmAskAiPrompt(owner: TextScreen, prompt: string) {
+  const source = aiSource(owner);
+  if (!source) return;
+  const reply = replyTarget;
+  const back = () => { selectThread(null); setReplyTarget(reply); void show(owner); };
+  let settled = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const send = async () => {
+    if (settled) return;
+    settled = true;
+    clearTimeout(timer);
+    if (phoneAiAvailable()) {
+      const copy = source.item.kind === 'reader' ? await (await openOffline())?.getDoc(source.item.id) : null;
+      source.phoneText = copy?.text || owner.conversationText || owner.text;
+    }
+    await startDefaultAiChat(back, source, back, prompt);
+  };
+  const cancel = () => {
+    if (settled) return;
+    settled = true;
+    clearTimeout(timer);
+    void show(owner, false, true);
+  };
+  await showJarvisAnswer(owner, { title: tr('jarvisAskAiTitle'), rows: [
+    { text: `“${prompt}”`, heading: true, maxLines: 6 },
+    { text: tr('jarvisAskAiSending', ASK_AI_CANCEL_MS / 1000), heading: true },
+    { text: tr('jarvisAskAiSendNow'), open: { run: send } },
+    { text: tr('jarvisAskAiCancel'), open: { run: cancel } },
+  ] });
+  const page = current;
+  timer = setTimeout(() => { if (current === page) void send().catch(error => diag((error as Error).message)); else settled = true; }, ASK_AI_CANCEL_MS);
 }
 
 function resetGlassHold() {
@@ -15885,7 +15948,7 @@ async function main() {
     }
   });
   const wakeCommands = $('wake-command-list');
-  if (wakeCommands) wakeCommands.textContent = [...WAKE_COMMAND_PHRASES, ...Object.values(WAKE_NUMBER_PHRASES), ...Object.values(JARVIS_ANSWER_PHRASES)].join(' · ');
+  if (wakeCommands) wakeCommands.textContent = [...WAKE_COMMAND_PHRASES, ...Object.values(WAKE_NUMBER_PHRASES), ...Object.values(ASK_AI_PHRASES), ...Object.values(JARVIS_ANSWER_PHRASES)].join(' · ');
   $('battery-log-enabled')?.addEventListener('change', () => {
     const enabled = $('battery-log-enabled').checked;
     setBatteryLog(enabled);

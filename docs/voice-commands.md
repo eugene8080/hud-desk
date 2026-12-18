@@ -2,9 +2,10 @@
 
 > **Hey Jarvis does navigation and personal answers, with no AI** (navigation only since 2026-12-16, phase 2 of
 > [jarvis-navigation.md](jarvis-navigation.md); four personal answers added 2026-12-18, see
-> [Personal answers](#personal-answers-2026-12-18)). Stock lookup, price questions, archive / star mail, new chat,
-> "ask Claude …" and every AI Chat path were removed. Anything that is neither a navigation command nor a personal
-> answer answers **Not a navigation command** and sends nothing anywhere. Sections marked *history* describe 1.0.388
+> [Personal answers](#personal-answers-2026-12-18)). Stock lookup, price questions, archive / star mail, new chat
+> and "ask Claude …" were removed; the one way into AI is the exact prefix **"ask AI"**
+> ([Ask AI by voice](#ask-ai-by-voice-2026-12-18)), which opens the screen's own Ask AI. Anything that is neither a
+> navigation command, a personal answer nor "ask AI" answers **Not a navigation command** and sends nothing anywhere. Sections marked *history* describe 1.0.388
 > and earlier and are kept for their measurements.
 
 Generated: 2026-12-16 (Speech errors section: 2026-12-18; Personal answers: 2026-12-18)
@@ -245,6 +246,32 @@ Rules:
 
 Not done: no live check on glasses or against a real Beeper, Gmail or Chesly account (fixtures only); the usage
 fallback does not survive an app restart; "anything from &lt;name&gt;" (mail or chat) is not a phrase, as it is ambiguous.
+
+## Ask AI by voice (2026-12-18)
+
+Eugene approved, 2026-12-18, after the personal answers: Ask AI is "the precise instrument", so Jarvis opens it rather
+than replacing it. Code: `app/src/jarvis-ask-ai.ts` (grammar), `runAskAiByVoice` / `confirmAskAiPrompt` in
+`app/src/main.ts`. Tests: the `ask AI` test in `tests/jarvis-answers.test.mjs`, the `Jarvis ask AI` tests in
+`tests/ui.test.mjs`.
+
+- **"ask AI"** (also "open Ask AI"): navigation. Opens the screen's Ask AI exactly as the long-press menu's **Ask AI…**
+  does: a new chat about the page, or **New chat** and the earlier chats about it. Tap and hold to talk, cancel and
+  re-record, and the model choice are Ask AI's own.
+- **"ask AI &lt;words&gt;"**, **"ask AI to &lt;words&gt;"**, "ask AI: &lt;words&gt;": one voice prompt. A Jarvis page shows the words
+  (`JARVIS · Ask AI`, the prompt in quotes, `Sends in 3 s · double tap cancels`, **Send now**, **Cancel**). After 3 s the
+  words go to a new Ask AI chat about the page, with the default model, as typed text. **Send now** sends at once;
+  **Cancel**, a double tap or "Hey Jarvis, cancel" return to the page and send nothing. Decision: a cancel window
+  rather than a confirm tap, because the words follow a fixed prefix said on purpose; the window covers a mishearing.
+  The prompt keeps the words as heard (case and punctuation), at most 500 characters.
+- **The prefix must match exactly**: "ask AI", "ask the AI", and Whisper's spellings of it ("Ask A.I.", "ask a eye",
+  "ask hey I", "asked AI"; `ASK_AI_PREFIXES` in `app/src/voice-funnel.ts`). Understanding has no Ask AI choice: a
+  classifier never guesses into AI. "ask Claude what time it is" is still **Not a navigation command**.
+- **Where:** a Messaging chat, an email or a Reader document (the pages whose long-press menu has Ask AI…), with the AI
+  Chat module on and the PC bridge reachable or the phone's own AI set up. Anywhere else: **Ask AI is not available
+  here** (`wakeAskAiUnavailable`, nine languages).
+- The timing line says `ask ai` or `ask ai prompt`, never the words.
+- Built on the reader's existing Ask AI path (`askAi`, `startDefaultAiChat`). The ask-ai worker's
+  `openAskAi({ context, prompt })` (docs/ai-chat.md) was not on main on 2026-12-18; switch to it when it merges.
 
 ## Stocks by voice (removed 2026-12-16)
 

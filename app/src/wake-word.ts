@@ -1,3 +1,4 @@
+import type { AskAiCommand } from './jarvis-ask-ai';
 import type { JarvisAnswer } from './jarvis-answers';
 
 export type WakeAction = 'start' | 'score' | 'capture' | 'follow' | 'stop';
@@ -520,7 +521,9 @@ export type WakeSecretCommandName = keyof typeof WAKE_SECRET_COMMANDS;
 // { answer }: a personal answer (jarvis-answers.ts, 2026-12-18): usage, catch me up, email from / latest from a name.
 // matchWakeCommand never returns it; main.ts runWakeCommand matches it after the navigation grammar missed.
 export type WakeCommand = WakeCommandName | WakeSecretCommandName | 'ack' | { select: number } | { page: number } | { percent: number }
-  | { answer: JarvisAnswer };
+  | { answer: JarvisAnswer }
+  // { askAi }: "ask AI" (open the screen's Ask AI) or "ask AI <words>" (send them); jarvis-ask-ai.ts, 2026-12-18.
+  | { askAi: AskAiCommand };
 export const POWER_LEVEL_MAX = 200_000_000;
 export const POWER_LEVEL_OVERLOAD = 9_000_000;
 export const POWER_LEVEL_BUILD_FRAMES = 50;
@@ -776,6 +779,8 @@ export function wakeCommandLabel(command: WakeCommand): string {
   }
   if ('select' in command) return `select ${command.select}`;
   if ('page' in command) return `page ${command.page}`;
+  // Ask AI: whether words came with it, never the words (they are the user's prompt).
+  if ('askAi' in command) return command.askAi.prompt ? 'ask ai prompt' : 'ask ai';
   // The kind only: the timing line goes to the bridge log, which holds no names.
   if ('answer' in command) return ({ usage: 'answer usage', catchUp: 'answer catch up', mailFrom: 'answer email from', latestFrom: 'answer latest from' } as const)[command.answer.kind];
   return `${command.percent}%`;

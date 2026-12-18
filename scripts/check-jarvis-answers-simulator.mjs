@@ -61,13 +61,13 @@ async function shot(name) {
   console.log(file);
 }
 // One spoken command through the fixture's fake wake word and transcriber; waits for its timing line and the page.
-async function say(phrase) {
+async function say(phrase, settle = 2500) {
   const since = (await logs()).at(-1)?.id ?? -1;
   const response = await fetch(`${fixture}/__fixture/wake?${new URLSearchParams({ command: phrase })}`, { method: 'POST' });
   assert.equal(response.status, 204);
   await until(async () => (await logs(since)).find(entry => entry.message.startsWith('Hey Jarvis ') && entry.message.includes(' total=')),
     `the timing line for '${phrase}'`);
-  await wait(2500); // The answer page's writes after the command.
+  await wait(settle); // The answer page's writes after the command.
 }
 async function key(name) {
   const code = /^\d$/.test(name) ? `Digit${name}` : name;
@@ -95,5 +95,15 @@ await key('2');
 await shot('5-latest-from-choice-2');
 await say('latest from sample group 7');
 await shot('6-latest-from-sample-group-7');
+// Ask AI by voice: the demo data has no AI Chat module, so on a chat page and on the Coding list Jarvis answers
+// 'Ask AI is not available here' (the prompt page itself is checked in tests/ui.test.mjs, 'Jarvis ask AI').
+await say('number 1');
+await shot('7-chat-opened');
+await say('ask AI to summarise this chat in two lines', 900);
+await shot('8-ask-ai-demo-without-ai-chat');
+await say('back');
+await say('open coding');
+await say('ask AI', 300);
+await shot('9-ask-ai-not-here');
 console.log(`Captures in ${out}.`);
 socket.close();

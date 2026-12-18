@@ -52,6 +52,11 @@ export const ANSWER_MISHEARINGS: readonly (readonly [heard: string, meant: strin
   ['he mail', 'email'], ['emil', 'email'], ['form', 'from'], ['frum', 'from'], ['frm', 'from'],
 ];
 
+// "ask AI" (Eugene, 2026-12-18): the fixed prefix of the voice Ask AI, as Whisper writes it. Each entry is the heard words
+// after punctuation is removed ("A.I." -> "a i"); the prefix must be exactly one of these, never a classifier's guess.
+export const ASK_AI_PREFIXES: readonly string[] = ['ask ai', 'ask a i', 'ask a eye', 'ask hey i', 'ask hey eye', 'ask eye', 'ask aye',
+  'ask ay', 'ask ay eye', 'asked ai', 'ask the ai'];
+
 // The words of `phrase` (already wakePhrase-normalised) with ANSWER_MISHEARINGS applied, longest heard form first.
 export function repairAnswerWords(phrase: string): string {
   let text = ` ${phrase} `;

@@ -11,6 +11,7 @@
 // English), so the spoken phrases stay English in every language.
 import { WAKE_COMMANDS, WAKE_NUMBER_PHRASES, type WakeCommandName } from './wake-word';
 import { JARVIS_ANSWER_ORDER, JARVIS_ANSWER_PHRASES } from './jarvis-answers';
+import { ASK_AI_PHRASES } from './jarvis-ask-ai';
 import { t } from './i18n';
 
 export type VoiceJarvisId = WakeCommandName | keyof typeof WAKE_NUMBER_PHRASES;
@@ -57,6 +58,10 @@ export function voiceCommandRows(even: boolean): string[] {
     throw new Error(`voiceJarvisRows has ${labels.length} lines; the page needs ${VOICE_JARVIS_ORDER.length}.`);
   }
   const rows = ['# Hey Jarvis', ...VOICE_JARVIS_ORDER.map((id, i) => `${labels[i]}\t${jarvisPhrase(id)}`)];
+  // "ask AI" and "ask AI <words>" (jarvis-ask-ai.ts, 2026-12-18): the screen's Ask AI, at the end of the navigation rows.
+  const ask = t('voiceAskAiRows').split('\n');
+  if (ask.length !== 2) throw new Error(`voiceAskAiRows has ${ask.length} lines; the page needs 2.`);
+  rows.push(`${ask[0]}\t${ASK_AI_PHRASES.open}`, `${ask[1]}\t${ASK_AI_PHRASES.prompt}`);
   // The personal answers (jarvis-answers.ts, 2026-12-18): fixed phrases, no AI. Labels translated, phrases English.
   const answers = t('voiceAnswerRows').split('\n');
   if (answers.length !== JARVIS_ANSWER_ORDER.length) {

@@ -1800,6 +1800,12 @@ export const en = {
   jarvisYou: "You",
   voiceAnswerRows: "Usage\nCatch up\nEmail from\nLatest from",
   voiceAnswersHeading: "Jarvis answers",
+  wakeAskAiUnavailable: "Ask AI is not available here",
+  jarvisAskAiTitle: "Ask AI",
+  jarvisAskAiSending: "Sends in {0} s · double tap cancels",
+  jarvisAskAiSendNow: "Send now",
+  jarvisAskAiCancel: "Cancel",
+  voiceAskAiRows: "Ask AI\nAsk AI a question",
   // Answers to a repeated "Hey Jarvis" (Eugene, 2026-12-16): one picked at random, never the same twice in a row;
   // entries separated by '|', any count per language, each short enough for one line of the 280 px list home.
   wakeAcks: "Yes?|I'm here|Ready and waiting|At your service|More work, master?|Still here|Go ahead|All ears|Listening, sir|Standing by",

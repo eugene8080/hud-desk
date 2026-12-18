@@ -123,7 +123,12 @@ export function layoutAnswer(view: AnswerView, maxPx: number, measure: Measure, 
   for (const row of view.rows) {
     const text = oneLine(row.text);
     const right = oneLine(row.right);
-    if (row.heading) { out.push({ text: keepStart(text, maxPx, measure), heading: true, right: '' }); continue; }
+    if (row.heading) {
+      // A heading wraps only when it asks to (the Ask AI prompt); otherwise it is one line, cut with an ellipsis.
+      const lines = (row.maxLines ?? 1) > 1 ? wrapStart(text, maxPx, measure, row.maxLines!) : [keepStart(text, maxPx, measure)];
+      for (const line of lines) out.push({ text: line, heading: true, right: '' });
+      continue;
+    }
     const max = Math.max(1, row.maxLines ?? 1);
     const firstPx = right ? Math.max(1, maxPx - measure(right) - gap) : maxPx;
     // wrapStart puts an ellipsis only on its last line, so with two lines asked the first one is whole words (or the

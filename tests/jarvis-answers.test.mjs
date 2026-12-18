@@ -255,3 +255,26 @@ test('every answer row fits the largest pixel list font in every language; long 
   const lines = [{ text: 'a', heading: false }, { text: 'H', heading: true }, { text: 'b', heading: false }];
   same(answerPages(lines, 2).map(page => page.map(line => line.text)), [['a'], ['H', 'b']]);
 });
+
+// ---- "Hey Jarvis, ask AI" (jarvis-ask-ai.ts, 2026-12-18) ----
+const { matchAskAi, ASK_AI_PROMPT_MAX } = load('jarvis-ask-ai');
+
+test('ask AI: the bare phrase and its forms; words after the exact prefix are the prompt, as heard', () => {
+  for (const text of ['Ask AI.', 'Hey Jarvis, ask AI', 'open Ask AI', 'Ask A.I.', 'ask a eye', 'ask hey I', 'asked AI', 'Ask the AI.']) {
+    same(matchAskAi(text), {}, text);
+  }
+  same(matchAskAi('Hey Jarvis, ask AI to summarise this chat in two lines.'), { prompt: 'summarise this chat in two lines.' });
+  same(matchAskAi('Ask AI: What did Sam decide?'), { prompt: 'What did Sam decide?' });
+  same(matchAskAi('Ask A.I. what is next'), { prompt: 'what is next' });
+  same(matchAskAi('ask a eye what is next'), { prompt: 'what is next' });
+  assert.equal(matchAskAi(`ask ai ${'word '.repeat(200)}`).prompt.length, ASK_AI_PROMPT_MAX);
+  // Not the prefix: no guess into AI.
+  for (const text of ['ask Claude what time it is', 'ai chat', 'open ai chat', 'tell the ai something', 'aisle seven', 'ask aisle', 'what is AI',
+    'ask me anything', 'claude usage']) {
+    assert.equal(matchAskAi(text), undefined, text);
+  }
+  // The navigation grammar and the personal answers do not take it either.
+  assert.equal(matchWakeCommand('ask ai'), undefined);
+  assert.equal(matchJarvisAnswer('ask ai what is my usage'), undefined);
+  assert.equal(wakeCommandLabel({ askAi: { prompt: 'secret words' } }), 'ask ai prompt');
+});
