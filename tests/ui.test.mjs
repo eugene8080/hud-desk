@@ -170,6 +170,9 @@ vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/ai-chat.t
 const listFindExports = {};
 vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/list-find.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
   { exports: listFindExports, require: name => ({ './text-match.mjs': textMatch })[name] });
+const chatSearchExports = {};
+vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/chat-search.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText,
+  { exports: chatSearchExports, require: name => ({ './text-match.mjs': textMatch })[name] });
 const mailSource = ts.transpileModule(readFileSync(new URL('../app/src/mail.ts', import.meta.url), 'utf8'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText;
 function mailModule(api) {
   const exports = {};
@@ -323,7 +326,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     wakeIntent: options.wakeIntent,
     wakeJev: options.wakeJev,
     wakeJevKey: options.wakeJevKey,
-    transcribe: async (pcm, lang) => { transcriptions.push(pcm); return { text: lang === 'en' && options.wakeText || 'A voice test.' }; },
+    transcribe: async (pcm, lang) => { transcriptions.push(pcm); return { text: lang === 'en' && options.wakeText || options.transcribeText || 'A voice test.' }; },
     imageIdle: async () => { imageIdles.push(Date.now()); return { ok: true }; },
     say: async (handle, text) => { sends.push({ handle, text }); return { sent: text }; },
     choice: async (handle, menuId, value, text) => {
@@ -511,6 +514,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './wake-targets': wakeTargets,
     './jarvis-display': jarvisDisplay,
     './list-find': listFindExports,
+    './chat-search': chatSearchExports,
     './text-match.mjs': textMatch,
     // The phone page is DOM-only and checked in a browser preview; the glasses tests see a no-op.
     './phone': { createPhone: deps => { phoneDeps = deps; return { connection: c => { phoneState.connection = c; phoneCalls.push(['connection', c.state]); }, load() {}, render: () => phoneCalls.push(['render']), retranslate: () => phoneCalls.push(['retranslate']), refreshLabels() {}, refreshDocs: () => phoneCalls.push(['refreshDocs']), marketsQuotes() {}, reloadMarkets() {},
@@ -9044,6 +9048,140 @@ const settle = async h => { for (let i = 0; i < 8; i++) await h.flush(); };
 const rowZeroRight = h => container(h, 'menu-count').content.trim();
 const findCursor = h => container(h, 'menu-cursor').content.split('\n').findIndex(line => line.startsWith('>'));
 const bodyRows = h => container(h, 'body').content.split('\n');
+
+// ---- Messaging Search (2026-12-18; Eugene: "that is how most chat apps work"; app/src/chat-search.ts) ----
+// Invented names: two that sound alike (Veronika / Veronica), Aiden / Eiden, Jon / John, and one chat on page 2.
+const searchChats = () => {
+  const fixture = chatFixture();
+  const titles = ['Veronika Kern', 'Veronica chat', 'Ben Hall', 'Aiden Cole', 'Eiden Ross', 'Dana Fox', 'Jon Park', 'John Reyes', 'Book club', 'Harbour crew'];
+  fixture.rows.forEach((row, i) => { row.title = titles[i]; row.readOnly = false; });
+  // A current bridge: it honours the page size (the Search row needs it) up to eight, so a search pool of 40 reads two pages.
+  fixture.chat.list = async (picks, page, size = 8) => {
+    const n = Math.min(size, 8);
+    fixture.lists.push({ picks: [...picks], page });
+    const matches = fixture.rows.filter(row => !picks.length || picks.includes(row.network));
+    return { items: matches.slice(page * n, page * n + n), hasMore: matches.length > (page + 1) * n, unread: matches.filter(row => row.unread).length, size: n };
+  };
+  return fixture;
+};
+const searchHarness = (fixture, extra = {}) => moduleHarness({ capabilities: { modules: ['coding', 'chat'], voice: true }, storage: { module: 'chat' }, chat: fixture.chat, ...extra });
+
+const searchRows = h => bodyRows(h).map(row => row.trim()).filter(Boolean);
+const searchSettle = async h => { for (let i = 0; i < 40; i++) await h.flush(); };
+// Hold on the Search row with the transcript `text`: press, audio, release, then the transcription settles.
+async function dictateSearch(h, options, text) {
+  options.transcribeText = text;
+  h.press(); await h.flush();
+  h.audio(); h.release();
+  await searchSettle(h);
+}
+
+test('Messaging Search: the row sits above Filter; Ctrl+F types into it, the list filters across pages as you type; Esc clears; Enter enters the list', async () => {
+  const fixture = searchChats();
+  const h = await searchHarness(fixture);
+  const rows = searchRows(h);
+  assert.equal(rows[0], 'Search [Tap or Tap & Hold to Dictate]');
+  assert.equal(rows[1], 'Filter');
+  assert.equal(rows[2], 'Veronika Kern');
+  await h.key('f', { ctrlKey: true }); await searchSettle(h);
+  assert.equal(searchRows(h)[0], 'Search: |');
+  assert.equal(findCursor(h), 1, 'the cursor is on the Search row');
+  // A chat that sits on page 2 of the list is found from page 1.
+  for (const ch of 'harb') await h.key(ch);
+  await searchSettle(h);
+  assert.deepEqual(searchRows(h), ['Search: harb|', 'Filter', 'Harbour crew']);
+  // Backspace widens the filter again; a part of a name word is enough.
+  for (let i = 0; i < 4; i++) await h.key('Backspace');
+  for (const ch of 'ver') await h.key(ch);
+  await searchSettle(h);
+  assert.deepEqual(searchRows(h), ['Search: ver|', 'Filter', 'Veronika Kern', 'Veronica chat']);
+  // Enter leaves the row and puts the cursor on the first chat; a click opens it.
+  await h.key('Enter'); await searchSettle(h);
+  assert.equal(searchRows(h)[0], 'Search: ver');
+  assert.equal(findCursor(h), 3);
+  await h.tap(); await searchSettle(h);
+  assert.equal(fixture.reads.at(-1), 'fixture-0');
+  await h.back(); await searchSettle(h);
+  assert.deepEqual(searchRows(h), ['Search: ver', 'Filter', 'Veronika Kern', 'Veronica chat'], 'back returns to the filtered list');
+  // Ctrl+F again edits the same query; Esc clears it and the whole list is back with the cursor on the row.
+  await h.key('f', { ctrlKey: true }); await searchSettle(h);
+  assert.equal(searchRows(h)[0], 'Search: ver|');
+  await h.key('Escape'); await searchSettle(h);
+  assert.equal(searchRows(h)[0], 'Search [Tap or Tap & Hold to Dictate]');
+  assert.equal(searchRows(h)[2], 'Veronika Kern');
+  assert.equal(searchRows(h).length, 9, 'Search, Filter and seven chats fill the page');
+  assert.equal(findCursor(h), 1);
+  // No match: the sentence and Try again.
+  await h.key('f', { ctrlKey: true });
+  for (const ch of 'qzx') await h.key(ch);
+  await searchSettle(h);
+  assert.deepEqual(searchRows(h), ['Search: qzx|', 'Filter', 'No chat matches qzx', 'Try again']);
+});
+
+test('Messaging Search: hold on the row dictates; one clear name filters the list, close names make a numbered list picked by tap or by number', async () => {
+  const fixture = searchChats();
+  const options = { capabilities: { modules: ['coding', 'chat'], voice: true }, storage: { module: 'chat' }, chat: fixture.chat };
+  const h = await moduleHarness(options);
+  // The cursor starts on row 0 (the module strip); the Search row is row 1.
+  await h.scroll('down'); await searchSettle(h);
+  assert.equal(findCursor(h), 1);
+  // One clear name.
+  await dictateSearch(h, options, 'Ben Hall.');
+  assert.deepEqual(searchRows(h), ['Search: Ben Hall', 'Filter', 'Ben Hall']);
+  assert.equal(findCursor(h), 3, 'the cursor is on the match');
+  // Veronika could be Veronika or Veronica: a numbered list, nothing is guessed.
+  await h.scroll('up'); await h.scroll('up'); await searchSettle(h);
+  assert.equal(findCursor(h), 1);
+  await dictateSearch(h, options, 'Veronika.');
+  const choices = searchRows(h);
+  assert.match(container(h, 'head').content, /Which chat\?/);
+  assert.match(choices[0], /^1\. Veronika Kern/);
+  assert.match(choices[1], /^2\. Veronica chat/);
+  assert.equal(choices.length, 2);
+  // Saying the number picks it.
+  await dictateSearch(h, options, 'Two.');
+  assert.deepEqual(searchRows(h), ['Search: Veronica chat', 'Filter', 'Veronica chat']);
+  // Picking by tap: the same list again, the cursor on 1 and a click.
+  await h.scroll('up'); await h.scroll('up'); await searchSettle(h);
+  await dictateSearch(h, options, 'Veronica.');
+  assert.match(container(h, 'head').content, /Which chat\?/);
+  await h.tap(); await searchSettle(h);
+  assert.deepEqual(searchRows(h), ['Search: Veronica chat', 'Filter', 'Veronica chat'], 'the spelling heard ranks first');
+});
+
+test('Messaging Search: spelled-out names match exactly and a name that is nowhere says so, with Try again', async () => {
+  const fixture = searchChats();
+  const options = { capabilities: { modules: ['coding', 'chat'], voice: true }, storage: { module: 'chat' }, chat: fixture.chat };
+  const h = await moduleHarness(options);
+  await h.scroll('down'); await searchSettle(h);
+  // "Eiden" by sound would offer Aiden too; spelled, it is exactly Eiden.
+  await dictateSearch(h, options, 'E I D E N');
+  assert.deepEqual(searchRows(h), ['Search: eiden', 'Filter', 'Eiden Ross']);
+  await h.scroll('up'); await h.scroll('up'); await searchSettle(h);
+  await dictateSearch(h, options, 'Eiden');
+  assert.match(container(h, 'head').content, /Which chat\?/, 'by sound, Aiden and Eiden are both offered');
+  assert.deepEqual(searchRows(h).map(row => row.replace(/\s{2,}.*$/, '')), ['1. Eiden Ross', '2. Aiden Cole']);
+  await h.back(); await searchSettle(h);
+  assert.equal(findCursor(h), 1, 'back returns to the Search row');
+  await dictateSearch(h, options, 'Veronica with a K.');
+  assert.deepEqual(searchRows(h), ['Search: veronika', 'Filter', 'Veronika Kern']);
+  await h.scroll('up'); await h.scroll('up'); await searchSettle(h);
+  await dictateSearch(h, options, 'Zebra.');
+  assert.deepEqual(searchRows(h), ['Search: Zebra', 'Filter', 'No chat matches Zebra', 'Try again']);
+});
+
+test('Messaging Search: the phone field filters the glasses list and shows a search made on the glasses; Chesly and bridge lists search alike', async () => {
+  const fixture = searchChats();
+  const h = await searchHarness(fixture);
+  h.phone().chatSearch('book');
+  await searchSettle(h);
+  assert.deepEqual(searchRows(h), ['Search: book', 'Filter', 'Book club']);
+  assert.equal(phoneRows(h, 'chat').search, 'book');
+  assert.deepEqual(phoneRows(h, 'chat').rows.map(row => row.title), ['Book club']);
+  h.phone().chatSearch('');
+  await searchSettle(h);
+  assert.equal(searchRows(h)[0], 'Search [Tap or Tap & Hold to Dictate]');
+});
 
 test('List find: Ctrl+F puts the query in row 0; typing moves the cursor at once; F3 and Shift+F3 cross pages and wrap; no match; Esc', async () => {
   const fixture = findChats();

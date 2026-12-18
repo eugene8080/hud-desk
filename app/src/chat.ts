@@ -649,6 +649,8 @@ export class Chat {
     return networks;
   }
   isSelected(name: string) { return this.selected?.has(name) ?? true; }
+  // Every network is turned off (a saved '[]'): the list is empty and there is nothing to search.
+  isNone() { return this.selected?.size === 0; }
   isAll() { return this.selected === null; }
 
   // name null = the 'All networks' row. Clicked while all are on it turns every network off (an empty

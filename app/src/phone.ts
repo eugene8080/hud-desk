@@ -55,7 +55,8 @@ export type ListModule = 'coding' | 'email' | 'chat';
 // cursor is on it.
 export type GlassesRow = { key?: string; marker: string; title: string; suffix: string; right: string; busy: boolean; cursor: boolean };
 // count: row 0's range on the glasses ('1-7 of 23').
-export type GlassesList = { rows: GlassesRow[]; count: string };
+// search: the Messaging Search row's text (Messaging only), so the phone's field shows what was typed on a keyboard or heard.
+export type GlassesList = { rows: GlassesRow[]; count: string; search?: string };
 // Phone-only choices kept in the Even app's storage (loaded by main.ts at start; demo mode has its own).
 // Fold state keys ('phone-ai-open', 'phone-closed', 'phone-open', 'phone-settings-open') are kept in the
 // type union for backwards-compatible storage reads, while every card now starts closed and closes on return.
@@ -94,6 +95,8 @@ export type PhoneDeps = {
   // opened on the glasses (the same handler as a click there; it throws when the row is gone).
   glassesList(module: ListModule): GlassesList | null;
   openGlassesRow(module: ListModule, key: string): Promise<void>;
+  // The Messaging Search field on the phone (2026-12-18): typed text filters the glasses' list too; empty clears it.
+  chatSearch?(query: string): void;
   aiSupported(): boolean;
   // Google Calendar in AI Chat (2026-12-02; app/src/phone-calendar.ts): the bridge has the Calendars routes, and
   // the event the AI chat open on the glasses proposed (the same review as the glasses page: Add / Cancel).
@@ -615,6 +618,7 @@ export function createPhone(deps: PhoneDeps) {
   byId('reader-ink-down').addEventListener('click', () => dimmingStep(-1));
   byId('reader-ink-up').addEventListener('click', () => dimmingStep(1));
   byId('mail-label-search').addEventListener('input', renderMail);
+  byId('chat-search').addEventListener('input', () => deps.chatSearch?.(byId<HTMLInputElement>('chat-search').value));
   byId('docs-refresh').addEventListener('click', () => { void loadDocs(); });
   byId('docs-news-view').addEventListener('click', openNewsViewSheet);
   // ---- Sharing (2026-12-01) ----
@@ -2241,6 +2245,12 @@ export function createPhone(deps: PhoneDeps) {
     const ids = LIST_CARDS[module];
     const data = deps.glassesList(module);
     byId(ids.count).textContent = data?.count ?? '';
+    if (module === 'chat') {
+      // The field follows a search made on the glasses; the field being typed in keeps what is typed.
+      const field = byId<HTMLInputElement>('chat-search');
+      field.placeholder = tr('chatSearchPlaceholder');
+      if (document.activeElement !== field && field.value !== (data?.search ?? '')) field.value = data?.search ?? '';
+    }
     const list = byId(ids.list);
     const signature = JSON.stringify([intlLocale(), data]);
     if (list.dataset.rows === signature) return;

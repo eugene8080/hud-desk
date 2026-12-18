@@ -281,6 +281,14 @@ export const de: Record<Key, string> = {
   chatErrBeeper: 'Beeper nicht verfügbar',
   chatErrUnknown: 'Fehler',
   mailFilter: 'Filter',
+  chatSearchHint: 'Suchen [Tippen oder Halten zum Diktieren]',
+  chatSearchQuery: 'Suche: {0}',
+  chatSearchNone: 'Kein Chat passt zu {0}',
+  chatSearchRetry: 'Nochmal versuchen',
+  chatSearchWhich: 'Welcher Chat? Tippen oder Nummer sagen',
+  chatSearchMore: '+{0} weitere: mehr vom Namen sagen',
+  chatSearchPlaceholder: 'Chats suchen',
+  chatSearchClear: 'Suche löschen',
   mailNoLabels: 'Keine',
   mailFrom: 'Von: {0}',
   mailDate: 'Datum: {0}',
@@ -533,7 +541,7 @@ export const de: Record<Key, string> = {
   findNotLoaded: 'Suche: {0} · nicht auf diesen Seiten',
   findOlderMessages: 'Suche: {0} · in älteren Nachrichten',
   // The keys page, drawn in the pixel font: '# Group' headings, 'action<TAB>keys' rows.
-  keysAll: '# Bewegen\nZeile runter, hoch\tj k · ↓ ↑\nSeite, sprechen\tSpace · hold Space\nSeite vor, zurück\t→ ← · PgDn PgUp\nAnfang, Ende\tCtrl+Home · Ctrl+End\nÖffnen, zurück\to Enter · u Esc\nModulleiste\tEnter Zeile 0\nNächstes / voriges Modul\tTab / Shift+Tab\nHUD, Module, Optionen\tCtrl+0-5 · 6\nReader / KI-Chat löschen\tDel\n# E-Mail\nVerfassen\tc\nAntworten, allen\tr · a\nWeiterleiten\tf\nArchiv, löschen\te · # · Del\nUngelesen, gelesen\tShift+U · Shift+I\nStern, rückgängig\ts · z\n# Entwürfe\nNächstes Feld\tTab\nMail prüfen\tCtrl+Enter\nAntwort prüfen\tEnter\nSenden, schließen\tEnter · Esc\n# Coding, Nachrichten und KI-Chat\nAntworten, Befehl\tr · /\nBild, Link öffnen\tEnter\n# Bilder\nNächste Ansicht\tEnter\nAbschnitt, Bild\tWischen · j k\nNegativ\tn\n# IDE\nMenü\tCtrl+,\nSchnell öffnen\tCtrl+P\nBefehle\tCtrl+Shift+P\nZuletzt\tCtrl+E · Ctrl+Tab\nSuchen, weiter\tCtrl+F · F3\nVoriger Treffer\tShift+F3 · Shift+Enter\nInhalt durchsuchen\tCtrl+F, Enter\nNeu laden, neu\tCtrl+R · Ctrl+N\nZurück, vor\tAlt+← · Alt+→\nTasten, Sprachbefehle\t? · →',
+  keysAll: '# Bewegen\nZeile runter, hoch\tj k · ↓ ↑\nSeite, sprechen\tSpace · hold Space\nSeite vor, zurück\t→ ← · PgDn PgUp\nAnfang, Ende\tCtrl+Home · Ctrl+End\nÖffnen, zurück\to Enter · u Esc\nModulleiste\tEnter Zeile 0\nNächstes / voriges Modul\tTab / Shift+Tab\nHUD, Module, Optionen\tCtrl+0-5 · 6\nReader / KI-Chat löschen\tDel\n# E-Mail\nVerfassen\tc\nAntworten, allen\tr · a\nWeiterleiten\tf\nArchiv, löschen\te · # · Del\nUngelesen, gelesen\tShift+U · Shift+I\nStern, rückgängig\ts · z\n# Entwürfe\nNächstes Feld\tTab\nMail prüfen\tCtrl+Enter\nAntwort prüfen\tEnter\nSenden, schließen\tEnter · Esc\n# Coding, Nachrichten und KI-Chat\nAntworten, Befehl\tr · /\nBild, Link öffnen\tEnter\n# Bilder\nNächste Ansicht\tEnter\nAbschnitt, Bild\tWischen · j k\nNegativ\tn\n# IDE\nMenü\tCtrl+,\nSchnell öffnen\tCtrl+P\nBefehle\tCtrl+Shift+P\nZuletzt\tCtrl+E · Ctrl+Tab\nSuchen, weiter, Chats\tCtrl+F · F3\nVoriger Treffer\tShift+F3 · Shift+Enter\nInhalt durchsuchen\tCtrl+F, Enter\nNeu laden, neu\tCtrl+R · Ctrl+N\nZurück, vor\tAlt+← · Alt+→\nTasten, Sprachbefehle\t? · →',
   // '?' page 2 (voice-commands.ts): one label per Hey Jarvis row, in VOICE_JARVIS_ORDER. The spoken phrase beside it
   // comes from wake-word.ts and stays English (the matcher is English).
   // Long-press menu item opening the '?' page (keys, then voice commands); at most 32 bytes (firmware menu).
