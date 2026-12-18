@@ -969,7 +969,7 @@ export const ja: Record<Key, string> = {
   evenAgentSetup: "PC で npm run even-agent:key -- new を実行します。Even AI > 設定 > エージェント設定 > カスタムエージェントで URL とトークンを貼り付け、保存して選択します。URL が例の場合は、ブリッジのプライベート HTTPS アドレスに置き換えてください。",
   evenAgentSwitch: "このエージェントを選択中は、Even 標準の音声コマンドが無効になります。メガネのダッシュボードで長押しし、エージェントの切り替えから Even Agent を選ぶと元に戻ります。",
   diagTitle: '診断',
-  pairHelp: "PC で PowerShell を(管理者として実行せずに)開き、<code>cd</code> で HUD Desk のフォルダーへ移動して <code>npm run pair</code> を実行し、表示されたコードを貼り付けます。<button type=\"button\" data-external-url=\"https://eugene8080.github.io/hud-desk/#setup\">セットアップガイド</button>",
+  pairHelp: "PC で <b>HUD Desk - pairing code</b>(スタートメニュー)を開き、表示されたコードを貼り付けます。ショートカットがない場合は、PowerShell で <code>npm run pair</code> を実行します。<button type=\"button\" data-external-url=\"https://eugene8080.github.io/hud-desk/#setup\">セットアップガイド</button>",
   pairPlaceholder: 'コードを貼り付け',
   docConvertLabel: '変換:',
   docLocalEngine: '{0} (ローカル)',

@@ -994,7 +994,7 @@ export const en = {
   evenAgentSetup: "On the PC, run npm run even-agent:key -- new. In Even AI > Settings > Agent configuration > Custom agent, paste the URL and the token, then save and select the agent. If the URL shows placeholders, replace the origin with your bridge’s private HTTPS address.",
   evenAgentSwitch: "Even’s built-in voice commands are off while this agent is selected. Hold on the glasses dashboard, open Switch agent, and select Even Agent to restore them.",
   diagTitle: 'Diagnostics',
-  pairHelp: "Open PowerShell (not as administrator) on your PC, go to the HUD Desk folder with <code>cd</code>, run <code>npm run pair</code> and paste the code it prints. <button type=\"button\" data-external-url=\"https://eugene8080.github.io/hud-desk/#setup\">Setup guide</button>",
+  pairHelp: "On your PC, open <b>HUD Desk - pairing code</b> (Start menu) and paste the code it shows. No shortcut? Run <code>npm run pair</code> in PowerShell. <button type=\"button\" data-external-url=\"https://eugene8080.github.io/hud-desk/#setup\">Setup guide</button>",
   pairPlaceholder: 'Paste the code',
   docConvertLabel: 'Convert:',
   docLocalEngine: '{0} (local)',
