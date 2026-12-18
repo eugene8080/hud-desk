@@ -12,6 +12,15 @@ export const RECENT_CHANGELOG_COUNT = 10;
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "1.0.440",
+    "date": "2026-12-18",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "AI Chat: one Claude and one Codex, with switches for files, running code and web search. A chat is only created when you ask something. Ask AI is now in the Messaging, Email, Reader and Coding menus, on the HUD home and on a Markets company page. Ctrl+I opens Ask AI."
+    ]
+  },
+  {
     "version": "1.0.439",
     "date": "2026-12-18",
     "publicRelease": false,
