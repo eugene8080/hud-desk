@@ -26,6 +26,19 @@ export const CHAT_SORTS = Object.freeze(['recent', 'unread']);
 // Newest first; 'unread' puts every unread chat before every read one. Array.prototype.sort is stable,
 // so two chats with the same time keep Beeper's order (the order of its pages).
 const byRecent = (a, b) => b.date - a.date;
+// Read marks (2026-12-18, read-state; Eugene: "sometimes it takes 1 or 2 times after I read a message before the
+// message goes from unread to read"). The chat list is a snapshot that a load replaces whole. POST /api/chat/read
+// patched the old row only, so a load that started before the mark (it pages Beeper for several requests), or Beeper
+// answering the next list while it still applies the receipt, brought the chat back as unread. A mark now outlives
+// the patch: a chat marked read stays read in every row built from a load that began before the mark, and for
+// READ_MARK_GRACE_MS after it, unless the chat has a message newer than the mark (row.date is its last activity).
+export const READ_MARK_GRACE_MS = 30_000;
+export function applyReadMark(row, mark, startedAt, now = Date.now()) {
+  if (!mark || !row.unread) return row;
+  if (row.date > mark) return row; // a message arrived after the mark: it is unread for real
+  if (startedAt < mark || now - mark < READ_MARK_GRACE_MS) { row.unread = false; row.unreadCount = 0; }
+  return row;
+}
 const byUnread = (a, b) => Number(b.unread) - Number(a.unread) || b.date - a.date;
 const text = value => typeof value === 'string' ? value.trim() : '';
 const date = value => Date.parse(value) || 0;
@@ -477,7 +490,9 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
     return new Map(rows.map(row => [row.accountID, text(row.network) || text(row.bridge?.type) || 'Beeper']));
   }, refreshMs);
   let closed = false;
+  const readMarks = new Map();
   const chats = snapshot(async publish => {
+    const startedAt = Date.now();
     const rows = new Map();
     const cursors = new Set();
     let cursor;
@@ -487,7 +502,7 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
       for (const item of page.items) {
         if (!validId(item.id)) continue;
         const previewPdf = previewHasPdf(item.preview);
-        rows.set(item.id, {
+        rows.set(item.id, applyReadMark({
           id: item.id, title: text(item.title), date: date(item.lastActivity) || date(item.preview?.timestamp),
           unread: Number(item.unreadCount) > 0 || item.isMarkedUnread === true, unreadCount: unreadCount(item.unreadCount),
           pinned: item.isPinned === true,
@@ -495,7 +510,7 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
           previewPdf, capabilities: shareCapabilities(item.capabilities),
           previewText: text(item.preview?.text), previewType: text(item.preview?.type),
           people: selfFacts(item),
-        });
+        }, readMarks.get(item.id), startedAt));
       }
       if (!page.hasMore || closed) break;
       cursor = text(page.oldestCursor);
@@ -910,7 +925,10 @@ export function createBeeper(config, { clientOptions, coldWaitMs = 3000, speech 
     // Opening a chat on the glasses marks it read in Beeper (Eugene, 2026-11-27), as Email does.
     'POST /api/chat/read': async (_params, input) => {
       if (!input || Object.keys(input).length !== 1 || !validId(input.chatId)) throw badRequest();
+      // The mark's time is taken before the call: a load that began before it must not undo it.
+      const markedAt = Date.now();
       await request('POST', readPath(input.chatId), { body: {} });
+      retain(readMarks, input.chatId, markedAt);
       // The list shows it read before the next snapshot; a failure here only waits for that refresh.
       try { const row = chats.read(undefined)?.items.get(input.chatId); if (row) { row.unread = false; row.unreadCount = 0; } } catch { /* next snapshot */ }
       return { ok: true };

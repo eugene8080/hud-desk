@@ -128,6 +128,13 @@ export function createHudFeed(deps: HudFeedDeps) {
     const items = keep('messages', got.items);
     return keep('unread', got.unread) || items;
   };
+  // messagesEpoch (2026-12-18, read-state): bumped when the user reads a chat. A Messages read that started before
+  // that (its answer still shows the chat unread) is dropped when it arrives, so it cannot bring the count back.
+  let messagesEpoch = 0;
+  const freshMessages = (read: Promise<{ items: HudMessage[]; unread: number }>) => {
+    const started = messagesEpoch;
+    return read.then(got => (started === messagesEpoch ? got : undefined));
+  };
 
   // One pass: every read that is due, in parallel; changed() once when anything new arrived. Returns the reads made.
   async function tick(): Promise<string[]> {
@@ -165,7 +172,7 @@ export function createHudFeed(deps: HudFeedDeps) {
       const phoneMessages = !!deps.phoneMessages?.() || (!bridgeUp && !!deps.messagesAvailable?.());
       const phoneMail = !!deps.phoneMail?.() || (!bridgeUp && !!deps.mailAvailable?.());
       if (phoneMessages && needs.messages && every('messages', MESSAGES_EVERY_MS)) {
-        reads.push(deps.readMessages().then(got => connection === revision && keepMessages(got), () => false));
+        reads.push(freshMessages(deps.readMessages()).then(got => connection === revision && !!got && keepMessages(got), () => false));
       }
       if (phoneMail && needs.mail && every('mail', COUNTS_EVERY_MS)) {
         reads.push(deps.readMailUnread().then(retain('mailUnread'), () => false));
@@ -173,7 +180,7 @@ export function createHudFeed(deps: HudFeedDeps) {
       if (bridgeUp) {
         if (!live) {
           if (!phoneMessages && needs.messages && every('messages', Math.min(MESSAGES_EVERY_MS, fast))) {
-            reads.push(deps.readMessages(fast === HUD_FALLBACK_MS).then(got => connection === revision && keepMessages(got), () => false));
+            reads.push(freshMessages(deps.readMessages(fast === HUD_FALLBACK_MS)).then(got => connection === revision && !!got && keepMessages(got), () => false));
           }
           if (needs.codingMessages && every('codingMessages', Math.min(MESSAGES_EVERY_MS, fast))) {
             reads.push(deps.readCodingMessages(fast === HUD_FALLBACK_MS).then(retain('codingMessages'), () => false));
@@ -215,7 +222,7 @@ export function createHudFeed(deps: HudFeedDeps) {
           if (!signal.aborted && save(got)) queuePaint();
         };
         const reads: Promise<void>[] = [];
-        if (revisions.messages && needs.messages && !deps.phoneMessages?.()) reads.push(update('messages', deps.readMessages(), keepMessages));
+        if (revisions.messages && needs.messages && !deps.phoneMessages?.()) reads.push(update('messages', freshMessages(deps.readMessages()), got => !!got && keepMessages(got)));
         if (revisions.mail && needs.mail && !deps.phoneMail?.()) reads.push(update('mail', deps.readMailUnread(), got => keep('mailUnread', got)));
         if (revisions.coding && needs.codingMessages) reads.push(update('codingMessages', deps.readCodingMessages(true), got => keep('codingMessages', got)));
         if (revisions.coding && needs.coding) reads.push(update('coding', deps.readCoding(), got => keep('coding', got)));
@@ -302,6 +309,19 @@ export function createHudFeed(deps: HudFeedDeps) {
       live = undefined;
       retryAt = 0;
       syncLive();
+    },
+    // A chat was marked read (2026-12-18): show the lower count at once (drop that chat's line when the caller knows it),
+    // discard every Messages read still in flight from before, and read again. Returns whether the HUD changed.
+    chatRead(line?: HudMessage) {
+      messagesEpoch++;
+      let changed = false;
+      if (line) {
+        const at = state.messages?.findIndex(m => m.from === line.from && m.text === line.text) ?? -1;
+        if (at >= 0) { state.messages = state.messages!.filter((_, i) => i !== at); changed = true; }
+      }
+      if (typeof state.unread === 'number' && state.unread > 0) { state.unread--; changed = true; }
+      if (changed) deps.changed();
+      return changed;
     },
     // The phone changed a slot: read what it needs now (the limits still apply per symbol).
     forget(name: 'weather' | 'battery' | 'messages' | 'agenda' | 'usage' | 'mail' | 'coding') {
