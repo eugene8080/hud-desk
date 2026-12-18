@@ -48,10 +48,11 @@ export function shouldShowNote(seen: string, version: string, previousInstall: b
 const CSS = `
 #${NOTE_ID} { display: flex; align-items: center; gap: 8px; margin: 8px 12px; padding: 0 4px 0 12px;
   border: 1px solid var(--accent); border-radius: 12px; background: var(--sel-bg); color: var(--sel-ink); }
+#${NOTE_ID} > button { margin: 0; }
 #${NOTE_ID} .wn-open { flex: 1; min-height: 44px; text-align: start; font: inherit; font-weight: 600; color: inherit;
-  background: none; border: 0; padding: 0; cursor: pointer; }
+  background: none; border: 0; padding: 4px 0; cursor: pointer; }
 #${NOTE_ID} .wn-close { flex: none; width: 44px; height: 44px; font: inherit; font-size: 20px; line-height: 1;
-  color: inherit; background: none; border: 0; cursor: pointer; }
+  color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
 .wn-entry { margin: 0 0 12px; }
 .wn-head { margin: 0 0 4px; }
 .wn-date { color: var(--muted); }
