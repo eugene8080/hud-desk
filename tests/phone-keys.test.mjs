@@ -118,7 +118,7 @@ function page(usage = {}, mode = 'computer') {
 }
 
 test('phone Usage renders both Antigravity pools and omits missing reset labels', async () => {
-  const limit = (usedPercent, computerResetDescription) => ({ usedPercent, computerResetDescription });
+  const limit = (usedPercent, computerResetDescription) => ({ usedPercent, remainingPercent: 100 - usedPercent, computerResetDescription });
   const gemini = { session: limit(18, 'Fri 10:10 AM'), weekly: limit(42, 'Mon 9:45 AM') };
   const p = page({
     cursor: { provider: 'cursor', status: 'unavailable' },
@@ -132,8 +132,8 @@ test('phone Usage renders both Antigravity pools and omits missing reset labels'
   assert.match(blocks[0].textContent, /Unavailable/);
   assert.equal(blocks[1].querySelector('.provider-name').textContent, 'Antigravity');
   const texts = selector => [...blocks[1].querySelectorAll(selector)].map(node => node.textContent);
-  assert.deepEqual(texts('.provider-group'), ['Gemini', 'Claude + GPT']);
-  assert.deepEqual(texts('.pct'), ['18%', '42%', '9%', '27%']);
+  assert.deepEqual(texts('.provider-group'), ['Gemini (% left)', 'Claude + GPT (% left)']);
+  assert.deepEqual(texts('.pct'), ['82%', '58%', '91%', '73%']);
   assert.deepEqual(texts('.meter-r'), ['Fri 10:10 AM', 'Mon 9:45 AM', 'Fri 11:35 AM']);
   assert.equal(blocks[1].querySelectorAll('.limit')[3].querySelector('.meter-r'), null);
 });

@@ -4,7 +4,7 @@ import { promisify } from 'node:util';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { isIP } from 'node:net';
-import { aiRouteFile } from './platform.mjs';
+import { aiRouteFile, antigravityExecutable } from './platform.mjs';
 
 const run = promisify(execFile);
 let cached;
@@ -70,14 +70,72 @@ export async function proxyUsage() {
 }
 
 
+// IDs from agy usage --json. Older CLI responses use claude-* for the same
+// third-party pool. Match IDs instead of copying account-supplied display text.
+export function parseAntigravityUsage(stdout) {
+  const value = JSON.parse(stdout);
+  const source = value?.command?.data?.groups;
+  if (value?.status !== 'SUCCESS' || !Array.isArray(source)) return;
+  const buckets = source.flatMap(group => Array.isArray(group?.buckets) ? group.buckets : []);
+  const window = (...ids) => {
+    for (const id of ids) {
+      const bucket = buckets.find(entry => entry?.id === id && entry.disabled !== true &&
+        Number.isFinite(entry.remaining_fraction) && entry.remaining_fraction >= 0 && entry.remaining_fraction <= 1);
+      if (!bucket) continue;
+      const reset = typeof bucket.reset_time === 'string' &&
+        /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})$/.test(bucket.reset_time)
+        ? Date.parse(bucket.reset_time) : NaN;
+      const remainingPercent = bucket.remaining_fraction * 100;
+      // An unstarted quota window uses the Unix epoch as a sentinel.
+      return {
+        usedPercent: 100 - remainingPercent,
+        remainingPercent,
+        resetDescription: '', ...resetFields(reset > 0 ? reset : null),
+      };
+    }
+    return null;
+  };
+  const gemini = { session: window('gemini-5h'), weekly: window('gemini-weekly') };
+  const claudeGpt = { session: window('3p-5h', 'claude-5h'), weekly: window('3p-weekly', 'claude-weekly') };
+  const argon = { weekly: window('gemini-argon-wtu-weekly') };
+  const groups = Object.fromEntries(Object.entries({ gemini, claudeGpt, argon })
+    .filter(([, windows]) => Object.values(windows).some(Boolean)));
+  if (!Object.keys(groups).length) return;
+  return { provider: 'antigravity', status: 'ok', ...gemini, monthly: null, groups };
+}
+
+export function createAntigravityUsage({ executable = antigravityExecutable, exec = run, now = Date.now } = {}) {
+  let cached, pending;
+  return async () => {
+    if (pending) return pending;
+    if (cached && now() - cached.time < 5 * 60_000) return cached.value;
+    pending = (async () => {
+      const file = executable();
+      if (!file) return;
+      const { stdout } = await exec(file, ['usage', '--json'], {
+        windowsHide: true, timeout: 8000, maxBuffer: 256 * 1024,
+      });
+      return parseAntigravityUsage(stdout);
+    })().catch(() => undefined).then(value => {
+      // Cache absence too, including missing CLI, malformed output and timeout.
+      cached = { time: now(), value };
+      return value;
+    });
+    try { return await pending; } finally { pending = null; }
+  };
+}
+
+export const antigravityUsage = createAntigravityUsage();
+
 // Expose usage windows, not Orca account/auth metadata or raw provider errors.
 // A failed Codex fallback must not discard the other providers' successful data.
-export async function collectUsage(rateLimits = {}, codexFallback = proxyUsage) {
+export async function collectUsage(rateLimits = {}, codexFallback = proxyUsage, antigravity) {
   const output = {};
-  const window = value => value && Number.isFinite(value.usedPercent) && value.usedPercent >= 0
-    ? { usedPercent: value.usedPercent, resetDescription: typeof value.resetDescription === 'string' ? value.resetDescription : '',
-      ...resetFields(value.resetsAt, typeof value.resetDescription === 'string' ? value.resetDescription : '') }
-    : null;
+  const window = value => {
+    if (!value || !Number.isFinite(value.usedPercent) || value.usedPercent < 0) return null;
+    const resetDescription = typeof value.resetDescription === 'string' && !value.resetDescription.includes('@') ? value.resetDescription : '';
+    return { usedPercent: value.usedPercent, resetDescription, ...resetFields(value.resetsAt, resetDescription) };
+  };
   // New model windows use reset epochs. Keep free-form bucket labels, metadata
   // and reset descriptions off the wire.
   const modelWindow = value => window({ usedPercent: value?.usedPercent, resetsAt: value?.resetsAt });
@@ -102,30 +160,7 @@ export async function collectUsage(rateLimits = {}, codexFallback = proxyUsage) 
     }
     if (Object.keys(groups).length) output.cursor.groups = groups;
   }
-  const antigravity = rateLimits?.antigravity;
-  const antigravityOutput = output.antigravity = {
-    provider: 'antigravity', status: antigravity?.status === 'ok' ? 'ok' : 'unavailable',
-    session: null, weekly: null, monthly: null,
-  };
-  // Antigravity uses reset epochs. Allowlist bucket names and durations and keep
-  // free-form account metadata, errors and reset descriptions off the wire.
-  if (antigravityOutput.status === 'ok') {
-    const buckets = Array.isArray(antigravity.buckets) ? antigravity.buckets : [];
-    const bucket = (group, minutes) => modelWindow(buckets.find(value =>
-      value?.group === group && value.windowMinutes === minutes));
-    const gemini = {
-      session: bucket('Gemini Models', 300) ?? modelWindow(antigravity.session),
-      weekly: bucket('Gemini Models', 10080) ?? modelWindow(antigravity.weekly),
-    };
-    const claudeGpt = {
-      session: bucket('Claude and GPT models', 300),
-      weekly: bucket('Claude and GPT models', 10080),
-    };
-    Object.assign(antigravityOutput, gemini);
-    if (claudeGpt.session || claudeGpt.weekly) {
-      antigravityOutput.groups = { gemini, claudeGpt };
-    }
-  }
+  if (antigravity) output.antigravity = antigravity;
   if (output.codex.status !== 'ok') {
     try {
       const value = await codexFallback();

@@ -603,6 +603,7 @@ export const en = {
   connUnpaired: 'Not connected · tap to pair',
   usageUnavailable: 'Usage unavailable',
   usageGemini: 'Gemini',
+  usageRemainingGroup: '{0} (% left)',
   usageClaudeGpt: 'Claude + GPT',
   usageCursorModels: 'Cursor models',
   usageOtherModels: 'Other models',
