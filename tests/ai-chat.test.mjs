@@ -98,7 +98,8 @@ test('AI Chat switches engine and model with history, persisted notes and answer
     finished.history.map(({ role, content }) => ({ role, content })));
   assert.ok(calls.at(-1).source.length <= 800);
   const switchLog = logs.find(line => line.includes(' -> '));
-  assert.equal(switchLog, `[ai] chat=${oldId} engine=["claude","opus"] -> ["cursor","auto"]`);
+  // The old plain-Claude chat moved to Claude (workspace) on load (2026-12-18); its earlier answers keep 'claude'.
+  assert.equal(switchLog, `[ai] chat=${oldId} engine=["claude-workspace","opus"] -> ["cursor","auto"]`);
 });
 
 test('AI route gate, key storage and masking, and engine capability order', async t => {
@@ -113,13 +114,16 @@ test('AI route gate, key storage and masking, and engine capability order', asyn
   assert.equal((await call('/api/ai/settings', { host: 'public.example.test' })).status, 403);
   assert.equal((await call('/api/ai/settings', { method: 'OPTIONS', token: '', host: 'public.example.test' })).status, 403);
   const caps = (await get('/api/capabilities')).data;
-  assert.deepEqual(caps.ai, ['local', 'claude', 'codex', 'cursor']);
+  // One Claude and one Codex (2026-12-18): the workspace engines, available without a working folder.
+  assert.deepEqual(caps.ai, ['local', 'claude-workspace', 'codex-workspace', 'cursor']);
+  assert.equal(caps.aiTools, true);
+  assert.equal(caps.aiPage, true);
   assert.equal(caps.modules.at(-1), 'ai');
   assert.deepEqual((await get('/api/ai/engines')).data.engines[0], { id: 'local', model: models.local, models: [models.local], available: true });
   const saved = await post('/api/ai/settings', { models, openRouterKey: testKey, geminiKey: testKey });
   assert.deepEqual(saved.data.keySources, { openrouter: 'phone', gemini: 'phone', local: null });
   assert.deepEqual(saved.data.engines.map(({ id, model, available }) => [id, model, available]),
-    ENGINE_IDS.map(id => [id, models[id], id !== 'antigravity' && !id.endsWith('-workspace')]));
+    ENGINE_IDS.map(id => [id, models[id], id !== 'antigravity']));
   assert.equal(await readFile(join(dir, 'openrouter-key'), 'utf8'), testKey);
   assert.doesNotMatch(await readFile(join(dir, 'settings.json'), 'utf8'), new RegExp(testKey));
   assert.doesNotMatch(JSON.stringify([saved, await get('/api/ai/settings'), await get('/api/capabilities'), logs]), new RegExp(testKey));
@@ -139,14 +143,17 @@ test('AI Chat listing accepts a size without changing the default or the source 
   let now = date;
   const { get, post } = await serve(t, { readerConfig: false, aiOptions: {
     dir, keyDir: dir, now: () => ++now,
-    provider: { engines: async () => [{ id: 'local', model: 'fixture', available: true }] },
-    context: async () => ({ title: 'Fixture source' }),
+    provider: { engines: async () => [{ id: 'local', model: 'fixture', available: true }], answer: async () => 'Fixture answer' },
+    context: async () => ({ title: 'Fixture source', text: 'Fixture source text' }),
   } });
   const ids = [], linked = [];
   for (let i = 0; i < 43; i++) {
     const source = i % 2 === 0 ? item : null;
     const { status, data } = await post('/api/ai/chats', { engine: 'local', item: source });
     assert.equal(status, 200);
+    // Listed only after a question (2026-12-18); one at a time keeps the creation order as the activity order.
+    await post(idPath(data.id) + '/messages', { text });
+    await until(async () => !(await get(idPath(data.id))).data.working);
     ids.unshift(data.id);
     if (source) linked.unshift(data.id);
   }
@@ -224,10 +231,12 @@ test('Codex settings flag a saved model rejection until a newer successful turn'
   const dir = tempDir(t);
   let fail = true, stamp = date;
   const bridge = await serve(t, { readerConfig: false, aiOptions: { dir, keyDir: dir, now: () => ++stamp, provider: {
-    engines: async () => [{ id: 'codex', model: 'fixture-codex', models: ['auto', 'fixture-codex'], available: true }],
+    engines: async () => [{ id: 'codex-workspace', model: 'fixture-codex', models: ['auto', 'fixture-codex'], available: true }],
     answer: async () => { if (fail) throw new AiError(cliFailure({ stderr: 'model_not_found' })); return 'OK'; },
   } } });
+  // 'codex' (an older app's plain Codex) opens Codex with Files off, so the fixture needs no working folder.
   const chat = (await bridge.post('/api/ai/chats', { engine: 'codex' })).data;
+  assert.equal(chat.engine, 'codex-workspace');
   const ask = async () => {
     await bridge.post(idPath(chat.id) + '/messages', { text });
     await until(async () => !(await bridge.get(idPath(chat.id))).data.working);
@@ -249,7 +258,7 @@ test('Codex lists cache-visible models after auto and has an auto fallback for a
   });
   const engines = createAiEngines({ commands, transport: async () => reply({ models: [] }),
     proxyOptions: { claudeSettingsFile: join(dir, 'no-proxy.json'), routeFile: null } });
-  const codex = async () => (await engines.engines({}, {})).find(row => row.id === 'codex');
+  const codex = async () => (await engines.engines({}, {})).find(row => row.id === 'codex-workspace');
   assert.deepEqual((await codex()).models, ['auto']);
   const allowed = { slug: 'fixture-codex', visibility: 'list', supported_reasoning_levels: [{ effort: 'high' }, { effort: 'low' }] };
   await writeFile(join(dir, 'models_cache.json'), JSON.stringify({ models: [allowed, allowed,
@@ -389,7 +398,8 @@ test('AI chat store keys by source, reads it for each turn, persists history, an
   assert.deepEqual(tied.history, []);
   assert.equal(tied.title, 'Whole markdown');
   assert.equal(standalone.title, '');
-  assert.deepEqual((await h.get(listPath(item))).data.items.map(row => row.id), [tied.id]);
+  // Not listed before its first question (2026-12-18).
+  assert.deepEqual((await h.get(listPath(item))).data.items.map(row => row.id), []);
   assert.equal((await h.get(listPath({ kind: 'email', account: 'work', id: item.id }))).data.total, 0);
   async function turn(id, question) {
     assert.deepEqual(await h.post(idPath(id) + '/messages', { text: question }), { status: 200, data: { sent: question } });
@@ -399,6 +409,7 @@ test('AI chat store keys by source, reads it for each turn, persists history, an
     });
   }
   await turn(tied.id, 'First question');
+  assert.deepEqual((await h.get(listPath(item))).data.items.map(row => row.id), [tied.id]);
   await turn(tied.id, 'Follow-up');
   await turn(standalone.id, 'Standalone subject');
   assert.equal(queries[0].source, doc);
@@ -526,7 +537,8 @@ test('AI Chat read marks: working, unread after a reply or a failure, read on op
     const row = items.find(item => item.id === id);
     return { working: row?.working, unread: row?.unread, total: unread };
   };
-  assert.deepEqual(await marksOf(chat.id), { working: false, unread: false, total: 0 }, 'a new chat is read');
+  // A chat with no question is not listed (2026-12-18), so it can never show as unread.
+  assert.deepEqual(await marksOf(chat.id), { working: undefined, unread: undefined, total: 0 }, 'a new chat is not listed');
   // Working: the dot, never unread.
   await h.post(path + '/messages', { text });
   assert.deepEqual(await marksOf(chat.id), { working: true, unread: false, total: 0 });
@@ -1007,7 +1019,8 @@ test('each cloud engine is stateless, uses the configured or inherited proxy and
   });
   const history = [{ role: 'user', content: 'Earlier question' }, { role: 'assistant', content: 'Earlier answer' }, { role: 'user', content: text }];
   const ask = id => engines.answer({ id, model: models[id], key: testKey, source: 'Full source', history });
-  const cloud = ENGINE_IDS.filter(id => id !== 'local' && !id.endsWith('-workspace'));
+  // The plain Claude and Codex runners are no longer listed (2026-12-18) but still run a turn with Files off.
+  const cloud = ['claude', 'codex', ...ENGINE_IDS.filter(id => id !== 'local' && !id.endsWith('-workspace'))];
   for (const id of cloud) assert.match(await ask(id), /answer/i);
   assert.deepEqual(await engines.refreshCursorModels(), ['auto', 'foo']);
   assert.equal(checked.length, 7);
@@ -1090,7 +1103,7 @@ test('Codex automatic omits the model flag, explicit presets are retained, and p
   const explicit = codexChatArgs('temp', 'result', 'fixture-model');
   assert.equal(explicit[explicit.indexOf('--model') + 1], 'fixture-model');
   const engines = createAiEngines({ commands, transport: async () => reply({ models: [] }) });
-  assert.equal((await engines.engines({}, {})).find(engine => engine.id === 'codex').model, 'auto');
+  assert.equal((await engines.engines({}, {})).find(engine => engine.id === 'codex-workspace').model, 'auto');
   assert.equal(cliFailure({ stderr: '{"code":"model_not_found","message":"sensitive text"}', stdout: '' }), 'model unavailable');
   assert.equal(cliFailure({ stderr: 'Invalid project config: schema validation failed', stdout: '' }), 'invalid engine config');
   assert.equal(cliFailure({ stderr: 'Some private output', stdout: 'Another private value' }), 'engine failed');

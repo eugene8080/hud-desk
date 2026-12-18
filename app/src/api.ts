@@ -124,10 +124,18 @@ export type AiGeminiPricing = { source: string; asOf: string; models: Record<str
 export type AiEngine = { id: AiEngineId; model: string; models: string[]; available: boolean; web?: boolean; webEnabled?: boolean;
   modelNames?: Record<string, string>;
   effort?: string; efforts?: Record<string, string[]>; groups?: { id: string; label: string; variants: Record<string, string> }[];
-  unavailableModels?: string[]; regionBlocked?: string[]; missingModel?: string; pricing?: AiGeminiPricing };
+  unavailableModels?: string[]; regionBlocked?: string[]; missingModel?: string; pricing?: AiGeminiPricing;
+  // Claude and Codex (2026-12-18): the new-chat tool switches as saved (code may be on with files off: a turn runs it
+  // off), and whether the working folder exists (a Files turn needs it).
+  tools?: AiTools; folderReady?: boolean };
+// The tool switches of Claude and Codex (2026-12-18, docs/ai-chat.md 'Tool switches'): Files (read and write in the
+// working folder; off = the old locked-down engine), Run code and skills (needs Files), Web search.
+export type AiTools = { files: boolean; code: boolean; web: boolean };
 export type AiCatalogModel = { id: string; name: string; input?: number; output?: number; efforts?: string[] };
 export type AiCatalog = { recommended: string[]; models: AiCatalogModel[] };
-export type AiItem = { kind: 'reader' | 'chat'; id: string } | { kind: 'email'; account: string; id: string };
+// kind 'page' (2026-12-18, capabilities.aiPage): Ask AI from a module list, the HUD home or a Markets company page; id
+// 'messaging' | 'email' | 'reader' | 'coding' | 'hud' | 'markets:<symbol>'. The page's text goes with the new chat.
+export type AiItem = { kind: 'reader' | 'chat'; id: string } | { kind: 'email'; account: string; id: string } | { kind: 'page'; id: string };
 // working / unread / repliedAt (2026-12-02, bridges after beta 1.0.156): a reply is being made; a turn finished (an answer or a
 // failure) after the chat was last opened on the glasses; when that turn finished (PC clock). Older bridges send none.
 // calendar (2026-12-02, docs/calendar.md): the chat's Calendar switch is on (its questions carry the user's calendar).
@@ -135,7 +143,10 @@ export type AiEngineChoice = { engine: AiEngineId; model: string; effort?: strin
 export type AiSummary = AiEngineChoice & { id: string; item: AiItem | null; title: string; updatedAt: number;
   working?: boolean; unread?: boolean; repliedAt?: number; calendar?: true; hasFiles?: boolean;
   // mail (2026-12-15, docs/ai-chat.md 'Mail and messages'): the chat's Mail and messages switch is on.
-  mail?: true };
+  mail?: true;
+  // tools (2026-12-18): Claude and Codex chats, the switches the next turn uses; toolsOwn: the chat has its own (else
+  // it follows Settings).
+  tools?: AiTools; toolsOwn?: true };
 // An event the AI proposed (bridge/calendar.mjs): checked by the bridge, added only by POST .../event after the
 // user's click (glasses) or Add (phone). start/end: wall times in timeZone ('2026-12-03T15:00'), or the first and
 // last day ('2026-12-10', inclusive) when allDay; startAt/endAt: the same as instants (ms) for display in the
@@ -184,6 +195,8 @@ export type AiSettings = { engines: AiEngine[]; keySources: Record<'openrouter' 
 export type AiSettingsUpdate = { models?: Partial<Record<AiEngineId, string>>; efforts?: Partial<Record<AiEngineId, string | null>>;
   webSearch?: Partial<Record<AiEngineId, boolean>>;
   claudeWorkspace?: { folder?: string | null; connectors?: boolean; code?: boolean }; mailNewChats?: boolean;
+  // tools (2026-12-18): Files and Run code new-chat defaults of Claude and Codex (web stays in webSearch).
+  tools?: Partial<Record<'claude-workspace' | 'codex-workspace', Partial<Pick<AiTools, 'files' | 'code'>>>>;
   openRouterKey?: string | null; geminiKey?: string | null; ollamaKey?: string | null };
 export const isAiHandle = (handle: string) => handle.startsWith('ai:');
 const aiPath = (id: string) => '/api/ai/chats/' + encodeURIComponent(id);
@@ -458,7 +471,7 @@ export const api = {
   // A page the glasses rejected: one line of sizes, no text (bridge logs '[app] page rejected ...'). Older bridges answer 404.
   diagPage: (line: string) => call<{ ok: boolean }>('POST', '/api/diag/page', { line }, 5000),
   // search: the modules this bridge searches (capabilities.search); an older bridge omits it.
-  capabilities: () => call<{ voice: boolean; wakeWord?: boolean; wakeFollowUp?: boolean; wakeWait?: boolean; wakeIntent?: boolean; wakeJev?: boolean; hudAgenda?: boolean; hudCodingMessages?: boolean; hudChanges?: boolean; bridgeVersion?: string; modules?: string[]; search?: string[]; ai?: AiEngineId[]; aiCalendar?: boolean; aiChatEngine?: boolean; chatFeatures?: ChatFeatures; chatTranslateTargets?: string[]; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: ReaderPdfSetting[]; readerCloudProxy?: ReaderCloudProxy; readerExport?: boolean; readerLibrary?: boolean; readerNews?: number; chatShare?: boolean; chatSort?: string[]; codingSort?: string[]; codingBoard?: boolean; slashCommands?: string[]; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }>; widget?: boolean; localCloudAi?: boolean; markets?: { providers: MarketsProviderInfo[] } }>('GET', '/api/capabilities'),
+  capabilities: () => call<{ voice: boolean; wakeWord?: boolean; wakeFollowUp?: boolean; wakeWait?: boolean; wakeIntent?: boolean; wakeJev?: boolean; hudAgenda?: boolean; hudCodingMessages?: boolean; hudChanges?: boolean; bridgeVersion?: string; modules?: string[]; search?: string[]; ai?: AiEngineId[]; aiCalendar?: boolean; aiChatEngine?: boolean; aiPage?: boolean; aiTools?: boolean; chatFeatures?: ChatFeatures; chatTranslateTargets?: string[]; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: ReaderPdfSetting[]; readerCloudProxy?: ReaderCloudProxy; readerExport?: boolean; readerLibrary?: boolean; readerNews?: number; chatShare?: boolean; chatSort?: string[]; codingSort?: string[]; codingBoard?: boolean; slashCommands?: string[]; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }>; widget?: boolean; localCloudAi?: boolean; markets?: { providers: MarketsProviderInfo[] } }>('GET', '/api/capabilities'),
   // Markets (2026-12-10; capabilities.markets, bridge/markets.mjs, docs/markets.md): the bridge's MarketsSource. A failure's
   // message is the bridge's code ('terminal-offline', 'bad symbol', ...): app/src/markets.ts marketsErrorText names it.
   analysisShare: {
@@ -527,8 +540,13 @@ export const api = {
     chats: (page = 0, item?: AiItem, size?: number) => call<{ items: AiSummary[]; total: number; hasMore: boolean; size?: number; unread?: number }>('GET',
       '/api/ai/chats?' + new URLSearchParams({ page: String(page), ...(item && { item: JSON.stringify(item) }),
         ...(size === undefined ? {} : { size: String(size) }) })),
-    create: (engine: AiEngineId, item: AiItem | null, title?: string, model?: string, effort?: string | null) =>
-      call<AiDetail>('POST', '/api/ai/chats', { engine, item, title, model, effort, ...(item && { calendar: false }) }),
+    // source: the page text of a 'page' item (2026-12-18). tools: the chat's own switches from the start.
+    create: (engine: AiEngineId, item: AiItem | null, title?: string, model?: string, effort?: string | null, source?: string,
+      tools?: Partial<AiTools>) =>
+      call<AiDetail>('POST', '/api/ai/chats', { engine, item, title, model, effort, ...(item && { calendar: false }),
+        ...(item?.kind === 'page' && source !== undefined && { source }), ...(tools && { tools }) }),
+    // The chat's own tool switches (2026-12-18, capabilities.aiTools): Claude and Codex chats.
+    chatTools: (id: string, tools: Partial<AiTools>) => call<AiDetail>('POST', aiPath(id) + '/tools', tools),
     chatEngine: (id: string, { engine, model, effort }: AiEngineChoice) => call<AiDetail>('POST', aiPath(id) + '/engine', { engine, model, effort }),
     detail: (id: string) => call<AiDetail>('GET', aiPath(id)),
     delete: (id: string) => call<{ ok: true }>('POST', aiPath(id) + '/delete', {}, 0, true),

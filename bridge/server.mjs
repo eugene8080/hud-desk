@@ -701,7 +701,10 @@ export function createBridge({
       // /api/markets/* routes. Absent when no provider is usable on this PC (no Python with blpapi) or markets.enabled
       // is false; bridges before it omit it, and the app offers no Markets module.
       ...(marketsInfo && { markets: marketsInfo }),
-      ...(ai && { ai: aiEngines, aiChatEngine: true }),
+      ...(ai && { ai: aiEngines, aiChatEngine: true,
+      // aiPage and aiTools (2026-12-18): Ask AI from a page (item kind 'page' with its text) and the Claude/Codex tool
+      // switches (POST /api/ai/chats/<id>/tools, settings.tools).
+      aiPage: true, aiTools: true }),
       // aiCalendar (2026-12-02): GET/POST /api/ai/calendar, a chat's Calendar switch and the event review routes.
       // Bridges before it omit the field, and the app offers no Calendars section or Calendar switch.
       ...(ai?.calendar && { aiCalendar: true }),

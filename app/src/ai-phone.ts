@@ -1,4 +1,4 @@
-import type { AiCatalog, AiDetail, AiEngine, AiEngineChoice, AiItem, AiQuota, AiSettings, AiSummary, api } from './api';
+import type { AiCatalog, AiDetail, AiEngine, AiEngineChoice, AiItem, AiQuota, AiSettings, AiSummary, AiTools, api } from './api';
 import { createIndexedDbBackend, type OfflineBackend } from './offline-store';
 import { maskApiKey } from './phone-key-field';
 import { intentFailureFromError, intentMessages, intentSchema, parseIntentJson, VOICE_INTENT_JEV_MODEL, type IntentRequest } from './voice-intent';
@@ -765,7 +765,10 @@ export class PhoneAi {
 
   async list(item?: AiItem) {
     await this.pendingWrites;
-    return (await this.rows()).filter(row => !item || row.item?.kind === item.kind && row.item.id === item.id &&
+    // A chat with no question and nothing running is left out (2026-12-18: empty 'New chat' rows); it stays stored.
+    const listed = (row: { id: string; history: { role: string }[]; error?: string }) =>
+      this.running.has(row.id) || row.history.some(message => message.role === 'user') || !!row.error;
+    return (await this.rows()).filter(listed).filter(row => !item || row.item?.kind === item.kind && row.item.id === item.id &&
       (item.kind !== 'email' || (row.item?.kind === 'email' && item.account === row.item.account)))
       .map(row => summary(row, this.running.has(row.id))).sort((a, b) => b.updatedAt - a.updatedAt);
   }
@@ -1020,8 +1023,11 @@ export function deskAi(bridge: typeof api.ai, phone: PhoneAi, connection: () => 
       return { items: combined.slice(page * stride, end), total, hasMore: end < total, size: stride,
         unread: (first?.unread ?? 0) + rows.filter(row => row.unread && !row.working).length };
     },
-    async create(engine: AiEngineChoice['engine'], item: AiItem | null, title?: string, model?: string, effort?: string | null, source?: string) {
-      if (engine !== PHONE_AI) return bridge.create(engine, item, title, model, effort);
+    // source: the phone's copy of the item's text, and (2026-12-18) the page text of an Ask AI page item, which the
+    // bridge keeps too. tools: a Claude or Codex chat's own switches (bridge only).
+    async create(engine: AiEngineChoice['engine'], item: AiItem | null, title?: string, model?: string, effort?: string | null, source?: string,
+      tools?: Partial<AiTools>) {
+      if (engine !== PHONE_AI) return bridge.create(engine, item, title, model, effort, item?.kind === 'page' ? source : undefined, tools);
       if (!local()) throw new PhoneAiError('engine unavailable');
       const cal = !item ? await calendarStatus() : { available: false, newChats: false };
       const created = await phone.create({ engine, model: model ?? phone.engine().model, effort }, item, title, source, cal.newChats);
@@ -1056,6 +1062,11 @@ export function deskAi(bridge: typeof api.ai, phone: PhoneAi, connection: () => 
       const rows = local() ? await phone.list().catch(() => []) : [];
       return { ...result, listUnread: ('listUnread' in result ? Number(result.listUnread) || 0 : reachable() ?
         (await bridge.chats(0).catch(() => null))?.unread ?? 0 : 0) + rows.filter(row => row.unread && !row.working).length };
+    },
+    // Claude and Codex tool switches (2026-12-18): bridge chats only.
+    chatTools: (id: string, tools: Partial<AiTools>) => {
+      if (local() && isPhoneAi(id)) throw new PhoneAiError('tools unavailable');
+      return bridge.chatTools(id, tools);
     },
     chatEngine: (id: string, choice: AiEngineChoice) => {
       if (local() && isPhoneAi(id)) return phone.switchModel(id, choice);

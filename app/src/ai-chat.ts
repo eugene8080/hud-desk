@@ -7,26 +7,36 @@ import { eventRefusedLine, eventTranscriptLine } from './ai-calendar';
 // Key order is the order of the engine rows in the glasses picker and the phone's chat engine sheet
 // (aiEngineRows). Same order as bridge/ai-engines.mjs ENGINE_NAMES: Google's two engines last, together
 // (Eugene, 2026-12-06). tests/ai-engine-order.test.mjs keeps the two in step.
-const names = { local: 'Ollama', claude: 'Claude', 'claude-workspace': 'Claude (workspace)', codex: 'Codex',
-  'codex-workspace': 'Codex (workspace)', cursor: 'Cursor', openrouter: 'OpenRouter',
+// One Claude and one Codex (Eugene, 2026-12-18: "keep the (workspace) ones and remove the ones without workspace and
+// have toggles to turn off the tools"): the workspace engines are named Claude and Codex. The plain ids 'claude' and
+// 'codex' stay in the type and in this table for old chats' answers and an old saved default, also labelled Claude and
+// Codex; the pickers leave them out whenever the bridge offers the workspace engine (aiEngineRows).
+const names = { local: 'Ollama', claude: 'Claude', 'claude-workspace': 'Claude', codex: 'Codex',
+  'codex-workspace': 'Codex', cursor: 'Cursor', openrouter: 'OpenRouter',
   'openrouter-phone': 'OpenRouter', antigravity: 'Antigravity', gemini: 'Gemini' };
 const ENGINE_ORDER = Object.keys(names) as AiEngineId[];
+// The workspace engine that replaced each plain one (same table as bridge/ai-workspace.mjs LEGACY_ENGINE).
+export const AI_LEGACY_ENGINE: Partial<Record<AiEngineId, AiEngineId>> = { claude: 'claude-workspace', codex: 'codex-workspace' };
 export const AI_DEFAULT_ENGINE_KEY = 'ai-default-engine';
-export const aiEngineName = (id: AiEngineId) => id === 'openrouter-phone' ? t('aiPhoneEngine')
-  : id === 'claude-workspace' ? t('aiWorkspaceEngine') : id === 'codex-workspace' ? t('aiCodexWorkspaceEngine') : names[id];
-export const aiShortEngineName = (id: AiEngineId) => id === 'openrouter-phone' ? t('aiPhoneTag')
-  : id === 'claude-workspace' ? t('aiWorkspaceShort') : id === 'codex-workspace' ? t('aiCodexWorkspaceShort') : names[id];
+export const aiEngineName = (id: AiEngineId) => id === 'openrouter-phone' ? t('aiPhoneEngine') : names[id];
+export const aiShortEngineName = (id: AiEngineId) => id === 'openrouter-phone' ? t('aiPhoneTag') : names[id];
 export const isAiEngineId = (value: string): value is AiEngineId => own(names, value);
 export const parseAiDefaultEngine = (value: string | null | undefined): AiEngineId | null =>
   value && isAiEngineId(value) ? value : null;
 export const aiEngineIdsInOrder = (ids: readonly AiEngineId[]): AiEngineId[] =>
   [...new Set(ids)].filter(id => own(names, id)).sort((a, b) => ENGINE_ORDER.indexOf(a) - ENGINE_ORDER.indexOf(b));
-export type AiDefaultResolution = { saved: AiEngineId | null; engine: AiEngine | null; fallback: boolean };
+// legacy: the saved default is an old plain id ('claude', 'codex') that now resolves to its workspace engine. A new
+// chat then names the old id to the bridge, which opens the workspace engine with Files and Run code off and web
+// search as the plain engine had it (bridge/ai-chat.mjs chatEngine), so the saved default never widens. Picking a
+// default again saves the workspace id and its Settings switches apply.
+export type AiDefaultResolution = { saved: AiEngineId | null; engine: AiEngine | null; fallback: boolean; legacy?: AiEngineId };
 export function resolveAiDefault(engines: AiEngine[], saved: AiEngineId | null): AiDefaultResolution {
   const rows = aiEngineRows(engines);
   if (!rows.length) return { saved, engine: null, fallback: false };
   const exact = saved ? rows.find(row => row.id === saved) : undefined;
   if (exact) return { saved, engine: exact, fallback: false };
+  const moved = saved && AI_LEGACY_ENGINE[saved] ? rows.find(row => row.id === AI_LEGACY_ENGINE[saved]) : undefined;
+  if (moved) return { saved, engine: moved, fallback: false, legacy: saved! };
   return { saved, engine: rows[0], fallback: saved !== null };
 }
 export const aiSelectModelsColumns = (engine: AiEngineId | null, choice?: Pick<AiEngineChoice, 'model' | 'modelLabel' | 'effort'> | null): SessionColumns => ({
@@ -88,7 +98,10 @@ export const aiEfforts = (engine: AiEngine, model: string) => {
 export const aiModels = (engine: AiEngine, models = [engine.model, ...engine.models]) =>
   [...new Set(models.filter(Boolean).map(model => aiModelId(engine, model)))];
 export function aiEngineRows(engines: AiEngine[]) {
-  const available = engines.filter(engine => engine.available);
+  // A plain Claude or Codex row is dropped when the bridge also sends its workspace engine (every bridge since
+  // 2026-12-18 sends only the workspace one; an older bridge sends both).
+  const ids = new Set(engines.map(engine => engine.id));
+  const available = engines.filter(engine => engine.available && !(AI_LEGACY_ENGINE[engine.id] && ids.has(AI_LEGACY_ENGINE[engine.id]!)));
   const order = Object.keys(names);
   return available.sort((a, b) => order.indexOf(a.id) - order.indexOf(b.id)).map(engine => ({
     ...engine,
@@ -122,6 +135,8 @@ const errors = new Map<string, Key>([
   ['calendar refused', 'aiCalendarRefused'],
   // Mail and messages (2026-12-15): switched on where the bridge has no mail or Beeper, or in a phone-only chat.
   ['mail unavailable', 'aiMailUnavailable'],
+  // Tool switches on a chat that has none (an Ollama or phone chat; 2026-12-18).
+  ['tools unavailable', 'aiToolsUnavailable'],
 ]);
 // Bracketed mail label helper (retained for compatibility; transcript messages no longer carry it).
 export const mailMark = () => `[${t('aiMailMark')}]`;

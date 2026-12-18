@@ -59,11 +59,11 @@ the reason (it is empty today).
 The guard still runs the entry and then asserts that the violation still happens. When the cause is fixed the test fails
 with "known failure no longer happens; delete it", so the list cannot rot. Never add an entry to skip a check.
 
-Open entries (2026-12-18):
-
-- `ai-new-chat` (check `side-effects`): tapping New chat in AI Chat calls `api.ai.create` at once, so Back leaves an empty
-  chat record. Owner: the ask-ai worker (the Ask AI / AI Chat rework). Delete the entry when the chat is created on the
-  first send.
+Open entries: none. `ai-new-chat` was removed on 2026-12-18 (ask-ai worker): a new AI chat is a draft until its first
+question (`app/src/ai-draft.ts`), so New chat opened and left creates nothing. The same worker added the flows
+`ask-ai-messaging-menu`, `ask-ai-email-ctrl-i`, `ask-ai-chat-page` and `ask-ai-markets-company`. Jarvis's "ask AI
+<words>" cancel window is covered by the `Jarvis ask AI with words` test in `tests/ui.test.mjs` (no create after Cancel
+or a double tap), not by a guard flow: the guard context has no wake-word helper.
 
 ## Rules the guards enforce, and where the code applies them
 

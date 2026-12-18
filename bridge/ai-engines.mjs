@@ -27,10 +27,16 @@ import { claudeWorkspaceArgs, codexHome, codexWindowsSandbox, codexWorkspaceArgs
 // bridge validates ids with includes(), engines() probes all of them in parallel, and capabilities.ai is used
 // only for whether AI Chat is offered. app/src/ai-chat.ts `names` repeats this order for the glasses and phone
 // pickers; keep the two in step (tests/ai-engine-order.test.mjs).
-export const ENGINE_NAMES = { local: 'Ollama', claude: 'Claude', [WORKSPACE_ENGINE]: 'Claude (workspace)', codex: 'Codex',
-  [CODEX_WORKSPACE_ENGINE]: 'Codex (workspace)', cursor: 'Cursor', openrouter: 'OpenRouter',
+// 2026-12-18 (Eugene: "keep the (workspace) ones and remove the ones without workspace"): one Claude and one Codex,
+// the workspace engines under the plain names. The plain ids 'claude' and 'codex' stay as RUNNERS (a turn with Files
+// off, Pictures) and as aliases an old chat or app may send (bridge/ai-workspace.mjs LEGACY_ENGINE); they are not
+// listed, so engines() never probes or offers them.
+export const ENGINE_NAMES = { local: 'Ollama', [WORKSPACE_ENGINE]: 'Claude',
+  [CODEX_WORKSPACE_ENGINE]: 'Codex', cursor: 'Cursor', openrouter: 'OpenRouter',
   antigravity: 'Antigravity', gemini: 'Gemini' };
 export const ENGINE_IDS = Object.keys(ENGINE_NAMES);
+// Process names for every runner, the plain ones included (log lines and failure messages).
+const RUNNER_NAMES = { ...ENGINE_NAMES, claude: 'Claude', codex: 'Codex' };
 // Engines whose catalog lists every usable model (Claude takes any alias, Gemini's list is a cache).
 export const CATALOG_ENGINES = new Set(['local', 'codex', CODEX_WORKSPACE_ENGINE, 'cursor', 'openrouter']);
 // Codex and Codex (workspace) share the CLI, its model cache and its effort levels.
@@ -663,9 +669,12 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
         if (id === 'gemini') ready = geminiTextId(model) && !!keys[id];
         else if (id === 'openrouter') ready = !!model && !!keys[id];
         else ready = !!command(id);
-        // Both workspace engines use the one working folder from Settings (claudeWorkspace.folder).
-        if (ready && WORKSPACE_ENGINES.has(id)) ready = !!await workingFolder(workspaceSettings(settings.claudeWorkspace, workspaceEnv).folder);
       }
+      // Both workspace engines use the one working folder from Settings (claudeWorkspace.folder). Since 2026-12-18 a
+      // missing folder no longer hides Claude or Codex: a chat with Files off needs none, and a Files turn without the
+      // folder fails with 'workspace folder unavailable'. folderReady lets the phone say so beside the engine.
+      const folderReady = WORKSPACE_ENGINES.has(id)
+        ? !!await workingFolder(workspaceSettings(settings.claudeWorkspace, workspaceEnv).folder) : undefined;
       const web = id === 'local' && ready && !!keys.local && !route.invalid && localToolModels.has(model);
       const efforts = Object.fromEntries([...new Set([model, ...catalog])].flatMap(modelId => {
         if (!modelId) return [];
@@ -678,6 +687,7 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
         return options?.length ? [[modelId, options]] : [];
       }));
       return { id, model, models: catalog, available: ready, ...(missingModel && { missingModel }), ...(web && { web: true }),
+        ...(folderReady !== undefined && { folderReady }),
         ...(Object.keys(efforts).length && { efforts }), ...(id === 'cursor' && cursorGroups.length && { groups: cursorGroups }),
         ...(id === 'gemini' && { pricing: geminiPricing(cachedGeminiModels(keys[id])) }) };
     }));
@@ -724,7 +734,7 @@ export function createAiEngines({ readerConfig, localAgents, queue, commands,
           ...(id === 'codex' && model === 'auto' && { onStderr: chunk => {
             if (stderr.length < 8192) stderr = (stderr + chunk.toString('utf8')).slice(0, 8192);
           } }),
-          keepStdout: !output, name: ENGINE_NAMES[id], env, failureCode: id === 'cursor' ? diagnostics => {
+          keepStdout: !output, name: RUNNER_NAMES[id], env, failureCode: id === 'cursor' ? diagnostics => {
             const line = cursorStderrDiagnostic(diagnostics.firstStderr);
             if (line) log(`[ai] cursor failed: ${line}`);
             return cliFailure(diagnostics);
