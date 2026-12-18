@@ -21,7 +21,7 @@ export const COLOUR_THEMES = [
   ['night-owl', 'Night Owl'],
   ['blade-runner-tyrell', 'Noir Gold'],
   ['cyberpunk-netrunner', 'Neon Magenta'],
-  ['vscode-dark-modern', 'Editor Dark'],
+  ['vscode-dark-modern', 'Code Dark Modern'],
 ] as const;
 export type ColourTheme = typeof COLOUR_THEMES[number][0];
 /** The first-run theme: tokens.mjs DEFAULT_THEME (tests/design-tokens.test.mjs keeps the two equal). */

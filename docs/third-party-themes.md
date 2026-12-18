@@ -12,6 +12,20 @@ HUD Desk's Tokyo Night, Nord and Night Owl palettes are adaptations of the origi
   `Copyright (c) 2018 Sarah Drasner`.
   [Original project](https://github.com/sdras/night-owl-vscode-theme) · [Upstream licence](https://github.com/sdras/night-owl-vscode-theme/blob/master/LICENSE)
 
+## Design playground
+
+- **Dracula**, by Zeno Rocha and the Dracula Theme project, MIT.
+  `Copyright (c) 2016 Dracula Theme`.
+  [Original project](https://github.com/dracula/visual-studio-code) · [Upstream licence](https://github.com/dracula/visual-studio-code/blob/main/LICENSE)
+- **One Dark**, by GitHub's Atom team, MIT.
+  `Copyright (c) 2016 GitHub Inc.`.
+  [Original project](https://github.com/atom/one-dark-syntax) · [Upstream licence](https://github.com/atom/one-dark-syntax/blob/master/LICENSE.md)
+- **Solarized Dark**, by Ethan Schoonover, MIT.
+  `Copyright (c) 2011 Ethan Schoonover`.
+  [Original project](https://github.com/altercation/solarized) · [Upstream licence](https://github.com/altercation/solarized/blob/master/LICENSE)
+- **Monokai**, by Wimer Hazenberg. Licence unverified for the original 2006 TextMate theme.
+  [Author's account of the original theme](https://monokai.pro/history)
+
 ## MIT License
 
 Permission is hereby granted, free of charge, to any person obtaining a copy

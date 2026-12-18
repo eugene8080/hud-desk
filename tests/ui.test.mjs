@@ -11236,8 +11236,8 @@ test('small text draws the whole screen, status row included, as four tiles and 
     'HELVETICA_17', 'SONY_16', 'GALMURI_14']);
   // Compare fonts adds 'mono' to every monospace font (Eugene, 2026-11-29); the menu row does not
   // (it would pass the ~210 px the glasses show).
-  assert.deepEqual([...fineExports.FONTS_BY_SIZE.map(f => fineExports.fineLabel(f))], ['Galmuri14', 'Sony 8x16 mono', 'Helvetica 17', 'MS Sans Serif 20',
-    'Cronyx 17', 'Roboto 8x19 mono', 'Ark Pixel 16', 'Galmuri11', 'Helvetica 14', 'Blex 8x19 mono',
+  assert.deepEqual([...fineExports.FONTS_BY_SIZE.map(f => fineExports.fineLabel(f))], ['Galmuri14', 'Pony 8x16 mono', 'Helv 17', 'Sans Serif 20',
+    'Cronyx 17', 'Roboto 8x19 mono', 'Ark Pixel 16', 'Galmuri11', 'Helv 14', 'Blex 8x19 mono',
     'UW ttyp0 8x15 mono', 'Misc Fixed 7x14 mono', 'Departure 7x14 mono', 'Misc Fixed 6x13 mono', 'Terminus 6x12 mono', 'GohuFont 6x11 mono', 'Scientifica 5x11 mono']);
   assert.deepEqual([...fineExports.FONTS_BY_SIZE.filter(f => fineExports.isMonospace(f))], ['sony16', 'roboto14', 'blex14',
     'ttyp15', 'fixed14', 'departure', 'fixed', 'terminus', 'gohu', 'scientifica']);
@@ -11443,7 +11443,7 @@ test('saved removed reader modes and the saved comparison font fall back to Term
 });
 
 test('a saved removed font opens in the kept font nearest its capitals (UW ttyp0 9x17; the 1.0.104 trial fonts not kept)', async () => {
-  for (const [saved, label] of [['ttyp17', 'Helvetica 17'], ['pixellari', 'Helvetica 17'], ['utopia17', 'Helvetica 17'],
+  for (const [saved, label] of [['ttyp17', 'Helv 17'], ['pixellari', 'Helv 17'], ['utopia17', 'Helv 17'],
     ['lubright17', 'Galmuri14'], ['cronyx20', 'Galmuri14']]) {
     const h = await moduleHarness({ storage: { 'reader-text': saved, 'reader-font': saved } });
     await h.pick(2);
@@ -12827,7 +12827,7 @@ test('list font: its own saved setting, a Font row beside Extra dimming, Compare
   assert.deepEqual(menuRows(again).at(-3), [1004, 'Font: Native ~10x27']);
   // A saved font the app no longer offers opens in its replacement, as the reader's does.
   const removed = await listHarness('pixellari');
-  assert.deepEqual(menuRows(removed).at(-3), [1004, 'Font: Helvetica 17']);
+  assert.deepEqual(menuRows(removed).at(-3), [1004, 'Font: Helv 17']);
 });
 
 // The phone's Settings card (Glasses reader) has both fonts (coordinator, 2026-11-30: "make sure that
@@ -12858,6 +12858,22 @@ test('phone Menu font: saves the menu font, redraws the glasses list, leaves the
   // Back to Native from the phone: the aligned native list again.
   await phone.setMenuFont('native'); await h.flush();
   assert.equal(h.pages.at(-1).containerTotalNum, 6);
+});
+
+test('saved reader and menu font IDs load with their renamed labels', async () => {
+  for (const [id, label, menuLabel] of [
+    ['helv14', 'Helv 14', 'Helv 14'],
+    ['helv17', 'Helv 17', 'Helv 17'],
+    ['mssans20', 'Sans Serif 20', 'Sans Serif 20'],
+    ['sony16', 'Pony 8x16 mono', 'Pony 8x16'],
+  ]) {
+    const h = await moduleHarness({ storage: { 'reader-text': id, 'reader-font': id, 'list-text': id } });
+    const reader = h.phone().reader();
+    assert.deepEqual([reader.font, reader.menuFont], [id, id]);
+    assert.equal(reader.fonts.find(font => font.id === id)?.label, label);
+    await h.pick(2);
+    assert.equal(h.pages.at(-1).menuObject.menuItems[0].itemName, `Font: ${menuLabel}`);
+  }
 });
 
 // '(Fastest)' is the phone Menu font picker's word only (Eugene, 2026-12-02; phone.ts renderReader adds

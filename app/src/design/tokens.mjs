@@ -140,7 +140,7 @@ export const PALETTES = {
     light: { ground: '#f4f4f2', surface: '#ffffff', surface2: '#ebebe9', rule: '#e0e0de', ruleStrong: '#85857f', text: '#141414', muted: '#5a5a58', accent: '#c9004f', accentInk: '#ffffff', positive: '#13a4b0', positiveText: '#06737b', negative: '#f8642d', negativeText: '#be3f02', neutral: '#9a9a98', warn: '#b18e0e', warnText: '#806607', series1: '#ff2a6d', series2: '#13a4b0', series3: '#b18e0e', series4: '#a06cff', series5: '#769aa1', series6: '#9a86c2' },
   },
   'vscode-dark-modern': {
-    name: 'Editor Dark', app: true,
+    name: 'Code Dark Modern', app: true,
     dark: { ground: '#1f1f1f', surface: '#2b2b2b', surface2: '#373737', rule: '#3e3e3e', ruleStrong: '#767676', text: '#cccccc', muted: '#a0a0a0', accent: '#4daafc', accentInk: '#000000', positive: '#089d5d', positiveText: '#49b659', negative: '#f85149', negativeText: '#fe8276', neutral: '#9d9d9d', warn: '#cca700', warnText: '#cca700', series1: '#4daafc', series2: '#ce9178', series3: '#4ec9b0', series4: '#c586c0', series5: '#dcdcaa', series6: '#9d9d9d' },
     light: { ground: '#f4f4f2', surface: '#ffffff', surface2: '#ebebe9', rule: '#e0e0de', ruleStrong: '#85857f', text: '#141414', muted: '#5a5a58', accent: '#096cb2', accentInk: '#ffffff', positive: '#089d5d', positiveText: '#067927', negative: '#f85149', negativeText: '#cc2123', neutral: '#9a9a98', warn: '#ae8f11', warnText: '#7e6709', series1: '#3897e7', series2: '#c1856c', series3: '#1ba68e', series4: '#be80ba', series5: '#979667', series6: '#949494' },
   },

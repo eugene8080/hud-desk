@@ -31,7 +31,7 @@ export const APP_THEME_PICKS = [
   ['night-owl', 'Night Owl'],
   ['blade-runner-tyrell', 'Noir Gold'],
   ['cyberpunk-netrunner', 'Neon Magenta'],
-  ['vscode-dark-modern', 'Editor Dark'],
+  ['vscode-dark-modern', 'Code Dark Modern'],
 ];
 
 // Same values as scripts/design-check.mjs LIMITS (kept here so this script does not import the token module it writes).

@@ -572,11 +572,11 @@ token existed is completed with the shipped value (`normalizeSystem`).
 Colour themes (the Colour menu's first control, `scripts/playground/colour-themes.mjs`; Eugene, 2026-12-18: "a color
 themes drop down just for the colors section"): a theme replaces the 22 colours in dark and light and leaves type,
 buttons, cards, spacing and charts as they are; editing one colour shows "Custom (edited)". 32 themes: the four
-design-system palettes; from his claude-usage-widget repo the watch-face themes (Claude, IV-22 VFD teal, GitHub Dark,
-One Dark, Dracula, Monokai, Nord, Tokyo Night, Solarized, Synthwave, Night Owl) and the widget themes (Neon halo,
-Cyberpunk, Tron grid, Midnight blueprint, Arctic glass, Ember, Amber terminal); and Blade Runner 2049 (sodium haze),
-Blade Runner (spinner lights), Noir Gold, Cyberpunk 2077 (Night City), Neon Magenta, VS Code Dark+, Editor Dark,
-VS Code High Contrast, Terminal Amber and Terminal Navy. Each is written
+design-system palettes; from his claude-usage-widget repo the watch-face themes (Coral Watch, IV-22 VFD teal, Repo Dark,
+One Dark, Dracula, Monokai, Nord, Tokyo Night, Solarized Dark, Synthwave, Night Owl) and the widget themes (Neon halo,
+Neon Widget, Grid Line, Midnight blueprint, Arctic glass, Ember, Amber terminal); and Sodium Haze,
+Sodium Neon, Noir Gold, Neon City, Neon Magenta, Code Dark+, Code Dark Modern,
+Code High Contrast, Terminal Amber and Terminal Navy. Each is written
 as ground, text, labels, accent, the three states and six series colours; the rest is derived, and any colour under the
 readability limits (text 4.5:1, marks 3:1) is moved in lightness, hue kept, until it passes. The colour-blind band and
 gain/loss measures are reported in the status line when a theme is picked, not forced: only the four palettes are tuned
@@ -716,12 +716,12 @@ Noir Gold            dark   15.9       11.5        8.7 (5/6)
 Noir Gold            light   7.3->8.7   8.0        4.6 (3/4) LOW
 Neon Magenta         dark   21.4       21.4       18.3 (1/2)
 Neon Magenta         light  17.3       14.1        5.3 (5/6) LOW
-Editor Dark          dark    6.2->8.8   4.4->6.2   7.3 (3/4)
-Editor Dark          light   6.2->8.8   6.6        1.9 (5/6) LOW, also 2/3 3/4 4/5
+Code Dark Modern     dark    6.2->8.8   4.4->6.2   7.3 (3/4)
+Code Dark Modern     light   6.2->8.8   6.6        1.9 (5/6) LOW, also 2/3 3/4 4/5
 ```
 
 Every gain / loss pair now meets its limit. The LOW series pairs are the editors' own colours (stacked segments, which
 also carry legend values and a Numbers table), mostly in light mode where the derivation darkens pale colours toward one
-another; they are reported, not changed. Editor Dark light is the weakest (its yellow and grey series meet at
+another; they are reported, not changed. Code Dark Modern light is the weakest (its yellow and grey series meet at
 1.9). A visible effect of the tuning: Nord dark's loss text is a pale rose (`#fdc1c4`) to stay apart from its gain green.
 `node scripts/design-themes.mjs --report` prints this table.

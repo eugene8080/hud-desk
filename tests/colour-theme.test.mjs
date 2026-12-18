@@ -21,7 +21,7 @@ const expectedThemes = [
   ['night-owl', 'Night Owl'],
   ['blade-runner-tyrell', 'Noir Gold'],
   ['cyberpunk-netrunner', 'Neon Magenta'],
-  ['vscode-dark-modern', 'Editor Dark'],
+  ['vscode-dark-modern', 'Code Dark Modern'],
 ];
 
 function page(optionCount = 0) {
@@ -77,7 +77,7 @@ test('every stored theme id still selects its palette and shows the expected nam
   }
 });
 
-test('the built phone picker shows the new labels and keeps the saved ids as option values', async () => {
+test('the built app uses the new colour theme and font picker labels', async () => {
   const { build } = await import('../app/node_modules/vite/dist/node/index.js');
   const bundle = await build({
     root: fileURLToPath(new URL('../app/', import.meta.url)),
@@ -90,6 +90,9 @@ test('the built phone picker shows the new labels and keeps the saved ids as opt
   const options = [...document.querySelectorAll('#colour-theme option')];
   assert.deepEqual(options.map(option => [option.value, option.textContent]), expectedThemes);
   assert.doesNotMatch(options.map(option => option.textContent).join('\n'), /Bloomberg (?:Amber|Navy)|Tyrell|Netrunner|VS Code/i);
+  const scripts = bundle.output.filter(asset => asset.type === 'chunk').map(chunk => chunk.code).join('\n');
+  for (const label of ['Helv 14', 'Helv 17', 'Sans Serif 20', 'Pony']) assert.ok(scripts.includes(label), label);
+  assert.deepEqual(scripts.match(/\b(?:Helvetica|MS Sans Serif|Sony)\b|VS Code (?:Dark|High Contrast)/gi) ?? [], []);
 });
 
 test('a host without storage or the row still applies the theme', async () => {
