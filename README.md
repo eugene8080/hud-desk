@@ -8,7 +8,7 @@ This is Eugene's Windows/Android fork of [2ero20ne's Orca Glass](https://github.
 
 ## Availability
 
-As of 2026-12-15 the Even Hub **public build is 1.0.300** ( install it from [Even Hub](https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass)) and the **beta is 1.0.445**. Each public version is also on [GitHub Releases](https://github.com/eugene8080/hud-desk/releases) with its notes and the exact package Even Hub serves.
+As of 2026-12-15 the Even Hub **public build is 1.0.300** ( install it from [Even Hub](https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass)) and the **beta is 1.0.446**. Each public version is also on [GitHub Releases](https://github.com/eugene8080/hud-desk/releases) with its notes and the exact package Even Hub serves.
 
 **Newer builds:** betas come out often and go to Even Hub's Testing group. To join, email quietsignal.apps@gmail.com with the email address of your Even Realities account; the beta then appears in the Even app under Me > Beta tester. Even Hub's "Upload a build" adds versions to an app in your own developer account, so to run your own copy, build it from source under your own package ID.
 
@@ -19,6 +19,10 @@ See the [HUD Desk website](https://huddesk.ai/), [current work](TODOS.md), [beta
 ## What's new
 
 <!-- changelog:start -->
+### 1.0.446 (2026-12-19)
+
+- The HUD Desk website is now huddesk.ai. Links in the app (help, what's new, data sign-up links) point there; old links still work.
+
 ### 1.0.445 (2026-12-19)
 
 - The wake word is now just Krakora (saying Okay Krakora still works). It no longer starts the phone's own assistant.
@@ -26,10 +30,6 @@ See the [HUD Desk website](https://huddesk.ai/), [current work](TODOS.md), [beta
 ### 1.0.444 (2026-12-19)
 
 - New wake word: say Okay Krakora instead of Hey Jarvis. It runs on our own voice model. The assistant name is one setting in Settings, Voice. Advanced: load your own wake-word model file. The voice commands page is one section.
-
-### 1.0.443 (2026-12-19)
-
-- Keyboard button: just two states. Red means keyboard off, tap to connect; a green outline means keyboard on. It turns green as soon as you tap it, and typing in a reply now counts as the keyboard working.
 
 Every version: [CHANGELOG.md](CHANGELOG.md) and the [changelog on the website](https://huddesk.ai/changelog.html).
 <!-- changelog:end -->
