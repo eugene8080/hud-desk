@@ -62,6 +62,11 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   krakora is the best I think"; chosen over Huddy, Huckleberry, Hudson, Hudini for false-wake risk). Open: trademark
   check of KRAKORA; decide whether the model also accepts "Hey Krakora" (measure false wakes per hour on conversation
   audio and misses on 20 G2-microphone takes before adding it).
+- [ ] **Website revamp (Eugene, 2026-12-19, later).** "our website was copied from ocuclaw's website when this was
+  still a pet project ... The website needs a revamp so it doesn't look copied". Rebuild site/ from the phone app's own
+  look (HUD Desk Classic theme, phone UI), not OcuClaw's layout. Do it with the move to huddesk.ai (registered
+  2026-12-19 at Cloudflare, 2 years): point the domain at the site and keep the github.io short links (FMP affiliate
+  redirect site/fmp) working. Videos and store art must not borrow from the current site meanwhile.
 - [ ] **App name "HUD Desk" (2026-12-18).** huddesk.com (Pleasant Products LLC, Denver) sells a "HUD Desk"
   subscription indexing US Department of Housing and Urban Development records for multifamily lenders. No (R) or TM
   seen on its pages (checked 2026-12-18). Dates checked 2026-12-18: huddesk.com registered 2026-12-15 05:37 UTC
