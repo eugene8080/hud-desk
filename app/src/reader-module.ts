@@ -442,7 +442,8 @@ export const POSITION_SAVE_MS = 1500;
 // false = the bridge did not take it, so the phone queues it and sends it when the bridge is back; true = the stored place
 // only moves. Returns false when the phone could not record it.
 export type OfflineLink = {
-  offline(): boolean;
+  // id: a phone-only copy ('phone-' id, reader-paste.ts) is read from the phone even while the bridge is there.
+  offline(id?: string): boolean;
   read(id: string): Promise<ReaderDocument | null>;
   keep(item: ReaderItem, doc: ReaderDocument): void;
   position(id: string, position: number, length: number | undefined, synced: boolean): Promise<boolean>;
@@ -490,7 +491,7 @@ export class DocReader implements ReaderSource {
     let doc: ReaderDocument;
     this.fromPhone = false;
     this.image = undefined;
-    if (this.link?.offline()) {
+    if (this.link?.offline(this.item.id)) {
       const local = await this.link.read(this.item.id);
       if (!local) { this.real = false; return { text: t('offlineNotOnPhone') }; }
       return this.take(local, true);
@@ -572,7 +573,7 @@ export class DocReader implements ReaderSource {
         this.item.opened = true;
         this.saveFailed = false;
       };
-      if (link?.offline()) return queue();
+      if (link?.offline(this.item.id)) return queue();
       try {
         const result = await api.reader.position(this.item.id, position, this.textLength);
         if (!result.ok) throw new Error('not saved');

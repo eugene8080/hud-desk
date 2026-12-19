@@ -247,6 +247,12 @@ export type OfflineDocInfo = {
   position: number; length: number; opened: boolean;
   // News: the feed it was saved from, and whether it is in that feed's latest list.
   newsFeed?: string; inFeed?: boolean;
+  // A phone-only copy (2026-12-19, reader-paste.ts): pasted on the phone, not yet on the PC. Its id is 'phone-...'; the
+  // sync uploads it when the bridge answers (offline-sync.ts uploadPhoneCopies) and it then takes the PC document's id.
+  phone?: true;
+  // A phone-only PDF opened on the phone (reader-file-phone.ts): its original is kept under 'file:<id>' (base64) until the
+  // PC takes it; bytes counts the base64 so the space limit sees it.
+  file?: { name: string; bytes: number };
   status: 'ready';
 };
 export type OfflineDoc = OfflineDocInfo & { text: string; structure?: ReaderStructure; bookmarks: ReaderBookmark[]; url?: string; redditThread?: boolean };
@@ -262,12 +268,16 @@ export type OfflineStatus = {
   backend: 'indexeddb' | 'sdk'; chunkChars: number | null; usedBytes: number; limitBytes: number; effectiveLimitBytes: number;
   quotaBytes: number | null; usageBytes: number | null; persisted: boolean | null;
   docs: number; pinned: number; news: number; queued: number; lastSyncAt: number | null; lastError: string; overLimit: boolean;
+  // Pasted on the phone and not yet on the PC (2026-12-19).
+  phoneOnly: number;
 };
 
 export type SaveInput = {
   item: Pick<ReaderItem, 'id' | 'title' | 'kind' | 'source' | 'engine' | 'addedAt' | 'opened' | 'position' | 'length'>;
   doc: Pick<ReaderDocument, 'text' | 'structure' | 'position' | 'url' | 'redditThread'>;
   sourceLabel?: string; newsFeed?: string; inFeed?: boolean; pinned?: boolean; used?: boolean;
+  // A phone-only copy (reader-paste.ts): saved on the phone, waiting for the PC.
+  phone?: boolean;
   // Documents this save must not evict (the sync's own batch: a feed's current articles).
   keep?: readonly string[];
 };
@@ -306,7 +316,8 @@ export class OfflineStore {
     store.queue = { positions: queue.positions && typeof queue.positions === 'object' ? queue.positions : {}, bookmarks: Array.isArray(queue.bookmarks) ? queue.bookmarks : [] };
     try {
       const known = new Set(store.infos.map(i => `doc:${i.id}`));
-      for (const key of await backend.keys()) if (key.startsWith('doc:') && !known.has(key)) await backend.remove(key);
+      const files = new Set(store.infos.filter(i => i.file).map(i => `file:${i.id}`));
+      for (const key of await backend.keys()) if ((key.startsWith('doc:') && !known.has(key)) || (key.startsWith('file:') && !files.has(key))) await backend.remove(key);
     } catch { /* an orphan stays until the next start */ }
     await store.refreshQuota(true);
     await store.expire();
@@ -355,7 +366,8 @@ export class OfflineStore {
     return { backend: this.backend.name, chunkChars: this.backend.chunkChars ?? null, usedBytes: used, limitBytes: this.meta.limitBytes,
       effectiveLimitBytes: this.effectiveLimit(), quotaBytes: this.quota.quota, usageBytes: this.quota.usage, persisted: this.persisted,
       docs: this.infos.length, pinned: this.infos.filter(i => i.pinned).length, news: this.infos.filter(i => i.newsFeed).length,
-      queued: this.queued(), lastSyncAt: this.meta.lastSyncAt, lastError: this.meta.lastError, overLimit: used > this.effectiveLimit() };
+      queued: this.queued(), lastSyncAt: this.meta.lastSyncAt, lastError: this.meta.lastError, overLimit: used > this.effectiveLimit(),
+      phoneOnly: this.infos.filter(i => i.phone).length };
   }
 
   async getDoc(id: string): Promise<OfflineDoc | null> {
@@ -389,6 +401,7 @@ export class OfflineStore {
         length: text.length, opened: input.item.opened || old?.opened === true, status: 'ready',
         ...(input.newsFeed ?? old?.newsFeed ? { newsFeed: input.newsFeed ?? old?.newsFeed } : {}),
         ...(input.inFeed ?? old?.inFeed ? { inFeed: input.inFeed ?? old?.inFeed } : {}),
+        ...(input.phone ?? old?.phone ? { phone: true as const } : {}),
         text, ...(input.doc.structure ? { structure: input.doc.structure } : {}), bookmarks: [], ...(input.doc.url ? { url: input.doc.url } : {}),
         ...(input.doc.redditThread && { redditThread: true }),
       };
@@ -396,8 +409,10 @@ export class OfflineStore {
       const queued = this.queue.positions[doc.id];
       if (queued) { doc.position = queued.position; doc.opened = true; }
       if (old) doc.bookmarks = (await this.readDoc(old.id))?.bookmarks ?? [];
+      // A phone-only PDF saved again keeps its original file (stored apart, counted here).
+      if (old?.file) doc.file = old.file;
       const serial = JSON.stringify(doc);
-      doc.bytes = utf8(serial);
+      doc.bytes = utf8(serial) + (doc.file?.bytes ?? 0);
       const room = this.effectiveLimit();
       const others = this.infos.filter(i => i.id !== doc.id);
       let used = others.reduce((sum, i) => sum + i.bytes, 0) + doc.bytes;
@@ -420,6 +435,73 @@ export class OfflineStore {
   }
   private async readDoc(id: string): Promise<OfflineDoc | null> {
     try { const raw = await this.backend.get(`doc:${id}`); return raw ? JSON.parse(raw) as OfflineDoc : null; } catch { return null; }
+  }
+
+  // The original file of a phone-only PDF (base64), kept until the upload; its size counts toward the space used.
+  setFile(id: string, name: string, base64: string): Promise<boolean> {
+    return this.lock(async () => {
+      const info = this.infos.find(i => i.id === id);
+      if (!info) return false;
+      await this.backend.set(`file:${id}`, base64);
+      const before = info.file?.bytes ?? 0;
+      info.file = { name, bytes: base64.length };
+      info.bytes += base64.length - before;
+      await this.writeIndex();
+      return true;
+    });
+  }
+  async getFile(id: string): Promise<string | null> {
+    if (!this.infos.find(i => i.id === id)?.file) return null;
+    try { return (await this.backend.get(`file:${id}`)) || null; } catch { return null; }
+  }
+  private dropFile(id: string) { return this.backend.remove(`file:${id}`).catch(() => undefined); }
+
+  // The phone-only copies (pasted, not yet on the PC), oldest first: the order the sync uploads them.
+  phoneOnly(): OfflineDocInfo[] { return this.infos.filter(i => i.phone).map(i => ({ ...i })).sort((a, b) => a.addedAt - b.addedAt || a.id.localeCompare(b.id)); }
+
+  // A phone-only copy is on the PC now (2026-12-19): it takes the PC document's id, keeps its text, pin and place, and drops
+  // the 'phone' mark. The bookmarks become the PC's list (their ids are the PC's). Queued places and bookmarks of the old
+  // id went up with the upload, so they leave the queue. When the PC id is already on the phone (the same article was
+  // opened from the PC before), that copy stays, pinned, and the phone-only one goes: never two copies.
+  // requeue (a PDF sent as its file, which the PC converts itself): the queued places and bookmarks are not in the upload,
+  // so they move to the PC id and the sync's queue sends them (a place with its text length, so the PC scales it).
+  adoptPhoneCopy(phoneId: string, pcId: string, pc: { position?: number; bookmarks?: ReaderBookmark[]; title?: string; requeue?: boolean }): Promise<boolean> {
+    return this.lock(async () => {
+      const info = this.infos.find(i => i.id === phoneId);
+      if (!info || phoneId === pcId) return false;
+      if (pc.requeue) {
+        const place = this.queue.positions[phoneId];
+        if (place) this.queue.positions[pcId] = place;
+        for (const q of this.queue.bookmarks) if (q.id === phoneId) q.id = pcId;
+      } else this.queue.bookmarks = this.queue.bookmarks.filter(q => q.id !== phoneId);
+      delete this.queue.positions[phoneId];
+      await this.dropFile(phoneId);
+      const existing = this.infos.find(i => i.id === pcId);
+      if (existing) {
+        existing.pinned = true;
+        this.infos = this.infos.filter(i => i.id !== phoneId);
+        await this.writeIndex();
+        await this.writeQueue();
+        await this.backend.remove(`doc:${phoneId}`).catch(() => undefined);
+        return true;
+      }
+      const doc = await this.readDoc(phoneId);
+      if (!doc) return false;
+      const position = typeof pc.position === 'number' && Number.isFinite(pc.position) && pc.position >= 0 ? Math.min(pc.position, doc.text.length) : info.position;
+      const { phone: _phone, file: _file, ...rest } = { ...doc, ...info };
+      const next: OfflineDoc = { ...rest, id: pcId, position, ...(pc.title ? { title: pc.title } : {}), text: doc.text,
+        bookmarks: Array.isArray(pc.bookmarks) ? pc.bookmarks : doc.bookmarks ?? [], ...(doc.structure ? { structure: doc.structure } : {}),
+        ...(doc.url ? { url: doc.url } : {}) };
+      const serial = JSON.stringify(next);
+      next.bytes = utf8(serial);
+      await this.backend.set(`doc:${pcId}`, JSON.stringify(next));
+      const { text: _t, structure: _s, bookmarks: _b, url: _u, redditThread: _r, ...nextInfo } = next;
+      this.infos = [...this.infos.filter(i => i.id !== phoneId), nextInfo];
+      await this.writeIndex();
+      await this.writeQueue();
+      await this.backend.remove(`doc:${phoneId}`).catch(() => undefined);
+      return true;
+    });
   }
 
   // The user opened it: its 30 days start again.
@@ -447,6 +529,7 @@ export class OfflineStore {
       await this.writeIndex();
       await this.writeMeta();
       await this.backend.remove(`doc:${id}`).catch(() => undefined);
+      await this.dropFile(id);
     });
   }
   // 'Clear phone copy': every document and saved feed. The queue stays: it holds the user's places and bookmarks that
@@ -458,7 +541,7 @@ export class OfflineStore {
       this.meta.feeds = [];
       await this.writeIndex();
       await this.writeMeta();
-      for (const id of ids) await this.backend.remove(`doc:${id}`).catch(() => undefined);
+      for (const id of ids) { await this.backend.remove(`doc:${id}`).catch(() => undefined); await this.dropFile(id); }
     });
   }
   setLimitMb(mb: number): Promise<void> {

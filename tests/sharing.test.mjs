@@ -17,6 +17,7 @@ import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { createReader } from '../bridge/reader.mjs';
 import { EXPORT_FOLDER_NAME, exportFileName, MAX_EXPORT_IMAGE_BYTES } from '../bridge/reader-export.mjs';
 import { loadI18n } from './load-i18n.mjs';
+import { pasteModules } from './load-paste.mjs';
 // The shared web-article text module (2026-12-02): chat-share.ts imports it, as the bridge does.
 import * as chatArticle from '../app/src/chat-article.mjs';
 import * as chatLang from '../app/src/chat-lang.mjs';
@@ -438,6 +439,8 @@ function phoneModule(document, navigator, clipboardItem) {
   // Offline reading (2026-12-07): app/src/phone-offline.ts and the store it reads its constants from.
   modules['./offline-store'] = load('offline-store.ts', { TextEncoder, URL, Intl, require: () => ({}) });
   modules['./phone-offline'] = load('phone-offline.ts', { document, Intl, require: name => ({ './i18n': i18n, './offline-store': modules['./offline-store'] })[name] });
+  // Save from Chrome (2026-12-19): app/src/phone-paste.ts and what it reads (tests/load-paste.mjs).
+  Object.assign(modules, pasteModules(i18n));
   modules['./coding-board'] = load('coding-board.ts', { require: () => i18n });
   modules['./phone-coding-board'] = load('phone-coding-board.ts', { document, require: name => modules[name] });
   // Settings > Calendars and Add to calendar (2026-12-02): app/src/phone-calendar.ts.

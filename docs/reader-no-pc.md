@@ -1,6 +1,10 @@
 # Reader without the PC bridge: adding and fetching articles (scope)
 
 Updated: 2026-12-19 UTC. Status: scope only. No product code, no beta. Worker reader-no-pc-scope (Claude Opus 5.5).
+Option a and its upload step (section 2a, step 6) are built: worker reader-paste, 2026-12-19, `docs/reader.md` 'Save from
+Chrome without the PC'. Differences from this scope: a teaser is not marked partial on the phone (the bridge does not mark
+a page sent from a browser either); the upload route uses the bridge token (`POST /api/reader/phone-copy`), not the
+add-only key.
 
 Eugene, 2026-12-19: he wants the posts to say the PC bridge is optional for the Reader too. "PC bridge optional but we
 need it for the daily fetches." Today, without the bridge, the Reader only reads copies saved earlier

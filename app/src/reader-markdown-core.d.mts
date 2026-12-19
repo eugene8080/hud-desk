@@ -1,0 +1,20 @@
+// Types for reader-markdown-core.mjs (web pages to the Reader's Markdown; shared by the bridge and the app).
+export type PageAccess = { notFree?: boolean; wordCount?: number | null; partChars?: number | null };
+export type FoundArticle = { title: string; markdown: string; length: number; words: number; access?: PageAccess; modal?: string };
+export type FoundPage = FoundArticle & { original: string | null; archive: string | null };
+export type ReadabilityClass = new (document: Document, options?: Record<string, unknown>) => { parse(): { content?: string; textContent?: string; byline?: string | null } | null };
+export function useDom(dom: { parse(html: string): Document; serialize?(document: Document): string; Readability: ReadabilityClass }): void;
+export function isLoadingPlaceholder(text: string): boolean;
+export const MAX_HTML_BYTES: number;
+export const TINY_ARTICLE: number;
+export const MIN_DECLARED_WORDS: number;
+export const WORD_SHARE: number;
+export function htmlToMarkdown(html: string): string;
+export function tidy(markdown: string): string;
+export function articleFromHtml(html: string, url: string): FoundArticle | null;
+export function snapshotOf(pageUrl: string): { service: 'wayback' | 'archive.today'; original: string | null } | null;
+export function pageArticle(html: string, pageUrl: string): FoundPage | null;
+export function countWords(text: string): number;
+export function teaserOf(found: FoundArticle | null): 'short' | 'word count' | 'part missing' | 'not free' | null;
+export function hostOf(url: string): string;
+export function titleFromText(text: string, fallback?: string): string;

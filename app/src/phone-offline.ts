@@ -43,6 +43,8 @@ export function offlineLines(status: OfflineStatus | null, why: string, syncing:
     syncing ? tr('phoneCopySyncing') : status.lastSyncAt === null ? tr('phoneCopyNeverSynced') : tr('phoneCopySynced', formatSyncTime(status.lastSyncAt)),
     tr('phoneCopyCounts', status.docs, status.pinned, status.queued),
   ];
+  // Pasted with no PC and not yet in the PC library (2026-12-19, reader-paste.ts).
+  if (status.phoneOnly > 0) lines.push(tr('phoneCopyPhoneOnly', status.phoneOnly));
   if (status.lastError) lines.push(tr('phoneCopySyncProblem', status.lastError));
   if (status.overLimit) lines.push(tr('phoneCopyOver'));
   return lines;

@@ -25,6 +25,9 @@ import type { ShareCompany } from './company-share';
 import type { MarketQuotaInfo, MarketQuote, MarketQuotes, MarketSecurity, MarketWatchlist, MarketsSettings, MarketsSource } from './markets';
 import type { MarketThreshold } from './markets-read';
 import { createPhoneOffline } from './phone-offline';
+import { createPhonePaste } from './phone-paste';
+import type { PasteResult } from './reader-paste';
+import type { FileResult, PhoneFile } from './reader-file-phone';
 import { copyPicture, copyText, openShareSheet, shareDiagLine, shareDocument, shareDocumentText, shareSupport, SHARE_FOOTER_KEY, SITE_URL, type SharePictureNote, type ShareResult } from './share';
 import { chatShareMessage } from './chat-share';
 import { sendToChatView } from './phone-chat';
@@ -217,6 +220,12 @@ export type PhoneDeps = {
   copySetLimitMb?(mb: number): Promise<void>;
   copyKept?(id: string): boolean;
   copyKeep?(item: ReaderItem, on: boolean): Promise<'kept' | 'removed' | 'nospace' | 'needs-pc' | 'off'>;
+  // Save from Chrome without the PC (2026-12-19; phone-paste.ts, reader-paste.ts): offered = the tier switch allows it and
+  // this is not Demo mode; pastePage saves the clipboard's page or text on the phone (and sends it to the PC when it is there).
+  pasteOffered?(): boolean;
+  pastePage?(raw: string): Promise<PasteResult>;
+  // Open a file without the PC (2026-12-19; reader-file-phone.ts): a PDF with text, text, Markdown or HTML from this phone.
+  openPhoneFile?(file: PhoneFile, progress?: (done: number, total: number) => void): Promise<FileResult>;
   openLibraryFile?(root: string, path: string, progress?: (note: string) => void): Promise<void>;
   // A file from this phone (2026-11-30; capabilities.readerFiles): PDF, text or Markdown, up to 50 MB.
   readerFilesOffered(): boolean;
@@ -525,6 +534,13 @@ export function createPhone(deps: PhoneDeps) {
     clear: async () => { await deps.copyClear?.(); },
     setLimitMb: async mb => { await deps.copySetLimitMb?.(mb); },
   });
+  // Save from Chrome (2026-12-19): the Paste article card under the Reader's cards.
+  const paste = createPhonePaste({
+    offered: () => !!deps.pasteOffered?.() && !!deps.pastePage,
+    save: raw => deps.pastePage ? deps.pastePage(raw) : Promise.resolve({ ok: false, reason: 'no-store' } as const),
+    openFile: deps.openPhoneFile ? (file, progress) => deps.openPhoneFile!(file, progress) : undefined,
+    saved: () => { if (!readerAway()) void loadDocs(); else renderDocs(); },
+  }, document);
   const refreshFolder = () => {
     if ((lastConnection.state === 'connected' || lastConnection.state === 'demo') && deps.modules().offered.includes('reader')) {
       void folder.refresh();
@@ -1209,8 +1225,9 @@ export function createPhone(deps: PhoneDeps) {
     byId('mailbox-card').hidden = !email || !(mailGroups?.length);
     byId('chat-filters-card').hidden = !chat;
     byId('docs-card').hidden = !reading;
-    // Adding a document needs the PC.
+    // Adding a document needs the PC; Save from Chrome does not (2026-12-19).
     byId('docs-add-card').hidden = !reading || away;
+    paste.render(reading);
     byId('ai-recent-card').hidden = !ai;
     byId('ai-new-phone').hidden = !deps.phoneAiAvailable();
     library.render(reading, !byId('page-settings').hidden);
@@ -2974,6 +2991,8 @@ export function createPhone(deps: PhoneDeps) {
     return box;
   }
 
+  // The empty Reader on the phone's copy: Paste article where it is offered, else how the PC fills it.
+  const awayEmpty = () => deps.pasteOffered?.() ? 'offlineReaderPaste' : 'offlineReaderIntake';
   function renderDocs() {
     renderDocsHead();
     const list = byId('docs-list');
@@ -2986,7 +3005,7 @@ export function createPhone(deps: PhoneDeps) {
         const id = row.headline?.id ?? row.item?.id;
         return !id || !deletions.hides('reader', id);
       });
-      if (!rows.length) { list.replaceChildren(el('p', 'muted', tr(away ? 'offlineReaderIntake' : 'readerEmpty'))); return; }
+      if (!rows.length) { list.replaceChildren(el('p', 'muted', tr(away ? awayEmpty() : 'readerEmpty'))); return; }
       list.replaceChildren(...rows.map(row => row.item ? docRow(row.item, row) : mirrorPlainRow(row)));
       if (document.fonts?.status === 'loading' && rows.some(row => row.paperLabels)) {
         void document.fonts.ready.then(() => list.querySelectorAll('.doc-paper .doc-title-with-suffix').forEach(fitPaperLabel));
@@ -2994,7 +3013,7 @@ export function createPhone(deps: PhoneDeps) {
       return;
     }
     if (!docs) {
-      list.replaceChildren(el('p', 'muted', away ? tr('offlineReaderIntake')
+      list.replaceChildren(el('p', 'muted', away ? tr(awayEmpty())
         : docsError ? `${tr('readerUnavailable')}: ${docsError}` : tr('refreshing')));
       return;
     }

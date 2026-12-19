@@ -1559,6 +1559,145 @@ Tests: `tests/ui.test.mjs` 'airplane mode ...' and 'losing the bridge mid-sessio
 are sent nowhere. *Clear phone copy* (Settings) removes them; it keeps the queue of places and bookmarks the bridge has not received yet.
 Demo mode saves nothing.
 
+## Save from Chrome without the PC (2026-12-19)
+
+Eugene, 2026-12-19 (`docs/reader-no-pc.md` option a, approved with the upload step): "Build step 1: a 'Save to HUD Desk'
+bookmark in the phone's Chrome plus 'Paste article' in the phone's Reader card, no PC bridge and no outside service; nothing
+leaves the phone. Two-step save is accepted." Worker reader-paste (Claude Opus 5.5).
+
+**Wording** (Eugene, 2026-12-19, on the first mockup: "Do you mean tap copy? As in copy the article's link ... and paste the
+link below?"). The names are *Save to HUD Desk* (the bookmark) and **Paste article** (the button); the card gives the setup
+(once) and the use (each article) as numbered steps, says the bookmark copies the text and not the link, and why a link alone
+is not enough ("a link cannot be opened without your PC"). A pasted link gets that hint.
+Second round the same day: the card is *Add without the PC* with two separate blocks, each with its own heading, line and
+status: *Save a web article* (steps 1-3, step 1 "From phone Chrome browser, open the article", **Paste article** under
+step 3, the bookmark setup) and *Open a PDF from this phone* (one line, **Open a file**). Both buttons use the app's
+primary button style; they are never side by side.
+
+**How it works** (code: `app/src/reader-paste.ts`, the card `app/src/phone-paste.ts`, the upload `app/src/offline-sync.ts`
+`uploadPhoneCopies`, the bridge `bridge/reader.mjs` `addPhoneCopy`)
+
+1. Phone Chrome, on the article: tap the *Save to HUD Desk* bookmark. It copies the page to the clipboard and says
+   *Article copied for HUD Desk (the text, not the link). Now open HUD Desk and tap Paste article* at the top of the page. When Chrome does not count the
+   bookmark as a tap, the note says *Tap here to copy this article for HUD Desk*, and that tap copies.
+2. HUD Desk > Reader > *Add without the PC* > *Save a web article* > **Paste article**. The phone reads the clipboard (`navigator.clipboard.readText`).
+   Where the Even app's WebView refuses that, or answers with nothing, a paste box opens: long-press, Paste, Save.
+3. The phone cleans the page with the same code the bridge uses for a page sent from the browser (Readability, the Markdown
+   blocks, archive snapshots, sign-up boxes: `app/src/reader-markdown-core.mjs`, split out of `bridge/reader-markdown.mjs`)
+   and builds the contents from the headings (`app/src/reader-structure-core.mjs`). It saves the document in the phone copy
+   (`app/src/offline-store.ts`) as a **phone-only copy**: id `phone-` + 16 hex digits, *Keep on phone* on (it is the only
+   copy, so it is never evicted), source `link` (`[Web|On phone]` in the list) or `text`.
+4. The glasses list it under Clipped at once (with the PC away: the phone's list; with the PC there it is uploaded at once,
+   step 5, and the PC list shows it with the `|P` mark). It opens like any saved copy: pages, contents, go to, find,
+   bookmarks; the status row says *Read from the phone*. Ask AI works on it with the phone's OpenRouter key, as on any
+   saved copy without the PC.
+5. When the bridge answers (at once after a paste while connected, else at the next sync), the phone uploads each phone-only
+   copy (`POST /api/reader/phone-copy`, the bridge token, `capabilities.readerPhoneCopy`). The phone copy then takes the PC
+   document's id and stays on the phone, pinned. A failed upload stays phone-only and is tried again by the next sync; an
+   unreachable bridge ends the run quietly; a bridge older than 2026-12-19 is not asked.
+
+Plain text works too: select the article text in any app, copy, Paste article. At least 80 characters (`PASTE_MIN_TEXT_CHARS`):
+a clipboard holding a word, a code or a password is not saved. A link alone is refused with *This is only a link*: the phone
+cannot fetch a page (`docs/reader-no-pc.md` 1.1).
+
+**The clipboard format, version 1** (`CLIP_MAGIC`, `CLIP_VERSION`):
+
+```
+HUDDESK1
+{"url":"https://news.example.com/2026/lanterns","title":"Lanterns on the Harbour","len":48213}
+<!DOCTYPE html><html>... the cleaned page, as it is, to the end ...
+```
+
+- Line 1: exactly `HUDDESK1`. A higher digit is refused with *update HUD Desk* (no guessing).
+- Line 2: one JSON object. `url`: the page's https address without its fragment (no user name or password, at most 8,192
+  characters). `title`: the page's title. `len`: the HTML's length in UTF-16 code units. A clipboard whose HTML is more than
+  64 characters shorter than `len` was cut, and is refused with *Copy the page again*.
+- Line 3 to the end: the page's HTML with scripts (JSON-LD kept: Readability reads the title and byline from it), styles,
+  frames, media and pictures removed, as the Send bookmark does (pictures too here: the Reader keeps none, and an inline
+  `data:` picture can be larger than the article).
+- Size: at most 300,000 characters of HTML (`CLIP_MAX_HTML_CHARS`). Android passes the clipboard through a 1 MB Binder
+  buffer and stores strings as UTF-16, so this keeps a copy well under it. A larger page is cut to its `<article>`,
+  `<main>` or `[role=main]` element (with the title and the JSON-LD); an article still larger is refused on the page
+  (*This page is too big to copy*).
+
+**The bookmark** (`COPY_BOOKMARK_SOURCE`, `copyBookmarkCode`): one line of printable ASCII, no `%` and no `#` (a bookmark
+URL is percent-decoded before it runs, and Chrome may read `#` as a fragment), its page notes in the app's language. Kept as
+source text, not a function's `toString()`, because the app bundle is minified. Its setup is in the *Add without the PC*
+card: the code, *Copy code*, and three steps (bookmark any page, edit it: name *Save to HUD Desk*, the code as URL; on an
+article, type the name in the address bar and choose it). The card works with no pairing and no PC.
+
+**The upload: dedupe, place and bookmarks** (`addPhoneCopy`). The bridge takes `{ phoneId, kind, title, text, url?, addedAt,
+position, opened, bookmarks: [{ offset }] }` and finds, in this order: the document made from the same `phoneId` (a retry
+after a lost answer: idempotent); a link with the same address (or the address a short link landed on); a document made
+from a phone copy with the same text (SHA-256 of the normalised text, kept as `phoneHash`). Found: its own text stays,
+unless it has none (a failed fetch or a paywall teaser), which the phone's text then fills. The phone's place is taken when
+the PC copy was never opened; the phone's bookmarks are added (same offsets skipped, offsets moved in proportion when the two
+texts differ in length). Not found: a new ready document, engine `browser` (`[Web|Chrome]`) for a page and `plain` for
+text. On the phone (`OfflineStore.adoptPhoneCopy`): the copy moves to the PC id with the PC's place and bookmark list; the
+queue entries of the old id leave (they went up with the upload); when the PC id was already on the phone, that copy stays,
+pinned, and the phone-only one goes. Never two copies.
+
+**The tier switch** (Eugene, 2026-12-19: "Tier undecided (free vs HUD Desk+): put the feature behind ONE named switch").
+`READER_PHONE_SAVE_TIER` in `app/src/reader-paste.ts`, `'free'` by default: every build offers the *Add without the PC* card. To make
+it a HUD Desk+ feature, set it to `'plus'`: then only the HUD Desk+ build (`vite --mode plus`, `__PLUS_BUILD__`, the
+supporters' beta) shows the card; the free build hides it and its empty-Reader hint, and uploads nothing new. One line, no
+payment UI. Demo mode never offers it (demo data is not kept).
+
+**Privacy.** Nothing leaves the phone until the PC library takes the copy over the user's own bridge. Android's clipboard is
+shared: a keyboard's clipboard history (Gboard) can keep the copied text, and Android 13 and later show a note when an app
+reads the clipboard. The card says the first in one line.
+
+**Not tested on a device** (2026-12-19): Chrome for Android's handling of the bookmark (whether a bookmark from the address
+bar counts as a tap for `writeText`), and whether the Even app's WebView grants `navigator.clipboard.readText()`. The paste
+box is the fallback for the second. Device check, 5 steps:
+
+1. Open HUD Desk > Reader > *Add without the PC* > *Save a web article* > *Add the Save to HUD Desk bookmark to Chrome (once)* > *Copy code*.
+2. In Chrome on the phone, bookmark any page, edit the bookmark: name `Save to HUD Desk`, URL = the pasted code; save.
+3. Open a news article; type `Save to HUD Desk` in the address bar and pick the bookmark. Note which message shows (Copied,
+   or Tap here; then tap it).
+4. Turn on airplane mode, open HUD Desk > Reader > *Paste article*. Note whether it saves at once or opens the paste box
+   (then long-press, Paste, Save). The glasses' Reader list shows the article with `[Web|On phone]`; open it and turn pages.
+5. Turn airplane mode off with the PC bridge running; wait for the sync (or Settings > Reader > Offline reading > *Sync
+   now*). The PC's Reader lists the article once (`[Web|Chrome]`), and Settings no longer counts it as saved on this phone
+   only.
+
+### Open a file without the PC (2026-12-19)
+
+Eugene, 2026-12-19 (added to the same worker, approved): "Open a PDF from the phone", no PC. The *Add without the PC* card
+has **Open a file** in its own block, *Open a PDF from this phone*, below the web-article block (`app/src/reader-file-phone.ts`, the button in `app/src/phone-paste.ts`).
+
+- **The picker.** A plain `<input type="file">` (accept `.pdf,.txt,.md,.markdown,.html,.htm` and their types). Whether the
+  Even app's WebView opens a file picker for a plugin page is **not known**: no phone has run it (the older *Choose file*
+  upload button has the same open question). A plugin cannot receive a file from Android's share sheet (the Even Hub SDK
+  has no share target or deep link, `docs/reader-no-pc.md` 1.2). Where the WebView opens nothing, the tap does nothing and
+  the card's note says so.
+- **PDF.** pdf.js (`pdfjs-dist` 6.5.438, the bridge's version) is loaded only when a PDF is opened
+  (`app/src/reader-pdf-load.ts`, a dynamic import): the build puts it in its own chunk (`pdf-*.js`, 500 KB, 153 KB gzip) and
+  the worker file as an asset (`pdf.worker.min-*.mjs`, 1.3 MB); the app's start bundle does not contain it (checked in the
+  build output and by `tests/reader-paste.test.mjs`). The `.ehpk` grows by about 1.8 MB. The text layer is read with the
+  SAME code as the bridge (`app/src/reader-pdf-core.mjs`, split out of `bridge/reader-pdf.mjs`): lines, paragraphs, headings
+  by font size, list markers, page numbers dropped, each page's start offset (Go to page, Find show the page). Contents: the
+  PDF's outline where it has one, else the headings. The status row says *Text layer (local)*. A PDF with no text layer (a
+  scan) is refused: *This PDF has no text layer; open it with the PC for OCR*. A password-protected PDF is refused. Not
+  bundled: pdf.js's CMaps, so a CJK PDF with CID fonts may come out empty or garbled on the phone (the bridge has them).
+- **Text, Markdown, HTML.** UTF-8 (else Windows-1252), as the bridge decodes. HTML goes through Readability like a pasted
+  page and is saved as text (no address).
+- **Size cap.** 20 MB (`PHONE_FILE_MAX_BYTES`), checked before the file is read.
+- **Saved** like Paste article: a phone-only copy, kept, under Clipped (`[PDF|On phone]`). A PDF also keeps its original bytes on
+  the phone (`file:<id>`, base64, counted in the space used) until the PC takes it. The same file again is the same copy.
+- **Upload.** A phone PDF goes up as the PDF itself (`POST /api/reader/upload`, when the bridge offers `readerFiles`): the PC
+  converts it with its own engines (Marker, OCR) and keeps the file; the bridge answers the same bytes with the same
+  document, so a retry makes no second copy. The phone copy takes the PC id and keeps its text until the sync sees the PC's
+  (a different length makes it fetch again); its place and bookmarks move to the PC id in the queue and the next sync sends
+  them (the place with its text length, so the PC scales it; a bookmark waits while the PC still converts). The original
+  leaves the phone then. A bridge without the upload route gets the text through `phone-copy` instead.
+
+Device check (5 steps): 1. In Chrome on the phone, open an article > Share > Print > Save as PDF > save to Downloads.
+2. Open HUD Desk > Reader > *Add without the PC* > *Open a PDF from this phone* > **Open a file**. Note whether a picker opens (if nothing opens, stop: the
+WebView refuses file picking). 3. Pick the PDF; the card says *Reading page n of m*, then *Saved on this phone*. 4. On the
+glasses, open it from Clipped (`[PDF|On phone]`): pages, *Contents*, *Go to page*. 5. Open a scanned PDF (a photo of a page
+saved as PDF): the card says it has no text layer.
+
 ## Privacy
 
 What leaves the PC, and when:
