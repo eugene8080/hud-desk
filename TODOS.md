@@ -58,8 +58,14 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   new default everywhere, Hey Jarvis removed from app and store text. Power users may load their own wake-word model
   file in Settings (HUD Desk never ships hey_jarvis). The assistant's name is ONE setting used in every UI string
   (popup header, Settings, help, voice page, phrases 'Hey <name>'), capped in length (about 12 characters) and
-  truncated with an ellipsis where it does not fit. Waiting on Eugene: the name (offered Halden, Orrin, Vesper, Desk,
-  Quillon; avoid 'HUD').
+  truncated with an ellipsis where it does not fit. Name: **Krakora**, phrase "Okay Krakora" (Eugene, 2026-12-18: "Ok
+  krakora is the best I think"; chosen over Huddy, Huckleberry, Hudson, Hudini for false-wake risk). Open: trademark
+  check of KRAKORA; decide whether the model also accepts "Hey Krakora" (measure false wakes per hour on conversation
+  audio and misses on 20 G2-microphone takes before adding it).
+- [ ] **App name "HUD Desk" (2026-12-18).** huddesk.com (Pleasant Products LLC, Denver) sells a "HUD Desk"
+  subscription indexing US Department of Housing and Urban Development records for multifamily lenders; it predates
+  our rename from Orca Glass. No (R) or TM seen on its pages (checked 2026-12-18). Different market, but the same name
+  for software. To do before the public Even Hub release: a USPTO search for HUD DESK, then Eugene decides keep or rename.
 
 - [ ] **Hey Jarvis Understanding and stock lookup (2026-12-15).** Check loose commands, numbered confirmation and
   spoken ticker lookup on the paired G2 after integration. The OpenRouter phone provider needs a user key for a live
