@@ -1053,7 +1053,7 @@
       /* Give the translated status its own row so it can wrap above the page cards. */
       .key-hint {
         flex: 0 0 100%; min-width: 0; margin: 0; text-align: end;
-        font-size: var(--s1); line-height: 1.4; color: var(--muted); white-space: pre-line; overflow-wrap: anywhere;
+        font-size: var(--s1); line-height: 1.4; color: var(--muted); overflow-wrap: anywhere;
       }
 
       /* ---- Cards ------------------------------------------------------------------------------------ */
@@ -1936,9 +1936,9 @@
              forth; 2026-11-30: in the header, grey to green; 2026-12-07: red fill whenever keys are not arriving). Android gives the keys to the Even app's page
              only after a tap on it; this button is that tap, on every page of the phone app. main.ts sets
              its classes, aria-label and title per state; the word is data-i18n. -->
-        <button type="button" id="key-focus" class="tab key warn" data-state="off" aria-label="BT keyboard not connected: tap" title="BT keyboard not connected: tap"><svg viewBox="0 0 18 12" aria-hidden="true" focusable="false"><rect x="0.75" y="0.75" width="16.5" height="10.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><g fill="currentColor"><rect x="3" y="3" width="2" height="1.75"/><rect x="6.33" y="3" width="2" height="1.75"/><rect x="9.67" y="3" width="2" height="1.75"/><rect x="13" y="3" width="2" height="1.75"/><rect x="4.5" y="5.6" width="2" height="1.75"/><rect x="8" y="5.6" width="2" height="1.75"/><rect x="11.5" y="5.6" width="2" height="1.75"/><rect x="5" y="8.2" width="8" height="1.4"/></g></svg><span class="key-word" data-i18n="keyFocusShort">Keyboard</span></button>
+        <button type="button" id="key-focus" class="tab key warn" data-state="off" aria-label="Keyboard off: tap to connect" title="Keyboard off: tap to connect"><svg viewBox="0 0 18 12" aria-hidden="true" focusable="false"><rect x="0.75" y="0.75" width="16.5" height="10.5" rx="2" fill="none" stroke="currentColor" stroke-width="1.5"/><g fill="currentColor"><rect x="3" y="3" width="2" height="1.75"/><rect x="6.33" y="3" width="2" height="1.75"/><rect x="9.67" y="3" width="2" height="1.75"/><rect x="13" y="3" width="2" height="1.75"/><rect x="4.5" y="5.6" width="2" height="1.75"/><rect x="8" y="5.6" width="2" height="1.75"/><rect x="11.5" y="5.6" width="2" height="1.75"/><rect x="5" y="8.2" width="8" height="1.4"/></g></svg><span class="key-word" data-i18n="keyFocusShort">Keyboard</span></button>
       </div>
-      <p id="key-hint" class="key-hint" role="status" hidden></p>
+      <p id="key-hint" class="key-hint" role="status">Keyboard off: tap to connect</p>
     </header>
     <main id="page-home">
       <!-- What the glasses show now, as see-through green over a scene (style lab 'On your glasses'; live

@@ -525,5 +525,5 @@ test('index.html: the Settings card and the header button, switch on by default,
   assert.ok(z(coverRule) > z(barRule));
   // The hint keeps its second line (how the screen is held) on its own line.
   const hintRule = css.slice(css.indexOf('.key-hint {'), css.indexOf('}', css.indexOf('.key-hint {')));
-  assert.match(hintRule, /white-space: pre-line;/);
+  assert.match(hintRule, /overflow-wrap: anywhere;/);
 });

@@ -518,9 +518,8 @@ export const de: Record<Key, string> = {
   keysTitle: 'Tastatur',
   loadingShort: 'Wird geladen…',
   // The phone page's keyboard button: its label follows the keys that actually arrive.
-  keyFocusArmed: 'BT-Tastatur an: drück eine Taste',
-  keyFocusWorking: 'BT-Tastatur aktiv ✓ (erneut tippen, wenn Tasten ausfallen)',
-  keyFocusWarn: 'BT-Tastatur nicht verbunden: tippen',
+  keyFocusWorking: 'Tastatur aktiv',
+  keyFocusWarn: 'Tastatur aus: zum Verbinden tippen',
   keyFocusShort: 'Tastatur',
   finderNoMatch: 'Kein Treffer',
   commandGoTo: 'Gehe zu {0}',

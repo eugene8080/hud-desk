@@ -520,9 +520,8 @@ export const zhHans: Record<Key, string> = {
   keysTitle: '键盘',
   loadingShort: '正在加载…',
   // The phone page's keyboard button: its label follows the keys that actually arrive.
-  keyFocusArmed: '蓝牙键盘已开启: 请按任意键',
-  keyFocusWorking: '蓝牙键盘工作中 ✓（按键失灵时再点一次）',
-  keyFocusWarn: '蓝牙键盘未连接: 点一下',
+  keyFocusWorking: '键盘已开启',
+  keyFocusWarn: '键盘已关闭：轻触连接',
   keyFocusShort: '键盘',
   finderNoMatch: '无匹配',
   commandGoTo: '转到{0}',

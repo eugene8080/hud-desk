@@ -70,9 +70,9 @@ test('the header row: the title, then Black screen and the keyboard button; no H
   assert.equal(html.match(/id="key-focus"/g).length, 1, 'one keyboard button');
   // Its word is a dictionary text; the full state text is its aria-label and title.
   assert.match(header, /<span class="key-word" data-i18n="keyFocusShort">/);
-  assert.match(header, /id="key-focus"[^>]*aria-label="BT keyboard not connected: tap"[^>]*title="BT keyboard not connected: tap"/);
+  assert.match(header, /id="key-focus"[^>]*aria-label="Keyboard off: tap to connect"[^>]*title="Keyboard off: tap to connect"/);
   assert.match(header, /<span class="black-word" data-i18n="blackScreen">Black screen<\/span>/);
-  assert.match(header, /<p id="key-hint" class="key-hint" role="status" hidden><\/p>/);
+  assert.match(header, /<p id="key-hint" class="key-hint" role="status">Keyboard off: tap to connect<\/p>/);
 });
 
 test('the keyboard button uses only the solid red and green outline states', () => {
@@ -86,7 +86,6 @@ test('the keyboard button uses only the solid red and green outline states', () 
   assert.match(header, /id="key-focus" class="tab key warn"/, 'red before JavaScript runs');
   assert.match(header, /id="black-screen" class="tab tool"/);
   assert.equal(phoneHeader.keyButtonClass('off'), 'tab key warn');
-  assert.equal(phoneHeader.keyButtonClass('armed'), 'tab key warn');
   assert.equal(phoneHeader.keyButtonClass('working'), 'tab key on');
 });
 

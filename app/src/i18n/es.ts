@@ -519,9 +519,8 @@ export const es: Record<Key, string> = {
   keysTitle: 'Teclado',
   loadingShort: 'Cargando…',
   // The phone page's keyboard button: its label follows the keys that actually arrive.
-  keyFocusArmed: 'Teclado BT activo: pulsa una tecla',
-  keyFocusWorking: 'Teclado BT funcionando ✓ (toca de nuevo si las teclas dejan de responder)',
-  keyFocusWarn: 'Teclado BT no conectado: toca',
+  keyFocusWorking: 'Teclado activo',
+  keyFocusWarn: 'Teclado inactivo: toca para conectar',
   keyFocusShort: 'Teclado',
   finderNoMatch: 'Sin coincidencias',
   commandGoTo: 'Ir a {0}',

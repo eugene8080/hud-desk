@@ -519,9 +519,8 @@ export const it: Record<Key, string> = {
   keysTitle: 'Tastiera',
   loadingShort: 'Caricamento…',
   // The phone page's keyboard button: its label follows the keys that actually arrive.
-  keyFocusArmed: 'Tastiera BT attiva: premi un tasto',
-  keyFocusWorking: 'Tastiera BT funzionante ✓ (tocca di nuovo se i tasti smettono)',
-  keyFocusWarn: 'Tastiera BT non collegata: tocca',
+  keyFocusWorking: 'Tastiera attiva',
+  keyFocusWarn: 'Tastiera disattivata: tocca per collegarla',
   keyFocusShort: 'Tastiera',
   finderNoMatch: 'Nessun risultato',
   commandGoTo: 'Vai a {0}',

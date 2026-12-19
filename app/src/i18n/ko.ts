@@ -519,9 +519,8 @@ export const ko: Record<Key, string> = {
   keysTitle: '키보드',
   loadingShort: '불러오는 중…',
   // The phone page's keyboard button: its label follows the keys that actually arrive.
-  keyFocusArmed: 'BT 키보드 켜짐: 아무 키나 누르세요',
-  keyFocusWorking: 'BT 키보드 작동 중 ✓ (키가 멈추면 다시 탭)',
-  keyFocusWarn: 'BT 키보드 연결 안 됨: 탭',
+  keyFocusWorking: '키보드 켜짐',
+  keyFocusWarn: '키보드 꺼짐: 탭하여 연결',
   keyFocusShort: '키보드',
   finderNoMatch: '일치 항목 없음',
   commandGoTo: '{0}(으)로 이동',

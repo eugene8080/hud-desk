@@ -521,9 +521,8 @@ export const zhHant: Record<Key, string> = {
   keysTitle: '鍵盤',
   loadingShort: '正在載入…',
   // The phone page's keyboard button: its label follows the keys that actually arrive.
-  keyFocusArmed: '藍牙鍵盤已開啟: 請按任一鍵',
-  keyFocusWorking: '藍牙鍵盤運作中 ✓（按鍵沒反應時再點一下）',
-  keyFocusWarn: '藍牙鍵盤未連接: 點一下',
+  keyFocusWorking: '鍵盤已開啟',
+  keyFocusWarn: '鍵盤已關閉：點一下以連接',
   keyFocusShort: '鍵盤',
   finderNoMatch: '沒有相符項目',
   commandGoTo: '前往{0}',

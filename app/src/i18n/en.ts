@@ -528,10 +528,9 @@ export const en = {
   keysTitle: 'Keyboard',
   loadingShort: 'Loading…',
   // The phone page's keyboard button (1.0.84): its label follows the keys that actually arrive.
-  keyFocusArmed: 'BT keyboard on: press any key',
-  keyFocusWorking: 'BT keyboard working ✓ (tap again if keys stop)',
+  keyFocusWorking: 'Keyboard on',
   // Title and aria-label when the button is red: keys are not arriving (2026-12-07).
-  keyFocusWarn: 'BT keyboard not connected: tap',
+  keyFocusWarn: 'Keyboard off: tap to connect',
   // The word beside the keyboard icon in the phone header (2026-11-30), where the row has room.
   keyFocusShort: 'Keyboard',
   finderNoMatch: 'No match',
