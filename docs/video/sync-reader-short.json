@@ -49,11 +49,13 @@
       "id": "S4",
       "beat": "S4",
       "file": "short-S4.mp3",
-      "slideCues": ["s4_contents", "s4_book_title"],
+      "slideCues": ["s4_contents_open", "s4_contents_jump", "s4_book_title"],
       "minLead": 0.15,
       "minTail": 0.30,
       "anchors": [
-        { "word": "contents", "cue": "s4_contents", "rule": "while_visible" },
+        { "word": "contents", "cue": "s4_contents_open", "rule": "while_visible" },
+        { "word": "jump", "cue": "s4_contents_jump", "rule": "after_appear", "minOffset": 0.10 },
+        { "word": "links", "cue": "s4_contents_jump", "rule": "while_visible" },
         { "word": "Adam", "cue": "s4_book_title", "rule": "after_appear", "minOffset": 0.20 },
         { "word": "Wealth", "cue": "s4_book_title", "rule": "while_visible" },
         { "word": "Nations", "cue": "s4_book_title", "rule": "while_visible" }

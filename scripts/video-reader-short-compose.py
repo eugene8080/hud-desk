@@ -543,7 +543,7 @@ def make_loupe_overlay(
     return OverlayArray(layer)
 
 
-def map_glasses_box(src_y0: int, src_y1: int, src_x0: int = 4, src_x1: int = 572) -> tuple[int, int, int, int]:
+def map_glasses_box(src_y0: int, src_y1: int, src_x0: int = 2, src_x1: int = 573) -> tuple[int, int, int, int]:
     """Maps a (x0, y0, x1, y1) box in 576x288 G2 source pixels to output canvas pixels."""
     sx = GLASS_W / 576.0
     sy = GLASS_H / 288.0
@@ -553,6 +553,209 @@ def map_glasses_box(src_y0: int, src_y1: int, src_x0: int = 4, src_x1: int = 572
         GLASS_X + round(src_x1 * sx),
         GLASS_Y + round(src_y1 * sy),
     )
+
+
+def _g2_text_mask(path: Path) -> tuple[np.ndarray, bool]:
+    """Returns (text_mask_288x576, has_outer_border) for a 576x288 G2 RGBA capture.
+    Excludes the 1 px outer G2 frame border (rows 0/287, cols 0/575 when present) and
+    full-width horizontal divider rules (>= 480 lit px on a row)."""
+    a = np.asarray(Image.open(path).convert("RGBA"))[:, :, 3]
+    has_border = bool((a[2:286, 0] > 20).sum() > 200 and (a[2:286, 575] > 20).sum() > 200)
+    mask = a > 20
+    if has_border:
+        mask[0, :] = False
+        mask[287, :] = False
+        mask[:, 0] = False
+        mask[:, 575] = False
+    # Exclude full-width horizontal divider rules (e.g. footer / input divider)
+    rule_rows = mask.sum(axis=1) >= 480
+    mask[rule_rows, :] = False
+    return mask, has_border
+
+
+def measure_text_line_bands(path: Path) -> list[tuple[int, int, int, int]]:
+    """Measures exact (y0, y1, x0, x1) inclusive pixel bounds of every text line band in a G2 capture."""
+    mask, _ = _g2_text_mask(path)
+    row_counts = mask.sum(axis=1)
+    is_text = row_counts >= 1
+    bands: list[tuple[int, int, int, int]] = []
+    in_b, y0 = False, 0
+    for y, flag in enumerate(is_text):
+        if flag and not in_b:
+            in_b, y0 = True, y
+        elif not flag and in_b:
+            in_b = False
+            if y - y0 >= 5:
+                xs = np.where(mask[y0:y].any(axis=0))[0]
+                bands.append((y0, y - 1, int(xs[0]), int(xs[-1])))
+    if in_b and len(is_text) - y0 >= 5:
+        xs = np.where(mask[y0:].any(axis=0))[0]
+        bands.append((y0, len(is_text) - 1, int(xs[0]), int(xs[-1])))
+    return bands
+
+
+def resolve_focus_boxes(
+    path: Path,
+    focus_lines: list[tuple[int, int]],
+    pad_y: int = 4,
+) -> list[tuple[int, int, int, int]]:
+    """Computes exact even-padded (y0, y1, x0, x1) boxes enclosing full measured text line bands.
+    Vertical padding is clamped inside inter-line gaps so borders never touch or cut any line."""
+    _, has_border = _g2_text_mask(path)
+    bands = measure_text_line_bands(path)
+    # Bordered screens keep box inside the 1 px outer green frame (x=2..573);
+    # borderless menus allow the '>' cursor at x=0 by stepping 2 source px outside left edge.
+    x0 = 2 if has_border else -2
+    x1 = 573 if has_border else 574
+    boxes: list[tuple[int, int, int, int]] = []
+    for start_li, end_li in focus_lines:
+        if not (0 <= start_li <= end_li < len(bands)):
+            raise RuntimeError(
+                f"Invalid focusLines ({start_li}, {end_li}) for {path.name}: detected {len(bands)} line bands"
+            )
+        text_y0 = bands[start_li][0]
+        text_y1 = bands[end_li][1]
+        if start_li > 0:
+            prev_y1 = bands[start_li - 1][1]
+            y0 = max((prev_y1 + text_y0 + 1) // 2, text_y0 - pad_y)
+        else:
+            min_top = 2 if has_border else 0
+            y0 = max(min_top, text_y0 - pad_y)
+        if end_li + 1 < len(bands):
+            next_y0 = bands[end_li + 1][0]
+            y1 = min((text_y1 + next_y0) // 2, text_y1 + pad_y)
+        else:
+            max_bot = 285 if has_border else 287
+            y1 = min(max_bot, text_y1 + pad_y)
+        boxes.append((int(y0), int(y1), int(x0), int(x1)))
+    return boxes
+
+
+def assert_highlight_boxes_clean(
+    cue_id: str,
+    path: Path,
+    boxes: list[tuple[int, int, int, int]],
+) -> None:
+    """Automated frame check: fails hard if any highlight box border intersects text pixels,
+    cuts a partial text line, leaves < 2 source px clearance from glyphs, or encloses 0 lines."""
+    mask, _ = _g2_text_mask(path)
+    bands = measure_text_line_bands(path)
+    h, w = mask.shape
+    if not boxes:
+        raise RuntimeError(f"Highlight check failed on {cue_id} ({path.name}): no focus boxes defined")
+
+    # Also build upscaled light map to verify rendered 3 px border pixels do not hit bright text
+    light = glasses_light_u8(path, GLASS_W, GLASS_H)
+    luma = light.max(axis=2)
+
+    for bi, (y0, y1, x0, x1) in enumerate(boxes):
+        if y0 >= y1 or x0 >= x1:
+            raise RuntimeError(f"Highlight check failed on {cue_id} box #{bi}: degenerate box {(y0, y1, x0, x1)}")
+
+        ix0, ix1 = max(0, x0), min(w - 1, x1)
+        iy0, iy1 = max(0, y0), min(h - 1, y1)
+
+        # 1. Source horizontal border rows (y0, y1) and vertical border cols (x0, x1) must hit 0 text pixels
+        for rname, ry in (("top", y0), ("bottom", y1)):
+            if 0 <= ry < h and mask[ry, ix0:ix1 + 1].any():
+                hits = int(mask[ry, ix0:ix1 + 1].sum())
+                raise RuntimeError(
+                    f"Highlight check failed on {cue_id} ({path.name}) box #{bi}: "
+                    f"{rname} border row y={ry} intersects {hits} text pixel(s)"
+                )
+        for cname, cx in (("left", x0), ("right", x1)):
+            if 0 <= cx < w and mask[iy0:iy1 + 1, cx].any():
+                hits = int(mask[iy0:iy1 + 1, cx].sum())
+                raise RuntimeError(
+                    f"Highlight check failed on {cue_id} ({path.name}) box #{bi}: "
+                    f"{cname} border col x={cx} intersects {hits} text pixel(s)"
+                )
+
+        # 2. Every detected text line band must be wholly inside (>= 2 px clearance) or wholly outside (>= 2 px)
+        enclosed = 0
+        for li, (by0, by1, bx0, bx1) in enumerate(bands):
+            fully_inside = (by0 >= y0 + 2) and (by1 <= y1 - 2) and (bx0 >= x0 + 1) and (bx1 <= x1 - 1)
+            fully_outside = (by1 <= y0 - 2) or (by0 >= y1 + 2) or (bx1 <= x0 - 1) or (bx0 >= x1 + 1)
+            if fully_inside:
+                enclosed += 1
+            elif not fully_outside:
+                raise RuntimeError(
+                    f"Highlight check failed on {cue_id} ({path.name}) box #{bi} {(y0, y1, x0, x1)}: "
+                    f"cuts or crowds text line L{li:02d} (y={by0}..{by1}, x={bx0}..{bx1})"
+                )
+        if enclosed == 0:
+            raise RuntimeError(
+                f"Highlight check failed on {cue_id} ({path.name}) box #{bi} {(y0, y1, x0, x1)}: encloses 0 text lines"
+            )
+
+        # 3. Rendered-canvas check: verify the actual 3 px stroke rows on the 900x450 G2 frame hit no bright text
+        tx0, ty0, tx1, ty1 = map_glasses_box(y0, y1, x0, x1)
+        gx0 = max(4, tx0 - GLASS_X)
+        gx1 = min(GLASS_W - 5, tx1 - GLASS_X)
+        gy0 = max(2, ty0 - GLASS_Y)
+        gy1 = min(GLASS_H - 3, ty1 - GLASS_Y)
+        for sname, strip in (("top-stroke", luma[gy0:gy0 + 2, gx0:gx1]), ("bottom-stroke", luma[gy1 - 1:gy1 + 1, gx0:gx1])):
+            if strip.size and int(strip.max()) > 95:
+                raise RuntimeError(
+                    f"Highlight check failed on {cue_id} ({path.name}) box #{bi}: "
+                    f"rendered {sname} overlaps bright text (max luma {int(strip.max())})"
+                )
+
+
+def resolve_and_validate_beats(beats: list[dict]) -> int:
+    """Resolves every G2 cue's focusLines into measured pixel boxes and runs the automated
+    highlight-box integrity check across every beat. Fails hard on any violation."""
+    checked = 0
+    for beat in beats:
+        for cue in beat.get("cues") or []:
+            if "glass" not in cue:
+                continue
+            path = cue["glass"]
+            if "focusLines" in cue:
+                boxes = resolve_focus_boxes(path, cue["focusLines"], pad_y=int(cue.get("focusPad", 4)))
+                cue["focusList"] = boxes
+            else:
+                boxes = cue.get("focusList") or ([cue["focus"]] if "focus" in cue else [])
+            assert_highlight_boxes_clean(cue["id"], path, boxes)
+            checked += 1
+    log(f"highlight-box check PASS: {checked} G2 cues verified (0 border intersections, 0 partial lines)")
+    return checked
+
+
+def build_highlight_check_board(beats: list[dict]) -> Path:
+    """Saves a zoomed visual inspection board of every G2 capture with its resolved orange highlight boxes."""
+    entries = []
+    for beat in beats:
+        for cue in beat.get("cues") or []:
+            if "glass" in cue:
+                entries.append((beat["id"], cue))
+    cols = 3
+    rows = math.ceil(len(entries) / cols)
+    tw, th = 600, 326
+    board = Image.new("RGB", (cols * tw, rows * th), TA_GROUND)
+    lbl_font = load_font(MONO_FONTS, 18)
+    sx, sy = 576.0 / 576.0, 288.0 / 288.0
+    for idx, (bid, cue) in enumerate(entries):
+        rgba = Image.open(cue["glass"]).convert("RGBA")
+        bg = Image.new("RGBA", rgba.size, (0, 0, 0, 255))
+        bg.alpha_composite(rgba)
+        ov = Image.new("RGBA", rgba.size, (0, 0, 0, 0))
+        d = ImageDraw.Draw(ov)
+        for (y0, y1, x0, x1) in cue.get("focusList") or []:
+            d.rounded_rectangle(
+                [max(0, round(x0 * sx)), max(0, round(y0 * sy)), min(575, round(x1 * sx)), min(287, round(y1 * sy))],
+                radius=4, fill=(*TA_ACCENT, 24), outline=(*TA_ACCENT, 255), width=2,
+            )
+        bg.alpha_composite(ov)
+        ox = (idx % cols) * tw + 12
+        oy = (idx // cols) * th + 28
+        board.paste(bg.convert("RGB"), (ox, oy))
+        bd = ImageDraw.Draw(board)
+        bd.text((ox, oy - 22), f"{bid} · {cue['id']} ({cue['glass'].parent.name}/{cue['glass'].name})", font=lbl_font, fill=TA_ACCENT)
+    dst = OUT / "highlight-check.png"
+    board.save(dst)
+    log(f"saved {dst} ({len(entries)} G2 cues)")
+    return dst
 
 
 def make_phone_bezel(path: Path, box_w: int, box_h: int) -> tuple[OverlayArray, tuple[int, int]]:
@@ -575,7 +778,7 @@ def make_phone_bezel(path: Path, box_w: int, box_h: int) -> tuple[OverlayArray, 
     return OverlayArray(frame), (pw, ph)
 
 
-# ---- S1–S8 Short Beat Definitions (56.53 s total = 106 blocks = 1,696 frames) --------------------------------------
+# ---- S1–S8 Short Beat Definitions (57.60 s total = 108 blocks = 1,728 frames, < 58.0 s) ----------------------------
 def build_short_beats(cap_dir: Path) -> list[dict]:
     shots_dir = ROOT / "store" / "screenshots"
     return [
@@ -594,7 +797,7 @@ def build_short_beats(cap_dir: Path) -> list[dict]:
                     "at": 0.00,
                     "glass": cap_dir / "R05" / "g00002.png",
                     "badge": "down",
-                    "focus": (50, 162, 4, 572),
+                    "focusLines": [(2, 3), (6, 7)],
                     "callout": {
                         "headerLeft": "G2 DISPLAY · ZOOM",
                         "headerRight": "FEED · 14 SOURCES",
@@ -688,7 +891,7 @@ def build_short_beats(cap_dir: Path) -> list[dict]:
                     "at": 0.00,
                     "glass": cap_dir / "R07" / "g00002.png",
                     "badge": "tap",
-                    "focus": (4, 130, 4, 572),
+                    "focusLines": [(0, 0), (2, 4)],
                     "callout": {
                         "headerLeft": "G2 DISPLAY · ZOOM",
                         "headerRight": "TERMINAL FRONT PAGE · PG 1/5",
@@ -706,7 +909,7 @@ def build_short_beats(cap_dir: Path) -> list[dict]:
                     "at": 3.80,
                     "glass": cap_dir / "R07" / "g00004.png",
                     "badge": "down",
-                    "focus": (4, 118, 4, 572),
+                    "focusLines": [(0, 4)],
                     "callout": {
                         "headerLeft": "G2 DISPLAY · ZOOM",
                         "headerRight": "TERMINAL FRONT PAGE · PG 2/5",
@@ -724,7 +927,7 @@ def build_short_beats(cap_dir: Path) -> list[dict]:
                     "at": 4.90,
                     "glass": cap_dir / "R07" / "g00006.png",
                     "badge": "down",
-                    "focus": (196, 254, 4, 572),
+                    "focusLines": [(7, 8)],
                     "callout": {
                         "headerLeft": "G2 DISPLAY · ZOOM",
                         "headerRight": "TERMINAL FRONT PAGE · PG 3/5",
@@ -741,24 +944,42 @@ def build_short_beats(cap_dir: Path) -> list[dict]:
             "id": "S4",
             "slug": "wealth-of-nations",
             "chapter": "BOOKS",
-            "caption": "The Wealth of Nations, with contents",
+            "caption": "Books get contents you can jump through",
             "note": "Public-domain book: Adam Smith, 1776.",
-            "target": 11 * BLOCK / FPS,  # 5.867 s (voice 4.88 s, tail 0.79 s)
+            "target": 14 * BLOCK / FPS,  # 7.467 s (voice 6.80 s, tail 0.47 s)
             "cues": [
                 {
-                    "id": "s4_contents",
+                    "id": "s4_contents_open",
                     "kind": "zoom_callout",
-                    "label": "Book Contents (Chapter I. Of the Division of Labour)",
+                    "label": "Book Contents opened (> The Wealth of Nations)",
                     "at": 0.00,
-                    "glass": cap_dir / "R09" / "g00035.png",
+                    "glass": cap_dir / "R09" / "g00032.png",
                     "badge": "hold",
-                    "focus": (86, 138, 4, 540),
+                    "focusLines": [(0, 1)],
                     "callout": {
                         "headerLeft": "G2 DISPLAY · ZOOM",
-                        "headerRight": "CONTENTS · BOOK I",
+                        "headerRight": "CONTENTS · AUTO-BUILT",
                         "kind": "prose",
                         "items": [
                             {"text": "Contents", "muted": True},
+                            {"text": "> The Wealth of Nations", "quote": True},
+                        ],
+                    },
+                },
+                {
+                    "id": "s4_contents_jump",
+                    "kind": "zoom_callout",
+                    "label": "Book Contents jump (> Chapter I. Of the Division of Labour)",
+                    "at": 1.45,
+                    "glass": cap_dir / "R09" / "g00035.png",
+                    "badge": "down",
+                    "focusLines": [(3, 4)],
+                    "callout": {
+                        "headerLeft": "G2 DISPLAY · ZOOM",
+                        "headerRight": "CONTENTS · JUMP TO CHAPTER",
+                        "kind": "prose",
+                        "items": [
+                            {"text": "Book I. Of the Causes of Improvement...", "muted": True},
                             {"text": "> Chapter I. Of the Division of Labour", "quote": True},
                         ],
                     },
@@ -767,10 +988,10 @@ def build_short_beats(cap_dir: Path) -> list[dict]:
                     "id": "s4_book_title",
                     "kind": "zoom_callout",
                     "label": "The Wealth of Nations title page (Adam Smith, 1776)",
-                    "at": 2.50,
+                    "at": 4.65,
                     "glass": cap_dir / "R09" / "g00007.png",
                     "badge": "tap",
-                    "focus": (6, 80, 4, 572),
+                    "focusLines": [(0, 2)],
                     "callout": {
                         "headerLeft": "G2 DISPLAY · ZOOM",
                         "headerRight": "BOOK · PUBLIC DOMAIN",
@@ -789,7 +1010,7 @@ def build_short_beats(cap_dir: Path) -> list[dict]:
             "chapter": "ASK AI · BOOK",
             "caption": "Ask AI: Adam Smith on company directors",
             "note": "Adam Smith, 1776 · Answer from local model on PC.",
-            "target": 19 * BLOCK / FPS,  # 10.133 s (voice 7.20 s, quotes visible 3.63 s, tail 2.73 s)
+            "target": 18 * BLOCK / FPS,  # 9.600 s (voice 7.20 s, quotes visible 3.10 s, tail 2.20 s)
             "cues": [
                 {
                     "id": "s5_ask_menu",
@@ -798,7 +1019,7 @@ def build_short_beats(cap_dir: Path) -> list[dict]:
                     "at": 0.00,
                     "glass": cap_dir / "R10" / "g00042.png",
                     "badge": "hold",
-                    "focus": (26, 56, 4, 180),
+                    "focusLines": [(1, 1)],
                     "callout": {
                         "headerLeft": "G2 DISPLAY · ZOOM",
                         "headerRight": "ACTION MENU",
@@ -816,7 +1037,7 @@ def build_short_beats(cap_dir: Path) -> list[dict]:
                     "at": 1.80,
                     "glass": cap_dir / "R10" / "g00140.png",
                     "badge": "key:Enter",
-                    "focus": (58, 112, 4, 560),
+                    "focusLines": [(1, 2)],
                     "callout": {
                         "headerLeft": "G2 DISPLAY · ZOOM",
                         "headerRight": "QUESTION",
@@ -833,7 +1054,7 @@ def build_short_beats(cap_dir: Path) -> list[dict]:
                     "at": 6.50,
                     "glass": cap_dir / "R10" / "g00149.png",
                     "badge": "",
-                    "focus": (26, 82, 4, 572),
+                    "focusLines": [(1, 3)],
                     "callout": {
                         "headerLeft": "G2 DISPLAY · ZOOM",
                         "headerRight": "LOCAL OLLAMA · PG 2/2",
@@ -861,7 +1082,7 @@ def build_short_beats(cap_dir: Path) -> list[dict]:
                     "at": 0.00,
                     "glass": cap_dir / "R11" / "g00037.png",
                     "badge": "tap",
-                    "focus": (140, 174, 4, 340),
+                    "focusLines": [(0, 0), (6, 6)],
                     "callout": {
                         "headerLeft": "G2 DISPLAY · ZOOM",
                         "headerRight": "MONETARY POLICY REPORT · PDF",
@@ -879,7 +1100,7 @@ def build_short_beats(cap_dir: Path) -> list[dict]:
                     "at": 4.20,
                     "glass": cap_dir / "R11" / "g00202.png",
                     "badge": "key:Enter",
-                    "focus": (4, 44, 4, 560),
+                    "focusLines": [(0, 0)],
                     "callout": {
                         "headerLeft": "G2 DISPLAY · ZOOM",
                         "headerRight": "QUESTION",
@@ -896,7 +1117,7 @@ def build_short_beats(cap_dir: Path) -> list[dict]:
                     "at": 6.55,
                     "glass": cap_dir / "R11" / "g00205.png",
                     "badge": "",
-                    "focusList": [(6, 44, 4, 572), (140, 192, 4, 572)],
+                    "focusLines": [(0, 1), (5, 7)],
                     "callout": {
                         "headerLeft": "G2 DISPLAY · ZOOM",
                         "headerRight": "LOCAL OLLAMA · PG 2/3",
@@ -924,7 +1145,7 @@ def build_short_beats(cap_dir: Path) -> list[dict]:
                     "at": 0.00,
                     "glass": cap_dir / "R14" / "g00002.png",
                     "badge": "",
-                    "focus": (48, 70, 4, 572),
+                    "focusLines": [(2, 2)],
                     "callout": {
                         "headerLeft": "G2 DISPLAY · ZOOM",
                         "headerRight": "KEPT ON PHONE",
@@ -942,7 +1163,7 @@ def build_short_beats(cap_dir: Path) -> list[dict]:
                     "at": 3.55,
                     "glass": cap_dir / "R13" / "g00002.png",
                     "badge": "tap",
-                    "focus": (50, 162, 4, 572),
+                    "focusLines": [(2, 3), (6, 7)],
                     "callout": {
                         "headerLeft": "G2 DISPLAY · ZOOM",
                         "headerRight": "SAVED FEED · 12 OFFLINE",
@@ -1000,7 +1221,7 @@ class ShortRenderer:
         self.title_face = load_font(BOLD_FONTS, 106)
         self.brand_face = load_font(BOLD_FONTS, 44)
         self.sub_face = load_font(BOLD_FONTS, 44)
-        self.url_face = load_font(MONO_FONTS, 32)
+        self.url_face = load_font(MONO_FONTS, 38)
 
         self.glass_mask = dark_mask_small((GLASS_X, GLASS_Y, GLASS_X + GLASS_W, GLASS_Y + GLASS_H))
         self.plain_mask = dark_mask_small(None)
@@ -1512,7 +1733,7 @@ def mix_masters_from_placements(silent_mp4: Path, placed_clips: list[dict], musi
     tg_out = OUT / "hud-desk-reader-short-narrated-tg.mp4"
     subprocess.run(
         [FFMPEG, "-y", "-v", "error", "-i", str(narr_out),
-         "-c:v", "libx264", "-crf", "24", "-preset", "medium", "-pix_fmt", "yuv420p",
+         "-c:v", "libx264", "-crf", "26", "-preset", "medium", "-pix_fmt", "yuv420p",
          "-c:a", "copy", "-movflags", "+faststart", str(tg_out)],
         check=True,
     )
@@ -1610,7 +1831,13 @@ def build_contact_sheet(beats: list[dict]) -> Path:
     return dst
 
 
-def render_full_short(renderer: ShortRenderer, beats: list[dict], use_narration: bool, music_path: Path) -> None:
+def render_full_short(
+    renderer: ShortRenderer,
+    beats: list[dict],
+    use_narration: bool,
+    music_path: Path,
+    only_ids: set[str] | None = None,
+) -> None:
     SCENES_DIR.mkdir(parents=True, exist_ok=True)
     CONTACT_DIR.mkdir(parents=True, exist_ok=True)
     sync_doc = json.loads(SYNC_MAP_PATH.read_text(encoding="utf-8"))
@@ -1656,11 +1883,7 @@ def render_full_short(renderer: ShortRenderer, beats: list[dict], use_narration:
             write_srt(SCENES_DIR / f"{stem}.srt", [(0.0, seconds, beat["caption"])])
             all_srt.append((beat_start_s, beat_start_s + seconds, beat["caption"]))
 
-        enc = start_encoder(clip_path, seconds, crf=12)
-        contact_i = int(total_frames * (0.80 if sid in ("S5", "S6") else 0.65))
-        contact = None
-
-        # Record exact rendered frame spans for every visual cue as frames are actually produced
+        # Record exact frame spans for every visual cue (always computed from the beat timeline)
         cue_spans: dict[str, dict] = {}
         cue_order: list[str] = []
         for fi in range(total_frames):
@@ -1680,16 +1903,25 @@ def render_full_short(renderer: ShortRenderer, beats: list[dict], use_narration:
             else:
                 cue_spans[cue_id]["disappearFrame"] = cur_abs + 1
 
-            frame = renderer.render_frame(beat, t, idx)
-            if fi == contact_i:
-                contact = frame.copy()
-            enc.stdin.write(frame.tobytes())
-        enc.stdin.close()
-        if enc.wait() != 0:
-            raise RuntimeError(f"ffmpeg failed on {stem}")
-
-        if contact is not None:
-            Image.fromarray(contact).save(CONTACT_DIR / f"short-{sid}.png")
+        should_render = (only_ids is None) or (sid in only_ids) or (not clip_path.exists())
+        if should_render:
+            enc = start_encoder(clip_path, seconds, crf=12)
+            contact_i = int(total_frames * (0.80 if sid in ("S5", "S6") else 0.65))
+            contact = None
+            for fi in range(total_frames):
+                t = fi / FPS
+                frame = renderer.render_frame(beat, t, idx)
+                if fi == contact_i:
+                    contact = frame.copy()
+                enc.stdin.write(frame.tobytes())
+            enc.stdin.close()
+            if enc.wait() != 0:
+                raise RuntimeError(f"ffmpeg failed on {stem}")
+            if contact is not None:
+                Image.fromarray(contact).save(CONTACT_DIR / f"short-{sid}.png")
+            log(f"rendered {stem}.mp4 {seconds:.2f} s ({total_frames} f, cues={cue_order})")
+        else:
+            log(f"reused {stem}.mp4 {seconds:.2f} s ({total_frames} f, cues={cue_order})")
 
         for cid in cue_order:
             sp = cue_spans[cid]
@@ -1713,7 +1945,6 @@ def render_full_short(renderer: ShortRenderer, beats: list[dict], use_narration:
         })
         items.append({"id": sid, "stem": stem, "seconds": round(seconds, 6)})
         abs_frame += total_frames
-        log(f"rendered {stem}.mp4 {seconds:.2f} s ({total_frames} f, cues={cue_order})")
 
     # Write combined SRT and concat order
     write_srt(OUT / "hud-desk-reader-short.srt", all_srt)
@@ -1767,6 +1998,7 @@ def render_full_short(renderer: ShortRenderer, beats: list[dict], use_narration:
         run_sync_check_gate(cues_path)
 
     build_contact_sheet(beats)
+    build_highlight_check_board(beats)
     (OUT / "clips-meta.json").write_text(json.dumps(items, indent=2), encoding="utf-8")
     audio_report = mix_masters_from_placements(silent_mp4, placed_clips, music_path)
     report = {
@@ -1789,7 +2021,9 @@ def main() -> None:
     parser.add_argument("--music-only", action="store_true", help="Render S1-S8, contact sheet, and music-only master")
     parser.add_argument("--narrated", action="store_true", help="Render S1-S8 with sync-solved narration + check gate")
     parser.add_argument("--mix-only", action="store_true", help="Re-solve & re-mix masters from existing silent cut + cues.json")
+    parser.add_argument("--only", type=str, default="", help="Comma-separated beat IDs to re-render (reuse existing clips for others)")
     parser.add_argument("--verify-eyes", type=str, default="", help="Run sync check gate against an Eyes index ID")
+    parser.add_argument("--check-highlights", action="store_true", help="Validate all G2 highlight boxes and save highlight-check.png")
     args = parser.parse_args()
 
     OUT.mkdir(parents=True, exist_ok=True)
@@ -1798,9 +2032,14 @@ def main() -> None:
         return
 
     cap_dir = find_reader_captures()
+    beats = build_short_beats(cap_dir)
+    resolve_and_validate_beats(beats)
+    if args.check_highlights:
+        build_highlight_check_board(beats)
+        return
+
     bg_path = find_asset_file("background/conference-room-level.mp4")
     music_path = find_asset_file("music/orvien-electronic-corporate-612068.mp3")
-    beats = build_short_beats(cap_dir)
 
     if args.mix_only:
         silent_mp4 = OUT / "hud-desk-reader-short-silent.mp4"
@@ -1822,13 +2061,14 @@ def main() -> None:
         rep_path.write_text(json.dumps(rep, indent=2), encoding="utf-8")
         return
 
+    only_ids = {s.strip() for s in args.only.split(",") if s.strip()} if args.only else None
     renderer = ShortRenderer(bg_path)
     if args.phase_a:
         render_phase_a(renderer, beats)
     elif args.narrated:
-        render_full_short(renderer, beats, use_narration=True, music_path=music_path)
+        render_full_short(renderer, beats, use_narration=True, music_path=music_path, only_ids=only_ids)
     else:
-        render_full_short(renderer, beats, use_narration=False, music_path=music_path)
+        render_full_short(renderer, beats, use_narration=False, music_path=music_path, only_ids=only_ids)
 
 
 if __name__ == "__main__":
