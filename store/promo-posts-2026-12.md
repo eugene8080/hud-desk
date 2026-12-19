@@ -336,3 +336,14 @@ Earlier post: <link to the first post>
 - Not done: no post, no upload, no change on YouTube, Reddit, Discord or Even Hub; no new video or screenshot (there is
   no Markets video; the second post needs Demo data screenshots); no app or bridge change; TODOS.md and
   `docs/worklog.md` not edited (the coordinator records the merge).
+
+## 8. Reader tour (published 2026-12-19)
+
+- YouTube, public 2026-12-19: https://youtu.be/6WYhAJ1o3lg, "HUD Desk Reader: your newspapers, books and PDFs on Even
+  Realities G2" (2:35, 4K, narrated; source file `.local/video/reader/hud-desk-reader-tour-narrated-4k.mp4`, texts in
+  `.local/video/reader/youtube-texts.md`). Beta note in the description (shows 1.0.443; public Even Hub is 1.0.300).
+  Content ID claim "Launch Mode" (VelarioMusic) on the Pixabay track "Electronic Corporate" by orvien: no impact on
+  reach, not a strike; not disputed.
+- Discord, 2026-12-19: reply in the HUD Desk post in #even-hub-projects with the video link and the beta note
+  (`?ref=discord`).
+- Reddit r/EvenRealities: drafted 2026-12-19, not posted yet (Eugene posts; `?ref=reddit`).
