@@ -85,16 +85,14 @@ test('every local link, image, script and stylesheet in the website resolves', (
   }
 });
 
-test('the stylesheet\'s font and every url() in it resolve', () => {
+test('the stylesheet loads no web font, and every url() in it resolves', () => {
+  // Revamp 2026-12-19: system-ui type, as in the phone app; no font files to fetch.
   const css = read(join(site, 'style.css'));
-  const urls = [...css.matchAll(/url\("?([^")]+)"?\)/g)].map(match => match[1]);
-  assert(urls.includes('fonts/DepartureMono-Regular.woff2'), 'the heading font is self-hosted');
-  for (const url of urls) {
+  assert(!/@font-face/.test(css), 'no web font');
+  for (const url of [...css.matchAll(/url\("?([^")]+)"?\)/g)].map(match => match[1])) {
     assert(!isExternal(url), `style.css url(${url}) is local`);
     assert(existsSync(join(site, url)), `style.css url(${url}) exists`);
   }
-  assert(existsSync(join(site, 'fonts', 'DEPARTURE-MONO-OFL.txt')), 'the font licence ships with the font');
-  assert.match(read(join(site, 'fonts', 'DEPARTURE-MONO-OFL.txt')), /SIL OPEN FONT LICENSE Version 1\.1/);
 });
 
 test('the website loads nothing from another origin except the visit counter', () => {
@@ -170,15 +168,14 @@ test('the glasses captures are the store\'s 576x288 pictures, unchanged', () => 
   }
 });
 
-test('the hero shows glasses captures at whole-number scale and never shrinks them on desktop', () => {
+test('glasses captures show at whole-number scale: 1x on desktop, never shrunk; full width only on phones', () => {
+  // Eugene, 2026-12-03: the screens were unreadable when drawn below their 576 px width.
   const css = read(join(site, 'style.css'));
-  assert.match(css, /--lens-2x:\s*1178px/);
-  assert.match(css, /\.hero-rotator \.lens img\s*\{[^}]*width:\s*1152px/);
-  assert.match(css, /\.hero-rotator \.lens img\s*\{[^}]*max-width:\s*none/);
+  assert.match(css, /\.lens img\s*\{[^}]*width:\s*576px/);
   assert.match(css, /\.lens img\s*\{[^}]*max-width:\s*none/);
+  assert.match(css, /\.view img\s*\{[^}]*width:\s*576px[^}]*max-width:\s*none/);
   assert.match(css, /image-rendering:\s*pixelated/);
-  // Below 1226 px: 1x; at phone widths: full content width (see style.css).
-  assert.match(css, /@media \(max-width: 1225px\)/);
+  assert.match(css, /--lens-1x:\s*608px/, 'the media column fits one 1x capture and its card padding');
   assert.match(css, /@media \(max-width: 640px\)[\s\S]*?\.lens img, \.view img, \.hero-rotator \.lens img\s*\{[^}]*width:\s*100%/);
 });
 
@@ -250,7 +247,7 @@ test('the privacy page shows the policy\'s words', () => {
 test('the website holds no private data', () => {
   // This repo is public (CLAUDE.md, 'Public repo: no private data in tracked files').
   const allowedMail = 'quietsignal.apps@gmail.com';
-  const files = walk(site).filter(path => ['.html', '.css', '.js', '.svg', '.txt'].includes(extname(path)));
+  const files = walk(site).filter(path => ['.html', '.css', '.js', '.svg', '.txt', '.xml'].includes(extname(path)));
   for (const path of files) {
     const text = read(path);
     const where = relative(repo, path);
@@ -275,52 +272,67 @@ test('the Pages workflow deploys site/ with the official actions', () => {
   assert.match(workflow, /workflow_dispatch:/, 'can be started by hand');
 });
 
-// ---- The tube look (Eugene, 2026-11-30: "a tube TV feel like my terminal watch face") ----------------
+// ---- Colour themes (revamp, Eugene 2026-12-19: "doesn't look copied"; his pick: direction C, a theme switcher) ----
 
-/** A CSS custom property's value from :root in style.css. */
-const cssVar = (css, name) => {
-  const match = css.match(new RegExp(`--${name}:\\s*([^;]+);`));
-  assert(match, `style.css defines --${name}`);
-  return match[1].trim();
-};
-/** WCAG 2 relative luminance of an sRGB colour given as #rrggbb, scaled by `factor` (a dimmed row). */
-const luminance = (hex, factor = 1) => {
-  const [r, g, b] = [1, 3, 5].map(i => (parseInt(hex.slice(i, i + 2), 16) / 255) * factor)
+/** The custom properties of one CSS rule body, as a map. */
+const declarations = body => Object.fromEntries([...body.matchAll(/--([a-z0-9-]+):\s*([^;]+);/g)].map(m => [m[1], m[2].trim()]));
+/** The variables each site theme sets, read from style.css. '' is the default (Tokyo Night). */
+function themeVars(css) {
+  const out = {};
+  for (const match of css.matchAll(/html\[data-site-theme="([a-z-]+)"\]\s*\{([^}]*)\}/g)) out[match[1]] = declarations(match[2]);
+  const root = css.match(/:root, html\[data-site-theme="tokyo-night"\]\s*\{([^}]*)\}/);
+  assert(root, 'Tokyo Night is the default on :root');
+  out[''] = declarations(root[1]);
+  out['tokyo-night'] = out[''];
+  const systemLight = css.match(/@media \(prefers-color-scheme: light\)\s*\{\s*html:not\(\[data-site-theme\]\)\s*\{([^}]*)\}/);
+  assert(systemLight, 'Auto follows a light system setting');
+  out['system-light'] = declarations(systemLight[1]);
+  return out;
+}
+/** WCAG 2 relative luminance of #rrggbb. */
+const luminance = hex => {
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(hex.slice(i, i + 2), 16) / 255)
     .map(c => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4));
   return 0.2126 * r + 0.7152 * g + 0.0722 * b;
 };
-const contrastOnBlack = (hex, factor) => (luminance(hex, factor) + 0.05) / 0.05;
+const contrast = (a, b) => {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+};
 
-test('the page has the terminal face\'s scanlines: a 3 px pitch, every third row 38 % darker', () => {
-  const css = read(join(site, 'style.css'));
-  assert.equal(cssVar(css, 'scan-pitch'), '3px');
-  assert.equal(cssVar(css, 'scan-dark'), '1px');
-  assert.equal(cssVar(css, 'scan-dim'), '0.38');
-  const overlay = css.match(/body::after\s*\{([^}]*)\}/);
-  assert(overlay, 'a body::after overlay');
-  assert.match(overlay[1], /position:\s*fixed/);
-  assert.match(overlay[1], /pointer-events:\s*none/, 'links and buttons work through the overlay');
-  assert.match(overlay[1], /background-size:\s*100% var\(--scan-pitch\)/);
-  // site.js rounds the pitch to whole device pixels.
-  assert.match(read(join(site, 'site.js')), /setProperty\('--scan-pitch'/);
-});
-
-test('the rolling band stops for reduced motion, and the overlay goes for more contrast and print', () => {
-  const css = read(join(site, 'style.css'));
-  assert.match(css, /@media \(prefers-reduced-motion: reduce\)\s*\{\s*body::before\s*\{[^}]*animation:\s*none/);
-  assert.match(css, /@media \(prefers-contrast: more\), \(forced-colors: active\), print\s*\{\s*body::before, body::after\s*\{\s*display:\s*none/);
-  assert(!/@keyframes[^{]*\{[^}]*opacity/.test(css), 'no flicker: no animated opacity');
-});
-
-test('body and muted text pass WCAG AA (4.5:1) even on a dimmed scanline row', () => {
-  const css = read(join(site, 'style.css'));
-  const dim = 1 - Number(cssVar(css, 'scan-dim'));
-  assert.equal(cssVar(css, 'bg'), '#000');
-  for (const name of ['text', 'muted', 'green']) {
-    const hex = cssVar(css, name).split(/\s/)[0];
-    const ratio = contrastOnBlack(hex, dim);
-    assert(ratio >= 4.5, `--${name} ${hex} on a scanline row: ${ratio.toFixed(2)}:1`);
+test('every theme in the switcher has its colours in style.css, and the switcher lists them all', async () => {
+  const { SITE_THEMES } = await import('../scripts/site-chrome.mjs');
+  const themes = themeVars(read(join(site, 'style.css')));
+  for (const [id] of SITE_THEMES) assert(themes[id], `style.css defines theme '${id || 'auto'}'`);
+  for (const id of Object.keys(themes).filter(id => id && id !== 'system-light')) {
+    assert(SITE_THEMES.some(([themeId]) => themeId === id), `the switcher offers '${id}'`);
   }
+  assert.deepEqual(themes['system-light'], themes.light, 'Auto on a light system is the Light theme');
+});
+
+test('every theme passes WCAG AA: text, muted text and links on the page and on cards, button text on the accent', () => {
+  const themes = themeVars(read(join(site, 'style.css')));
+  for (const [id, v] of Object.entries(themes)) {
+    for (const ground of ['ground', 'surface', 'surface2']) {
+      for (const ink of ['text', 'muted', 'link']) {
+        const ratio = contrast(v[ink], v[ground]);
+        assert(ratio >= 4.5, `${id || 'default'}: --${ink} ${v[ink]} on --${ground} ${v[ground]} is ${ratio.toFixed(2)}:1`);
+      }
+    }
+    const button = contrast(v['accent-ink'], v.accent);
+    assert(button >= 4.5, `${id || 'default'}: button text on the accent is ${button.toFixed(2)}:1`);
+  }
+});
+
+test('no terminal look: no scanline overlay, no green theme accent, no prompt glyphs in headings', () => {
+  // Eugene, 2026-12-19: not the all-green look, no terminal lines; green only inside real glasses captures.
+  const css = read(join(site, 'style.css'));
+  assert(!/body::after|--scan-/.test(css), 'no scanline overlay');
+  for (const [id, v] of Object.entries(themeVars(css))) {
+    const [r, g, b] = [1, 3, 5].map(i => parseInt(v.accent.slice(i, i + 2), 16));
+    assert(!(g > r * 1.3 && g > b * 1.3), `${id || 'default'}: accent ${v.accent} is not green`);
+  }
+  for (const page of pages()) assert(!/class="prompt"/.test(read(page)), `${relative(repo, page)}: no '>' prompt in headings`);
 });
 
 // ---- Content added on 2026-11-30 -------------------------------------------------------------------
@@ -354,7 +366,7 @@ test('every picture in site/img is used by a page', () => {
   const pagesText = pages().map(read).join('\n');
   for (const path of walk(join(site, 'img'))) {
     const rel = relative(site, path).split(sep).join('/');
-    assert(pagesText.includes(`"${rel}"`), `${rel} is referenced`);
+    assert(pagesText.includes(`"${rel}"`) || pagesText.includes(`"https://huddesk.ai/${rel}"`), `${rel} is referenced`);
   }
 });
 
@@ -387,9 +399,10 @@ test('the home page has a click-to-load tour video after the hero, with no YouTu
   assert.match(read(join(site, 'style.css')), /aspect-ratio:\s*16\s*\/\s*9/);
 });
 
-test('the privacy policy discloses the click-to-load YouTube tour', () => {
+test('the privacy policy discloses the click-to-load YouTube videos and the local theme choice', () => {
+  assert.match(read(join(repo, SOURCE)), /colours, that choice stays in your browser's local storage and is not sent anywhere/);
   assert.match(read(join(repo, SOURCE)),
-    /The video on the home page comes from YouTube \(youtube-nocookie\.com\) and loads only after you press play/);
+    /The videos on the home page come from YouTube \(youtube-nocookie\.com\) and each loads only after you press play/);
 });
 
 // ---- HUD home & Markets (2026-12-12) ------------------------------------------------------
@@ -444,4 +457,93 @@ test('the home page lists six modules including Markets, with the FMP signup URL
   const tableStart = index.indexOf('<table class="where">');
   const table = index.slice(tableStart, index.indexOf('</table>', tableStart));
   assert.match(table, /<th scope="row">Markets<\/th>[\s\S]*?Twelve Data[\s\S]*?Financial Modeling Prep[\s\S]*?Bloomberg/i);
+});
+
+// ---- Revamp 2026-12-19: shared chrome, videos, SEO and AI-crawler files --------------------------------------
+
+test('hand-written pages carry the current shared chrome, generated pages use it too', async () => {
+  const { HAND_PAGES, applyChrome } = await import('../scripts/build-site-chrome.mjs');
+  const { siteHeader, siteFooter } = await import('../scripts/site-chrome.mjs');
+  for (const page of HAND_PAGES) {
+    const html = read(join(repo, page.file));
+    assert.equal(html, applyChrome(html, page), `${page.file} is out of date: run npm run site:chrome`);
+  }
+  for (const [name, current] of [['privacy.html', 'privacy'], ['changelog.html', 'changelog']]) {
+    const html = read(join(site, name));
+    assert(html.includes(siteHeader('', current)) && html.includes(siteFooter('', current)), `${name} uses the shared header and footer`);
+  }
+});
+
+test('every content page has a title, a description, a share image and a Twitter card', () => {
+  for (const page of pages().filter(path => !REDIRECT_DIRS.includes(path))) {
+    const html = read(page);
+    const where = relative(repo, page);
+    assert.match(html, /<title>[^<]{10,}<\/title>/, `${where}: title`);
+    assert.match(html, /<meta name="description" content="[^"]{50,}">/, `${where}: description`);
+    assert.match(html, /<meta property="og:image" content="https:\/\/huddesk\.ai\/img\/share-card\.png">/, `${where}: og:image`);
+    assert.match(html, /<meta name="twitter:card" content="summary_large_image">/, `${where}: Twitter card`);
+    assert.equal((html.match(/<h1\b/g) || []).length, 1, `${where}: one h1`);
+  }
+  assert.deepEqual(pngSize(join(site, 'img', 'share-card.png')), { width: 1200, height: 630 });
+});
+
+test('every video is a local thumbnail linked to YouTube, with the nocookie embed only in a data attribute', () => {
+  const index = read(join(site, 'index.html'));
+  const ids = ['HtZRN_1xOh0', '6WYhAJ1o3lg', 'UrxNhBCVZ6w', 'OzjeC5L65EA'];
+  const section = index.slice(index.indexOf('id="videos"'), index.indexOf('</section>', index.indexOf('id="videos"')));
+  for (const id of ids) {
+    assert(section.includes(`data-embed-src="https://www.youtube-nocookie.com/embed/${id}"`), `${id}: click-to-load embed`);
+    assert(section.includes(`href="https://www.youtube.com/watch?v=${id}"`), `${id}: plain watch link without JavaScript`);
+  }
+  const thumbs = [...section.matchAll(/<img src="(img\/video\/[^"]+)"/g)].map(m => m[1]);
+  assert.equal(thumbs.length, ids.length, 'one local thumbnail per video');
+  assert(!/<iframe\b/i.test(index) && !/ytimg\.com|youtube\.com\/vi\//.test(index), 'no YouTube request at load');
+});
+
+test('the structured data parses, describes the app, and its FAQ matches the visible questions', () => {
+  const index = read(join(site, 'index.html'));
+  const blocks = [...index.matchAll(/<script type="application\/ld\+json">([\s\S]*?)<\/script>/g)].map(m => JSON.parse(m[1]));
+  const graph = blocks.flatMap(block => block['@graph'] || [block]);
+  const types = graph.map(node => node['@type']);
+  for (const type of ['Organization', 'SoftwareApplication', 'FAQPage']) assert(types.includes(type), `${type} present`);
+  assert.equal(types.filter(type => type === 'VideoObject').length, 4, 'one VideoObject per video');
+  const app = graph.find(node => node['@type'] === 'SoftwareApplication');
+  assert.equal(app.offers.price, '0');
+  assert(app.operatingSystem && app.applicationCategory && app.downloadUrl.startsWith('https://hub.evenrealities.com/'));
+  const org = graph.find(node => node['@type'] === 'Organization');
+  assert.equal(org.name, 'Quiet Signal');
+  // The FAQ's questions and answers are the page's own words (search engines require visible content).
+  const faq = graph.find(node => node['@type'] === 'FAQPage').mainEntity;
+  const section = index.slice(index.indexOf('id="faq"'), index.indexOf('</section>', index.indexOf('id="faq"')));
+  const visible = [...section.matchAll(/<summary>([^<]+)<\/summary>\s*<div>([\s\S]*?)<\/div>/g)]
+    .map(m => ({ q: textOf(m[1]), a: textOf(m[2]) }));
+  assert.deepEqual(faq.map(item => ({ q: item.name, a: item.acceptedAnswer.text })), visible);
+});
+
+test('robots.txt allows crawlers (AI crawlers by name), the sitemap lists real pages, llms.txt summarises', () => {
+  const robots = read(join(site, 'robots.txt'));
+  assert.match(robots, /User-agent: \*\nAllow: \//);
+  assert(!/Disallow:\s*\/\s*$/m.test(robots), 'nothing is disallowed');
+  for (const bot of ['GPTBot', 'ClaudeBot', 'PerplexityBot', 'Google-Extended']) assert(robots.includes(`User-agent: ${bot}\nAllow: /`), bot);
+  assert.match(robots, /^Sitemap: https:\/\/huddesk\.ai\/sitemap\.xml$/m);
+  const locs = [...read(join(site, 'sitemap.xml')).matchAll(/<loc>https:\/\/huddesk\.ai\/([^<]*)<\/loc>/g)].map(m => m[1]);
+  assert(locs.includes(''), 'the home page');
+  for (const loc of locs) assert(existsSync(join(site, loc || 'index.html')), `sitemap: /${loc} exists`);
+  const llms = read(join(site, 'llms.txt'));
+  assert.match(llms, /^# HUD Desk\n\n> /, 'llms.txt: title and summary (llmstxt.org format)');
+  for (const page of ['https://huddesk.ai/', 'https://huddesk.ai/changelog.html', 'https://huddesk.ai/privacy.html']) {
+    assert(llms.includes(`(${page})`), `llms.txt links ${page}`);
+  }
+});
+
+test('no partner or affiliate links yet (Eugene, 2026-12-19); the short sign-up redirects are untouched', () => {
+  // privacy.html is the store policy, which links each provider's own privacy policy: those are disclosures.
+  for (const page of pages().filter(path => !REDIRECT_DIRS.includes(path) && !path.endsWith('privacy.html'))) {
+    const hrefs = references(read(page)).filter(ref => ref.tag === 'a').map(ref => ref.value);
+    for (const href of hrefs) {
+      assert(!/[?&](ref|aff|affiliate|via|partner)=|chesly/i.test(href), `${relative(repo, page)}: ${href} is not a partner link`);
+    }
+  }
+  const index = read(join(site, 'index.html'));
+  assert(/<!--[^>]*Partner link placeholder[^>]*-->/.test(index), 'a hidden placeholder marks where a partner link can go');
 });

@@ -12,14 +12,10 @@ import { fileURLToPath, pathToFileURL } from 'node:url';
 
 export const SOURCE = 'store/privacy-and-terms.md';
 export const TARGET = 'site/privacy.html';
-// The repository's issue forms (bug report, feature request), as linked from the site's footer.
-export const ISSUES = 'https://github.com/eugene8080/hud-desk/issues/new/choose';
-// The website's visit counter (Eugene, 2026-12-03: see which posts bring visitors). GoatCounter sets no
-// cookies and keeps no IP address; its count.js skips localhost, so local previews are not counted.
-// site/index.html carries the same tag; tests/site.test.mjs allows this one script from another origin.
-export const COUNTER_SRC = 'https://gc.zgo.at/count.js';
-export const COUNTER_ENDPOINT = 'https://quietsignalapp.goatcounter.com/count';
-export const COUNTER = `<script data-goatcounter="${COUNTER_ENDPOINT}" async src="${COUNTER_SRC}"></script>`;
+// The issue-form link and the visit counter live with the rest of the page chrome in scripts/site-chrome.mjs;
+// they are re-exported here because tests and scripts import them from this module.
+import { COUNTER, COUNTER_ENDPOINT, COUNTER_SRC, ISSUES, siteFooter, siteHead, siteHeader } from './site-chrome.mjs';
+export { COUNTER, COUNTER_ENDPOINT, COUNTER_SRC, ISSUES };
 
 const root = new URL('../', import.meta.url);
 
@@ -104,58 +100,19 @@ export function renderPrivacyPage(markdown) {
      Markdown and run npm run site:privacy. -->
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>HUD Desk: privacy policy and terms of use</title>
-  <meta name="description" content="Privacy policy and terms of use for HUD Desk, a plugin for Even Realities G2 by Quiet Signal.">
-  <meta property="og:url" content="https://huddesk.ai/privacy.html">
-  <link rel="canonical" href="https://huddesk.ai/privacy.html">
-  <meta name="color-scheme" content="dark">
-  <meta name="theme-color" content="#000000">
-  <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css">
-  ${COUNTER}
+  ${siteHead({ title: 'HUD Desk: privacy policy and terms of use', description: 'Privacy policy and terms of use for HUD Desk, a plugin for Even Realities G2 by Quiet Signal.', path: 'privacy.html' })}
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 
-<header class="top">
-  <div class="wrap top-row">
-    <a class="brand" href="./" aria-label="HUD Desk home">
-      <img src="favicon.svg" width="24" height="24" alt="">
-      <span>HUD Desk</span>
-    </a>
-    <nav class="top-nav" aria-label="Main">
-      <a href="index.html#features">Features</a>
-      <a href="index.html#your-data">Your data</a>
-      <a href="index.html#setup">Set up</a>
-      <a href="changelog.html">Changelog</a>
-      <a href="privacy.html" aria-current="page">Privacy</a>
-      <a href="https://github.com/eugene8080/hud-desk">GitHub</a>
-    </nav>
-  </div>
-</header>
+${siteHeader('', 'privacy')}
 
 <main id="main" class="doc">
 ${html}
 </main>
+<div class="doc-after"><p class="fine"><a href="https://github.com/eugene8080/hud-desk/blob/main/${SOURCE}">This policy on GitHub</a></p></div>
 
-<footer class="foot">
-  <div class="wrap foot-grid">
-    <div>
-      <p class="foot-brand">HUD Desk</p>
-      <p>By Quiet Signal. <a href="mailto:quietsignal.apps@gmail.com">quietsignal.apps@gmail.com</a></p>
-    </div>
-    <div>
-      <p><a href="index.html">Back to the HUD Desk page</a></p>
-      <p><a href="https://github.com/eugene8080/hud-desk/blob/main/${SOURCE}">This policy on GitHub</a></p>
-      <p><a href="${ISSUES}">Report a bug</a> · <a href="${ISSUES}">Suggest a feature</a></p>
-    </div>
-    <div>
-      <p>Headings in Departure Mono by Helena Zhang, <a href="fonts/DEPARTURE-MONO-OFL.txt">SIL Open Font License 1.1</a>.</p>
-    </div>
-  </div>
-</footer>
+${siteFooter('', 'privacy')}
 </body>
 </html>
 `;

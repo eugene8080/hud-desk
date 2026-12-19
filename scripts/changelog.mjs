@@ -19,7 +19,8 @@
 //   ## Older versions                           a heading without a version closes the list; its text is the footer
 import { readFileSync, writeFileSync } from 'node:fs';
 import { pathToFileURL } from 'node:url';
-import { COUNTER, escapeHtml, ISSUES } from './build-site-privacy.mjs';
+import { escapeHtml } from './build-site-privacy.mjs';
+import { siteFooter, siteHead, siteHeader } from './site-chrome.mjs';
 
 export const SOURCE = 'CHANGELOG.md';
 export const README = 'README.md';
@@ -168,36 +169,12 @@ export function renderSitePage({ entries, footer }) {
 <!-- Generated from ${SOURCE} by scripts/changelog.mjs. Do not edit by hand: edit ${SOURCE} and run npm run changelog. -->
 <html lang="en">
 <head>
-  <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>HUD Desk: changelog</title>
-  <meta name="description" content="What changed in each version of HUD Desk, a plugin for Even Realities G2 by Quiet Signal.">
-  <meta property="og:url" content="${SITE_URL}">
-  <link rel="canonical" href="${SITE_URL}">
-  <meta name="color-scheme" content="dark">
-  <meta name="theme-color" content="#000000">
-  <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="stylesheet" href="style.css">
-  ${COUNTER}
+  ${siteHead({ title: 'HUD Desk: changelog', description: 'What changed in each version of HUD Desk, a plugin for Even Realities G2 by Quiet Signal.', path: 'changelog.html' })}
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 
-<header class="top">
-  <div class="wrap top-row">
-    <a class="brand" href="./" aria-label="HUD Desk home">
-      <img src="favicon.svg" width="24" height="24" alt="">
-      <span>HUD Desk</span>
-    </a>
-    <nav class="top-nav" aria-label="Main">
-      <a href="index.html#features">Features</a>
-      <a href="index.html#setup">Set up</a>
-      <a href="changelog.html" aria-current="page">Changelog</a>
-      <a href="privacy.html">Privacy</a>
-      <a href="https://github.com/eugene8080/hud-desk">GitHub</a>
-    </nav>
-  </div>
-</header>
+${siteHeader('', 'changelog')}
 
 <main id="main" class="doc changelog">
 <h1 id="changelog">Changelog</h1>
@@ -205,23 +182,9 @@ export function renderSitePage({ entries, footer }) {
 ${sections.join('\n')}
 ${foot}
 </main>
+<div class="doc-after"><p class="fine"><a href="${REPO_URL}">This changelog on GitHub</a></p></div>
 
-<footer class="foot">
-  <div class="wrap foot-grid">
-    <div>
-      <p class="foot-brand">HUD Desk</p>
-      <p>By Quiet Signal. <a href="mailto:quietsignal.apps@gmail.com">quietsignal.apps@gmail.com</a></p>
-    </div>
-    <div>
-      <p><a href="index.html">Back to the HUD Desk page</a></p>
-      <p><a href="${REPO_URL}">This changelog on GitHub</a></p>
-      <p><a href="${ISSUES}">Report a bug</a> · <a href="${ISSUES}">Suggest a feature</a></p>
-    </div>
-    <div>
-      <p>Headings in Departure Mono by Helena Zhang, <a href="fonts/DEPARTURE-MONO-OFL.txt">SIL Open Font License 1.1</a>.</p>
-    </div>
-  </div>
-</footer>
+${siteFooter('', 'changelog')}
 </body>
 </html>
 `;

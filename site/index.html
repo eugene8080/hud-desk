@@ -1,110 +1,206 @@
 <!doctype html>
 <html lang="en">
 <head>
+<!-- chrome:head -->
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>HUD Desk: HUD home, markets, agents, inbox on Even Realities G2</title>
-  <meta name="description" content="HUD Desk is a plugin for Even Realities G2 glasses: a customisable HUD home in seven styles, markets, coding agents, email, messaging, your news and documents, and AI chats, with phone-only Markets keys or a bridge on your own Windows PC or Mac.">
-  <meta name="color-scheme" content="dark">
-  <meta name="theme-color" content="#000000">
-  <meta property="og:title" content="HUD Desk">
-  <meta property="og:description" content="HUD home, markets, agents, inbox, chats. Heads up, hands free. A plugin for Even Realities G2.">
+  <title>HUD Desk: your whole desk on Even Realities G2 glasses</title>
+  <meta name="description" content="HUD Desk by Quiet Signal is a free plugin for Even Realities G2 glasses: a HUD home in seven styles, Markets, Reader, Coding, Email, Messaging and AI Chat. Markets works from the phone with free keys; the rest runs through a bridge on your own Windows PC or Mac.">
+  <link rel="canonical" href="https://huddesk.ai/">
+  <meta property="og:site_name" content="HUD Desk">
+  <meta property="og:title" content="HUD Desk: your whole desk on Even Realities G2 glasses">
+  <meta property="og:description" content="HUD Desk by Quiet Signal is a free plugin for Even Realities G2 glasses: a HUD home in seven styles, Markets, Reader, Coding, Email, Messaging and AI Chat. Markets works from the phone with free keys; the rest runs through a bridge on your own Windows PC or Mac.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://huddesk.ai/">
-  <link rel="canonical" href="https://huddesk.ai/">
+  <meta property="og:image" content="https://huddesk.ai/img/share-card.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="HUD Desk by Quiet Signal: your whole desk on Even Realities G2 glasses.">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="HUD Desk: your whole desk on Even Realities G2 glasses">
+  <meta name="twitter:description" content="HUD Desk by Quiet Signal is a free plugin for Even Realities G2 glasses: a HUD home in seven styles, Markets, Reader, Coding, Email, Messaging and AI Chat. Markets works from the phone with free keys; the rest runs through a bridge on your own Windows PC or Mac.">
+  <meta name="twitter:image" content="https://huddesk.ai/img/share-card.png">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#1a1b26" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f4f4f2" media="(prefers-color-scheme: light)">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">
-  <link rel="preload" href="fonts/DepartureMono-Regular.woff2" as="font" type="font/woff2" crossorigin>
   <link rel="stylesheet" href="style.css">
-  <!-- Set before first paint: the rotators show one screen at a time only when site.js runs.
-       Without JavaScript every screen stays visible, stacked. -->
-  <script>document.documentElement.classList.add('js');</script>
+  <script>try{var t=localStorage.getItem('huddesk-site-theme');if(t)document.documentElement.setAttribute('data-site-theme',t)}catch(e){}document.documentElement.classList.add('js');</script>
   <script src="site.js" defer></script>
-  <!-- Visit counter: GoatCounter, no cookies, no stored IP address (privacy.html#this-website). The same tag
-       is COUNTER in scripts/build-site-privacy.mjs; tests/site.test.mjs allows only this one. -->
   <script data-goatcounter="https://quietsignalapp.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+<!-- /chrome:head -->
+  <!-- Structured data for search engines and AI crawlers. Facts only from the repo docs (store/description.txt,
+       docs/no-pc.md); video titles are the YouTube titles. Keep in step with the visible page: the FAQ below
+       mirrors the "Questions" section word for word (tests/site.test.mjs checks it). -->
+  <script type="application/ld+json">
+{
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": "https://huddesk.ai/#quiet-signal",
+      "name": "Quiet Signal",
+      "url": "https://huddesk.ai/",
+      "email": "quietsignal.apps@gmail.com",
+      "logo": "https://huddesk.ai/favicon.svg"
+    },
+    {
+      "@type": "SoftwareApplication",
+      "@id": "https://huddesk.ai/#app",
+      "name": "HUD Desk",
+      "alternateName": "Orca Glass",
+      "description": "A plugin for Even Realities G2 glasses: a HUD home in seven styles and six modules (Markets, Reader, Coding, Email, Messaging, AI Chat). Markets works from the phone with free Twelve Data or FMP keys; Coding, Email and Messaging run through a bridge on your own Windows PC or Mac.",
+      "applicationCategory": "BusinessApplication",
+      "operatingSystem": "Even Realities G2 with the Even Realities app (Android tested); optional bridge on Windows 11 or macOS",
+      "url": "https://huddesk.ai/",
+      "downloadUrl": "https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass",
+      "image": "https://huddesk.ai/img/share-card.png",
+      "screenshot": [
+        "https://huddesk.ai/img/glasses/58-hud-capital-maven.png",
+        "https://huddesk.ai/img/glasses/49-markets-watchlist.png",
+        "https://huddesk.ai/img/glasses/38-reader-clipped.png"
+      ],
+      "inLanguage": ["en", "zh", "fr", "de", "it", "ja", "ko", "es"],
+      "license": "https://github.com/eugene8080/hud-desk/blob/main/LICENSE",
+      "sameAs": ["https://github.com/eugene8080/hud-desk"],
+      "publisher": { "@id": "https://huddesk.ai/#quiet-signal" },
+      "offers": { "@type": "Offer", "price": "0", "priceCurrency": "USD" }
+    },
+    {
+      "@type": "VideoObject",
+      "name": "HUD Desk for Even Realities G2 - The Superapp for Code, Read, Message, AI Chat, Email",
+      "description": "The 4-minute tour of HUD Desk on Even Realities G2.",
+      "thumbnailUrl": "https://huddesk.ai/img/video/tour-poster.jpg",
+      "uploadDate": "2026-12-08",
+      "duration": "PT4M",
+      "embedUrl": "https://www.youtube-nocookie.com/embed/HtZRN_1xOh0",
+      "url": "https://www.youtube.com/watch?v=HtZRN_1xOh0",
+      "publisher": { "@id": "https://huddesk.ai/#quiet-signal" }
+    },
+    {
+      "@type": "VideoObject",
+      "name": "HUD Desk Reader: your newspapers, books and PDFs on Even Realities G2",
+      "description": "A tour of the Reader: Clipped, Feed and PC Library, PDFs and books, and Ask AI.",
+      "thumbnailUrl": "https://huddesk.ai/img/video/reader-tour.jpg",
+      "uploadDate": "2026-12-19",
+      "embedUrl": "https://www.youtube-nocookie.com/embed/6WYhAJ1o3lg",
+      "url": "https://www.youtube.com/watch?v=6WYhAJ1o3lg",
+      "publisher": { "@id": "https://huddesk.ai/#quiet-signal" }
+    },
+    {
+      "@type": "VideoObject",
+      "name": "HUD Desk 1.0.300: always-on HUDs and Markets for Even Realities G2",
+      "description": "The HUD home in seven styles and Markets on Even Realities G2.",
+      "thumbnailUrl": "https://huddesk.ai/img/video/huds-markets.jpg",
+      "embedUrl": "https://www.youtube-nocookie.com/embed/UrxNhBCVZ6w",
+      "url": "https://www.youtube.com/watch?v=UrxNhBCVZ6w",
+      "publisher": { "@id": "https://huddesk.ai/#quiet-signal" }
+    },
+    {
+      "@type": "VideoObject",
+      "name": "HUD Desk on Even Realities G2: cafe, plane, couch, store",
+      "description": "One minute, four everyday situations. The scenes are made with AI; the glasses display is the real app.",
+      "thumbnailUrl": "https://huddesk.ai/img/video/lifestyle.jpg",
+      "uploadDate": "2026-12-10",
+      "embedUrl": "https://www.youtube-nocookie.com/embed/OzjeC5L65EA",
+      "url": "https://www.youtube.com/watch?v=OzjeC5L65EA",
+      "publisher": { "@id": "https://huddesk.ai/#quiet-signal" }
+    },
+    {
+      "@type": "FAQPage",
+      "mainEntity": [
+        { "@type": "Question", "name": "Do I need a PC?", "acceptedAnswer": { "@type": "Answer", "text": "Not for everything. The HUD home, Markets with your own free Twelve Data or FMP key, and the demo work from the phone alone. AI Chat with your own OpenRouter key works from the phone in the beta. Coding, Email, Messaging, the PC Library and Bloomberg need the bridge on a Windows 11 PC or a Mac, reached over Tailscale." } },
+        { "@type": "Question", "name": "What does it cost?", "acceptedAnswer": { "@type": "Answer", "text": "HUD Desk is free on Even Hub and open source under the MIT License. Some services you connect have their own plans: Twelve Data and FMP have free keys, and cloud AI engines run under your own account or key." } },
+        { "@type": "Question", "name": "Which phones does it work on?", "acceptedAnswer": { "@type": "Answer", "text": "HUD Desk runs inside the Even Realities app with G2 glasses. It is tested on Android; iPhone is untested." } },
+        { "@type": "Question", "name": "Does Quiet Signal see my data?", "acceptedAnswer": { "@type": "Answer", "text": "No. HUD Desk has no server of its own and the app has no analytics or tracking. The bridge runs on your PC; cloud AI is used only when you pick it, under your own login or key." } },
+        { "@type": "Question", "name": "What is HUD Desk+?", "acceptedAnswer": { "@type": "Answer", "text": "A separate beta build for supporters with premium HUD styles. HUD Desk+ members on Buy Me a Coffee are invited as testers through Even Hub. HUD Desk itself stays free." } },
+        { "@type": "Question", "name": "Which languages are the menus in?", "acceptedAnswer": { "@type": "Answer", "text": "Nine: English, Simplified Chinese, Traditional Chinese, French, German, Italian, Japanese, Korean and Spanish." } }
+      ]
+    }
+  ]
+}
+  </script>
 </head>
 <body>
 <a class="skip" href="#main">Skip to content</a>
 
+<!-- chrome:header -->
 <header class="top">
   <div class="wrap top-row">
-    <a class="brand" href="./" aria-label="HUD Desk home">
-      <img src="favicon.svg" width="24" height="24" alt="">
-      <span>HUD Desk</span>
-    </a>
+    <a class="brand" href="./" aria-label="HUD Desk home"><svg class="mark" viewBox="0 0 24 24" width="32" height="32" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path d="M0 0h4v2H2v20h2v2H0zM20 0h4v24h-4v-2h2V2h-2zM6 6h4v2h2v2h2v2h-2v2h-2v2H6v-2h2v-2h2v-2H8V8H6zM14 16h6v2h-6z"/></svg><span class="brand-name">HUD Desk<small>by Quiet Signal</small></span></a>
     <nav class="top-nav" aria-label="Main">
-      <a href="#hud-home">HUD home</a>
-      <a href="#markets">Markets</a>
       <a href="#features">Features</a>
-      <a href="#your-data">Your data</a>
+      <a href="#videos">Videos</a>
+      <a href="#no-pc">Without a PC</a>
       <a href="#setup">Set up</a>
       <a href="changelog.html">Changelog</a>
       <a href="privacy.html">Privacy</a>
-      <a href="https://github.com/eugene8080/hud-desk">GitHub</a>
     </nav>
+    <a class="btn btn-primary btn-small" href="https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass">Get it on Even Hub</a>
   </div>
 </header>
+<!-- /chrome:header -->
 
 <main id="main">
 
 <section class="hero" aria-labelledby="hero-title">
   <div class="wrap hero-grid">
     <div class="hero-text">
-      <p class="eyebrow">For Even Realities G2</p>
-      <h1 id="hero-title">HUD Desk</h1>
-      <p class="tagline">Markets, agents, inbox, chats. Heads up, hands free.</p>
-      <p class="lead">A customisable HUD home in seven styles plus six modules on the G2 display: markets, coding agents, email, messages, documents and AI chats. Markets runs on your phone with free keys or Bloomberg through your PC; a bridge on your own Windows PC or Mac powers the rest.</p>
+      <p class="eyebrow"><span class="chip">Free on Even Hub</span><span>For Even Realities G2 · by Quiet Signal</span></p>
+      <h1 id="hero-title">Your whole desk on your glasses.</h1>
+      <p class="lead">HUD Desk puts a HUD home and six modules on G2: Markets, Reader, Coding, Email, Messaging and AI Chat. Markets runs from the phone with free keys; Coding, Email and Messaging run through a bridge on your own Windows PC or Mac.</p>
       <div class="cta">
-        <a class="btn btn-primary" href="https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass">Get it on Even Hub</a>
-        <a class="btn" href="https://github.com/eugene8080/hud-desk">Source on GitHub</a>
+        <a class="btn btn-primary" href="https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass">Install from Even Hub</a>
+        <a class="btn" href="#tour">Watch the 4-minute tour</a>
       </div>
-      <p class="fine">Formerly Orca Glass. Open source under the MIT License. Try the demo or phone-only Markets without a PC.</p>
+      <p class="fine">Formerly Orca Glass. Open source under the MIT License. Try the demo, or phone-only Markets, without a PC.</p>
+<!-- chrome:theme -->
+      <div class="theme-switch" data-theme-switch hidden><span class="theme-label" id="theme-label-hero">Site colours, from the app's themes</span><div class="seg" role="group" aria-labelledby="theme-label-hero"><button type="button" data-theme-choice="" aria-pressed="false">Auto</button><button type="button" data-theme-choice="tokyo-night" aria-pressed="false">Tokyo Night</button><button type="button" data-theme-choice="night-owl" aria-pressed="false">Night Owl</button><button type="button" data-theme-choice="nord" aria-pressed="false">Nord</button><button type="button" data-theme-choice="noir-gold" aria-pressed="false">Noir Gold</button><button type="button" data-theme-choice="light" aria-pressed="false">Light</button></div></div>
+<!-- /chrome:theme -->
     </div>
 
-    <figure class="rotator hero-rotator" data-rotator data-autoplay="4500" aria-roledescription="carousel" aria-label="HUD Desk screens on G2">
-      <div class="lens">
-        <div class="lens-bar" aria-hidden="true"><span>G2</span><span>576 x 288</span></div>
-        <div class="slides">
-          <div class="slide" role="group" aria-roledescription="slide" aria-label="1 of 10">
-            <img src="img/glasses/58-hud-capital-maven.png" width="576" height="288" alt="HUD home in Capital Maven style on G2: 24-hour market-hours clock, six AI usage bars, six stock price boxes, messages and coding updates around a clear centre">
-            <p class="slide-cap"><b>HUD home</b> Time, weather, markets, messages and AI usage in seven styles.</p>
-          </div>
-          <div class="slide" role="group" aria-roledescription="slide" aria-label="2 of 10">
-            <img src="img/glasses/49-markets-watchlist.png" width="576" height="288" alt="The Markets watchlist on G2: seven invented tickers with last price, day's percentage change, and Demo data with time at top right" loading="lazy">
-            <p class="slide-cap"><b>Markets</b> Watchlist, intraday charts and company pages on your glasses.</p>
-          </div>
-          <div class="slide" role="group" aria-roledescription="slide" aria-label="3 of 10">
-            <img src="img/glasses/01-coding-list.png" width="576" height="288" alt="The Coding list on G2: seven agent sessions, each tagged with its workspace and agent" loading="lazy">
-            <p class="slide-cap"><b>Coding</b> Every agent session, with its workspace and agent.</p>
-          </div>
-          <div class="slide" role="group" aria-roledescription="slide" aria-label="4 of 10">
-            <img src="img/glasses/28-coding-choices.png" width="576" height="288" alt="Claude Code&#x27;s numbered options on G2, the first one selected" loading="lazy">
-            <p class="slide-cap"><b>Coding</b> Claude Code asks; swipe to an option, click to choose.</p>
-          </div>
-          <div class="slide" role="group" aria-roledescription="slide" aria-label="5 of 10">
-            <img src="img/glasses/07-email.png" width="576" height="288" alt="The Email list: six threads with sender, subject and time" loading="lazy">
-            <p class="slide-cap"><b>Email</b> One mailbox at a time, newest first.</p>
-          </div>
-          <div class="slide" role="group" aria-roledescription="slide" aria-label="6 of 10">
-            <img src="img/glasses/29-messaging-friends.png" width="576" height="288" alt="A chat between two friends planning Saturday coffee; your own messages marked with a left bar" loading="lazy">
-            <p class="slide-cap"><b>Messaging</b> Your chats, your turns marked with a left bar.</p>
-          </div>
-          <div class="slide" role="group" aria-roledescription="slide" aria-label="7 of 10">
-            <img src="img/glasses/30-reader-article.png" width="576" height="288" alt="A news-style article in the Reader: headline, byline, dateline and a pull quote" loading="lazy">
-            <p class="slide-cap"><b>Reader</b> Articles and PDFs, read like a book.</p>
-          </div>
-          <div class="slide" role="group" aria-roledescription="slide" aria-label="8 of 10">
-            <img src="img/glasses/16-ai-chat-answer.png" width="576" height="288" alt="An AI Chat that starts with the user's prompt: find me concerts in my area in the next two months; a table of four concerts and a follow-up question" loading="lazy">
-            <p class="slide-cap"><b>AI Chat</b> Ask a model, with web search if you want it.</p>
-          </div>
-          <div class="slide" role="group" aria-roledescription="slide" aria-label="9 of 10">
-            <img src="img/glasses/34-infographic-labels.png" width="576" height="288" alt="An infographic whose printed text is redrawn in a sharp pixel font" loading="lazy">
-            <p class="slide-cap"><b>Pictures</b> AI Labels redraws printed text sharp.</p>
-          </div>
-          <div class="slide" role="group" aria-roledescription="slide" aria-label="10 of 10">
-            <img src="img/glasses/06-voice.png" width="576" height="288" alt="A spoken reply shown for review: tap to send, double tap to cancel" loading="lazy">
-            <p class="slide-cap"><b>Voice</b> Hold to talk, read it back, then send.</p>
-          </div>
+    <figure class="card glasses-card rotator hero-rotator" data-rotator data-autoplay="4500" aria-roledescription="carousel" aria-label="HUD Desk screens on G2">
+      <div class="card-head" aria-hidden="true"><span>On your glasses</span><span class="chip">Demo data</span></div>
+      <div class="slides">
+        <div class="slide" role="group" aria-roledescription="slide" aria-label="1 of 10">
+          <div class="lens"><img src="img/glasses/58-hud-capital-maven.png" width="576" height="288" alt="HUD home in Capital Maven style on G2: 24-hour market-hours clock, six AI usage bars, six stock price boxes, messages and coding updates around a clear centre"></div>
+          <p class="slide-cap"><b>HUD home</b> Time, weather, markets, messages and AI usage in seven styles.</p>
+        </div>
+        <div class="slide" role="group" aria-roledescription="slide" aria-label="2 of 10">
+          <div class="lens"><img src="img/glasses/49-markets-watchlist.png" width="576" height="288" alt="The Markets watchlist on G2: seven invented tickers with last price, day's percentage change, and Demo data with time at top right" loading="lazy"></div>
+          <p class="slide-cap"><b>Markets</b> Watchlist, intraday charts and company pages on your glasses.</p>
+        </div>
+        <div class="slide" role="group" aria-roledescription="slide" aria-label="3 of 10">
+          <div class="lens"><img src="img/glasses/01-coding-list.png" width="576" height="288" alt="The Coding list on G2: seven agent sessions, each tagged with its workspace and agent" loading="lazy"></div>
+          <p class="slide-cap"><b>Coding</b> Every agent session, with its workspace and agent.</p>
+        </div>
+        <div class="slide" role="group" aria-roledescription="slide" aria-label="4 of 10">
+          <div class="lens"><img src="img/glasses/28-coding-choices.png" width="576" height="288" alt="Claude Code&#x27;s numbered options on G2, the first one selected" loading="lazy"></div>
+          <p class="slide-cap"><b>Coding</b> Claude Code asks; swipe to an option, click to choose.</p>
+        </div>
+        <div class="slide" role="group" aria-roledescription="slide" aria-label="5 of 10">
+          <div class="lens"><img src="img/glasses/07-email.png" width="576" height="288" alt="The Email list: six threads with sender, subject and time" loading="lazy"></div>
+          <p class="slide-cap"><b>Email</b> One mailbox at a time, newest first.</p>
+        </div>
+        <div class="slide" role="group" aria-roledescription="slide" aria-label="6 of 10">
+          <div class="lens"><img src="img/glasses/29-messaging-friends.png" width="576" height="288" alt="A chat between two friends planning Saturday coffee; your own messages marked with a left bar" loading="lazy"></div>
+          <p class="slide-cap"><b>Messaging</b> Your chats, your turns marked with a left bar.</p>
+        </div>
+        <div class="slide" role="group" aria-roledescription="slide" aria-label="7 of 10">
+          <div class="lens"><img src="img/glasses/30-reader-article.png" width="576" height="288" alt="A news-style article in the Reader: headline, byline, dateline and a pull quote" loading="lazy"></div>
+          <p class="slide-cap"><b>Reader</b> Articles and PDFs, read like a book.</p>
+        </div>
+        <div class="slide" role="group" aria-roledescription="slide" aria-label="8 of 10">
+          <div class="lens"><img src="img/glasses/16-ai-chat-answer.png" width="576" height="288" alt="An AI Chat that starts with the user's prompt: find me concerts in my area in the next two months; a table of four concerts and a follow-up question" loading="lazy"></div>
+          <p class="slide-cap"><b>AI Chat</b> Ask a model, with web search if you want it.</p>
+        </div>
+        <div class="slide" role="group" aria-roledescription="slide" aria-label="9 of 10">
+          <div class="lens"><img src="img/glasses/34-infographic-labels.png" width="576" height="288" alt="An infographic whose printed text is redrawn in a sharp pixel font" loading="lazy"></div>
+          <p class="slide-cap"><b>Pictures</b> AI Labels redraws printed text sharp.</p>
+        </div>
+        <div class="slide" role="group" aria-roledescription="slide" aria-label="10 of 10">
+          <div class="lens"><img src="img/glasses/06-voice.png" width="576" height="288" alt="A spoken reply shown for review: tap to send, double tap to cancel" loading="lazy"></div>
+          <p class="slide-cap"><b>Voice</b> Hold to talk, read it back, then send.</p>
         </div>
       </div>
       <div class="rotator-controls"></div>
@@ -115,7 +211,7 @@
 <section class="feature hud-home" id="hud-home" aria-labelledby="hud-home-title">
   <div class="wrap feature-grid">
     <div class="feature-text">
-      <h2 id="hud-home-title"><span class="prompt" aria-hidden="true">&gt;</span> HUD home</h2>
+      <h2 id="hud-home-title">HUD home</h2>
       <p class="kicker">The start screen on your glasses, with the centre of your view kept clear.</p>
       <ul class="points">
         <li><strong>At a glance.</strong> Time and date, weather (via Open-Meteo), next meeting, live exchange countdowns and watchlist moves, unread messages, newest coding replies and AI usage meters the moment HUD Desk opens.</li>
@@ -125,36 +221,34 @@
       </ul>
     </div>
     <figure class="rotator feature-media" data-rotator aria-roledescription="carousel" aria-label="HUD home styles">
-      <div class="lens">
-        <div class="slides">
-          <div class="slide" role="group" aria-roledescription="slide" aria-label="1 of 7">
-            <img src="img/glasses/57-hud-vector-ledger.png" width="576" height="288" alt="HUD home in Vector Ledger style on G2: 05:09 clock, top module rail, NYSE and HKEX countdowns, three index dials, two watchlist tickers, messages, coding updates and Claude 5-hour usage arc around a clear centre" loading="lazy">
-            <p class="slide-cap"><b>Vector Ledger</b> Terminal and aviation dials with a wide clear centre.</p>
-          </div>
-          <div class="slide" role="group" aria-roledescription="slide" aria-label="2 of 7">
-            <img src="img/glasses/58-hud-capital-maven.png" width="576" height="288" alt="HUD home in Capital Maven style on G2: 24-hour concentric market-hours clock on the left, six AI usage bars, six chamfered stock price boxes on the right, messages, coding updates and Claude 5-hour arc" loading="lazy">
-            <p class="slide-cap"><b>Capital Maven</b> Built for markets: 24-hour exchange clock and six ticker boxes.</p>
-          </div>
-          <div class="slide" role="group" aria-roledescription="slide" aria-label="3 of 7">
-            <img src="img/glasses/59-hud-archival-index.png" width="576" height="288" alt="HUD home in Archival Index style on G2: clear glass with thin vertical margin ticks, time and weather at top left, next meeting and markets at top right, dot-matrix AI usage bars, messages, coding and numbered bottom index rail" loading="lazy">
-            <p class="slide-cap"><b>Archival Index</b> Clear glass, hairline margins and a numbered index rail.</p>
-          </div>
-          <div class="slide" role="group" aria-roledescription="slide" aria-label="4 of 7">
-            <img src="img/glasses/60-hud-smoked-optics.png" width="576" height="288" alt="HUD home in Smoked Optics style on G2: chamfered frosted panels for clock and weather, next meeting and markets, AI usage bars and messages, and a joined bottom module rail and coding panel" loading="lazy">
-            <p class="slide-cap"><b>Smoked Optics</b> Frosted chamfered wings with a joined rail and coding bar.</p>
-          </div>
-          <div class="slide" role="group" aria-roledescription="slide" aria-label="5 of 7">
-            <img src="img/glasses/61-hud-phosphor-strata.png" width="576" height="288" alt="HUD home in Phosphor Strata style on G2: horizontal strata bars for five AI usage meters on the left and five market movers on the right, date and weather ribbon, meeting badge, messages, coding and bottom rail" loading="lazy">
-            <p class="slide-cap"><b>Phosphor Strata</b> Mirrored horizontal strata bars for AI usage and markets.</p>
-          </div>
-          <div class="slide" role="group" aria-roledescription="slide" aria-label="6 of 7">
-            <img src="img/glasses/62-hud-veil-meridian.png" width="576" height="288" alt="HUD home in Veil Meridian style on G2: curved arcs framing the top clock, weather and next meeting, curved AI usage and markets wings, messages, coding and bottom meridian rail" loading="lazy">
-            <p class="slide-cap"><b>Veil Meridian</b> Curved optical arcs framing every side around open glass.</p>
-          </div>
-          <div class="slide" role="group" aria-roledescription="slide" aria-label="7 of 7">
-            <img src="img/glasses/63-hud-prism-chassis.png" width="576" height="288" alt="HUD home in Prism Chassis style on G2: perspective-angled milled panels around a clear centre, showing clock and weather, meeting and NYSE countdown, five AI usage bars, five stock rows, messages, coding and centre dock" loading="lazy">
-            <p class="slide-cap"><b>Prism Chassis</b> Perspective-angled panels with a flush centre module dock.</p>
-          </div>
+      <div class="slides">
+        <div class="slide" role="group" aria-roledescription="slide" aria-label="1 of 7">
+          <div class="lens"><img src="img/glasses/57-hud-vector-ledger.png" width="576" height="288" alt="HUD home in Vector Ledger style on G2: 05:09 clock, top module rail, NYSE and HKEX countdowns, three index dials, two watchlist tickers, messages, coding updates and Claude 5-hour usage arc around a clear centre" loading="lazy"></div>
+          <p class="slide-cap"><b>Vector Ledger</b> Terminal and aviation dials with a wide clear centre.</p>
+        </div>
+        <div class="slide" role="group" aria-roledescription="slide" aria-label="2 of 7">
+          <div class="lens"><img src="img/glasses/58-hud-capital-maven.png" width="576" height="288" alt="HUD home in Capital Maven style on G2: 24-hour concentric market-hours clock on the left, six AI usage bars, six chamfered stock price boxes on the right, messages, coding updates and Claude 5-hour arc" loading="lazy"></div>
+          <p class="slide-cap"><b>Capital Maven</b> Built for markets: 24-hour exchange clock and six ticker boxes.</p>
+        </div>
+        <div class="slide" role="group" aria-roledescription="slide" aria-label="3 of 7">
+          <div class="lens"><img src="img/glasses/59-hud-archival-index.png" width="576" height="288" alt="HUD home in Archival Index style on G2: clear glass with thin vertical margin ticks, time and weather at top left, next meeting and markets at top right, dot-matrix AI usage bars, messages, coding and numbered bottom index rail" loading="lazy"></div>
+          <p class="slide-cap"><b>Archival Index</b> Clear glass, hairline margins and a numbered index rail.</p>
+        </div>
+        <div class="slide" role="group" aria-roledescription="slide" aria-label="4 of 7">
+          <div class="lens"><img src="img/glasses/60-hud-smoked-optics.png" width="576" height="288" alt="HUD home in Smoked Optics style on G2: chamfered frosted panels for clock and weather, next meeting and markets, AI usage bars and messages, and a joined bottom module rail and coding panel" loading="lazy"></div>
+          <p class="slide-cap"><b>Smoked Optics</b> Frosted chamfered wings with a joined rail and coding bar.</p>
+        </div>
+        <div class="slide" role="group" aria-roledescription="slide" aria-label="5 of 7">
+          <div class="lens"><img src="img/glasses/61-hud-phosphor-strata.png" width="576" height="288" alt="HUD home in Phosphor Strata style on G2: horizontal strata bars for five AI usage meters on the left and five market movers on the right, date and weather ribbon, meeting badge, messages, coding and bottom rail" loading="lazy"></div>
+          <p class="slide-cap"><b>Phosphor Strata</b> Mirrored horizontal strata bars for AI usage and markets.</p>
+        </div>
+        <div class="slide" role="group" aria-roledescription="slide" aria-label="6 of 7">
+          <div class="lens"><img src="img/glasses/62-hud-veil-meridian.png" width="576" height="288" alt="HUD home in Veil Meridian style on G2: curved arcs framing the top clock, weather and next meeting, curved AI usage and markets wings, messages, coding and bottom meridian rail" loading="lazy"></div>
+          <p class="slide-cap"><b>Veil Meridian</b> Curved optical arcs framing every side around open glass.</p>
+        </div>
+        <div class="slide" role="group" aria-roledescription="slide" aria-label="7 of 7">
+          <div class="lens"><img src="img/glasses/63-hud-prism-chassis.png" width="576" height="288" alt="HUD home in Prism Chassis style on G2: perspective-angled milled panels around a clear centre, showing clock and weather, meeting and NYSE countdown, five AI usage bars, five stock rows, messages, coding and centre dock" loading="lazy"></div>
+          <p class="slide-cap"><b>Prism Chassis</b> Perspective-angled panels with a flush centre module dock.</p>
         </div>
       </div>
       <div class="rotator-controls"></div>
@@ -163,36 +257,106 @@
   </div>
 </section>
 
-<section class="tour" id="tour" aria-labelledby="tour-title">
+<section class="videos" id="videos" aria-labelledby="videos-title">
   <div class="wrap">
-    <h2 id="tour-title"><span class="prompt" aria-hidden="true">&gt;</span> Watch the 4-minute tour</h2>
-    <!-- Click-to-load: no YouTube request until play. Without JavaScript the poster is a plain watch link. -->
-    <div class="video-embed" data-youtube-embed data-embed-src="https://www.youtube-nocookie.com/embed/HtZRN_1xOh0">
-      <a class="video-poster" href="https://www.youtube.com/watch?v=HtZRN_1xOh0" aria-label="Play the 4-minute tour on YouTube">
-        <img src="img/video/tour-poster.jpg" width="1280" height="720" alt="Title card: HUD Desk 1.0.233 for Even Realities G2">
-        <span class="video-play" aria-hidden="true"></span>
-      </a>
+    <h2 id="videos-title">Videos</h2>
+    <p class="section-lead">From the Quiet Signal channel on YouTube. Nothing loads from YouTube until you press play; without JavaScript each picture is a plain link to the video.</p>
+    <div class="video-feature" id="tour">
+      <h3>Watch the 4-minute tour</h3>
+      <!-- Click-to-load: no YouTube request until play. Without JavaScript the poster is a plain watch link. -->
+      <div class="video-embed" data-youtube-embed data-embed-src="https://www.youtube-nocookie.com/embed/HtZRN_1xOh0" data-title="HUD Desk 4-minute tour">
+        <a class="video-poster" href="https://www.youtube.com/watch?v=HtZRN_1xOh0" aria-label="Play the 4-minute tour on YouTube">
+          <img src="img/video/tour-poster.jpg" width="1280" height="720" alt="Title card: HUD Desk 1.0.233 for Even Realities G2">
+          <span class="video-play" aria-hidden="true">Play</span>
+        </a>
+      </div>
     </div>
-    <p class="video-short"><a href="https://youtube.com/shorts/ftVVKovQjOQ">Watch the 57-second short</a></p>
+    <div class="video-grid">
+      <article class="video-card">
+        <div class="video-embed" data-youtube-embed data-embed-src="https://www.youtube-nocookie.com/embed/6WYhAJ1o3lg" data-title="HUD Desk Reader tour">
+          <a class="video-poster" href="https://www.youtube.com/watch?v=6WYhAJ1o3lg" aria-label="Play the Reader tour on YouTube">
+            <img src="img/video/reader-tour.jpg" width="640" height="360" alt="Title card: Read the news on your G2. Papers, books, PDFs, Ask AI. HUD Desk Reader" loading="lazy">
+            <span class="video-play" aria-hidden="true">Play</span>
+          </a>
+        </div>
+        <h3>Reader tour</h3>
+        <p>Your newspapers, books and PDFs on G2.</p>
+      </article>
+      <article class="video-card">
+        <div class="video-embed" data-youtube-embed data-embed-src="https://www.youtube-nocookie.com/embed/UrxNhBCVZ6w" data-title="HUD Desk 1.0.300: HUDs and Markets">
+          <a class="video-poster" href="https://www.youtube.com/watch?v=UrxNhBCVZ6w" aria-label="Play HUD Desk 1.0.300: always-on HUDs and Markets, on YouTube">
+            <img src="img/video/huds-markets.jpg" width="640" height="360" alt="Title card: 7 HUDs plus Markets, always-on edges, clear center view, with a HUD home and a Markets chart on G2" loading="lazy">
+            <span class="video-play" aria-hidden="true">Play</span>
+          </a>
+        </div>
+        <h3>HUDs and Markets (1.0.300)</h3>
+        <p>The HUD home in seven styles, and Markets on G2.</p>
+      </article>
+      <article class="video-card">
+        <div class="video-embed" data-youtube-embed data-embed-src="https://www.youtube-nocookie.com/embed/OzjeC5L65EA" data-title="HUD Desk: cafe, plane, couch, store">
+          <a class="video-poster" href="https://www.youtube.com/watch?v=OzjeC5L65EA" aria-label="Play HUD Desk: cafe, plane, couch, store, on YouTube">
+            <img src="img/video/lifestyle.jpg" width="640" height="360" alt="Four scenes of a person using G2 glasses in a cafe, on a plane, on a couch and in a store, titled HUD Desk: one day, four places" loading="lazy">
+            <span class="video-play" aria-hidden="true">Play</span>
+          </a>
+        </div>
+        <h3>Cafe, plane, couch, store</h3>
+        <p>One minute, four everyday places. Scenes made with AI; the glasses display is the real app.</p>
+      </article>
+    </div>
+    <p class="video-links"><a href="https://youtube.com/shorts/ftVVKovQjOQ">Watch the 57-second short</a></p>
+  </div>
+</section>
+
+<section class="no-pc" id="no-pc" aria-labelledby="no-pc-title">
+  <div class="wrap">
+    <h2 id="no-pc-title">With or without your PC</h2>
+    <p class="section-lead">Some of HUD Desk runs from the phone alone. The rest needs the bridge on your own Windows 11 PC or Mac, which your phone reaches over your private Tailscale network.</p>
+    <div class="pc-grid">
+      <div class="card">
+        <h3>Phone only</h3>
+        <ul>
+          <li>The HUD home: clock, date, exchange countdowns, weather and your chosen style.</li>
+          <li>Markets with your own free Twelve Data or FMP key (labelled Demo quotes until you add one).</li>
+          <li>AI Chat with your own OpenRouter key. <span class="chip beta">Beta</span></li>
+          <li>Reader copies already saved on the phone, for reading offline.</li>
+          <li>The demo: sample data in every module.</li>
+        </ul>
+      </div>
+      <div class="card">
+        <h3>With your PC</h3>
+        <ul>
+          <li>Coding: Claude Code, Codex and Orca sessions.</li>
+          <li>Email (Gmail or IMAP) and Messaging (through Beeper Desktop).</li>
+          <li>Reader intake: share to HUD Desk, News feeds, the PC Library, PDF and EPUB conversion.</li>
+          <li>AI Chat engines on the PC (Ollama, Claude, Codex, Cursor, Gemini and more) and Google Calendar.</li>
+          <li>Markets from your own Bloomberg Terminal.</li>
+        </ul>
+        <!-- Partner link placeholder (Eugene, 2026-12-19: no partner links yet): a phone-only provider for Messaging
+             and Email can be linked here once approved, through a short redirect like /fmp/ (scripts/build-site-redirects.mjs).
+             Keep it hidden until then. -->
+      </div>
+    </div>
+    <p class="note">The full list, module by module, is in <a href="https://github.com/eugene8080/hud-desk/blob/main/docs/no-pc.md">HUD Desk without a PC bridge</a>. In the beta, Settings &gt; Connection has a switch to act as if there is no PC bridge, to try the phone-only setup.</p>
   </div>
 </section>
 
 <section class="features-intro" id="features" aria-labelledby="features-title">
   <div class="wrap">
-    <h2 id="features-title"><span class="prompt" aria-hidden="true">&gt;</span> One row, six modules</h2>
+    <h2 id="features-title">One row, six modules</h2>
     <p class="section-lead">Row 0 of the glasses switches modules, the same way the HUD home's rail and the phone's bottom bar do. Every module shares the same navigation: swipe for the next page, hold to talk or open menus, double tap to go back.</p>
     <ul class="modules" aria-label="Modules">
-      <li><a href="#coding">[Coding]</a></li>
-      <li><a href="#email">[Email]</a></li>
-      <li><a href="#messaging">[Messaging]</a></li>
-      <li><a href="#reader">[Reader]</a></li>
-      <li><a href="#ai-chat">[AI Chat]</a></li>
-      <li><a href="#markets">[Markets]</a></li>
+      <li><a href="#markets">Markets</a></li>
+      <li><a href="#reader">Reader</a></li>
+      <li><a href="#coding">Coding</a></li>
+      <li><a href="#email">Email</a></li>
+      <li><a href="#messaging">Messaging</a></li>
+      <li><a href="#ai-chat">AI Chat</a></li>
     </ul>
     <ul class="modules modules-also" aria-label="In every module">
       <li><a href="#pictures">Pictures</a></li>
       <li><a href="#keyboard">Keyboard</a></li>
       <li><a href="#display">Display</a></li>
+      <li><a href="#phone">On the phone</a></li>
     </ul>
   </div>
 </section>
@@ -206,37 +370,35 @@
 <section class="feature" id="markets" aria-labelledby="markets-title" data-tab-panel>
   <div class="wrap feature-grid">
     <div class="feature-text">
-      <h2 id="markets-title"><span class="prompt" aria-hidden="true">&gt;</span> Markets</h2>
+      <h2 id="markets-title">Markets</h2>
       <p class="kicker">Watchlist, intraday charts and company pages. Read-only: no trading.</p>
       <ul class="points">
         <li><strong>Watchlist and intraday chart.</strong> Track tickers with last price, day's % change and move markers (<code>/</code> when a price moves past your threshold since you last opened it). Clicking a ticker opens its intraday price chart with labelled axes and previous close; on free plans, indices show a 3-month daily chart plus a matching ETF's intraday chart (SPY, QQQ, DIA).</li>
         <li><strong>Company pages.</strong> Swipe through valuation (shares, market cap, net cash or debt, TEV), forward EPS and P/E multiples with analyst counts, eight quarters of EPS beats and misses, five reported and forecast fiscal years plus LTM, revenue and EBIT segment charts, and analyst recommendations with 12-month targets and broker ratings.</li>
         <li><strong>Phone keys or Bloomberg on your PC.</strong> Run directly on the phone without a PC using your own free Twelve Data and Financial Modeling Prep (FMP) keys (Twelve Data + FMP together is recommended: quotes and intraday charts from Twelve Data, company pages and consensus from FMP), or connect your local Bloomberg Terminal through the PC bridge.
-          <!-- Once FMP approves the affiliate application, replace this URL with the affiliate link (same change as FMP_SIGNUP_URL in app/src/markets-fmp.ts) and add a one-line affiliate disclosure here. -->
+          <!-- Once FMP approves the affiliate application, replace this URL with the affiliate link (same change as FMP_SIGNUP_URL in app/src/markets-fmp.ts) and add a one-line affiliate disclosure here. Partner links stay off until then (Eugene, 2026-12-19). -->
           <a href="https://site.financialmodelingprep.com/register">Get a free FMP key</a>.</li>
         <li><strong>Clear attribution and saved data.</strong> Every page names its source, data time and delay. Saved quotes and company pages open at once and refresh in the background; reopening a company the same day costs no extra FMP calls.</li>
         <li><strong>On the phone.</strong> The Markets page edits your watchlist (add, reorder, remove, up to 30 tickers) and opens the same charts, company tables and quotes under each row. Settings &gt; Markets chooses your data source, keys and move threshold (0.5%, 1%, 2% or 5%).</li>
       </ul>
     </div>
     <figure class="rotator feature-media" data-rotator aria-roledescription="carousel" aria-label="Markets screens">
-      <div class="lens">
-        <div class="slides">
-          <div class="slide" role="group" aria-roledescription="slide" aria-label="1 of 4">
-            <img src="img/glasses/49-markets-watchlist.png" width="576" height="288" alt="The Markets watchlist on G2: seven invented tickers including DEMO500 Index and Fabrikam Instruments, each with last price and day's percentage change, Demo data and time at top right" loading="lazy">
-            <p class="slide-cap">Watchlist: last price, day's move, data source and time.</p>
-          </div>
-          <div class="slide" role="group" aria-roledescription="slide" aria-label="2 of 4">
-            <img src="img/glasses/50-markets-company.png" width="576" height="288" alt="Fabrikam Instruments company overview on G2: valuation table with shares, price, market cap, net cash and TEV on the left, forward EPS, P/E and analyst counts for NTM and CY2026 to CY2031 on the right" loading="lazy">
-            <p class="slide-cap">Company overview: valuation and forward multiples with analyst counts.</p>
-          </div>
-          <div class="slide" role="group" aria-roledescription="slide" aria-label="3 of 4">
-            <img src="img/glasses/52-markets-beats.png" width="576" height="288" alt="Quarterly EPS beats and misses for Fabrikam Instruments on G2: eight quarters comparing estimated and actual EPS with beats and bracketed misses" loading="lazy">
-            <p class="slide-cap">Quarterly EPS: eight quarters of estimates, actuals and beats or misses.</p>
-          </div>
-          <div class="slide" role="group" aria-roledescription="slide" aria-label="4 of 4">
-            <img src="img/glasses/51-markets-analysts.png" width="576" height="288" alt="Analyst recommendations for Fabrikam Instruments on G2: consensus 4.50, 72% Buy, 28% Hold, 12-month target $150 versus $131.40 last price, and a two-year stacked chart of Buy/Hold/Sell ratings with target, price and spread lines" loading="lazy">
-            <p class="slide-cap">Analyst recommendations: consensus, target price and two-year rating history.</p>
-          </div>
+      <div class="slides">
+        <div class="slide" role="group" aria-roledescription="slide" aria-label="1 of 4">
+          <div class="lens"><img src="img/glasses/49-markets-watchlist.png" width="576" height="288" alt="The Markets watchlist on G2: seven invented tickers including DEMO500 Index and Fabrikam Instruments, each with last price and day's percentage change, Demo data and time at top right" loading="lazy"></div>
+          <p class="slide-cap">Watchlist: last price, day's move, data source and time.</p>
+        </div>
+        <div class="slide" role="group" aria-roledescription="slide" aria-label="2 of 4">
+          <div class="lens"><img src="img/glasses/50-markets-company.png" width="576" height="288" alt="Fabrikam Instruments company overview on G2: valuation table with shares, price, market cap, net cash and TEV on the left, forward EPS, P/E and analyst counts for NTM and CY2026 to CY2031 on the right" loading="lazy"></div>
+          <p class="slide-cap">Company overview: valuation and forward multiples with analyst counts.</p>
+        </div>
+        <div class="slide" role="group" aria-roledescription="slide" aria-label="3 of 4">
+          <div class="lens"><img src="img/glasses/52-markets-beats.png" width="576" height="288" alt="Quarterly EPS beats and misses for Fabrikam Instruments on G2: eight quarters comparing estimated and actual EPS with beats and bracketed misses" loading="lazy"></div>
+          <p class="slide-cap">Quarterly EPS: eight quarters of estimates, actuals and beats or misses.</p>
+        </div>
+        <div class="slide" role="group" aria-roledescription="slide" aria-label="4 of 4">
+          <div class="lens"><img src="img/glasses/51-markets-analysts.png" width="576" height="288" alt="Analyst recommendations for Fabrikam Instruments on G2: consensus 4.50, 72% Buy, 28% Hold, 12-month target $150 versus $131.40 last price, and a two-year stacked chart of Buy/Hold/Sell ratings with target, price and spread lines" loading="lazy"></div>
+          <p class="slide-cap">Analyst recommendations: consensus, target price and two-year rating history.</p>
         </div>
       </div>
       <div class="rotator-controls"></div>
@@ -247,7 +409,7 @@
 <section class="feature" id="reader" aria-labelledby="reader-title" data-tab-panel>
   <div class="wrap feature-grid">
     <div class="feature-text">
-      <h2 id="reader-title"><span class="prompt" aria-hidden="true">&gt;</span> Reader</h2>
+      <h2 id="reader-title">Reader</h2>
       <ul class="points">
         <li><strong>Three tabs.</strong> Clipped is what you sent: share a page from Android's share sheet, or from desktop Chrome with the extension; add a link or text on the phone; or open a PDF from an email or a chat. Feed is your news. PC Library is your own folders on the PC.</li>
         <li><strong>Your papers, the whole article.</strong> Add papers in Settings &gt; Reader &gt; News: pick a preset or type an RSS/Atom address or a front page. Free articles and free stories come in full; a site you subscribe to comes in full when you are signed in to it in Chrome on your PC. A page that shows only a teaser is marked as such.</li>
@@ -259,36 +421,34 @@
       </ul>
     </div>
     <figure class="rotator feature-media" data-rotator aria-roledescription="carousel" aria-label="Reader screens">
-      <div class="lens">
-        <div class="slides">
-          <div class="slide" role="group" aria-roledescription="slide" aria-label="1 of 7">
-            <img src="img/glasses/38-reader-clipped.png" width="576" height="288" alt="The Reader list with its tab row: Clipped, Feed and PC Library, then documents with their source and time" loading="lazy">
-            <p class="slide-cap">Three tabs: Clipped (what you sent), Feed (your papers), PC Library (your folders).</p>
-          </div>
-          <div class="slide" role="group" aria-roledescription="slide" aria-label="2 of 7">
-            <img src="img/glasses/39-reader-feed.png" width="576" height="288" alt="The Feed tab: four invented papers, each with its access type on the right: Subscribed, 3/5, Free stories, Free" loading="lazy">
-            <p class="slide-cap">The Feed tab: your papers, and what each one gives you.</p>
-          </div>
-          <div class="slide" role="group" aria-roledescription="slide" aria-label="3 of 7">
-            <img src="img/glasses/40-reader-headlines.png" width="576" height="288" alt="A paper's headline list with markers: fetched, opened, not fetched" loading="lazy">
-            <p class="slide-cap">Headlines with markers (/ fetched, - opened) and each story's age.</p>
-          </div>
-          <div class="slide" role="group" aria-roledescription="slide" aria-label="4 of 7">
-            <img src="img/glasses/41-reader-headlines-metered.png" width="576" height="288" alt="A metered paper: the head shows 3 of 5 used this month" loading="lazy">
-            <p class="slide-cap">A metered paper shows your monthly allowance in its head.</p>
-          </div>
-          <div class="slide" role="group" aria-roledescription="slide" aria-label="5 of 7">
-            <img src="img/glasses/46-reader-article-public-domain-p1.png" width="576" height="288" alt="The first page of a full article, page 1 of 3, in the Reader" loading="lazy">
-            <p class="slide-cap">A whole article, not a teaser. Page 1 of 3. Public-domain example: The Sun (New York), 21 September 1897.</p>
-          </div>
-          <div class="slide" role="group" aria-roledescription="slide" aria-label="6 of 7">
-            <img src="img/glasses/47-reader-article-public-domain-p2.png" width="576" height="288" alt="Page 2 of 3 of the same article" loading="lazy">
-            <p class="slide-cap">Page 2 of 3. The text runs to the end. Public-domain example: The Sun (New York), 21 September 1897.</p>
-          </div>
-          <div class="slide" role="group" aria-roledescription="slide" aria-label="7 of 7">
-            <img src="img/glasses/44-reader-pc-library.png" width="576" height="288" alt="PC Library: Recently opened and two library folders" loading="lazy">
-            <p class="slide-cap">PC Library: browse your own folders, open what you want.</p>
-          </div>
+      <div class="slides">
+        <div class="slide" role="group" aria-roledescription="slide" aria-label="1 of 7">
+          <div class="lens"><img src="img/glasses/38-reader-clipped.png" width="576" height="288" alt="The Reader list with its tab row: Clipped, Feed and PC Library, then documents with their source and time" loading="lazy"></div>
+          <p class="slide-cap">Three tabs: Clipped (what you sent), Feed (your papers), PC Library (your folders).</p>
+        </div>
+        <div class="slide" role="group" aria-roledescription="slide" aria-label="2 of 7">
+          <div class="lens"><img src="img/glasses/39-reader-feed.png" width="576" height="288" alt="The Feed tab: four invented papers, each with its access type on the right: Subscribed, 3/5, Free stories, Free" loading="lazy"></div>
+          <p class="slide-cap">The Feed tab: your papers, and what each one gives you.</p>
+        </div>
+        <div class="slide" role="group" aria-roledescription="slide" aria-label="3 of 7">
+          <div class="lens"><img src="img/glasses/40-reader-headlines.png" width="576" height="288" alt="A paper's headline list with markers: fetched, opened, not fetched" loading="lazy"></div>
+          <p class="slide-cap">Headlines with markers (/ fetched, - opened) and each story's age.</p>
+        </div>
+        <div class="slide" role="group" aria-roledescription="slide" aria-label="4 of 7">
+          <div class="lens"><img src="img/glasses/41-reader-headlines-metered.png" width="576" height="288" alt="A metered paper: the head shows 3 of 5 used this month" loading="lazy"></div>
+          <p class="slide-cap">A metered paper shows your monthly allowance in its head.</p>
+        </div>
+        <div class="slide" role="group" aria-roledescription="slide" aria-label="5 of 7">
+          <div class="lens"><img src="img/glasses/46-reader-article-public-domain-p1.png" width="576" height="288" alt="The first page of a full article, page 1 of 3, in the Reader" loading="lazy"></div>
+          <p class="slide-cap">A whole article, not a teaser. Page 1 of 3. Public-domain example: The Sun (New York), 21 September 1897.</p>
+        </div>
+        <div class="slide" role="group" aria-roledescription="slide" aria-label="6 of 7">
+          <div class="lens"><img src="img/glasses/47-reader-article-public-domain-p2.png" width="576" height="288" alt="Page 2 of 3 of the same article" loading="lazy"></div>
+          <p class="slide-cap">Page 2 of 3. The text runs to the end. Public-domain example: The Sun (New York), 21 September 1897.</p>
+        </div>
+        <div class="slide" role="group" aria-roledescription="slide" aria-label="7 of 7">
+          <div class="lens"><img src="img/glasses/44-reader-pc-library.png" width="576" height="288" alt="PC Library: Recently opened and two library folders" loading="lazy"></div>
+          <p class="slide-cap">PC Library: browse your own folders, open what you want.</p>
         </div>
       </div>
       <div class="rotator-controls"></div>
@@ -346,7 +506,7 @@
 <section class="feature" id="coding" aria-labelledby="coding-title" data-tab-panel>
   <div class="wrap feature-grid">
     <div class="feature-text">
-      <h2 id="coding-title"><span class="prompt" aria-hidden="true">&gt;</span> Coding</h2>
+      <h2 id="coding-title">Coding</h2>
       <ul class="points">
         <li>Read Claude Code and Codex sessions on your PC, with or without Orca. Through Orca you also get Cursor, OpenCode, Pi, OpenClaude and Hermes.</li>
         <li>Filter by Agent and by Workspace. Sort by Agent activity (waiting for you first). Unread counts sit in braces on the module row.</li>
@@ -357,28 +517,26 @@
       </ul>
     </div>
     <figure class="rotator feature-media" data-rotator aria-roledescription="carousel" aria-label="Coding screens">
-      <div class="lens">
-        <div class="slides">
-          <div class="slide" role="group" aria-roledescription="slide" aria-label="1 of 5">
-            <img src="img/glasses/05-coding-native.png" width="576" height="288" alt="The latest answer of a coding session in native text, with the model, a status word and a timer" loading="lazy">
-            <p class="slide-cap">Native text: the latest answer and the status row.</p>
-          </div>
-          <div class="slide" role="group" aria-roledescription="slide" aria-label="2 of 5">
-            <img src="img/glasses/04-live-diff.png" width="576" height="288" alt="A diff and a test run from a coding session in a small pixel font" loading="lazy">
-            <p class="slide-cap">A diff and a test run in Terminus 6x12.</p>
-          </div>
-          <div class="slide" role="group" aria-roledescription="slide" aria-label="3 of 5">
-            <img src="img/glasses/27-coding-question.png" width="576" height="288" alt="Claude Code waiting on a numbered question about retry logic, with Click: choices in the status row" loading="lazy">
-            <p class="slide-cap">Claude Code asks a question with numbered options.</p>
-          </div>
-          <div class="slide" role="group" aria-roledescription="slide" aria-label="4 of 5">
-            <img src="img/glasses/28-coding-choices.png" width="576" height="288" alt="The five options as a list on G2, the first one selected" loading="lazy">
-            <p class="slide-cap">Guide Claude Code from your G2: swipe to an option, click to choose.</p>
-          </div>
-          <div class="slide" role="group" aria-roledescription="slide" aria-label="5 of 5">
-            <img src="img/glasses/36-slash-picker.png" width="576" height="288" alt="The slash-command picker on G2: /release-notes-draft selected among agent commands" loading="lazy">
-            <p class="slide-cap">Press '/' for the agent's slash commands.</p>
-          </div>
+      <div class="slides">
+        <div class="slide" role="group" aria-roledescription="slide" aria-label="1 of 5">
+          <div class="lens"><img src="img/glasses/05-coding-native.png" width="576" height="288" alt="The latest answer of a coding session in native text, with the model, a status word and a timer" loading="lazy"></div>
+          <p class="slide-cap">Native text: the latest answer and the status row.</p>
+        </div>
+        <div class="slide" role="group" aria-roledescription="slide" aria-label="2 of 5">
+          <div class="lens"><img src="img/glasses/04-live-diff.png" width="576" height="288" alt="A diff and a test run from a coding session in a small pixel font" loading="lazy"></div>
+          <p class="slide-cap">A diff and a test run in Terminus 6x12.</p>
+        </div>
+        <div class="slide" role="group" aria-roledescription="slide" aria-label="3 of 5">
+          <div class="lens"><img src="img/glasses/27-coding-question.png" width="576" height="288" alt="Claude Code waiting on a numbered question about retry logic, with Click: choices in the status row" loading="lazy"></div>
+          <p class="slide-cap">Claude Code asks a question with numbered options.</p>
+        </div>
+        <div class="slide" role="group" aria-roledescription="slide" aria-label="4 of 5">
+          <div class="lens"><img src="img/glasses/28-coding-choices.png" width="576" height="288" alt="The five options as a list on G2, the first one selected" loading="lazy"></div>
+          <p class="slide-cap">Guide Claude Code from your G2: swipe to an option, click to choose.</p>
+        </div>
+        <div class="slide" role="group" aria-roledescription="slide" aria-label="5 of 5">
+          <div class="lens"><img src="img/glasses/36-slash-picker.png" width="576" height="288" alt="The slash-command picker on G2: /release-notes-draft selected among agent commands" loading="lazy"></div>
+          <p class="slide-cap">Press '/' for the agent's slash commands.</p>
         </div>
       </div>
       <div class="rotator-controls"></div>
@@ -389,7 +547,7 @@
 <section class="feature" id="email" aria-labelledby="email-title" data-tab-panel>
   <div class="wrap feature-grid">
     <div class="feature-text">
-      <h2 id="email-title"><span class="prompt" aria-hidden="true">&gt;</span> Email</h2>
+      <h2 id="email-title">Email</h2>
       <p class="kicker">Gmail, or any IMAP/SMTP account.</p>
       <ul class="points">
         <li>One mailbox at a time. Filter by Label or by Gmail category, with voice or typed search.</li>
@@ -399,16 +557,14 @@
       </ul>
     </div>
     <figure class="rotator feature-media" data-rotator aria-roledescription="carousel" aria-label="Email screens">
-      <div class="lens">
-        <div class="slides">
-          <div class="slide" role="group" aria-roledescription="slide" aria-label="1 of 2">
-            <img src="img/glasses/08-email-pictures.png" width="576" height="288" alt="A newsletter open in the reader, with markers where its pictures are" loading="lazy">
-            <p class="slide-cap">A mail with its pictures marked in place.</p>
-          </div>
-          <div class="slide" role="group" aria-roledescription="slide" aria-label="2 of 2">
-            <img src="img/glasses/07-email.png" width="576" height="288" alt="The Email list: six threads with sender, subject and time" loading="lazy">
-            <p class="slide-cap">The Inbox: unread marked with /.</p>
-          </div>
+      <div class="slides">
+        <div class="slide" role="group" aria-roledescription="slide" aria-label="1 of 2">
+          <div class="lens"><img src="img/glasses/08-email-pictures.png" width="576" height="288" alt="A newsletter open in the reader, with markers where its pictures are" loading="lazy"></div>
+          <p class="slide-cap">A mail with its pictures marked in place.</p>
+        </div>
+        <div class="slide" role="group" aria-roledescription="slide" aria-label="2 of 2">
+          <div class="lens"><img src="img/glasses/07-email.png" width="576" height="288" alt="The Email list: six threads with sender, subject and time" loading="lazy"></div>
+          <p class="slide-cap">The Inbox: unread marked with /.</p>
         </div>
       </div>
       <div class="rotator-controls"></div>
@@ -419,7 +575,7 @@
 <section class="feature" id="messaging" aria-labelledby="messaging-title" data-tab-panel>
   <div class="wrap feature-grid">
     <div class="feature-text">
-      <h2 id="messaging-title"><span class="prompt" aria-hidden="true">&gt;</span> Messaging</h2>
+      <h2 id="messaging-title">Messaging</h2>
       <p class="kicker">Through Beeper Desktop: WhatsApp, Signal, Telegram and more.</p>
       <ul class="points">
         <li>Each row shows the unread count, the day and the app. Filter by Network; sort Unread first. Your own chat is named with '(You)'.</li>
@@ -430,16 +586,14 @@
       </ul>
     </div>
     <figure class="rotator feature-media" data-rotator aria-roledescription="carousel" aria-label="Messaging screens">
-      <div class="lens">
-        <div class="slides">
-          <div class="slide" role="group" aria-roledescription="slide" aria-label="1 of 2">
-            <img src="img/glasses/29-messaging-friends.png" width="576" height="288" alt="A chat between two friends planning Saturday coffee; your own messages marked with a left bar" loading="lazy">
-            <p class="slide-cap">A chat with a friend; your turns marked with a left bar.</p>
-          </div>
-          <div class="slide" role="group" aria-roledescription="slide" aria-label="2 of 2">
-            <img src="img/glasses/11-messaging-translate.png" width="576" height="288" alt="A chat in Cantonese with an English translation under each line" loading="lazy">
-            <p class="slide-cap">Translation under each line.</p>
-          </div>
+      <div class="slides">
+        <div class="slide" role="group" aria-roledescription="slide" aria-label="1 of 2">
+          <div class="lens"><img src="img/glasses/29-messaging-friends.png" width="576" height="288" alt="A chat between two friends planning Saturday coffee; your own messages marked with a left bar" loading="lazy"></div>
+          <p class="slide-cap">A chat with a friend; your turns marked with a left bar.</p>
+        </div>
+        <div class="slide" role="group" aria-roledescription="slide" aria-label="2 of 2">
+          <div class="lens"><img src="img/glasses/11-messaging-translate.png" width="576" height="288" alt="A chat in Cantonese with an English translation under each line" loading="lazy"></div>
+          <p class="slide-cap">Translation under each line.</p>
         </div>
       </div>
       <div class="rotator-controls"></div>
@@ -450,30 +604,29 @@
 <section class="feature" id="ai-chat" aria-labelledby="ai-chat-title" data-tab-panel>
   <div class="wrap feature-grid">
     <div class="feature-text">
-      <h2 id="ai-chat-title"><span class="prompt" aria-hidden="true">&gt;</span> AI Chat</h2>
+      <h2 id="ai-chat-title">AI Chat</h2>
       <ul class="points">
         <li>Ask a model on its own, or about a document, an email thread or a chat.</li>
         <li>Pick the engine for each chat: Ollama on your PC, or Claude, Codex, Cursor, OpenRouter, Antigravity (Gemini through your own Google sign-in) or Gemini under your own login or key. Switch engine, model and effort between turns.</li>
+        <li><strong>On the phone, no PC.</strong> <span class="chip beta">Beta</span> Chat through OpenRouter with your own key, set in phone Settings.</li>
         <li>Google Calendar: a per-chat Calendar switch reads the calendars you choose in Settings, and the model can propose an event you review before it is added. One-time <code>npm run calendar:connect</code> on the PC; only calendars you own take new events.</li>
         <li>Web search is optional, per engine. Ctrl+F finds chats; Enter searches their text.</li>
         <li>Chats are kept on your PC, so you can continue one later. On the phone, swipe left to delete, with Undo.</li>
       </ul>
     </div>
     <figure class="rotator feature-media" data-rotator aria-roledescription="carousel" aria-label="AI Chat screens">
-      <div class="lens">
-        <div class="slides">
-          <div class="slide" role="group" aria-roledescription="slide" aria-label="1 of 3">
-            <img src="img/glasses/16-ai-chat-answer.png" width="576" height="288" alt="An AI Chat that starts with the user's prompt: find me concerts in my area in the next two months; a table of four concerts and a follow-up question" loading="lazy">
-            <p class="slide-cap">Your prompt marked, then the answer with web sources.</p>
-          </div>
-          <div class="slide" role="group" aria-roledescription="slide" aria-label="2 of 3">
-            <img src="img/glasses/37-calendar-review.png" width="576" height="288" alt="Calendar review on G2: Dentist check-up on Sat 5 Dec 2026, Home calendar, Harbour Street, Tap to add" loading="lazy">
-            <p class="slide-cap">A proposed calendar event: review, then add.</p>
-          </div>
-          <div class="slide" role="group" aria-roledescription="slide" aria-label="3 of 3">
-            <img src="img/glasses/43-ai-chat-engines-antigravity.png" width="576" height="288" alt="The engine choice: a local model first, then Claude, Codex, Cursor, OpenRouter, Antigravity and Gemini" loading="lazy">
-            <p class="slide-cap">Local first; cloud only when you pick it. Antigravity is Gemini through your Google sign-in.</p>
-          </div>
+      <div class="slides">
+        <div class="slide" role="group" aria-roledescription="slide" aria-label="1 of 3">
+          <div class="lens"><img src="img/glasses/16-ai-chat-answer.png" width="576" height="288" alt="An AI Chat that starts with the user's prompt: find me concerts in my area in the next two months; a table of four concerts and a follow-up question" loading="lazy"></div>
+          <p class="slide-cap">Your prompt marked, then the answer with web sources.</p>
+        </div>
+        <div class="slide" role="group" aria-roledescription="slide" aria-label="2 of 3">
+          <div class="lens"><img src="img/glasses/37-calendar-review.png" width="576" height="288" alt="Calendar review on G2: Dentist check-up on Sat 5 Dec 2026, Home calendar, Harbour Street, Tap to add" loading="lazy"></div>
+          <p class="slide-cap">A proposed calendar event: review, then add.</p>
+        </div>
+        <div class="slide" role="group" aria-roledescription="slide" aria-label="3 of 3">
+          <div class="lens"><img src="img/glasses/43-ai-chat-engines-antigravity.png" width="576" height="288" alt="The engine choice: a local model first, then Claude, Codex, Cursor, OpenRouter, Antigravity and Gemini" loading="lazy"></div>
+          <p class="slide-cap">Local first; cloud only when you pick it. Antigravity is Gemini through your Google sign-in.</p>
         </div>
       </div>
       <div class="rotator-controls"></div>
@@ -483,7 +636,7 @@
 
 <section class="setup" id="setup" aria-labelledby="setup-title" data-tab-panel>
   <div class="wrap">
-    <h2 id="setup-title"><span class="prompt" aria-hidden="true">&gt;</span> Set up</h2>
+    <h2 id="setup-title">Set up</h2>
     <p class="section-lead">You need G2 glasses and the Even Realities app (tested on Android; iPhone untested). Markets with your own Twelve Data or FMP keys works on the phone without a PC; Coding, Email, Messaging, Reader, AI Chat and Bloomberg Markets also use Tailscale and a Windows 11 PC or a Mac running the bridge.</p>
 
     <ol class="steps">
@@ -524,15 +677,13 @@
 
 <section class="pictures" id="pictures" aria-labelledby="pictures-title">
   <div class="wrap">
-    <h2 id="pictures-title"><span class="prompt" aria-hidden="true">&gt;</span> Pictures</h2>
+    <h2 id="pictures-title">Pictures</h2>
     <p class="section-lead">Photos in chats, pictures in mail and screenshots pasted into agent sessions open on the glasses. A click moves through four views. Here is one invented fact sheet: first as it arrives, in colour, then in all four views on the G2.</p>
     <figure class="source">
       <img src="img/source/infographic.png" width="1080" height="1200" alt="The original fact sheet in colour: Northwind Shoals, an invented offshore wind farm, with a headline number, five specifications with icons, a timeline and a footnote" loading="lazy">
       <figcaption><b>The original</b> The picture as it arrives: full colour, 1080 x 1200. Invented data.</figcaption>
     </figure>
     <p class="views-lead">On the G2, a click moves through these four views:</p>
-  </div>
-  <div class="wrap wrap-wide">
     <div class="views">
       <figure class="view">
         <img src="img/glasses/31-infographic-picture.png" width="576" height="288" alt="The whole fact sheet drawn for the G2 in four flat tones" loading="lazy">
@@ -558,20 +709,18 @@
       <p>An invented share-price chart: the AI Readout lists every value, and AI Labels puts the title, ticks and notes back where they were printed. AI Labels draws in Scientifica 5x11; the readout and the labels come from a model on your PC.</p>
     </div>
     <figure class="rotator feature-media" data-rotator aria-roledescription="carousel" aria-label="Chart screens">
-      <div class="lens">
-        <div class="slides">
-          <div class="slide" role="group" aria-roledescription="slide" aria-label="1 of 3">
-            <img src="img/glasses/20-chart-labels.png" width="576" height="288" alt="A share price chart with its title, ticks and notes redrawn in a sharp pixel font" loading="lazy">
-            <p class="slide-cap">AI Labels on a chart.</p>
-          </div>
-          <div class="slide" role="group" aria-roledescription="slide" aria-label="2 of 3">
-            <img src="img/glasses/19-chart-readout.png" width="576" height="288" alt="The chart&#x27;s values read out as text by a vision model" loading="lazy">
-            <p class="slide-cap">AI Readout: every value as text.</p>
-          </div>
-          <div class="slide" role="group" aria-roledescription="slide" aria-label="3 of 3">
-            <img src="img/glasses/18-chart-picture.png" width="576" height="288" alt="The same chart as Original Picture" loading="lazy">
-            <p class="slide-cap">Original Picture.</p>
-          </div>
+      <div class="slides">
+        <div class="slide" role="group" aria-roledescription="slide" aria-label="1 of 3">
+          <div class="lens"><img src="img/glasses/20-chart-labels.png" width="576" height="288" alt="A share price chart with its title, ticks and notes redrawn in a sharp pixel font" loading="lazy"></div>
+          <p class="slide-cap">AI Labels on a chart.</p>
+        </div>
+        <div class="slide" role="group" aria-roledescription="slide" aria-label="2 of 3">
+          <div class="lens"><img src="img/glasses/19-chart-readout.png" width="576" height="288" alt="The chart&#x27;s values read out as text by a vision model" loading="lazy"></div>
+          <p class="slide-cap">AI Readout: every value as text.</p>
+        </div>
+        <div class="slide" role="group" aria-roledescription="slide" aria-label="3 of 3">
+          <div class="lens"><img src="img/glasses/18-chart-picture.png" width="576" height="288" alt="The same chart as Original Picture" loading="lazy"></div>
+          <p class="slide-cap">Original Picture.</p>
         </div>
       </div>
       <div class="rotator-controls"></div>
@@ -582,7 +731,7 @@
 <section class="feature" id="keyboard" aria-labelledby="keyboard-title">
   <div class="wrap feature-grid">
     <div class="feature-text">
-      <h2 id="keyboard-title"><span class="prompt" aria-hidden="true">&gt;</span> Keyboard</h2>
+      <h2 id="keyboard-title">Keyboard</h2>
       <ul class="points">
         <li>Pair a Bluetooth keyboard with your phone and drive the glasses with it. Keys type into the draft the glasses show, whatever page the phone shows.</li>
         <li>One reply draft on the phone and the glasses together. '/' in Coding lists the agent's slash commands. Del deletes after a Yes/No.</li>
@@ -592,16 +741,14 @@
       </ul>
     </div>
     <figure class="rotator feature-media" data-rotator aria-roledescription="carousel" aria-label="Keyboard screens">
-      <div class="lens">
-        <div class="slides">
-          <div class="slide" role="group" aria-roledescription="slide" aria-label="1 of 2">
-            <img src="img/glasses/24-keys.png" width="576" height="288" alt="The keys page: keys to move, open, compose, reply, archive and search, in two columns" loading="lazy">
-            <p class="slide-cap">The keys page, one press of ? away.</p>
-          </div>
-          <div class="slide" role="group" aria-roledescription="slide" aria-label="2 of 2">
-            <img src="img/glasses/35-search-results.png" width="576" height="288" alt="Email content search on G2: Search survey, two results, a snippet of the matched mail under the list" loading="lazy">
-            <p class="slide-cap">Ctrl+F, then Enter: search results with a snippet.</p>
-          </div>
+      <div class="slides">
+        <div class="slide" role="group" aria-roledescription="slide" aria-label="1 of 2">
+          <div class="lens"><img src="img/glasses/24-keys.png" width="576" height="288" alt="The keys page: keys to move, open, compose, reply, archive and search, in two columns" loading="lazy"></div>
+          <p class="slide-cap">The keys page, one press of ? away.</p>
+        </div>
+        <div class="slide" role="group" aria-roledescription="slide" aria-label="2 of 2">
+          <div class="lens"><img src="img/glasses/35-search-results.png" width="576" height="288" alt="Email content search on G2: Search survey, two results, a snippet of the matched mail under the list" loading="lazy"></div>
+          <p class="slide-cap">Ctrl+F, then Enter: search results with a snippet.</p>
         </div>
       </div>
       <div class="rotator-controls"></div>
@@ -612,7 +759,7 @@
 <section class="feature" id="display" aria-labelledby="display-title">
   <div class="wrap feature-grid">
     <div class="feature-text">
-      <h2 id="display-title"><span class="prompt" aria-hidden="true">&gt;</span> Display</h2>
+      <h2 id="display-title">Display</h2>
       <ul class="points">
         <li>Book-style pages: swipe for the next page, with the page number in the status row.</li>
         <li>Native text or pixel fonts with single-pixel strokes, including Chinese, Japanese and Korean glyphs.</li>
@@ -621,16 +768,14 @@
       </ul>
     </div>
     <figure class="rotator feature-media" data-rotator aria-roledescription="carousel" aria-label="Display screens">
-      <div class="lens">
-        <div class="slides">
-          <div class="slide" role="group" aria-roledescription="slide" aria-label="1 of 2">
-            <img src="img/glasses/26-compare-fonts.png" width="576" height="288" alt="Compare fonts: the same sample sentence in native text and eleven pixel fonts" loading="lazy">
-            <p class="slide-cap">Compare fonts, then pick one.</p>
-          </div>
-          <div class="slide" role="group" aria-roledescription="slide" aria-label="2 of 2">
-            <img src="img/glasses/25-backgrounds.png" width="576" height="288" alt="Compare backgrounds: one line of a chat drawn with each background style" loading="lazy">
-            <p class="slide-cap">Compare backgrounds for your turns.</p>
-          </div>
+      <div class="slides">
+        <div class="slide" role="group" aria-roledescription="slide" aria-label="1 of 2">
+          <div class="lens"><img src="img/glasses/26-compare-fonts.png" width="576" height="288" alt="Compare fonts: the same sample sentence in native text and eleven pixel fonts" loading="lazy"></div>
+          <p class="slide-cap">Compare fonts, then pick one.</p>
+        </div>
+        <div class="slide" role="group" aria-roledescription="slide" aria-label="2 of 2">
+          <div class="lens"><img src="img/glasses/25-backgrounds.png" width="576" height="288" alt="Compare backgrounds: one line of a chat drawn with each background style" loading="lazy"></div>
+          <p class="slide-cap">Compare backgrounds for your turns.</p>
         </div>
       </div>
       <div class="rotator-controls"></div>
@@ -640,8 +785,8 @@
 
 <section class="phone" id="phone" aria-labelledby="phone-title">
   <div class="wrap">
-    <h2 id="phone-title"><span class="prompt" aria-hidden="true">&gt;</span> On the phone</h2>
-    <p class="section-lead">A bottom bar switches modules and opens Settings. Light, Dark or System appearance; a live 'On your glasses' strip; folding cards for filters and mailboxes. Swipe left to delete in Reader and AI Chat, with Undo.</p>
+    <h2 id="phone-title">On the phone</h2>
+    <p class="section-lead">A bottom bar switches modules and opens Settings. Light, Dark or System appearance; a live 'On your glasses' strip; folding cards for filters and mailboxes. Swipe left to delete in Reader and AI Chat, with Undo. <span class="chip beta">Beta</span> Colour themes in Settings &gt; Appearance: the colours of this website come from them.</p>
     <div class="phones">
       <figure class="phone-shot">
         <div class="phone-frame"><img src="img/phone/phone-companion.png" width="360" height="760" alt="The phone page in dark mode: Coding selected on the bottom bar, a live On your glasses strip, Sessions card" loading="lazy"></div>
@@ -666,7 +811,7 @@
 <section class="your-data" id="your-data" aria-labelledby="your-data-title">
   <div class="wrap data-grid">
     <div class="data-text">
-      <h2 id="your-data-title"><span class="prompt" aria-hidden="true">&gt;</span> What leaves your PC</h2>
+      <h2 id="your-data-title">What leaves your PC</h2>
       <p>HUD Desk has no server of its own. The bridge runs on your PC, and your phone reaches it over your private Tailscale network. Voice, translation and picture readouts run on your PC; so does PDF conversion, unless you choose Claude or Codex for a document. Markets with your own Twelve Data or FMP keys runs directly from your phone without a PC; Bloomberg runs through your PC bridge.</p>
       <p>Cloud AI is used only when you pick it, under your own login or key. Quiet Signal, the developer, receives none of your data, and the app has no analytics or tracking. This website counts visits with GoatCounter, without cookies.</p>
       <p><a href="privacy.html">Read the privacy policy and terms</a></p>
@@ -674,8 +819,8 @@
     <figure class="feature-media still">
       <div class="lens">
         <img src="img/glasses/02-architecture.png" width="576" height="288" alt="A diagram from glasses to phone to the bridge on the PC, and a table of what runs where" loading="lazy">
-        <p class="slide-cap">The path from the glasses to your agents, drawn on G2.</p>
       </div>
+      <p class="slide-cap">The path from the glasses to your agents, drawn on G2.</p>
     </figure>
   </div>
   <div class="wrap">
@@ -703,27 +848,103 @@
   </div>
 </section>
 
-</main>
-
-<footer class="foot">
-  <div class="wrap foot-grid">
-    <div>
-      <p class="foot-brand">HUD Desk</p>
-      <p>By Quiet Signal. <a href="mailto:quietsignal.apps@gmail.com">quietsignal.apps@gmail.com</a></p>
-      <p>An independent plugin; not made or endorsed by Even Realities.</p>
-    </div>
-    <div>
-      <p><a href="privacy.html">Privacy policy and terms</a></p>
-      <p><a href="changelog.html">Changelog: what's new in each version</a></p>
-      <p><a href="https://github.com/eugene8080/hud-desk">Source on GitHub</a>, <a href="https://github.com/eugene8080/hud-desk/blob/main/LICENSE">MIT License</a></p>
-      <p>Fork of <a href="https://github.com/2ero20ne/orca-glass">2ero20ne/orca-glass</a></p>
-      <p><a href="https://github.com/eugene8080/hud-desk/issues/new/choose">Report a bug</a> · <a href="https://github.com/eugene8080/hud-desk/issues/new/choose">Suggest a feature</a></p>
-    </div>
-    <div>
-      <p>Headings in Departure Mono by Helena Zhang, <a href="fonts/DEPARTURE-MONO-OFL.txt">SIL Open Font License 1.1</a>.</p>
-      <p>Screens show sample data.</p>
+<section class="plus-section" id="plus" aria-labelledby="plus-title">
+  <div class="wrap">
+    <div class="card plus">
+      <div>
+        <h2 id="plus-title">HUD Desk+ for supporters <span class="chip beta">Beta</span></h2>
+        <p>HUD Desk+ is a separate beta build with premium HUD styles. Members of the HUD Desk+ membership on Buy Me a Coffee are invited as testers through Even Hub, and it works while the membership is active. HUD Desk itself stays free.</p>
+      </div>
+      <a class="btn" href="https://buymeacoffee.com/quietsignal.apps/membership">Support HUD Desk</a>
     </div>
   </div>
+</section>
+
+<section class="faq" id="faq" aria-labelledby="faq-title">
+  <div class="wrap">
+    <h2 id="faq-title">Questions</h2>
+    <details>
+      <summary>Do I need a PC?</summary>
+      <div><p>Not for everything. The HUD home, Markets with your own free Twelve Data or FMP key, and the demo work from the phone alone. AI Chat with your own OpenRouter key works from the phone in the beta. Coding, Email, Messaging, the PC Library and Bloomberg need the bridge on a Windows 11 PC or a Mac, reached over Tailscale.</p></div>
+    </details>
+    <details>
+      <summary>What does it cost?</summary>
+      <div><p>HUD Desk is free on Even Hub and open source under the MIT License. Some services you connect have their own plans: Twelve Data and FMP have free keys, and cloud AI engines run under your own account or key.</p></div>
+    </details>
+    <details>
+      <summary>Which phones does it work on?</summary>
+      <div><p>HUD Desk runs inside the Even Realities app with G2 glasses. It is tested on Android; iPhone is untested.</p></div>
+    </details>
+    <details>
+      <summary>Does Quiet Signal see my data?</summary>
+      <div><p>No. HUD Desk has no server of its own and the app has no analytics or tracking. The bridge runs on your PC; cloud AI is used only when you pick it, under your own login or key.</p></div>
+    </details>
+    <details>
+      <summary>What is HUD Desk+?</summary>
+      <div><p>A separate beta build for supporters with premium HUD styles. HUD Desk+ members on Buy Me a Coffee are invited as testers through Even Hub. HUD Desk itself stays free.</p></div>
+    </details>
+    <details>
+      <summary>Which languages are the menus in?</summary>
+      <div><p>Nine: English, Simplified Chinese, Traditional Chinese, French, German, Italian, Japanese, Korean and Spanish.</p></div>
+    </details>
+  </div>
+</section>
+
+<section class="install" id="install" aria-labelledby="install-title">
+  <div class="wrap">
+    <h2 id="install-title">Get HUD Desk</h2>
+    <p class="section-lead" style="margin: 0 auto">Install it from Even Hub in the Even Realities app, then try the demo, or follow <a href="#setup">Set up</a> to connect your PC.</p>
+    <div class="cta">
+      <a class="btn btn-primary" href="https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass">Install from Even Hub</a>
+      <a class="btn" href="https://github.com/eugene8080/hud-desk">Source on GitHub</a>
+    </div>
+  </div>
+</section>
+
+</main>
+
+<!-- chrome:footer -->
+<footer class="foot">
+  <div class="wrap foot-grid">
+    <div class="foot-about">
+      <a class="brand" href="./" aria-label="HUD Desk home"><svg class="mark" viewBox="0 0 24 24" width="32" height="32" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path d="M0 0h4v2H2v20h2v2H0zM20 0h4v24h-4v-2h2V2h-2zM6 6h4v2h2v2h2v2h-2v2h-2v2H6v-2h2v-2h2v-2H8V8H6zM14 16h6v2h-6z"/></svg><span class="brand-name">HUD Desk<small>by Quiet Signal</small></span></a>
+      <p>A plugin for Even Realities G2. Independent: not made or endorsed by Even Realities.</p>
+      <p><a href="mailto:quietsignal.apps@gmail.com">quietsignal.apps@gmail.com</a></p>
+    </div>
+    <div>
+      <p class="foot-head" role="heading" aria-level="2">Product</p>
+      <ul>
+        <li><a href="#features">Modules</a></li>
+        <li><a href="#videos">Videos</a></li>
+        <li><a href="#no-pc">With or without a PC</a></li>
+        <li><a href="changelog.html">Changelog: what's new in each version</a></li>
+        <li><a href="https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass">HUD Desk on Even Hub</a></li>
+      </ul>
+    </div>
+    <div>
+      <p class="foot-head" role="heading" aria-level="2">Help</p>
+      <ul>
+        <li><a href="#setup">Set up</a></li>
+        <li><a href="#faq">Questions</a></li>
+        <li><a href="https://github.com/eugene8080/hud-desk/issues/new/choose">Report a bug</a></li>
+        <li><a href="https://github.com/eugene8080/hud-desk/issues/new/choose">Suggest a feature</a></li>
+      </ul>
+    </div>
+    <div>
+      <p class="foot-head" role="heading" aria-level="2">Open source</p>
+      <ul>
+        <li><a href="https://github.com/eugene8080/hud-desk">Source on GitHub</a></li>
+        <li><a href="https://github.com/eugene8080/hud-desk/blob/main/LICENSE">MIT License</a></li>
+        <li><a href="https://github.com/2ero20ne/orca-glass">Fork of 2ero20ne/orca-glass</a></li>
+        <li><a href="privacy.html">Privacy policy and terms</a></li>
+      </ul>
+    </div>
+  </div>
+  <div class="wrap foot-base">
+    <div class="theme-switch" data-theme-switch hidden><span class="theme-label" id="theme-label-foot">Site colours, from the app's themes</span><div class="seg" role="group" aria-labelledby="theme-label-foot"><button type="button" data-theme-choice="" aria-pressed="false">Auto</button><button type="button" data-theme-choice="tokyo-night" aria-pressed="false">Tokyo Night</button><button type="button" data-theme-choice="night-owl" aria-pressed="false">Night Owl</button><button type="button" data-theme-choice="nord" aria-pressed="false">Nord</button><button type="button" data-theme-choice="noir-gold" aria-pressed="false">Noir Gold</button><button type="button" data-theme-choice="light" aria-pressed="false">Light</button></div></div>
+    <p class="fine">Glasses and phone pictures show invented Demo data.</p>
+  </div>
 </footer>
+<!-- /chrome:footer -->
 </body>
 </html>
