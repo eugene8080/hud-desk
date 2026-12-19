@@ -12,6 +12,15 @@ export const RECENT_CHANGELOG_COUNT = 10;
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "1.0.444",
+    "date": "2026-12-19",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "New wake word: say Okay Krakora instead of Hey Jarvis. It runs on our own voice model. The assistant name is one setting in Settings, Voice. Advanced: load your own wake-word model file. The voice commands page is one section."
+    ]
+  },
+  {
     "version": "1.0.443",
     "date": "2026-12-19",
     "publicRelease": false,

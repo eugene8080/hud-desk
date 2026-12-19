@@ -1,4 +1,4 @@
-// HUD Desk Reader tour video fixture serving tag v1.0.300 (commit 4e6d481) with invented demo data + public-domain
+// HUD Desk Reader tour video fixture serving the current main build with invented demo data + public-domain
 // Reader documents (The Wealth of Nations, 1776; Federal Reserve Board Monetary Policy Report, July 2026) and real
 // local Ollama/Whisper outputs from .local/store-assets/reader/. Storyboard: docs/video/storyboard-reader.md.
 //
@@ -12,18 +12,20 @@ import { pdfToMarkdown } from '../bridge/reader-pdf.mjs';
 import { BOOK_FILE, REPORT_FILE } from './video-reader-sources.mjs';
 
 const repoRoot = fileURLToPath(new URL('..', import.meta.url));
-const v300Root = resolve(process.env.V300_SRC || join(repoRoot, '.local', 'v1.0.300-src'));
-if (!existsSync(join(v300Root, 'app', 'app.json'))) {
-  throw new Error(`Missing v1.0.300 worktree at ${v300Root}. Create with: git worktree add --detach .local/v1.0.300-src v1.0.300`);
+const appRoot = resolve(process.env.APP_SRC || join(repoRoot, 'app'));
+if (!existsSync(join(appRoot, 'app.json'))) {
+  throw new Error(`Missing app/app.json at ${appRoot}`);
 }
-const version = JSON.parse(readFileSync(join(v300Root, 'app', 'app.json'), 'utf8')).version;
-if (version !== '1.0.300') throw new Error(`Expected v1.0.300 at ${v300Root}, got ${version}`);
+const version = JSON.parse(readFileSync(join(appRoot, 'app.json'), 'utf8')).version;
 
 if (!existsSync(BOOK_FILE) || !existsSync(REPORT_FILE)) {
   throw new Error('Missing Reader video sources. Run: node scripts/video-reader-sources.mjs');
 }
 
-const { createServer } = await import(pathToFileURL(join(v300Root, 'app', 'node_modules', 'vite', 'dist', 'node', 'index.js')).href);
+const viteEntry = existsSync(join(appRoot, 'node_modules', 'vite', 'dist', 'node', 'index.js'))
+  ? join(appRoot, 'node_modules', 'vite', 'dist', 'node', 'index.js')
+  : join(repoRoot, 'node_modules', 'vite', 'dist', 'node', 'index.js');
+const { createServer } = await import(pathToFileURL(viteEntry).href);
 
 // ---- Load public-domain documents & real local AI / Whisper outputs ------------------------------------------------
 const readJson = rel => JSON.parse(readFileSync(join(repoRoot, '.local', 'store-assets', 'reader', rel), 'utf8'));
@@ -45,9 +47,9 @@ console.log(`[reader-fixture] Monetary Policy Report: ${mprText.length} chars, $
 const now = Date.now();
 const santaText = readFileSync(join(repoRoot, 'scripts', 'store-fixture-santa.md'), 'utf8').replace(/\r\n?/g, '\n').trimEnd();
 
-// Lengthened 4-page Harbour Ledger lead story (R07)
-const harbourLead = [
-  '# Harbour council backs the new ferry timetable', '', 'The Harbour Ledger | staff report', '',
+// Lengthened multi-page Terminal Front Page lead story (R07)
+const frontLead = [
+  '# Harbour council backs the new ferry timetable', '', 'Terminal Front Page | staff report', '',
   'PORT ALDER - The council voted 7 to 2 on Monday to run the evening ferry every twenty minutes from March, ending a three-year wait for commuters on the north shore.',
   '', 'Councillors said the longer service pays for itself within two years. A second boat joins the route in February.',
   '', '> "People plan their whole evening around the last ferry," said one councillor. "That should stop."',
@@ -61,71 +63,200 @@ const harbourLead = [
   'The longer service costs about 410,000 a year to run. The board expects fares from new evening riders to cover it within two years, and has kept the fare at 3.20 for a single trip and 54.00 for a monthly pass.',
   '', 'The autumn review will look at ridership, late arrivals and the bicycle count before the timetable is fixed for next year.',
   '', 'Fares stay the same through the winter schedule, and monthly pass holders will not need new cards.',
+  '', '## Regional rail connection', '',
+  'Planners also timed the north-shore departures to meet the coastal train six minutes after docking, cutting the combined evening trip into town by nearly a quarter of an hour.',
 ].join('\n');
 
 const newsTexts = {
-  'harbour-1': harbourLead,
-  'harbour-2': [
-    '# Tide tables move to a shared calendar', '', 'The Harbour Ledger | local desk', '',
+  'tfp-1': frontLead,
+  'tfp-2': [
+    '# Tide tables move to a shared calendar', '', 'Terminal Front Page | local desk', '',
     'PORT ALDER - The harbour office now publishes daily high and low tide times as an open calendar feed that anyone can subscribe to on a phone or desktop.',
     '', 'Harbour masters said walkers and small-boat crews had asked for a single feed that updates automatically when storm surges shift expected levels.',
   ].join('\n'),
-  'harbour-3': [
-    '# Lighthouse keepers’ cottage opens to visitors', '', 'The Harbour Ledger | heritage', '',
+  'tfp-3': [
+    '# Lighthouse keepers’ cottage opens to visitors', '', 'Terminal Front Page | heritage', '',
     'ALDER POINT - The stone cottage below the Alder Point light opens on weekends from April, with a small exhibit built around the original keepers’ logbooks.',
     '', 'Volunteers spent two winters restoring the lamp room shutters and cataloguing sixty years of weather entries.',
   ].join('\n'),
-  'harbour-4': '# Fish market adds a Sunday stall\n\nTraders at the quay will open a Sunday stall from next month, selling the morning’s catch until noon.',
-  'harbour-5': '# Rowing club wins the estuary cup\n\nThe Port Alder crew took the cup by two lengths on a calm morning, their third win in five years.',
-  'courier-1': '# Orchard growers brace for an early frost\n\nValley Courier | farm desk\n\nMILLBANK - Growers across the valley are covering young trees after a forecast of three nights below freezing, two weeks ahead of the usual date.',
-  'meridian-1': '# A school garden turns four hundred meals into compost\n\nOpen Meridian | community\n\nStudents at the Riverside school weigh every tray, and the garden beds now take the result.',
+  'tfp-4': '# Fish market adds a Sunday stall\n\nTraders at the quay will open a Sunday stall from next month, selling the morning’s catch until noon.',
+  'tfp-5': '# Rowing club wins the estuary cup\n\nThe Port Alder crew took the cup by two lengths on a calm morning, their third win in five years.',
+  'top-1': '# Why night ferries matter more than daytime frequency\n\nTerminal Opinion | editorial\n\nA single late sailing changes whether workers and families trust public transit for an evening out.',
+  'nyt-1': '# Orchard growers brace for an early frost\n\nNew Yorkshire Times Top Stories | regional desk\n\nMILLBANK - Growers across the valley are covering young trees after a forecast of three nights below freezing, two weeks ahead of the usual date.',
+  'bcb-1': '# A school garden turns four hundred meals into compost\n\nBCB Top Stories | community\n\nStudents at the Riverside school weigh every tray, and the garden beds now take the result.',
 };
 
 const newsDocs = [
-  { id: 'harbour-1', title: 'Harbour council backs the new ferry timetable', kind: 'article', source: 'link', addedAt: now - 20 * 60000, status: 'ready', engine: 'readability', opened: false, position: 0, length: newsTexts['harbour-1'].length, news: 'harbour' },
-  { id: 'harbour-2', title: 'Tide tables move to a shared calendar', kind: 'article', source: 'link', addedAt: now - 50 * 60000, status: 'ready', engine: 'readability', opened: true, position: 0, length: newsTexts['harbour-2'].length, news: 'harbour' },
-  { id: 'harbour-3', title: 'Lighthouse keepers’ cottage opens to visitors', kind: 'article', source: 'link', addedAt: now - 3 * 3600000, status: 'ready', engine: 'readability', opened: false, position: 0, length: newsTexts['harbour-3'].length, news: 'harbour' },
-  { id: 'harbour-4', title: 'Fish market adds a Sunday stall', kind: 'article', source: 'link', addedAt: now - 5 * 3600000, status: 'ready', engine: 'readability', opened: true, position: 0, length: newsTexts['harbour-4'].length, news: 'harbour' },
-  { id: 'harbour-5', title: 'Rowing club wins the estuary cup', kind: 'article', source: 'link', addedAt: now - 8 * 3600000, status: 'ready', engine: 'readability', opened: true, position: 0, length: newsTexts['harbour-5'].length, news: 'harbour' },
-  { id: 'courier-1', title: 'Orchard growers brace for an early frost', kind: 'article', source: 'link', addedAt: now - 70 * 60000, status: 'ready', engine: 'readability', opened: false, position: 0, length: newsTexts['courier-1'].length, news: 'courier' },
-  { id: 'meridian-1', title: 'A school garden turns four hundred meals into compost', kind: 'article', source: 'link', addedAt: now - 90 * 60000, status: 'ready', engine: 'readability', opened: false, position: 0, length: newsTexts['meridian-1'].length, news: 'meridian' },
+  { id: 'tfp-1', title: 'Harbour council backs the new ferry timetable', kind: 'article', source: 'link', addedAt: now - 20 * 60000, status: 'ready', engine: 'readability', opened: false, position: 0, length: newsTexts['tfp-1'].length, news: 'terminal-front' },
+  { id: 'tfp-2', title: 'Tide tables move to a shared calendar', kind: 'article', source: 'link', addedAt: now - 50 * 60000, status: 'ready', engine: 'readability', opened: true, position: 0, length: newsTexts['tfp-2'].length, news: 'terminal-front' },
+  { id: 'tfp-3', title: 'Lighthouse keepers’ cottage opens to visitors', kind: 'article', source: 'link', addedAt: now - 3 * 3600000, status: 'ready', engine: 'readability', opened: false, position: 0, length: newsTexts['tfp-3'].length, news: 'terminal-front' },
+  { id: 'tfp-4', title: 'Fish market adds a Sunday stall', kind: 'article', source: 'link', addedAt: now - 5 * 3600000, status: 'ready', engine: 'readability', opened: true, position: 0, length: newsTexts['tfp-4'].length, news: 'terminal-front' },
+  { id: 'tfp-5', title: 'Rowing club wins the estuary cup', kind: 'article', source: 'link', addedAt: now - 8 * 3600000, status: 'ready', engine: 'readability', opened: true, position: 0, length: newsTexts['tfp-5'].length, news: 'terminal-front' },
+  { id: 'top-1', title: 'Why night ferries matter more than daytime frequency', kind: 'article', source: 'link', addedAt: now - 40 * 60000, status: 'ready', engine: 'readability', opened: false, position: 0, length: newsTexts['top-1'].length, news: 'terminal-opinion' },
+  { id: 'nyt-1', title: 'Orchard growers brace for an early frost', kind: 'article', source: 'link', addedAt: now - 70 * 60000, status: 'ready', engine: 'readability', opened: false, position: 0, length: newsTexts['nyt-1'].length, news: 'new-yorkshire' },
+  { id: 'bcb-1', title: 'A school garden turns four hundred meals into compost', kind: 'article', source: 'link', addedAt: now - 90 * 60000, status: 'ready', engine: 'readability', opened: false, position: 0, length: newsTexts['bcb-1'].length, news: 'bcb-top' },
 ];
 
-const newsMeterSeen = now - 14 * 60000;
+// Eugene's invented news + Reddit feed list (zero real outlet names; 12 ahead newspapers + 4 Reddit feeds)
 const newsFeeds = [
-  { id: 'harbour', name: 'The Harbour Ledger', url: 'https://example.org/harbour/feed.xml', kind: 'rss', onlyReadable: true, refreshedAt: now - 8 * 60000, items: 5, ready: 5, unread: 2, subscriber: 0, failed: 0, fetching: 0, error: '', chrome: true, preloadMode: 'ahead', access: 'subscription' },
-  { id: 'courier', name: 'Valley Courier', url: 'https://example.org/courier/feed.xml', kind: 'rss', onlyReadable: true, refreshedAt: now - 9 * 60000, items: 5, ready: 2, unread: 2, subscriber: 0, failed: 0, fetching: 0, error: '', chrome: true, preloadMode: 'open', access: 'metered', allowance: 5, meter: { used: 3, total: 5, source: 'site', seenAt: newsMeterSeen } },
-  { id: 'meridian', name: 'Open Meridian', url: 'https://example.org/meridian/', kind: 'page', onlyReadable: true, refreshedAt: now - 11 * 60000, items: 5, ready: 1, unread: 1, subscriber: 0, failed: 0, fetching: 0, error: '', chrome: true, preloadMode: 'ahead', access: 'free-stories' },
-  { id: 'lantern', name: 'Daily Lantern', url: 'https://example.org/lantern/feed.xml', kind: 'rss', onlyReadable: true, refreshedAt: now - 12 * 60000, items: 5, ready: 0, unread: 0, subscriber: 0, failed: 0, fetching: 0, error: '', chrome: false, preloadMode: 'ahead', access: 'free' },
+  { id: 'terminal-front', name: 'Terminal Front Page', url: 'https://example.org/terminal/front.xml', kind: 'rss', onlyReadable: true, refreshedAt: now - 6 * 60000, items: 10, ready: 10, unread: 10, subscriber: 0, failed: 0, fetching: 0, error: '', chrome: true, preloadMode: 'ahead', access: 'subscription' },
+  { id: 'terminal-opinion', name: 'Terminal Opinion', url: 'https://example.org/terminal/opinion.xml', kind: 'rss', onlyReadable: true, refreshedAt: now - 7 * 60000, items: 8, ready: 8, unread: 8, subscriber: 0, failed: 0, fetching: 0, error: '', chrome: true, preloadMode: 'ahead', access: 'subscription' },
+  { id: 'terminal-explainers', name: 'Terminal Explainers', url: 'https://example.org/terminal/explainers.xml', kind: 'rss', onlyReadable: true, refreshedAt: now - 8 * 60000, items: 6, ready: 6, unread: 6, subscriber: 0, failed: 0, fetching: 0, error: '', chrome: true, preloadMode: 'ahead', access: 'subscription' },
+  { id: 'new-yorkshire', name: 'New Yorkshire Times Top Stories', url: 'https://example.org/new-yorkshire/top.xml', kind: 'rss', onlyReadable: true, refreshedAt: now - 9 * 60000, items: 9, ready: 9, unread: 9, subscriber: 0, failed: 0, fetching: 0, error: '', chrome: true, preloadMode: 'ahead', access: 'free-stories' },
+  { id: 'cmm-top', name: 'CMM Top Stories', url: 'https://example.org/cmm/top.xml', kind: 'rss', onlyReadable: true, refreshedAt: now - 10 * 60000, items: 7, ready: 7, unread: 7, subscriber: 0, failed: 0, fetching: 0, error: '', chrome: true, preloadMode: 'ahead', access: 'free-stories' },
+  { id: 'bcb-top', name: 'BCB Top Stories', url: 'https://example.org/bcb/top.xml', kind: 'rss', onlyReadable: true, refreshedAt: now - 11 * 60000, items: 10, ready: 10, unread: 10, subscriber: 0, failed: 0, fetching: 0, error: '', chrome: false, preloadMode: 'ahead', access: 'free' },
+  { id: 'protector-intl', name: 'The Protector International', url: 'https://example.org/protector/intl.xml', kind: 'page', onlyReadable: true, refreshedAt: now - 12 * 60000, items: 6, ready: 6, unread: 6, subscriber: 0, failed: 0, fetching: 0, error: '', chrome: false, preloadMode: 'ahead', access: 'free' },
+  { id: 'gnn-front', name: 'GNN Front Page', url: 'https://example.org/gnn/front.xml', kind: 'rss', onlyReadable: true, refreshedAt: now - 13 * 60000, items: 5, ready: 5, unread: 5, subscriber: 0, failed: 0, fetching: 0, error: '', chrome: true, preloadMode: 'ahead', access: 'free-stories' },
+  { id: 'reddit-even', name: 'r/EvenRealities', url: 'https://www.reddit.com/r/EvenRealities/', kind: 'reddit', sort: 'hot', canonicalSubreddit: 'EvenRealities', onlyReadable: true, refreshedAt: now - 14 * 60000, items: 25, ready: 0, unread: 0, subscriber: 0, failed: 0, fetching: 0, error: '', chrome: false, preloadMode: 'open', access: 'free' },
+  { id: 'reddit-orca', name: 'r/OrcaADE', url: 'https://www.reddit.com/r/OrcaADE/', kind: 'reddit', sort: 'hot', canonicalSubreddit: 'OrcaADE', onlyReadable: true, refreshedAt: now - 15 * 60000, items: 18, ready: 0, unread: 0, subscriber: 0, failed: 0, fetching: 0, error: '', chrome: false, preloadMode: 'open', access: 'free' },
+  { id: 'reddit-tennis', name: 'r/tennis', url: 'https://www.reddit.com/r/tennis/', kind: 'reddit', sort: 'hot', canonicalSubreddit: 'tennis', onlyReadable: true, refreshedAt: now - 16 * 60000, items: 25, ready: 0, unread: 0, subscriber: 0, failed: 0, fetching: 0, error: '', chrome: false, preloadMode: 'open', access: 'free' },
+  { id: 'reddit-ski', name: 'r/ski', url: 'https://www.reddit.com/r/ski/', kind: 'reddit', sort: 'hot', canonicalSubreddit: 'ski', onlyReadable: true, refreshedAt: now - 17 * 60000, items: 20, ready: 0, unread: 0, subscriber: 0, failed: 0, fetching: 0, error: '', chrome: false, preloadMode: 'open', access: 'free' },
+  { id: 'mercantile-brief', name: 'The Mercantile Brief', url: 'https://example.org/mercantile/brief.xml', kind: 'rss', onlyReadable: true, refreshedAt: now - 18 * 60000, items: 4, ready: 4, unread: 4, subscriber: 0, failed: 0, fetching: 0, error: '', chrome: true, preloadMode: 'ahead', access: 'subscription' },
+  { id: 'pacific-wire', name: 'Pacific Wire Tech', url: 'https://example.org/pacific/tech.xml', kind: 'rss', onlyReadable: true, refreshedAt: now - 19 * 60000, items: 6, ready: 6, unread: 6, subscriber: 0, failed: 0, fetching: 0, error: '', chrome: false, preloadMode: 'ahead', access: 'free' },
+  { id: 'northern-dispatch', name: 'Northern Dispatch', url: 'https://example.org/northern/dispatch.xml', kind: 'rss', onlyReadable: true, refreshedAt: now - 20 * 60000, items: 5, ready: 5, unread: 5, subscriber: 0, failed: 0, fetching: 0, error: '', chrome: false, preloadMode: 'ahead', access: 'free' },
+  { id: 'harbour-chronicle', name: 'Harbour Chronicle', url: 'https://example.org/harbour/chronicle.xml', kind: 'rss', onlyReadable: true, refreshedAt: now - 21 * 60000, items: 4, ready: 4, unread: 4, subscriber: 0, failed: 0, fetching: 0, error: '', chrome: true, preloadMode: 'ahead', access: 'free-stories' },
 ];
 const newsLists = {
-  harbour: [
-    { key: 'h1', title: 'Harbour council backs the new ferry timetable', state: 'ready', id: 'harbour-1', opened: false, publishedAt: now - 20 * 60000 },
-    { key: 'h2', title: 'Tide tables move to a shared calendar', state: 'ready', id: 'harbour-2', opened: true, publishedAt: now - 50 * 60000 },
-    { key: 'h3', title: 'Lighthouse keepers’ cottage opens to visitors', state: 'ready', id: 'harbour-3', opened: false, publishedAt: now - 3 * 3600000 },
-    { key: 'h4', title: 'Fish market adds a Sunday stall', state: 'ready', id: 'harbour-4', opened: true, publishedAt: now - 5 * 3600000 },
-    { key: 'h5', title: 'Rowing club wins the estuary cup', state: 'ready', id: 'harbour-5', opened: true, publishedAt: now - 8 * 3600000 },
+  'terminal-front': [
+    { key: 'h1', title: 'Harbour council backs the new ferry timetable', state: 'ready', id: 'tfp-1', opened: false, publishedAt: now - 20 * 60000 },
+    { key: 'h2', title: 'Tide tables move to a shared calendar', state: 'ready', id: 'tfp-2', opened: true, publishedAt: now - 50 * 60000 },
+    { key: 'h3', title: 'Lighthouse keepers’ cottage opens to visitors', state: 'ready', id: 'tfp-3', opened: false, publishedAt: now - 3 * 3600000 },
+    { key: 'h4', title: 'Fish market adds a Sunday stall', state: 'ready', id: 'tfp-4', opened: true, publishedAt: now - 5 * 3600000 },
+    { key: 'h5', title: 'Rowing club wins the estuary cup', state: 'ready', id: 'tfp-5', opened: true, publishedAt: now - 8 * 3600000 },
+    { key: 'h6', title: 'Coastal rail adds late Friday service from March', state: 'ready', id: 'tfp-6', opened: false, publishedAt: now - 9 * 3600000 },
+    { key: 'h7', title: 'Port warehouses convert loft space for small studios', state: 'ready', id: 'tfp-7', opened: false, publishedAt: now - 11 * 3600000 },
+    { key: 'h8', title: 'Winter storm buoys log cleanest water data in a decade', state: 'ready', id: 'tfp-8', opened: false, publishedAt: now - 14 * 3600000 },
+    { key: 'h9', title: 'Dry-dock crane gets a ten-year overhaul', state: 'ready', id: 'tfp-9', opened: true, publishedAt: now - 16 * 3600000 },
+    { key: 'h10', title: 'North pier footbridge reopens ahead of spring regatta', state: 'ready', id: 'tfp-10', opened: false, publishedAt: now - 19 * 3600000 },
   ],
-  courier: [
-    { key: 'c1', title: 'Orchard growers brace for an early frost', state: 'ready', id: 'courier-1', opened: false, publishedAt: now - 70 * 60000 },
-    { key: 'c2', title: 'New bus shelter for the Millbank crossroads', state: 'unopened', free: true, publishedAt: now - 4 * 3600000 },
-    { key: 'c3', title: 'Beekeepers count a record spring', state: 'unopened', publishedAt: now - 6 * 3600000 },
-    { key: 'c4', title: 'Library extends its evening hours', state: 'unopened', free: true, publishedAt: now - 9 * 3600000 },
-    { key: 'c5', title: 'Bridge repairs to close one lane in May', state: 'unopened', publishedAt: now - 11 * 3600000 },
+  'reddit-even': [
+    { key: 're1', title: 'Pixel font comparison on bright midday walks', state: 'unopened', publishedAt: now - 45 * 60000, reddit: { subreddit: 'EvenRealities', score: 84, comments: 29 } },
   ],
-  meridian: [
-    { key: 'm1', title: 'A school garden turns four hundred meals into compost', state: 'ready', id: 'meridian-1', opened: false, free: true, publishedAt: now - 90 * 60000 },
-    { key: 'm2', title: 'Night market returns to the old depot', state: 'unopened', free: true, publishedAt: now - 3 * 3600000 },
-    { key: 'm3', title: 'Council survey: what should the riverside become?', state: 'unopened', publishedAt: now - 5 * 3600000 },
-    { key: 'm4', title: 'Cycle lanes: the first year in numbers', state: 'unopened', publishedAt: now - 7 * 3600000 },
-    { key: 'm5', title: 'Choir seeks singers for the summer concert', state: 'unopened', free: true, publishedAt: now - 10 * 3600000 },
+  'reddit-orca': [
+    { key: 'ro1', title: 'Parallel worktrees tip for multi-agent reviews', state: 'unopened', publishedAt: now - 80 * 60000, reddit: { subreddit: 'OrcaADE', score: 52, comments: 14 } },
   ],
-  lantern: [
-    { key: 'l1', title: 'Ten walks for a long weekend', state: 'unopened', publishedAt: now - 2 * 3600000 },
-    { key: 'l2', title: 'The bakery that opens at four', state: 'unopened', publishedAt: now - 6 * 3600000 },
-    { key: 'l3', title: 'What the old maps got wrong', state: 'unopened', publishedAt: now - 9 * 3600000 },
+  'reddit-tennis': [
+    { key: 'rt1', title: 'Indoor hard court string tension notes for winter', state: 'unopened', publishedAt: now - 120 * 60000, reddit: { subreddit: 'tennis', score: 118, comments: 41 } },
+  ],
+  'reddit-ski': [
+    { key: 'rs1', title: 'Early season base depth across the north ridge', state: 'unopened', publishedAt: now - 150 * 60000, reddit: { subreddit: 'ski', score: 96, comments: 33 } },
   ],
 };
+
+// Populate unique ready articles for all 12 ahead newspapers so offlineSync genuinely caches every paper into IndexedDB
+const paperHeadlines = {
+  'terminal-opinion': [
+    'Why night ferries matter more than daytime frequency',
+    'Quiet rooms should stay quiet on commuter trains',
+    'Local timetables belong in open calendar formats',
+    'Small ports need winter maintenance before summer crowds',
+    'What municipal bond buyers look for in coastal transit',
+    'The case for slower regional rail stops',
+    'Why paper schedules still outlast kiosk screens',
+    'Harbour zoning needs clearer shoreline rules',
+  ],
+  'terminal-explainers': [
+    'How harbour lease contracts split fuel and maintenance',
+    'Why battery ferries recharge between twenty-minute crossings',
+    'Inside the seasonal tide chart calibration process',
+    'How regional rail transfers are timed to ferry landings',
+    'What storm-surge sensors measure along the breakwater',
+    'How municipal transit passes divide fare revenue',
+  ],
+  'new-yorkshire': [
+    'Orchard growers brace for an early frost',
+    'Library extends its evening hours across six branches',
+    'Market hall roofs add solar tiles ahead of summer',
+    'Canal towpath repairs open twelve new miles to cyclists',
+    'Regional museum catalogues two centuries of wool ledgers',
+    'County bus network adds Sunday valley loop',
+    'Hill farms test soil-moisture sensors after dry spring',
+    'Historic mill courtyard hosts weekend book fair',
+    'Grammar school choir prepares spring concert programme',
+  ],
+  'cmm-top': [
+    'Grid battery sites double peak output along the coast',
+    'Freight yards pilot quiet electric shunting locomotives',
+    'Subsea cable landing station completes winter upgrade',
+    'Regional airport trims turnaround times with new gates',
+    'Steelworks signs ten-year wind power contract',
+    'Water utility cuts main-line leaks by a fifth',
+    'Bridge inspection drones finish span survey in two days',
+  ],
+  'bcb-top': [
+    'A school garden turns four hundred meals into compost',
+    'Ten walks for a long coastal weekend',
+    'Local bakery switches to stone-ground heritage wheat',
+    'Community orchestra opens rehearsals to young players',
+    'Botanic garden catalogues thirty native fern species',
+    'Public swim lanes add early-morning lap sessions',
+    'Town archive digitises nineteenth-century harbour maps',
+    'Volunteer trail crews rebuild timber footbridges',
+    'Bookshop launches monthly history reading circle',
+    'Bird sanctuary counts record spring tern arrivals',
+  ],
+  'protector-intl': [
+    'Night market returns to the old canal depot',
+    'Coastal cities trade notes on seawall design',
+    'Rail operators align cross-border night train tickets',
+    'Maritime museum restores nineteenth-century sextants',
+    'Port authorities test shared shore-power plugs',
+    'International cycling route links four ferry terminals',
+  ],
+  'gnn-front': [
+    'Cycle lanes: the first year in ridership numbers',
+    'City parks replace diesel mowers with quiet fleets',
+    'Public transit contactless fares reach eighty percent',
+    'Street-tree census maps canopy cover block by block',
+    'Evening libraries report surge in student study visits',
+  ],
+  'mercantile-brief': [
+    'Container dwell times fall across northern ports',
+    'Regional lenders report steady small-business demand',
+    'Timber prices ease as spring sawmill output rises',
+    'Shipyards book three new hybrid coastal vessels',
+  ],
+  'pacific-wire': [
+    'Low-power monochrome displays gain traction in wearables',
+    'Local speech models run cleanly on midrange laptops',
+    'Open-source readers adopt offline-first sync queues',
+    'Small-grid bitmap fonts make a comeback on optics',
+    'Battery telemetry improves cold-weather range estimates',
+    'Compact mechanical keyboards add wireless multi-host',
+  ],
+  'northern-dispatch': [
+    'Ferry crews complete winter fog-navigation drills',
+    'Highland weather stations report clearer spring skies',
+    'Rural clinics expand mobile pharmacy deliveries',
+    'Timber bridges pass annual load-rating checks',
+    'Harbour pilots welcome first spring cruise call',
+  ],
+  'harbour-chronicle': [
+    'Quay merchants plan early-summer street market',
+    'Sailing club opens youth dinghy lessons in May',
+    'Old customs house facade restoration finishes on schedule',
+    'Coastal path signs get weatherproof enamel plates',
+  ],
+};
+for (let i = 6; i <= 10; i++) {
+  const id = `tfp-${i}`;
+  const title = newsLists['terminal-front'][i - 1].title;
+  newsTexts[id] = `# ${title}\n\nTerminal Front Page | staff report\n\nPORT ALDER - Local officials released full schedule and budget notes on the project this week, with public briefings set for next month.`;
+  newsDocs.push({ id, title, kind: 'article', source: 'link', addedAt: now - (i + 3) * 3600000, status: 'ready', engine: 'readability', opened: i === 9, position: 0, length: newsTexts[id].length, news: 'terminal-front' });
+}
+for (const [feedId, titles] of Object.entries(paperHeadlines)) {
+  const feedName = newsFeeds.find(f => f.id === feedId)?.name || feedId;
+  newsLists[feedId] = titles.map((title, idx) => {
+    const id = `${feedId}-${idx + 1}`;
+    if (!newsTexts[id]) {
+      newsTexts[id] = `# ${title}\n\n${feedName} | desk report\n\nFull article preloaded ahead of time for offline reading on the phone and glasses.`;
+    }
+    if (!newsDocs.some(d => d.id === id)) {
+      newsDocs.push({ id, title, kind: 'article', source: 'link', addedAt: now - (idx + 1) * 42 * 60000, status: 'ready', engine: 'readability', opened: false, position: 0, length: newsTexts[id].length, news: feedId });
+    }
+    return { key: `${feedId}-k${idx + 1}`, title, state: 'ready', id, opened: false, publishedAt: now - (idx + 1) * 42 * 60000 };
+  });
+}
 
 // Clipped list items (R01 shows converting row when ?converting=1; R04 shows santa unopened)
 const trailText = [
@@ -188,8 +319,8 @@ const chatMessagesBase = {
 
 const aiEngines = [
   { id: 'local', model: askWealth.model || 'qwen4-35b-a3b-ctx128k:latest', models: [askWealth.model || 'qwen4-35b-a3b-ctx128k:latest'], available: true, web: false, webEnabled: false },
-  { id: 'claude', model: 'sonnet', models: ['sonnet', 'opus'], available: true, web: true, webEnabled: true },
-  { id: 'codex', model: 'auto', models: [], available: true, web: true, webEnabled: true },
+  { id: 'claude-workspace', model: 'sonnet', models: ['sonnet', 'opus'], available: true, web: true, webEnabled: true },
+  { id: 'codex-workspace', model: 'auto', models: [], available: true, web: true, webEnabled: true },
   { id: 'openrouter', model: 'deepseek/deepseek-chat', models: [], available: true, web: true, webEnabled: false },
 ];
 const aiSettings = { engines: aiEngines, keySources: { openrouter: 'file', gemini: 'phone', local: 'phone' }, ollamaWebNeedsCredits: false };
@@ -277,13 +408,33 @@ export const api = {
     chatShare: true, chatSort: ['recent', 'unread'], codingSort: ['recent', 'activity'], aiCalendar: false,
     markets: { providers: [DEMO_MARKETS_PROVIDER] },
   })),
+  analysisShare: {
+    options: guard(async () => ({ ok: true, chats: [], accounts: [], canExport: true })),
+    send: guard(async () => ({ ok: true })),
+  },
+  hud: {
+    direct: () => true,
+    changes: guard(async () => new Promise(() => {})),
+    codingMessages: guard(async () => ({ ok: true, items: [] })),
+    agenda: guard(async () => ({ ok: true, zone: 'UTC', events: [] })),
+  },
+  widgetKey: guard(async () => ({ ok: true, key: 'demo' })),
+  localCloudAi: {
+    get: guard(async () => ({ prefer: 'local', tasks: {}, engines: [] })),
+    set: guard(async () => ({ prefer: 'local', tasks: {}, engines: [] })),
+  },
   markets: {
     settings: guard(async () => demoMarkets('GET', '/api/markets/settings', new URLSearchParams(), {})),
+    cacheStats: guard(async () => ({ ok: true, securities: 0, bytes: 0 })),
+    clearCache: guard(async () => ({ ok: true, securities: 0, bytes: 0 })),
     saveSettings: guard(async body => demoMarkets('POST', '/api/markets/settings', new URLSearchParams(), body || {})),
     quotes: guard(async () => demoMarkets('GET', '/api/markets/quotes', new URLSearchParams(), {})),
     detail: guard(async s => demoMarkets('GET', '/api/markets/detail', new URLSearchParams({ symbol: s }), {})),
+    lookup: guard(async () => []),
+    lookupQuote: guard(async () => undefined),
     company: guard(async s => parseCompanyAnswer(demoMarkets('GET', '/api/markets/company', new URLSearchParams({ symbol: s }), {}))),
     intraday: guard(async s => parseIntradayAnswer(demoMarkets('GET', '/api/markets/intraday', new URLSearchParams({ symbol: s }), {}))),
+    daily: guard(async () => { throw new Error('not-supported'); }),
   },
   ai: {
     engines: guard(async () => ({ engines: aiSettings.engines })),
@@ -322,7 +473,11 @@ export const api = {
       return { ok: true, working: !!c?.working, unread: false, listUnread: 0 };
     }),
     delete: guard(async () => ({ ok: true })),
+    chatTools: guard(async id => { const c = videoChats.find(x => x.id === id); return c ? { ...c } : { ok: true }; }),
+    chatEngine: guard(async id => { const c = videoChats.find(x => x.id === id); return c ? { ...c } : { ok: true }; }),
+    chatMail: guard(async () => ({ ok: true })),
     calendar: guard(async () => ({ accounts: [] })),
+    calendarContext: guard(async () => ({ text: '', rules: '', zone: 'UTC', at: Date.now(), count: 0 })),
     setCalendar: guard(async () => ({ accounts: [] })),
     chatCalendar: guard(async () => ({ ok: true })),
     addEvent: guard(async () => ({ ok: true })),
@@ -427,6 +582,9 @@ export const api = {
       return { ok: true, id: row.id, state: 'ready' };
     }),
     newsPreview: guard(async () => { throw new Error('disabled'); }),
+    newsDismiss: guard(async () => ({ ok: true })),
+    newsImage: guard(async () => { throw new Error('disabled'); }),
+    find: guard(async () => ({ ok: true, items: [], hasMore: false })),
     library: guard(async () => ({ ok: true, roots: libRoots, suggestions: [], max: 8 })),
     changeLibrary: guard(async () => { throw new Error('disabled'); }),
     browse: guard(async (root, path = '', page = 0, sort = 'name') => {
@@ -515,7 +673,7 @@ const timer = setInterval(() => {
 
 const port = Number(process.env.STORE_PREVIEW_PORT) || 8795;
 const server = await createServer({
-  root: join(v300Root, 'app'),
+  root: appRoot,
   configFile: false,
   define: { __BRIDGE_ORIGIN__: '""', __APP_VERSION__: JSON.stringify(version) },
   server: { host: '127.0.0.1', port, strictPort: true, headers: { 'Cache-Control': 'no-store' } },
@@ -529,7 +687,7 @@ const server = await createServer({
       dev.middlewares.use('/__store/mode', (_req, res) => {
         res.setHeader('content-type', 'application/json');
         res.setHeader('cache-control', 'no-store');
-        res.end(JSON.stringify({ version, v300Root, readerVideo: true }));
+        res.end(JSON.stringify({ version, appRoot, readerVideo: true }));
       });
     },
   }],

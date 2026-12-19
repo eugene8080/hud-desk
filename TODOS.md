@@ -80,7 +80,8 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
 - [ ] **Website revamp (Eugene, 2026-12-19, later).** "our website was copied from ocuclaw's website when this was
   still a pet project ... The website needs a revamp so it doesn't look copied". Rebuild site/ from the phone app's own
   look (HUD Desk Classic theme, phone UI), not OcuClaw's layout. Do it with the move to huddesk.ai (registered
-  2026-12-19 at Cloudflare, 2 years): point the domain at the site and keep the github.io short links (FMP affiliate
+  2026-12-19 at Cloudflare, 2 years; Email Routing active 2026-12-19: hello@ and support@huddesk.ai forward to the
+  supporters' Gmail, catch-all disabled): point the domain at the site and keep the github.io short links (FMP affiliate
   redirect site/fmp) working. Videos and store art must not borrow from the current site meanwhile.
 - [ ] **App name "HUD Desk" (2026-12-18).** huddesk.com (Pleasant Products LLC, Denver) sells a "HUD Desk"
   subscription indexing US Department of Housing and Urban Development records for multifamily lenders. No (R) or TM

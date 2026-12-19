@@ -345,31 +345,37 @@ TOUR_SCENES = [
     {"id": "R01", "chapter": "Reader", "target": 6.0, "kind": "title", "cap": "R01",
      "caption": "The Reader — newspapers, books & PDFs on G2", "note": ""},
     {"id": "R02", "chapter": "Clipping", "target": 8.0, "kind": "android",
-     "stills": ["store/screenshots/50-share-android-menu.png", "store/screenshots/51-share-android-sheet.png", "store/screenshots/52-share-android-added.png"],
-     "captions": ["In Chrome on Android: Share", "Pick HUD Desk", "Sent to HUD Desk"], "note": "Invented demo page (public domain, 1897)."},
-    {"id": "R03", "chapter": "Clipping", "target": 6.0, "kind": "chrome",
-     "stills": ["store/screenshots/53-share-chrome-button.png", "store/screenshots/55-share-chrome-bookmark.png"],
-     "captions": ["On the desktop: one click in Chrome", "Sent to HUD Desk"], "note": "Demo page (public domain, 1897)."},
+     "stills": [
+         "store/screenshots/50-share-android-menu.png",
+         "store/screenshots/51-share-android-sheet.png",
+         "store/screenshots/52-share-android-added.png",
+         ".local/video/reader/capture/R02/p00000.png",
+     ],
+     "captions": ["Android: Share", "Android: Pick HUD Desk", "Android: Sent to HUD Desk", "Any phone: paste the link"],
+     "note": "Invented demo page (public domain, 1897)."},
+    {"id": "R03", "chapter": "Clipping", "target": 6.0, "kind": "chrome_click",
+     "stills": ["store/screenshots/53-share-chrome-button.png", "store/screenshots/54-share-chrome-menu.png"],
+     "captions": ["On the desktop: one click on the Chrome extension"], "note": "Demo page (public domain, 1897)."},
     {"id": "R04", "chapter": "Clipping", "target": 5.0, "kind": "live", "cap": "R04",
      "captions": ["Ctrl+4 · It arrives in Clipped"], "note": ""},
     {"id": "R05", "chapter": "Newspapers", "target": 7.0, "kind": "live", "cap": "R05", "phone": True,
      "captions": ["Tap the tab row", "Feed: your papers, paid or free"], "note": "Invented papers."},
-    {"id": "R06", "chapter": "Newspapers", "target": 7.0, "kind": "live", "cap": "R06",
-     "captions": ["A paper's headlines: / ready, - read", "Full articles fetched ahead"], "note": "Invented papers."},
+    {"id": "R06", "chapter": "Newspapers", "target": 8.5, "kind": "live", "cap": "R06",
+     "captions": ["Your PC's Chrome fetches them in the background", "A paper's headlines: / ready, - read"], "note": "Invented papers. Feeds refresh every 30 min, one article at a time."},
     {"id": "R07", "chapter": "Newspapers", "target": 9.0, "kind": "live", "cap": "R07",
-     "captions": ["The full article, fetched ahead", "Swipe: page by page (Pg 2/4)", "Swipe: page by page (Pg 3/4)"], "note": "Invented paper."},
+     "captions": ["The full article, fetched ahead", "Swipe: page by page", "Swipe: page by page"], "note": "Invented paper."},
     {"id": "R08", "chapter": "Newspapers", "target": 8.0, "kind": "live", "cap": "R08",
      "captions": ["Double tap: back to the headlines", "The next story", "Read the paper through", "Or J on a keyboard"], "note": "Invented paper."},
     {"id": "R09", "chapter": "Books", "target": 10.0, "kind": "live", "cap": "R09",
      "captions": ["PC Library · Books", "The Wealth of Nations", "Hold, then Contents", "Chapter I: Of the Division of Labour", "The pin factory"], "note": "Public-domain book: Adam Smith, 1776."},
-    {"id": "R10", "chapter": "Ask AI", "target": 20.0, "kind": "live", "cap": "R10",
-     "captions": ["Hold, then Ask AI", "Ollama: the model on your PC", "Type your question about joint-stock directors", "Long document: the most relevant excerpts", "Real answer from local Ollama"], "note": "Public-domain book: Adam Smith, 1776. Answer from a local model on this PC."},
-    {"id": "R11", "chapter": "Ask AI", "target": 18.0, "kind": "live", "cap": "R11",
-     "captions": ["PC Library · Monetary Policy Report (77 pp.)", "Go to the Summary (page 9)", "Hold, then Ask AI (local Ollama)", "Ask how high inflation is", "Real answer: 4.1% PCE, 3.4% core, pages cited"], "note": "Federal Reserve Board, Monetary Policy Report, July 2026 (public domain). Answer from a local model on this PC."},
+    {"id": "R10", "chapter": "Ask AI", "target": 14.0, "kind": "live", "cap": "R10",
+     "captions": ["Hold, then Ask AI", "Local model or cloud subscription", "Ask about joint-stock companies", "Long document: the most relevant excerpts", "Real answer on screen"], "note": "Public-domain book: Adam Smith, 1776. Answer from a local model on this PC."},
+    {"id": "R11", "chapter": "Ask AI", "target": 18.0, "kind": "live", "cap": "R11", "answer_at": 10.20,
+     "captions": ["PC Library · Monetary Policy Report (77 pp.)", "Go to the Summary (page 9)", "Hold, then Ask AI", "Ask how high inflation is", "Real answer: 4.1% PCE, 3.4% core, pages cited"], "note": "Federal Reserve Board, Monetary Policy Report, July 2026 (public domain). Answer from a local model on this PC."},
     {"id": "R12", "chapter": "Offline", "target": 6.0, "kind": "live", "cap": "R12", "phone": True,
      "captions": ["Hold, then Keep on phone"], "note": "Copy stored locally on your phone."},
     {"id": "R13", "chapter": "Offline", "target": 12.0, "kind": "offline", "cap": "R13", "phone": True,
-     "captions": ["Airplane mode · No internet, no PC", "Read from the phone: kept PDFs & saved papers", "Back to kept documents"], "note": "Real offline capture — bridge unreachable."},
+     "captions": ["Airplane mode · No internet, no PC", "Saved papers on the phone (Blex Mono)", "76 ready articles stored on the phone"], "note": "Real offline capture — bridge unreachable."},
     {"id": "R14", "chapter": "Offline", "target": 7.0, "kind": "live", "cap": "R14",
      "captions": ["Open the report offline", "Swipe pages offline", "Contents still works offline", "Ask AI: This needs your PC"], "note": "Real offline capture — bridge unreachable."},
     {"id": "R15", "chapter": "Sharing", "target": 11.0, "kind": "live", "cap": "R15",
@@ -383,6 +389,12 @@ TOUR_SCENES = [
 
 def effective_tour_duration(sc: dict) -> float:
     dur = float(sc["target"])
+    if sc["id"] == "R11" and (NARR_DIR / "scene-R11a.mp3").exists() and (NARR_DIR / "scene-R11b.mp3").exists():
+        va = probe_seconds(NARR_DIR / "scene-R11a.mp3")
+        vb = probe_seconds(NARR_DIR / "scene-R11b.mp3")
+        ans_at = max(float(sc.get("answer_at", 10.20)), va + TOUR_LEAD + 0.50)
+        dur = max(dur, ans_at + 0.15 + vb + TOUR_TAIL)
+        return frames_for(dur) / FPS
     narr = NARR_DIR / f"scene-{sc['id']}.mp3"
     if narr.exists():
         vlen = probe_seconds(narr)
@@ -457,10 +469,29 @@ def encode_scene_clip(sc: dict, idx: int, bg: DarkRoomBackground, width: int = 3
         g_end = max(m["end"] / 1000.0, 0.5)
         # Precompute glasses Treatment B frames (deduped by file)
         cache_g: dict[str, np.ndarray] = {}
-        for f in raw_g:
-            if f["file"] not in cache_g:
-                cache_g[f["file"]] = glasses_light_b(sdir / f["file"], g_scale)
-            live_frames.append((f["t"] / 1000.0 / g_end, cache_g[f["file"]]))
+        ans_at = float(sc.get("answer_at", 0.0))
+        if ans_at > 0.0:
+            # Two-phase sync (R11): map pre-answer capture (PDF + Summary + Ask AI + Thinking...) across [0 .. ans_at],
+            # then snap to the real LLM answer frame at exact ans_at so scene-R11b.mp3 speaks ONLY over the answer.
+            all_valid = [f for f in m["frames"] if (sdir / f["file"]).exists()]
+            pre_raw = [f for f in all_valid if f["t"] < 31600]
+            ans_raw = [f for f in all_valid if f["t"] >= 31600] or [all_valid[-1]]
+            pre_keep = filter_valid_frames(sdir, pre_raw, max_keep=32) if pre_raw else []
+            pre_end = max((pre_raw[-1]["t"] / 1000.0) if pre_raw else 1.0, 0.5)
+            split_p = min(0.85, ans_at / dur)
+            for f in pre_keep:
+                if f["file"] not in cache_g:
+                    cache_g[f["file"]] = glasses_light_b(sdir / f["file"], g_scale)
+                live_frames.append(((f["t"] / 1000.0 / pre_end) * (split_p - 0.015), cache_g[f["file"]]))
+            ans_file = ans_raw[-1]["file"]
+            cache_g[ans_file] = glasses_light_b(sdir / ans_file, g_scale)
+            live_frames.append((split_p, cache_g[ans_file]))
+            sfx_marks.append((ans_at, "chime"))
+        else:
+            for f in raw_g:
+                if f["file"] not in cache_g:
+                    cache_g[f["file"]] = glasses_light_b(sdir / f["file"], g_scale)
+                live_frames.append((f["t"] / 1000.0 / g_end, cache_g[f["file"]]))
         if sc.get("phone") and m.get("phone"):
             cache_p: dict[str, Image.Image] = {}
             ph_h = int(860 * u)
@@ -484,6 +515,34 @@ def encode_scene_clip(sc: dict, idx: int, bg: DarkRoomBackground, width: int = 3
         cap_imgs = [pill_box(c, f_cap, int(1520 * u), pad=(int(34 * u), int(16 * u))) for c in caps]
 
     still_imgs = []
+    chrome_pre = None
+    chrome_post = None
+    if kind == "chrome_click":
+        caps = sc["captions"]
+        cap_imgs = [pill_box(c, f_cap, int(1520 * u), pad=(int(34 * u), int(16 * u))) for c in caps]
+        chrome_post = Image.open(ROOT / sc["stills"][0]).convert("RGB")  # 1130x625 real post-click (OK badge + Sent toast)
+        src54 = Image.open(ROOT / sc["stills"][1]).convert("RGB")
+        # Build real pre-click state on the exact 1130x625 capture: un-badged [>_] icon from 54 + clean page top margin
+        chrome_pre = chrome_post.copy()
+        # Locate un-badged [>_] icon in 54 (around x=890..918, y=13..41) and align cleanly onto 53's icon slot (900..926, 13..39)
+        a54 = np.asarray(src54)
+        bg54 = a54[10, 750].astype(int)
+        sub54 = a54[10:42, 880:930]
+        ys54, xs54 = np.where(np.abs(sub54.astype(int) - bg54).max(axis=2) > 40)
+        ic_x0 = 880 + int(xs54.min()) - 2
+        ic_y0 = 10 + int(ys54.min()) - 2
+        ic_x1 = 880 + int(xs54.max()) + 3
+        ic_y1 = 10 + int(ys54.max()) + 3
+        icon_clean = src54.crop((ic_x0, ic_y0, ic_x1, ic_y1))
+        # Paint toolbar background over 53's badged icon slot (900..928, 12..40), then paste the un-badged real icon
+        tb_bg = tuple(int(v) for v in np.asarray(chrome_post)[10, 750])
+        ImageDraw.Draw(chrome_pre).rectangle([898, 12, 928, 40], fill=tb_bg)
+        chrome_pre.paste(icon_clean, (912 - icon_clean.width // 2, 25 - icon_clean.height // 2))
+        # Clear post-click toast area (pure black page margin before click)
+        ImageDraw.Draw(chrome_pre).rectangle([0, 48, chrome_pre.width, 138], fill=(0, 0, 0))
+        # Sync clean click SFX right on the narrated word "click" (1.44-1.68 s in clip + 0.25 s lead = 1.69-1.93 s)
+        sfx_marks.append((1.72, "click_loud"))
+
     if kind in ("android", "chrome"):
         caps = sc["captions"]
         cap_imgs = [pill_box(c, f_cap, int(1520 * u), pad=(int(34 * u), int(16 * u))) for c in caps]
@@ -578,6 +637,118 @@ def encode_scene_clip(sc: dict, idx: int, bg: DarkRoomBackground, width: int = 3
                 dy = int((1.0 - ease_out_cubic(min(1.0, t / 0.35))) * 30 * u)
                 alpha_paste(frame, title_card, (width - title_card.width) // 2, (height - title_card.height) // 2 + dy, ta)
 
+        elif kind == "chrome_click":
+            # Desktop Chrome extension punch-in + animated cursor + Terminal Amber (#FFA028) click pulse + Sent reveal.
+            # Narration: "On your computer, one [click @ 1.69-1.93s] on the Chrome [extension @ 2.69-2.97s] sends the page."
+            click_t = 1.72
+            post_t = 1.80
+            # Zoom envelope: 1.0x -> 2.45x (0.30..1.30s), hold zoomed (1.30..3.15s), ease back to 1.0x (3.15..4.10s)
+            if t < 0.30:
+                zp = 0.0
+            elif t < 1.30:
+                zp = ease_out_cubic((t - 0.30) / 1.00)
+            elif t < 3.15:
+                zp = 1.0
+            elif t < 4.10:
+                zp = 1.0 - ease_out_cubic((t - 3.15) / 0.95)
+            else:
+                zp = 0.0
+            zoom = 1.0 + 1.45 * zp
+            src_im = chrome_post if t >= post_t else chrome_pre
+            sw, sh = src_im.size  # 1130x625
+            # Focus point in source coords: Chrome extension icon at (912, 25), framed comfortably with toolbar + URL bar
+            cw = sw / zoom
+            ch = sh / zoom
+            # Anchor top-right cleanly while keeping icon prominent in upper-right-center of crop
+            target_cx = 865.0
+            target_cy = 108.0
+            cx = (sw / 2.0) * (1.0 - zp) + target_cx * zp
+            cy = (sh / 2.0) * (1.0 - zp) + target_cy * zp
+            x0 = max(0.0, min(sw - cw, cx - cw / 2.0))
+            y0 = max(0.0, min(sh - ch, cy - ch / 2.0))
+            crop = src_im.crop((x0, y0, x0 + cw, y0 + ch))
+
+            # Fit cleanly inside 1520*u x 840*u bezel card
+            card_w, card_h = int(1520 * u), int(840 * u)
+            sc_f = min(card_w / cw, card_h / ch)
+            nw, nh = int(round(cw * sc_f)), int(round(ch * sc_f))
+            resized = crop.resize((nw, nh), Image.Resampling.LANCZOS).convert("RGBA")
+
+            # Helper: source coords -> resized card pixel coords
+            def s2c(sx: float, sy: float) -> tuple[float, float]:
+                return ((sx - x0) * sc_f, (sy - y0) * sc_f)
+
+            ix, iy = s2c(912.0, 25.0)
+            ov_c = Image.new("RGBA", (nw, nh), (0, 0, 0, 0))
+            dc = ImageDraw.Draw(ov_c)
+
+            # Subtle Terminal Amber (#FFA028) hover ring around extension icon before/during click
+            if 1.10 <= t <= 3.30:
+                ha = ease_out_cubic(min(1.0, (t - 1.10) / 0.25)) * (1.0 - max(0.0, (t - 2.95) / 0.35))
+                rr = int(round(20.0 * sc_f))
+                dc.rounded_rectangle(
+                    [int(ix - rr), int(iy - rr), int(ix + rr), int(iy + rr)],
+                    radius=max(6, int(8 * u)),
+                    outline=(255, 160, 40, int(235 * ha)),
+                    width=max(3, int(4 * u)),
+                )
+
+            # Terminal Amber (#FFA028) click pulse rings radiating cleanly at click_t (1.72s..2.40s)
+            if click_t <= t <= click_t + 0.68:
+                cp = (t - click_t) / 0.68
+                for ring_i, delay in enumerate((0.0, 0.14)):
+                    rp = max(0.0, min(1.0, (cp - delay) / (1.0 - delay)))
+                    if rp <= 0.0:
+                        continue
+                    rad = (14.0 + 46.0 * ease_out_cubic(rp)) * sc_f
+                    alpha = int(255 * (1.0 - rp) ** 1.35 * (0.95 if ring_i == 0 else 0.65))
+                    dc.ellipse(
+                        [ix - rad, iy - rad, ix + rad, iy + rad],
+                        outline=(255, 160, 40, alpha),
+                        width=max(3, int((5.5 - 2.5 * rp) * u)),
+                    )
+
+            # Subtle Terminal Amber highlight frame around "Sent to HUD Desk." toast after zoom-out (3.85..5.40s)
+            if 3.85 <= t <= 5.45:
+                ta = ease_out_cubic(min(1.0, (t - 3.85) / 0.22)) * (1.0 - max(0.0, (t - 4.95) / 0.50))
+                tx0, ty0 = s2c(6.0, 50.0)
+                tx1, ty1 = s2c(1122.0, 126.0)
+                dc.rounded_rectangle(
+                    [tx0, ty0, tx1, ty1],
+                    radius=max(8, int(12 * u)),
+                    outline=(255, 160, 40, int(210 * ta)),
+                    width=max(3, int(3.5 * u)),
+                )
+
+            # Animated crisp desktop pointer cursor gliding to (912, 25), pressing at click_t, fading out by 2.95s
+            if 0.55 <= t <= 2.95:
+                if t < 1.62:
+                    mp = ease_out_cubic((t - 0.55) / 1.07)
+                    cur_sx = 740.0 + (912.0 - 740.0) * mp
+                    cur_sy = 175.0 + (25.0 - 175.0) * mp
+                else:
+                    cur_sx, cur_sy = 912.0, 25.0
+                cx_p, cy_p = s2c(cur_sx, cur_sy)
+                press = 1.0 - 0.14 * math.sin(math.pi * min(1.0, max(0.0, (t - click_t) / 0.16))) if click_t <= t <= click_t + 0.16 else 1.0
+                ca = ease_out_cubic(min(1.0, (t - 0.55) / 0.18)) * (1.0 - max(0.0, (t - 2.60) / 0.35))
+                cs = 2.6 * u * press
+                # Classic sharp arrow polygon anchored at tip (0, 0)
+                pts_local = [(0, 0), (0, 24), (6.5, 18.5), (11.5, 29), (15.5, 27), (10.5, 16.5), (18, 16.5)]
+                pts_sh = [(cx_p + px_l * cs + 2.5 * u, cy_p + py_l * cs + 3.0 * u) for px_l, py_l in pts_local]
+                pts = [(cx_p + px_l * cs, cy_p + py_l * cs) for px_l, py_l in pts_local]
+                dc.polygon(pts_sh, fill=(0, 0, 0, int(145 * ca)))
+                dc.polygon(pts, fill=(255, 255, 255, int(255 * ca)), outline=(16, 18, 22, int(255 * ca)))
+
+            resized.alpha_composite(ov_c)
+            pad = int(10 * u)
+            card = Image.new("RGBA", (nw + 2 * pad, nh + 2 * pad), (0, 0, 0, 0))
+            d_card = ImageDraw.Draw(card)
+            d_card.rounded_rectangle([0, 0, card.width - 1, card.height - 1], radius=int(22 * u),
+                                     fill=(18, 22, 26, 255), outline=(66, 74, 86, 255), width=4)
+            card.paste(resized.convert("RGB"), (pad, pad))
+            alpha_paste(frame, card, (width - card.width) // 2, (height - card.height) // 2 - int(22 * u),
+                        ease_out_cubic(min(1.0, t / 0.18)))
+
         elif kind in ("android", "chrome"):
             si = min(len(still_imgs) - 1, int(p * len(still_imgs)))
             seg_t = (t - si * (dur / len(still_imgs)))
@@ -607,8 +778,18 @@ def encode_scene_clip(sc: dict, idx: int, bg: DarkRoomBackground, width: int = 3
         if kind != "outro":
             alpha_paste(frame, chap_img, int(68 * u), int(48 * u), ease_out_cubic(min(1.0, t / 0.20)))
             if cap_imgs:
-                ci = min(len(cap_imgs) - 1, int(p * len(cap_imgs)))
-                c_start = ci * (dur / len(cap_imgs))
+                ans_at_cap = float(sc.get("answer_at", 0.0))
+                if ans_at_cap > 0.0 and len(cap_imgs) >= 2:
+                    if t >= ans_at_cap:
+                        ci = len(cap_imgs) - 1
+                        c_start = ans_at_cap
+                    else:
+                        n_pre = len(cap_imgs) - 1
+                        ci = min(n_pre - 1, int((t / ans_at_cap) * n_pre))
+                        c_start = ci * (ans_at_cap / n_pre)
+                else:
+                    ci = min(len(cap_imgs) - 1, int(p * len(cap_imgs)))
+                    c_start = ci * (dur / len(cap_imgs))
                 ct = t - c_start
                 ca = ease_out_cubic(min(1.0, ct / 0.18))
                 cdy = int((1.0 - ca) * 18 * u)
@@ -623,7 +804,7 @@ def encode_scene_clip(sc: dict, idx: int, bg: DarkRoomBackground, width: int = 3
         if sc["id"] == "R17" and t > dur - 0.55:
             frame = (frame.astype(np.float32) * max(0.0, (dur - t) / 0.55)).astype(np.uint8)
 
-        if fi == int(nframes * 0.65):
+        if fi == int(nframes * (0.31 if kind == "chrome_click" else (0.75 if sc.get("answer_at") else 0.65))):
             mid_frame_saved = frame.copy()
         proc.stdin.write(frame.tobytes())
 
@@ -664,30 +845,15 @@ def loop_music_to(music: np.ndarray, target_samples: int) -> np.ndarray:
     return out
 
 
-def spectral_duck_music(bed: np.ndarray, voice_env: np.ndarray) -> np.ndarray:
-    """Spectral mid-high ducking under speech (preserves bass & stereo width, per g2-app-video skill):
-    mid >220 Hz: -11.5 dB, mid <=220 Hz: -2 dB, stereo side: -3 dB."""
-    # Mid / Side split
-    mid = 0.5 * (bed[:, 0] + bed[:, 1])
-    side = 0.5 * (bed[:, 0] - bed[:, 1])
-    # First-order low-pass at 220 Hz for bass/high split of mid channel (FFT fast & exact)
-    n = len(mid)
-    freqs = np.fft.rfftfreq(n, 1.0 / SR)
-    M = np.fft.rfft(mid)
-    lp = 1.0 / np.sqrt(1.0 + (freqs / 220.0) ** 4)
-    mid_low = np.fft.irfft(M * lp, n=n)
-    mid_high = mid - mid_low
-
-    g_hi = 10 ** (-11.5 / 20.0)
-    g_lo = 10 ** (-2.0 / 20.0)
-    g_si = 10 ** (-3.0 / 20.0)
-    d_mid = mid_low * (1.0 - (1.0 - g_lo) * voice_env) + mid_high * (1.0 - (1.0 - g_hi) * voice_env)
-    d_side = side * (1.0 - (1.0 - g_si) * voice_env)
-    return np.column_stack([d_mid + d_side, d_mid - d_side])
+def plain_sidechain_duck(bed: np.ndarray, voice_env: np.ndarray, duck_db: float = -13.5) -> np.ndarray:
+    """Plain broadband sidechain ducking on the music bed only (zero spectral/FFT processing on voice)."""
+    g_duck = 10 ** (duck_db / 20.0)
+    gain = 1.0 - (1.0 - g_duck) * voice_env
+    return bed * gain[:, None]
 
 
 def build_voice_envelope(n: int, speech_spans: list[tuple[float, float]]) -> np.ndarray:
-    """Smooth ducking envelope: 0.20 s ramp down before speech, 0.55 s ramp up after."""
+    """Smooth cosine-ramped ducking envelope: 0.20 s ramp down before speech, 0.55 s ramp up after."""
     env = np.zeros(n, dtype=np.float64)
     atk = int(0.20 * SR)
     rel = int(0.55 * SR)
@@ -697,62 +863,61 @@ def build_voice_envelope(n: int, speech_spans: list[tuple[float, float]]) -> np.
         i2 = min(n, int(round(s1 * SR)))
         i3 = min(n, i2 + rel)
         if i1 > i0:
-            env[i0:i1] = np.maximum(env[i0:i1], np.linspace(0.0, 1.0, i1 - i0))
+            ramp = 0.5 - 0.5 * np.cos(np.linspace(0.0, np.pi, i1 - i0))
+            env[i0:i1] = np.maximum(env[i0:i1], ramp)
         if i2 > i1:
             env[i1:i2] = 1.0
         if i3 > i2:
-            env[i2:i3] = np.maximum(env[i2:i3], np.linspace(1.0, 0.0, i3 - i2))
+            ramp = 0.5 + 0.5 * np.cos(np.linspace(0.0, np.pi, i3 - i2))
+            env[i2:i3] = np.maximum(env[i2:i3], ramp)
     return env
 
 
-def soft_limit(x: np.ndarray, ceiling: float = 0.891) -> np.ndarray:
-    """Gentle peak ceiling at -1.0 dBTP (0.891) without harsh clipping."""
+def linear_peak_fit(x: np.ndarray, ceiling: float = 0.891) -> np.ndarray:
+    """Pure linear gain trim only if peak exceeds ceiling (never waveshapes or distorts audio)."""
     peak = float(np.max(np.abs(x)))
-    if peak <= ceiling:
+    if peak <= ceiling or peak == 0.0:
         return x
-    return np.tanh(x / ceiling) * ceiling
+    return x * (ceiling / peak)
 
 
 def mux_audio(silent_video: Path, audio: np.ndarray, out_mp4: Path) -> tuple[float, float]:
     wav_tmp = out_mp4.with_suffix(".wav")
-    # Write 24-bit PCM WAV master, then encode AAC (aac_mf 320k preferred on Windows)
+    # Write 24-bit PCM WAV master, then ONE final AAC encode at 320 kbps 48 kHz
     subprocess.run(
         [FFMPEG, "-y", "-v", "error", "-f", "f32le", "-ar", str(SR), "-ac", "2", "-i", "-", "-c:a", "pcm_s24le", str(wav_tmp)],
         input=audio.astype("<f4").tobytes(), check=True,
     )
-    codec = ["aac_mf", "-b:a", "320k"] if has_aac_mf() else ["aac", "-b:a", "256k"]
+    codec = ["aac_mf", "-b:a", "320k", "-ar", str(SR)] if has_aac_mf() else ["aac", "-b:a", "320k", "-ar", str(SR)]
     subprocess.run(
         [FFMPEG, "-y", "-v", "error", "-i", str(silent_video), "-i", str(wav_tmp),
          "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", *codec, "-movflags", "+faststart", "-shortest", str(out_mp4)],
         check=True,
     )
     lufs, peak = measure_audio(audio)
-    log(f"mastered {out_mp4.name}: {lufs:.2f} LUFS, peak {peak:.2f} dBFS ({codec[0]})")
+    log(f"mastered {out_mp4.name}: {lufs:.2f} LUFS, peak {peak:.2f} dBFS ({codec[0]} 320k 48kHz)")
     return lufs, peak
 
 
 def master_cut(silent_mp4: Path, out_prefix: str, total_dur: float, sfx_marks: list[tuple[float, str]],
                narr_placements: list[tuple[str, float, float, Path]], lead: float) -> dict:
-    """Produce -music.mp4 and (if narration MP3s exist) -narrated.mp4 with full loudness report."""
+    """Produce -music.mp4 and (if narration MP3s exist) -narrated.mp4 with voice untouched except linear level."""
     n = int(round(total_dur * SR))
-    music_raw = decode_audio(find_music(), ch=2, hq_resample=False)
+    music_raw = decode_audio(find_music(), ch=2, hq_resample=True)
     bed = loop_music_to(music_raw, n)
 
-    # Normalize music-only bed to -14.0 LUFS
+    # Normalize music-only bed linearly to -14.0 LUFS (never waveshape)
     m_lufs, _ = measure_audio(bed)
-    bed_music_only = bed * (10 ** ((TARGET_LUFS - m_lufs) / 20.0))
+    bed_music_only = linear_peak_fit(bed * (10 ** ((TARGET_LUFS - m_lufs) / 20.0)), ceiling=0.891)
 
-    # Build tactile SFX stem
+    # Build subtle tactile SFX stem
     sfx_stem = np.zeros((n, 2), dtype=np.float64)
-    sfx_lib = {"click": sfx_click(), "whoosh": sfx_whoosh(), "chime": sfx_chime()}
+    sfx_lib = {"click": sfx_click(), "click_loud": sfx_click(amp=0.28), "whoosh": sfx_whoosh(), "chime": sfx_chime()}
     for at_s, kind in sfx_marks:
         if kind in sfx_lib:
             place_sfx(sfx_stem, sfx_lib[kind], at_s)
 
-    music_mix = soft_limit(bed_music_only + sfx_stem * 0.85, ceiling=0.891)
-    # Trim final music-only mix right to -14.0 LUFS
-    ml, _ = measure_audio(music_mix)
-    music_mix = soft_limit(music_mix * (10 ** ((TARGET_LUFS - ml) / 20.0)), ceiling=0.891)
+    music_mix = linear_peak_fit(bed_music_only + sfx_stem * 0.70, ceiling=0.891)
     music_mp4 = OUT / f"{out_prefix}-music.mp4"
     m_final_lufs, m_final_peak = mux_audio(silent_mp4, music_mix, music_mp4)
 
@@ -768,8 +933,18 @@ def master_cut(silent_mp4: Path, out_prefix: str, total_dur: float, sfx_marks: l
     if all_narr_present:
         voice_stem = np.zeros((n, 2), dtype=np.float64)
         spans: list[tuple[float, float]] = []
+        # Voice untouched except pure linear level: decode cleanly at 48 kHz (soxr), no EQ/denoise/limiter/tanh.
+        # Apply gentle per-clip linear gain toward -19.5 LUFS, strictly capped so no sample ever exceeds -1.8 dBFS (0.813).
+        VOICE_CLIP_TARGET_LUFS = -19.5
+        VOICE_PEAK_CEILING = 0.813  # -1.8 dBFS leaves ample headroom for ducked music -> zero limiting anywhere
         for sid, s_start, s_dur, mp3 in narr_placements:
             v = decode_audio(mp3, ch=2, hq_resample=True)
+            v_lufs, _ = measure_audio(v)
+            v_peak = float(np.max(np.abs(v)))
+            want_gain = 10 ** ((VOICE_CLIP_TARGET_LUFS - v_lufs) / 20.0)
+            max_linear_gain = (VOICE_PEAK_CEILING / v_peak) if v_peak > 0 else 1.0
+            gain = min(want_gain, max_linear_gain)
+            v = v * gain
             v_sec = len(v) / SR
             v_start = s_start + lead
             v_end = v_start + v_sec
@@ -785,20 +960,17 @@ def master_cut(silent_mp4: Path, out_prefix: str, total_dur: float, sfx_marks: l
                 "sceneStart": round(s_start, 3), "sceneDur": round(s_dur, 3),
                 "speechStart": round(v_start, 3), "speechEnd": round(v_end, 3),
                 "voiceSec": round(v_sec, 3), "tailMargin": round(tail, 3),
+                "linearGainDb": round(20.0 * math.log10(gain), 2),
             })
 
-        # Voice stem -> -13.5 LUFS with light limiter on voice only
-        v_lufs, _ = measure_audio(voice_stem)
-        voice_stem = soft_limit(voice_stem * (10 ** ((-13.5 - v_lufs) / 20.0)), ceiling=0.84)
-        # Music bed -> -17.0 LUFS, then spectral duck under voice
-        bed_narr = bed * (10 ** ((-17.0 - m_lufs) / 20.0))
+        # Music bed -> -21.5 LUFS in pauses, plain broadband sidechain duck -13.5 dB under speech (-35 LUFS)
+        bed_narr = bed * (10 ** ((-21.5 - m_lufs) / 20.0))
         env = build_voice_envelope(n, spans)
-        bed_ducked = spectral_duck_music(bed_narr, env)
-        # Keep SFX gently ducked slightly during speech so it never masks a word
-        sfx_ducked = sfx_stem * (1.0 - 0.35 * env)[:, None]
-        full = voice_stem + bed_ducked + sfx_ducked
-        fl, _ = measure_audio(full)
-        full = soft_limit(full * (10 ** ((TARGET_LUFS - fl) / 20.0)), ceiling=0.891)
+        bed_ducked = plain_sidechain_duck(bed_narr, env, duck_db=-13.5)
+        # Keep subtle SFX ducked during speech so it never masks a consonant
+        sfx_ducked = sfx_stem * 0.60 * (1.0 - 0.55 * env)[:, None]
+        # Sum with pure linear ceiling safety only (never triggers when voice<=0.813 + ducked bed<=0.06)
+        full = linear_peak_fit(voice_stem + bed_ducked + sfx_ducked, ceiling=0.891)
         narr_mp4 = OUT / f"{out_prefix}-narrated.mp4"
         n_lufs, n_peak = mux_audio(silent_mp4, full, narr_mp4)
         report["narrated"] = {"file": str(narr_mp4), "lufs": round(n_lufs, 2), "peakDbfs": round(n_peak, 2)}
@@ -851,7 +1023,16 @@ def build_tour(mix_only: bool = False, resume: bool = False) -> dict:
         meta = json.loads(meta_file.read_text(encoding="utf-8"))
 
     total_dur = probe_seconds(silent_mp4)
-    placements = [(t["id"], t["start"], t["duration"], NARR_DIR / f"scene-{t['id']}.mp3") for t in meta["timeline"]]
+    placements = []
+    sc_by_id = {sc["id"]: sc for sc in TOUR_SCENES}
+    for t in meta["timeline"]:
+        sid = t["id"]
+        if sid == "R11" and (NARR_DIR / "scene-R11a.mp3").exists() and (NARR_DIR / "scene-R11b.mp3").exists():
+            ans_at = float(sc_by_id["R11"].get("answer_at", 10.20))
+            placements.append(("R11a", t["start"], ans_at, NARR_DIR / "scene-R11a.mp3"))
+            placements.append(("R11b", t["start"] + ans_at, t["duration"] - ans_at, NARR_DIR / "scene-R11b.mp3"))
+        else:
+            placements.append((sid, t["start"], t["duration"], NARR_DIR / f"scene-{sid}.mp3"))
     report = master_cut(silent_mp4, "hud-desk-reader-tour", total_dur, meta["sfx"], placements, TOUR_LEAD)
 
     # Also write a crisp 1080p Telegram preview copy (under 45 MB)
