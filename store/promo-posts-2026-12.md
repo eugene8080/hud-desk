@@ -352,3 +352,7 @@ Earlier post: <link to the first post>
 - Discord: a second reply with the 1.0.300 video (https://youtu.be/UrxNhBCVZ6w), missing from the thread until now,
   and a third with the 4-minute 1.0.233 tour (https://youtu.be/HtZRN_1xOh0); both posted by Eugene 2026-12-19. The
   thread now has all four videos.
+- YouTube Short, public 2026-12-19: https://youtube.com/shorts/CTJTIBP6Jj4, "Your news, books and PDFs on Even
+  Realities G2 | HUD Desk by Quiet Signal #Shorts" (57.6 s, 9:16, narrated; file
+  `.local/video/reader/hud-desk-reader-short-narrated.mp4`; portrait thumbnail "Read the news on your G2"; sync check
+  0 violations). Same Content ID claim as the tour (no impact). Form filled by the coordinator, Publish approved by Eugene.
