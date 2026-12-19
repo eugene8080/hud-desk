@@ -14,7 +14,7 @@ As of 2026-12-15 the Even Hub **public build is 1.0.300** ( install it from [Eve
 
 Watch it: [4-minute tour](https://www.youtube.com/watch?v=HtZRN_1xOh0) · [57-second short](https://youtube.com/shorts/ftVVKovQjOQ).
 
-See [current work](TODOS.md), [beta setup and release history](docs/beta-install.md) and the [feature list](store/features.md).
+See the [HUD Desk website](https://huddesk.ai/), [current work](TODOS.md), [beta setup and release history](docs/beta-install.md) and the [feature list](store/features.md).
 
 ## What's new
 
@@ -31,7 +31,7 @@ See [current work](TODOS.md), [beta setup and release history](docs/beta-install
 
 - Keyboard button: just two states. Red means keyboard off, tap to connect; a green outline means keyboard on. It turns green as soon as you tap it, and typing in a reply now counts as the keyboard working.
 
-Every version: [CHANGELOG.md](CHANGELOG.md) and the [changelog on the website](https://eugene8080.github.io/hud-desk/changelog.html).
+Every version: [CHANGELOG.md](CHANGELOG.md) and the [changelog on the website](https://huddesk.ai/changelog.html).
 <!-- changelog:end -->
 
 ## Set up on your PC

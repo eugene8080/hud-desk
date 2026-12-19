@@ -53,7 +53,7 @@ test('the store description names the modules with the app words and links the w
     assert(has(label), `store/description.txt uses the ${version} module label "${label}"`);
   }
   // The website the teaser sends readers to (app/src/share.ts SITE_URL).
-  assert(has('https://eugene8080.github.io/hud-desk/'), 'store/description.txt links the website');
+  assert(has('https://huddesk.ai/'), 'store/description.txt links the website');
 });
 
 test('the review release notes cover every language in app.json supported_languages', () => {

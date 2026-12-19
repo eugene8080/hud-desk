@@ -1,8 +1,8 @@
 # HUD Desk website
 
-Updated: 2026-12-12
+Updated: 2026-12-19
 
-A one-page site for HUD Desk in `site/`, deployed to GitHub Pages by `.github/workflows/pages.yml`.
+The HUD Desk website is [huddesk.ai](https://huddesk.ai/). GitHub Pages deploys `site/` using `.github/workflows/pages.yml`.
 Nothing in it is built: plain HTML, CSS, a little JavaScript, images and one font.
 
 ## Files
@@ -72,7 +72,7 @@ same line in `site/index.html`). Account `quietsignalapp` (Eugene's; dashboard
 `https://quietsignalapp.goatcounter.com`, his sign-in). No cookies, no stored IP address; disclosed in the
 policy's 'This website' section and the 'What leaves your PC' section of the index page.
 
-- Links in posts carry `?ref=<source>` (for example `https://eugene8080.github.io/hud-desk/?ref=reddit`):
+- Links in posts carry `?ref=<source>` (for example `https://huddesk.ai/?ref=reddit`):
   GoatCounter shows it as the source. The Reddit phone app often sends no referrer, so without it those
   visits show as unknown.
 - count.js skips localhost, so local previews are not counted. To stop counting your own browser, open the
@@ -143,16 +143,89 @@ Serve `site/` and open it: `python -m http.server 8805 --bind 127.0.0.1 --direct
 
 ## Publish (needs Eugene's approval)
 
-1. GitHub repository Settings > Pages > Build and deployment > Source: **GitHub Actions**. DONE
-   2026-11-30 UTC at Eugene's request (`gh api -X POST repos/eugene8080/hud-desk/pages -f build_type=workflow`):
-   build_type workflow, HTTPS enforced, address below; nothing deployed until step 2.
-2. Merge to `main`. The workflow runs on a push to `main` that changes `site/**` or the workflow,
-   and from the Actions tab (workflow_dispatch). Before step 1 its configure-pages step fails.
-   DONE 2026-12-01 03:57 UTC at Eugene's request ("merge to main and push it"): merge d6f14a2, pages
-   run 46572228047 succeeded; checked live: index, privacy page, CSS (byte-identical to site/), font and
-   pictures answer 200.
-3. The address will be `https://eugene8080.github.io/hud-desk/` (all links in the site are relative,
-   so the `/hud-desk/` path needs no change).
+Repository Settings > Pages uses **GitHub Actions** as its source. The workflow runs on a push to
+`main` that changes `site/**` or `.github/workflows/pages.yml`. It can also run from the Actions tab.
+The workflow reads the Pages configuration, uploads `site/` and deploys it. The custom domain stays
+in repository Settings > Pages. A workflow deployment ignores a `CNAME` file.
+
+## Domain and DNS
+
+Cloudflare serves DNS for `huddesk.ai`. In the zone's **DNS > Records**, use these values with
+**DNS only** and automatic TTL. Leave Email Routing's MX and TXT records in place.
+
+| Name | Type | Value |
+| --- | --- | --- |
+| `@` | A | `185.199.108.153`, `185.199.109.153`, `185.199.110.153`, `185.199.111.153` (one record per address) |
+| `@` | AAAA | `2606:50c0:8000::153`, `2606:50c0:8001::153`, `2606:50c0:8002::153`, `2606:50c0:8003::153` (one record per address) |
+| `www` | CNAME | `eugene8080.github.io` |
+
+To change the site's domain, verify the new domain in the owning GitHub account first. Save the new
+apex under **Repository Settings > Pages > Custom domain**, then add the corresponding DNS records in
+Cloudflare. Check them with `Resolve-DnsName <domain> -Type A`, `-Type AAAA`, and
+`Resolve-DnsName www.<domain> -Type CNAME`. Check the certificate with
+`gh api repos/eugene8080/hud-desk/pages --jq '.https_certificate.state'`. When it says `approved`,
+select **Enforce HTTPS** under repository Settings > Pages. Check HTTP and both hostnames with
+`curl.exe -sS -D - -o NUL <url>` and repeat with `-L` to check the final response.
+See [GitHub's Pages domain setup](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/managing-a-custom-domain-for-your-github-pages-site).
+
+The certificate for `huddesk.ai` was approved on 2026-12-19 UTC. HTTPS enforcement is on.
+GitHub sends HTTP and `www.huddesk.ai` to `https://huddesk.ai` with a `301`, preserving deep paths
+and query strings.
+
+### Verify ownership in the GitHub account
+
+Eugene can reserve the domain and its immediate subdomains for repositories owned by the
+`eugene8080` account.
+
+1. In the account's [personal Pages settings](https://github.com/settings/pages), select
+   **Add a domain**, enter `huddesk.ai` and select **Add domain**.
+2. Add the GitHub-provided TXT record in Cloudflare's **DNS > Records**. Use the exact name and
+   challenge value GitHub shows. The record name resolves as
+   `_github-pages-challenge-eugene8080.huddesk.ai`.
+3. Confirm DNS returns the challenge with
+   `Resolve-DnsName _github-pages-challenge-eugene8080.huddesk.ai -Type TXT`, then click **Verify**
+   in the account's Pages settings. Keep the TXT record in Cloudflare after verification.
+
+See [GitHub's Pages domain verification steps](https://docs.github.com/en/pages/configuring-a-custom-domain-for-your-github-pages-site/verifying-your-custom-domain-for-github-pages).
+
+### Legacy redirect checks
+
+On 2026-12-19 UTC, `curl.exe` checked the URLs below. Add each left-hand suffix to
+`https://eugene8080.github.io/hud-desk`. Add the right-hand suffix to `https://huddesk.ai`
+to get the first `Location` header. Every first response was `HTTP/1.1 301 Moved Permanently`,
+and following the HTTP redirects returned `200`.
+
+| Old URL suffix | First Location suffix |
+| --- | --- |
+| (none) | (none) |
+| `/` | `/` |
+| `/index.html` | `/index.html` |
+| `/#setup` | `/` |
+| `/#markets` | `/` |
+| `/?ref=reddit` | `/?ref=reddit` |
+| `/?ref=discord` | `/?ref=discord` |
+| `/?ref=youtube` | `/?ref=youtube` |
+| `/changelog.html` | `/changelog.html` |
+| `/changelog.html#v1-0-445` | `/changelog.html` |
+| `/privacy.html` | `/privacy.html` |
+| `/privacy.html#terms-of-use` | `/privacy.html` |
+| `/demo/is-there-a-santa-claus.html` | `/demo/is-there-a-santa-claus.html` |
+| `/fmp` | `/fmp` |
+| `/fmp/` | `/fmp/` |
+| `/fmp?ref=app` | `/fmp?ref=app` |
+| `/fmp/?ref=app` | `/fmp/?ref=app` |
+| `/fmp/?ref=app&campaign=settings%20link` | `/fmp/?ref=app&campaign=settings%20link` |
+| `/fmp/index.html?ref=app` | `/fmp/index.html?ref=app` |
+| `/twelve-data` | `/twelve-data` |
+| `/twelve-data/` | `/twelve-data/` |
+| `/twelve-data?ref=app` | `/twelve-data?ref=app` |
+| `/twelve-data/?ref=app` | `/twelve-data/?ref=app` |
+| `/twelve-data/?ref=app&campaign=settings%20link` | `/twelve-data/?ref=app&campaign=settings%20link` |
+| `/twelve-data/index.html?ref=app` | `/twelve-data/index.html?ref=app` |
+
+Browsers keep the original fragment when a redirect's Location omits it. URL fragments stay on
+the client. Pages adds a trailing slash to the two directory URLs while keeping their query.
+The two `200` sign-up pages then use their existing meta refresh to reach the provider URL.
 
 ## Links used
 

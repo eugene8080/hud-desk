@@ -1,6 +1,6 @@
 # User changelog
 
-Updated: 2026-12-16
+Updated: 2026-12-19
 
 Eugene, 2026-12-16: "there should be a running change log for users and it should be on our website ... Github read
 me and a section in the Even App settings help section".
@@ -59,7 +59,8 @@ the saved page on the next open.
 
 | Phone location | Destination | Action |
 | --- | --- | --- |
-| Settings > Help > What's new | Project website changelog | Full-screen changelog inside HUD Desk |
+| Settings > Help > What's new > Full changelog | Bundled changelog | Full-screen view inside HUD Desk |
+| Settings > Help > What's new > Changelog on the website | https://huddesk.ai/changelog.html | Show URL and Copy |
 | Pairing help | HUD Desk website setup guide | Show URL and Copy |
 | Settings > Help > Setup | Orca GitHub repo and HUD Desk GitHub repo | Show URL and Copy |
 | Settings > Markets | Twelve Data pricing and FMP registration | Opens in place (money link) |

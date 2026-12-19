@@ -1614,7 +1614,7 @@ phone, through the phone's own share sheet, a copy, or a file on the PC. Nothing
   the row: *Add the HUD Desk line at the end* (on by default; the phone remembers it,
   `phone-share-footer`), **Share…**, **Save on the PC**, **Close**. The shared text is Markdown: `# title`
   (unless the text starts with it), `Source: <url>` for a web article (`GET /api/reader/doc` answers `url`
-  for link documents), the text, then `---` and *Converted on Even G2 with HUD Desk · https://eugene8080.github.io/hud-desk/*
+  for link documents), the text, then `---` and *Converted on Even G2 with HUD Desk · https://huddesk.ai/*
   when the line is on. A document over 100,000 characters goes as a `.md` file where the WebView shares files.
 - **What the WebView offers is unverified** (the Even app's Android WebView), so every path is detected and
   falls back in order: the share sheet (`navigator.share`, `canShare` first), then a copy

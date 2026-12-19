@@ -24,7 +24,7 @@ on its wide shot and its POV shot; no step captions.
 | L2 | Plane        | On the plane: your articles and books, offline   | The Reader with the PC out of reach: rows '[Web\|On phone]', '[EPUB\|On phone]'. Tap: the 1897 article ('Read from the phone'); Swipe: page 2; Double tap: back; Swipe: the book; Tap: opens it on its printed contents (where the setup left it: not Project Gutenberg's licence header at its start, coordinator review 2026-12-08); Hold, swipes: Contents; Tap: the Contents list; Swipe: 'I.' of 'A SCANDAL IN BOHEMIA'; Tap: 'To Sherlock Holmes she is always *the* woman.' | public domain: The Sun, 21 Sep 1897; Sherlock Holmes (Gutenberg #1661) |
 | L3 | Couch        | On the couch: chats and voice replies            | Tap: Sam's chat (film night on Friday); Hold to talk: 'Listening...'; Release: Whisper's text, 'Tap to send'; Tap: 'sent' | Sam, Ana, Leo: invented |
 | L4 | Supermarket  | At the store: ask AI by voice                    | Tap: New chat, the engine list; Tap: Ollama (local model); Hold to talk; Release: the question, 'Tap to send'; Tap: Thinking (dots); the answer from the local model | local answer, below |
-| -  | End card     | HUD Desk / for Even Realities G2 / eugene8080.github.io/hud-desk | none                                                                                                    | -    |
+| -  | End card     | HUD Desk / for Even Realities G2 / huddesk.ai | none                                                                                                    | -    |
 
 The first and the last shot (wide 1, the end card) carry a small fixed line: 'Scenes made with AI. The glasses display is
 the real app.' The plane's POV shot carries the public-domain credit line.

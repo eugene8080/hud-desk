@@ -271,7 +271,7 @@ const readerTexts = {
   mpr: mprText,
 };
 const readerUrls = {
-  santa: 'https://eugene8080.github.io/hud-desk/demo/is-there-a-santa-claus.html',
+  santa: 'https://huddesk.ai/demo/is-there-a-santa-claus.html',
   trail: 'https://example.org/trail-maintenance',
 };
 const readerItemsBase = [
