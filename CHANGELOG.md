@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.447 — 2026-12-19
+
+- Reader without the PC: save web articles from your phone's Chrome with the Save to HUD Desk bookmark and Paste article, or open a PDF from your phone. They read on your glasses, offline too, and join your PC library when it is back.
+
 ## 1.0.446 — 2026-12-19
 
 - The HUD Desk website is now huddesk.ai. Links in the app (help, what's new, data sign-up links) point there; old links still work.

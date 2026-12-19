@@ -12,6 +12,15 @@ export const RECENT_CHANGELOG_COUNT = 10;
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "1.0.447",
+    "date": "2026-12-19",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "Reader without the PC: save web articles from your phone's Chrome with the Save to HUD Desk bookmark and Paste article, or open a PDF from your phone. They read on your glasses, offline too, and join your PC library when it is back."
+    ]
+  },
+  {
     "version": "1.0.446",
     "date": "2026-12-19",
     "publicRelease": false,

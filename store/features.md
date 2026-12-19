@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-19. Current beta: **1.0.446**. Finance publication uses the approved 1.0.300 build and its `store/screenshots/portal-1298/` set. The copy below describes the seven released styles.
+Updated: 2026-12-19. Current beta: **1.0.447**. Finance publication uses the approved 1.0.300 build and its `store/screenshots/portal-1298/` set. The copy below describes the seven released styles.
 
 Open this file when you update a release in Even Hub:
 
@@ -841,5 +841,5 @@ Novedades desde 1.0.233: la pantalla HUD ofrece siete estilos y muestra la hora,
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.446: The HUD Desk website is now huddesk.ai. Links in the app (help, what's new, data sign-up links) point there; old links still work.
+1.0.447: Reader without the PC: save web articles from your phone's Chrome with the Save to HUD Desk bookmark and Paste article, or open a PDF from your phone. They read on your glasses, offline too, and join your PC library when it is back.
 <!-- whatsnew:end -->
