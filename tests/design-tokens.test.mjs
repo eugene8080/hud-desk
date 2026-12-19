@@ -53,10 +53,13 @@ test('candidate palettes meet the contrast and colour-blind limits in both theme
 const BAND_MEASURE = /: (buy\/hold|hold\/sell|buy\/sell) dE|: (target|price) on (buy|hold|sell) |: series\d\/\d dE/;
 test('the app colour themes: generated, listed once, and every text, mark and gain / loss limit passes', () => {
   assert.equal(themesOutdated(), false, 'run node scripts/design-themes.mjs');
-  assert.deepEqual(tokens.APP_THEMES, APP_THEME_PICKS.map(([id]) => id));
-  assert.ok(tokens.APP_THEMES.includes(tokens.DEFAULT_THEME));
+  assert.deepEqual(tokens.APP_THEMES, ['hud-desk-classic', ...APP_THEME_PICKS.map(([id]) => id)]);
+  assert.equal(tokens.DEFAULT_THEME, 'hud-desk-classic');
   assert.equal(tokens.ACTIVE_PALETTE, tokens.DEFAULT_THEME);
-  for (const id of tokens.APP_THEMES) assert.deepEqual(failures(id).filter(line => !BAND_MEASURE.test(line)), [], id);
+  // Preserve the exact historical colours of Classic, including the original chart contrast limits.
+  const classic = tokens.PALETTES[tokens.DEFAULT_THEME];
+  for (const mode of ['dark', 'light']) assert.deepEqual(classic[mode], tokens.PALETTES.current[mode]);
+  for (const [id] of APP_THEME_PICKS) assert.deepEqual(failures(id).filter(line => !BAND_MEASURE.test(line)), [], id);
   // The phone's list (app/src/colour-theme.ts) and the Settings options are the same themes in the same order.
   const exports = {};
   vm.runInNewContext(ts.transpileModule(read('app/src/colour-theme.ts'), { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports });

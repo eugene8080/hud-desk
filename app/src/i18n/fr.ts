@@ -519,7 +519,6 @@ export const fr: Record<Key, string> = {
   keysTitle: 'Clavier',
   loadingShort: 'Chargement…',
   // The phone page's keyboard button: its label follows the keys that actually arrive.
-  keyFocusEnable: 'Activer le clavier BT',
   keyFocusArmed: 'Clavier BT actif : appuyez sur une touche',
   keyFocusWorking: 'Clavier BT opérationnel ✓ (touchez à nouveau si les touches s\'arrêtent)',
   keyFocusWarn: 'Clavier BT non connecté : touchez',
@@ -1100,7 +1099,6 @@ export const fr: Record<Key, string> = {
   sortActivityMenu: 'Activité agents',
   keyboardTitle: 'Clavier Bluetooth',
   keyAwakeLabel: 'Garder le téléphone allumé pour le clavier',
-  keyWarnLabel: 'Bouton clavier rouge si les touches s\'arrêtent',
   hudHomeTitle: 'Accueil HUD',
   hudStartLabel: 'Démarrer sur le HUD',
   hudStartOn: 'Oui',

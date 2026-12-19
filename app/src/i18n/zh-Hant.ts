@@ -521,7 +521,6 @@ export const zhHant: Record<Key, string> = {
   keysTitle: '鍵盤',
   loadingShort: '正在載入…',
   // The phone page's keyboard button: its label follows the keys that actually arrive.
-  keyFocusEnable: '啟用藍牙鍵盤',
   keyFocusArmed: '藍牙鍵盤已開啟: 請按任一鍵',
   keyFocusWorking: '藍牙鍵盤運作中 ✓（按鍵沒反應時再點一下）',
   keyFocusWarn: '藍牙鍵盤未連接: 點一下',
@@ -1102,7 +1101,6 @@ export const zhHant: Record<Key, string> = {
   sortActivityMenu: '代理活動',
   keyboardTitle: '藍牙鍵盤',
   keyAwakeLabel: '使用鍵盤時讓手機螢幕保持開啟',
-  keyWarnLabel: '按鍵停止時鍵盤按鈕變紅',
   hudHomeTitle: 'HUD 主頁',
   hudStartLabel: '啟動時顯示 HUD',
   hudStartOn: '開',

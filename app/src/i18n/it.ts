@@ -519,7 +519,6 @@ export const it: Record<Key, string> = {
   keysTitle: 'Tastiera',
   loadingShort: 'Caricamento…',
   // The phone page's keyboard button: its label follows the keys that actually arrive.
-  keyFocusEnable: 'Attiva tastiera BT',
   keyFocusArmed: 'Tastiera BT attiva: premi un tasto',
   keyFocusWorking: 'Tastiera BT funzionante ✓ (tocca di nuovo se i tasti smettono)',
   keyFocusWarn: 'Tastiera BT non collegata: tocca',
@@ -1100,7 +1099,6 @@ export const it: Record<Key, string> = {
   sortActivityMenu: 'Attività agenti',
   keyboardTitle: 'Tastiera Bluetooth',
   keyAwakeLabel: 'Tieni acceso il telefono per la tastiera',
-  keyWarnLabel: 'Tasto tastiera rosso se i tasti si fermano',
   hudHomeTitle: 'Home HUD',
   hudStartLabel: 'Avvia sull’HUD',
   hudStartOn: 'On',
