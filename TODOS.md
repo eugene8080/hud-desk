@@ -32,6 +32,10 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
      supports HUD Desk, which is free and open source. (Affiliate link)' and 'Open it in your browser: the discount only
      applies through this link.' Same message on the site, video descriptions and socials. When the link arrives: set FMP_SIGNUP_URL,
      run npm run site:redirects, edit site/index.html's FMP link, release. Public Even Hub publishing waits for it.
+     2026-12-18 10:02 PT Youhanna Salib (FMP): "The affiliate agreement will be sent shortly via DocuSign". Not
+     received by 2026-12-19 (personal inbox and spam, work mailbox checked; quietsignal not checkable here). If still
+     missing Monday 21 Dec afternoon PT: nudge Youhanna in the "Financial Modeling Prep - Affiliate Program Inquiry"
+     thread (draft text given to Eugene 2026-12-19; he sends). Site placeholder for the link: site/index.html.
      Chesly: reply sent 2026-12-18 (complimentary plan to the supporters' address, discount code, event stream, testers
      offer, privacy wording check, company details). Chesly: Nino 2026-12-18: Starter free to June 2027 on the supporters' account, code HUDDESK (in the app since 1.0.423).
      Live check PASSED 2026-12-18 (throwaway Gmail via app password + Discord; fixes 1.0.426-1.0.429 confirmed).
