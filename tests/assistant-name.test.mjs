@@ -12,17 +12,17 @@ const load = appLoader();
 const wake = load('wake-word');
 const fine = load('fine-text');
 const display = load('jarvis-display');
-const reset = () => assistant.setAssistantIdentity({ name: 'Krakora', phrase: 'Okay Krakora' });
+const reset = () => assistant.setAssistantIdentity({ name: 'Krakora', phrase: 'Krakora' });
 
-test('defaults: Krakora and Okay Krakora; the dictionaries fill {name} and {phrase} in every language', () => {
+test('defaults: name and phrase both Krakora; the dictionaries fill {name} and {phrase} in every language', () => {
   reset();
   assert.equal(assistant.assistantName(), 'Krakora');
-  assert.equal(assistant.wakePhraseText(), 'Okay Krakora');
+  assert.equal(assistant.wakePhraseText(), 'Krakora');
   assert.equal(assistant.assistantLabel(), 'KRAKORA');
   for (const lang of i18n.LANGS) {
     i18n.setLang(lang);
     const standby = i18n.t('wakeStandby'), short = i18n.t('wakeStandbyShort');
-    assert.ok(standby.includes('Okay Krakora') && !standby.includes('{'), `${lang}: ${standby}`);
+    assert.ok(standby.includes('Krakora') && !standby.includes('{'), `${lang}: ${standby}`);
     assert.ok(short.startsWith('Krakora ') && !short.includes('{'), `${lang}: ${short}`);
     for (const [key, value] of Object.entries(i18n.dictionaryFor(lang))) {
       assert.doesNotMatch(value, /Jarvis/i, `${lang}.${key} still names Jarvis`);
@@ -43,7 +43,7 @@ test('a saved name is cleaned and capped at 12 characters; an empty or unusable 
   assert.equal(assistant.cleanAssistantName('小助手'), '小助手');
   assert.equal(Array.from(assistant.cleanAssistantName('一二三四五六七八九十十一十二')).length, 12);
   assert.equal(assistant.cleanWakePhrase('Hey, Computer!'), 'Hey Computer');
-  assert.equal(assistant.cleanWakePhrase(''), 'Okay Krakora');
+  assert.equal(assistant.cleanWakePhrase(''), 'Krakora');
   // A name can never inject a placeholder or markup into a dictionary string.
   assistant.setAssistantIdentity({ name: '{phrase}<i>' });
   i18n.setLang('en');
@@ -82,7 +82,7 @@ test('the long name fits the popup heading and the standby slot in the largest p
   reset();
 });
 
-test('the spoken grammar follows the phrase: Okay Krakora, its mishearings, a custom phrase, and the old name', () => {
+test('the spoken grammar follows the phrase: Krakora, "okay" and "hey" in front, its mishearings, a custom phrase, and the old name', () => {
   reset();
   for (const text of ['Okay Krakora, next.', 'OK Krakora next', 'Okay cracora, next', 'Okay Krakow a, next', 'Okay Cora. Next.',
     'Krakora, next', 'Okay croquora next', 'Hey Jarvis, next.']) {
@@ -108,6 +108,6 @@ test('the custom wake-word model: an absolute .onnx path, a phrase, a threshold 
     { path: 'C:\\models\\friday.onnx', phrase: 'Hey Friday', threshold: 0.7 });
   assert.equal(assistant.parseWakeModel(JSON.stringify({ path: '/opt/models/x.onnx', threshold: 5 })).threshold, 0.99);
   assert.equal(assistant.parseWakeModel(JSON.stringify({ path: '\\\\nas\\share\\x.onnx', threshold: '0,4' })).threshold, 0.4);
-  assert.equal(assistant.parseWakeModel(JSON.stringify({ path: '/opt/x.onnx' })).phrase, 'Okay Krakora');
+  assert.equal(assistant.parseWakeModel(JSON.stringify({ path: '/opt/x.onnx' })).phrase, 'Krakora');
   assert.equal(assistant.isWakeModelPath('C:\\a\u0000.onnx'), false);
 });

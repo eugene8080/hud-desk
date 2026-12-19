@@ -133,7 +133,10 @@ def phrase_positives(phrase: str) -> list[str]:
     options = [NAME_FORMS if word == NAME_WORD else LEAD_FORMS.get(word, [_espeak(word)]) for word in words]
     combos = [" ".join(parts) for parts in itertools.islice(itertools.product(*options), 64)]
     plain = " ".join(words)
-    spellings = [plain, plain + ".", " ".join(words[:-1]) + ", " + words[-1] if len(words) > 1 else plain + "!"]
+    # One word ("krakora", Eugene 2026-12-19): said alone, as a question, at the start of a sentence (the comma: a short
+    # pause before the command follows; the clip ends at the name).
+    spellings = [plain, plain + ".", " ".join(words[:-1]) + ", " + words[-1] if len(words) > 1 else plain + "!",
+                 plain + "?", plain + ","]
     return [f"phoneme:{combo}" for combo in combos] + spellings
 
 

@@ -58,10 +58,10 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   Done on branch `eugene8080/krakora` (worker krakora, 2026-12-19, not yet merged or released): the name and phrase are
   ONE setting (`app/src/assistant-name.ts`, Settings → Voice; `{name}`/`{phrase}` in all nine dictionaries; the name
   ends with "…" where a slot is too narrow, the other words stay); Settings has an advanced custom-model slot (path,
-  phrase, threshold); the bridge loads `bridge/models/okay_krakora.onnx` or the custom file and never hey_jarvis; the
+  phrase, threshold); the bridge loads `bridge/models/krakora.onnx` or the custom file and never hey_jarvis; the
   `?` voice page is one section with Go to / Answers sub-labels and no Hey Even rows; trademark searches 2026-12-18:
   USPTO and EUIPO no KRAKORA or KRAKOA record, WIPO Global Brand Database no record containing "krakora" (its
-  phonetic search did not load). Model `bridge/models/okay_krakora.onnx` (205,409 bytes, MIT, our own weights) trained
+  phonetic search did not load). Model `bridge/models/krakora.onnx` (205,409 bytes, MIT, our own weights) trained
   2026-12-19 with openWakeWord's tools on licence-clean data; at the shipped threshold 0.995: 3.4 false wakes/h on
   openWakeWord's held-out set, 0.33/h on 3.1 h of real meetings, 99.5% synthetic recall (hey_jarvis on the same audio:
   0.28/h, 0/h, 95.3%); "Hey Krakora" not added (+36 to 74% false wakes). Figures in
@@ -71,10 +71,12 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   (2) the private HUD styles (smoked-twin, sodium-band, in the private repo) still draw 'JARVIS' and '[Hey Jarvis]'
   literals: switch them to `assistantLabel()` / the standby labels the app passes; (3) a native speaker's check of the
   new Settings strings (agent translations); (4) false wakes on varied audio are about ten times hey_jarvis's: round 2
-  adds FSD50K (Eugene chose it 2026-12-19; 43,379 CC0/CC BY clips downloaded and prepared); (5) the phrase will change:
-  "Okay/Hey Krakora" open Gemini on Eugene's Android phone (2026-12-19); candidates "What's up Krakora", "Yo Krakora",
-  "Hiya Krakora", "Krakora Krakora"; round-2 training waits for his choice, then `--phrase`. His G2 run with the round-1
-  model: 19/20 (2026-12-19).
+  with FSD50K (43,379 CC0/CC BY clips) measured WORSE in both forms tried (2026-12-19, docs/wake-word.md "Round 2"), so
+  round 1 stays; the next lever is more training runs or another negative mix, not shipped data; (5) the phrase is now
+  **"Krakora"** (Eugene, 2026-12-19: "just Krakora works best"; "Okay/Hey Krakora" open Gemini on Android); the round-1
+  model (renamed bridge/models/krakora.onnx) wakes on it with 97.0% clean / 90.2% noisy synthetic recall at 0.995;
+  Eugene's `npm run wake:test` saying "Krakora" alone decides whether the threshold moves. His G2 run with "okay
+  krakora": 19/20 (2026-12-19).
 - [ ] **Website revamp (Eugene, 2026-12-19, later).** "our website was copied from ocuclaw's website when this was
   still a pet project ... The website needs a revamp so it doesn't look copied". Rebuild site/ from the phone app's own
   look (HUD Desk Classic theme, phone UI), not OcuClaw's layout. Do it with the move to huddesk.ai (registered

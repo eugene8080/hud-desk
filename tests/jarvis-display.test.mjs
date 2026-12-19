@@ -126,7 +126,7 @@ for (const { id, family } of Object.values(home.hud.VFONTS)) {
 }
 
 // The dictionaries write {name} and {phrase}; the app fills them (i18n.t). Here: the defaults, as a fresh install shows.
-const named = d => Object.fromEntries(Object.entries(d).map(([key, value]) => [key, value.replaceAll('{name}', 'Krakora').replaceAll('{phrase}', 'Okay Krakora')]));
+const named = d => Object.fromEntries(Object.entries(d).map(([key, value]) => [key, value.replaceAll('{name}', 'Krakora').replaceAll('{phrase}', 'Krakora')]));
 const en = named(dictionaryFor('en'));
 // The HUD states of the brief, as the app builds them (main.ts hudStateFor over jarvis-display hudJarvisStateOf).
 const hudState = view => {

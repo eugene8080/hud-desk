@@ -16,7 +16,7 @@ const DICTIONARIES = new URL('../app/src/i18n/', import.meta.url);
 // The assistant's name and wake phrase ({name}, {phrase} in the dictionaries; app/src/assistant-name.ts). One instance
 // per test process, as the app has one: every loader (app-loader.mjs, the UI harness) hands out this same module, so a
 // name set through the app under test is the name every dictionary and painter reads. A test that renames the
-// assistant restores the default (setAssistantIdentity({ name: 'Krakora', phrase: 'Okay Krakora' })).
+// assistant restores the default (setAssistantIdentity({ name: 'Krakora', phrase: 'Krakora' })).
 export const sharedAssistant = {};
 vm.runInNewContext(transpile(new URL('../app/src/assistant-name.ts', import.meta.url)), { exports: sharedAssistant });
 

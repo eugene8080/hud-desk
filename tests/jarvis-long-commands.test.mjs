@@ -33,14 +33,14 @@ test('exit, close and cancel go back; "open the X" opens X; sentences still matc
 async function detectorSession(run) {
   const folder = await mkdtemp(join(tmpdir(), 'hud-wake-long-'));
   const detector = createWakeWord({
-    folder, classifier: join(folder, 'okay_krakora.onnx'), log: () => {},
+    folder, classifier: join(folder, 'krakora.onnx'), log: () => {},
     launch: () => spawn(process.execPath, ['-e', `console.log('ready');
       process.stdin.on('data', bytes => console.log(bytes.readUInt32LE(0) ? 'hit' : 'ready'));`],
     { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true }),
   });
   const id = 'c'.repeat(32), empty = Buffer.alloc(0);
   try {
-    await Promise.all(['melspectrogram.onnx', 'embedding_model.onnx', 'okay_krakora.onnx']
+    await Promise.all(['melspectrogram.onnx', 'embedding_model.onnx', 'krakora.onnx']
       .map(name => writeFile(join(folder, name), empty)));
     await detector.request(id, 'start', empty);
     assert.equal((await detector.request(id, 'score', Buffer.alloc(2560))).detected, true);

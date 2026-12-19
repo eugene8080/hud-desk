@@ -355,7 +355,7 @@ sessions and get only the turns those sessions have not seen. The bridge reads s
 
 ### Ask AI entry: openAskAi
 
-One entry (2026-12-18) for every way into Ask AI: the long-press menus, **Ctrl+I** and "Okay Krakora, ask AI"
+One entry (2026-12-18) for every way into Ask AI: the long-press menus, **Ctrl+I** and "Krakora, ask AI"
 (`app/src/jarvis-ask-ai.ts`). In `app/src/main.ts`:
 
 ```
@@ -400,7 +400,7 @@ HUD chats are always new. Needs a bridge with `capabilities.aiPage` (or the phon
 ### Empty chats: a chat starts with its first question
 
 Eugene, 2026-12-18: his AI Chat list showed several empty "New chat" rows. Every way into a new chat (New chat, Ask AI,
-Ctrl+I, Okay Krakora) used to create the chat before anything was asked. Now the app opens a **draft**
+Ctrl+I, Krakora) used to create the chat before anything was asked. Now the app opens a **draft**
 (`app/src/ai-draft.ts`): the chat page works as before, and the real chat is created by the first question
 (`sayToThread` → `materialize`). Back, Cancel or Krakora's cancel window create nothing; the Engine menu on a draft only
 changes what it will create; Calendar, Mail or Tools on a draft create it first. The open page keeps the draft id and

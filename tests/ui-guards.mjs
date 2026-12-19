@@ -322,7 +322,7 @@ export function registerGuards(ctx) {
       }
     } finally {
       // The app under test set the shared name; later tests start from the default.
-      assistantExports.setAssistantIdentity({ name: 'Krakora', phrase: 'Okay Krakora' });
+      assistantExports.setAssistantIdentity({ name: 'Krakora', phrase: 'Krakora' });
     }
   });
 

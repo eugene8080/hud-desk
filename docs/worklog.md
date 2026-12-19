@@ -16,6 +16,18 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-19 UTC worker krakora round 2 result (Claude Opus 5.5, branch eugene8080/krakora, not merged, no beta, no
+push, no version numbers). Phrase chosen by Eugene: **"Krakora"** alone ("just Krakora works best"; "Okay/Hey Krakora"
+open Gemini on Android). `DEFAULT_WAKE_PHRASE` = 'Krakora' (labels, `?` page heading, Settings placeholders, wake:test
+prompt); store, site privacy page, README, app.json and the current docs say "Krakora"; the model file is renamed
+bridge/models/krakora.onnx (same round-1 bytes). Round 2 trained twice and NOT shipped (rule: false wakes at or below
+round 1 at recall >= 95%): `--phrase krakora` with FSD50K, 0.995: held-out 5.70 FP/h, AMI 1.31/h, "krakora" 99.7% /
+99.4%, "okay krakora" 42.9% / 46.4%; round-1 phrases plus FSD50K (`okay2`), 0.995: 5.14, 0.65, 87.7% / 89.6%, 99.8% /
+98.9%; round 1 at 0.995: 3.37, 0.33, "krakora" 97.0% / 90.2%, "okay krakora" 99.5% / 98.7%. Threshold stays 0.995. HUD
+goldens refreshed for "Standby · say Krakora". Checked: tsc, worker:check, public suite (count in the commit report).
+NOT done: no further training runs (variance between runs is as large as the FSD50K effect); FSD50K attribution list not
+committed (no model trained on FSD50K ships).
+
 2026-12-19 UTC worker krakora round 2 (Claude Opus 5.5, branch eugene8080/krakora, not merged, no beta, no push, no
 version numbers). (1) FSD50K (Eugene's option (a)): Zenodo 4060432, 11 files, 24.4 GB, MD5 checked, through EYWFS in
 256 MB ranges (Zenodo throttles each connection to about 0.5 MB/s); kept 43,379 CC0/CC BY clips (90.0 h), dropped
