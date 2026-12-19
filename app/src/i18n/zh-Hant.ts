@@ -424,6 +424,8 @@ export const zhHant: Record<Key, string> = {
   voiceReturn: '點一下或點兩下返回',
   finishingTranscription: '正在完成轉錄…',
   sayOptionNumber: '請說出畫面上的一個選項編號。尚未傳送任何內容。',
+  textChoices: '文字選項',
+  textChoiceHint: '點按查看選項',
   askTypeSomething: '輸入其他內容…',
   askTypeTitle: '你的回答',
   askTypeHint: '長按口述回答，或在手機的回覆框中輸入。傳送前會先讓你確認；傳送之前不會在電腦上輸入任何內容。',

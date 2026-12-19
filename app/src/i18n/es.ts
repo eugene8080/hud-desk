@@ -422,6 +422,8 @@ export const es: Record<Key, string> = {
   voiceReturn: 'Toca una o dos veces para volver',
   finishingTranscription: 'Terminando la transcripción…',
   sayOptionNumber: 'Di uno de los números de opción mostrados. No se envió nada.',
+  textChoices: 'Opciones de texto',
+  textChoiceHint: 'Toca para ver las opciones',
   askTypeSomething: 'Escribe algo…',
   askTypeTitle: 'Tu respuesta',
   askTypeHint: 'Mantén pulsado para dictar tu respuesta o escríbela en el cuadro de respuesta del teléfono. Primero la revisas; no se escribe nada en el PC hasta que la envíes.',

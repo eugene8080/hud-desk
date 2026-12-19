@@ -430,6 +430,8 @@ export const en = {
   voiceReturn: 'Tap or double tap to return',
   finishingTranscription: 'Finishing transcription…',
   sayOptionNumber: 'Say one of the displayed option numbers. Nothing sent.',
+  textChoices: 'Text choices',
+  textChoiceHint: 'Tap for text choices',
   askTypeSomething: 'Type something…',
   askTypeTitle: 'Your answer',
   askTypeHint: 'Hold to dictate your answer, or type it in the phone\'s reply box. You review it first; nothing is typed on the PC before you send.',

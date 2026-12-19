@@ -992,7 +992,7 @@
       }
 
       /* ---- Cards ------------------------------------------------------------------------------------ */
-      .card { background: var(--surface); border-radius: var(--r); padding: var(--pad-y) var(--pad); margin-bottom: var(--card-gap); border: var(--card-border); box-shadow: var(--card-shadow); }
+      .card, #coding-text-choices { background: var(--surface); border-radius: var(--r); padding: var(--pad-y) var(--pad); margin-bottom: var(--card-gap); border: var(--card-border); box-shadow: var(--card-shadow); }
       .card > h4:first-child, .card > section > h4:first-child { margin-bottom: 4px; }
       .card > p + p { margin-top: 8px; }
       .card > label:first-child { margin-top: 0; }
@@ -1818,6 +1818,7 @@
         color: var(--text); background: none; border: 0; border-radius: 0; font-weight: 400; line-height: 1.4; text-align: left;
       }
       .glist > * + * { border-top: 1px solid var(--line); }
+      #coding-text-choices-rows .glist-row { display: block; overflow-wrap: anywhere; }
       .glist-row.cur { background: var(--surface-2); }
       .glist-c, .glist-m { flex: none; width: 2ch; font-family: var(--font-value); text-align: center; color: var(--muted); }
       .glist-c { color: var(--accent); font-weight: 600; }
@@ -1883,6 +1884,12 @@
         <div class="lens-view"><canvas id="glasses-canvas" width="576" height="288" role="img" aria-label="What the glasses show now" aria-describedby="glasses-swipe-hint"></canvas><span class="lens-swipe-cue" aria-hidden="true"></span><span class="lens-touch" id="glasses-touch" aria-hidden="true"></span></div>
         <p class="lens-swipe-hint" id="glasses-swipe-hint" data-i18n="glassesControlHint">Tap, double-tap, hold or swipe here to control your glasses</p>
       </figure>
+      <section id="coding-text-choices" aria-labelledby="coding-text-choices-title" hidden>
+        <h4 id="coding-text-choices-title" class="card-t" data-i18n="textChoices">Text choices</h4>
+        <p id="coding-text-choices-question" class="note"></p>
+        <div id="coding-text-choices-rows" class="glist"></div>
+        <p id="coding-text-choices-status" class="muted" role="status"></p>
+      </section>
       <div class="seg" id="coding-board-tabs" role="group" aria-label="Coding" data-i18n-aria="moduleCoding" hidden>
         <button type="button" class="seg-item on" id="coding-sessions-tab" aria-pressed="true" data-i18n="sessionsLabel">Sessions</button>
         <button type="button" class="seg-item" id="coding-board-tab" aria-pressed="false" data-i18n="boardTab">Board</button>

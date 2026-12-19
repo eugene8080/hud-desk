@@ -139,6 +139,28 @@ export function registerGuards(ctx) {
       { label: 'Enter opens the selected option', press: async h => { await h.key('Enter'); }, ok: (h, font, before) => moved(h, before) },
       { label: 'ring swipe + tap opens the next option', press: async h => { await h.scroll('down'); await h.tap(); }, ok: (h, font, before) => moved(h, before) },
       { label: 'Esc goes back to the question', press: async h => { await h.key('Escape'); }, ok: (h, font, before) => moved(h, before) }] });
+  const textOptions = Array.from({ length: 9 }, (_, i) => ({ value: String(i + 1), label:
+    i === 0 ? 'Review the sample palette and compare the printed colors under the reading lamp before approving the proof'
+      : i === 8 ? 'Close sample' : `Sample ${i + 1}` }));
+  const withTextChoices = font => codingHarness(font, {
+    menu: { id: 'text-a', kind: 'text', question: 'Which sample?', options: textOptions },
+    extra: { phoneTextChoiceButtons: true },
+  });
+  const openTextReply = h => h.pick(2);
+  const openTextPicker = async h => { await openTextReply(h); await h.tap(); await settle(h); };
+  scene({ id: 'coding-text-choice-reply', area: 'Coding reply with text choice hint', kinds: ['text'],
+    make: withTextChoices, open: openTextReply, back: 'coding-sessions' });
+  scene({ id: 'coding-text-choices', langs: true, area: 'Numbered text choices from a Coding reply', kinds: ['list'],
+    make: withTextChoices, open: openTextPicker, back: 'coding-text-choice-reply', plain: true,
+    allowEllipsis: [/1\. Review the sample/], reach: { last: '9. Close sample', steps: 12 },
+    keys: [
+      { label: 'digit 9 sends option 9 from any page', press: async h => { await h.key('9', { code: 'Digit9' }); },
+        ok: h => h.choices.length === 1 && h.choices[0].value === '9' },
+      { label: 'ring swipe and tap send option 2', press: async h => { await h.scroll('down'); await h.tap(); },
+        ok: h => h.choices.length === 1 && h.choices[0].value === '2' },
+      { label: 'Esc returns without sending', press: async h => { await h.key('Escape'); },
+        ok: (h, font, before) => moved(h, before) && h.choices.length === 0 },
+    ] });
   scene({ id: 'jarvis-popup', langs: true, area: 'Jarvis wake popup with the numbered More actions row', kinds: ['popup'],
     make: font => codingHarness(font, { extra: { wakeText: 'Two.' } }),
     open: async h => { await h.pick(2); h.audio(5120); await settle(h); }, back: 'same',
@@ -326,6 +348,8 @@ export function registerGuards(ctx) {
   // A flow that is opened and cancelled must store nothing and call no write API. `calls(h)` lists the writes made so far.
   const flows = [];
   const flow = entry => flows.push({ fonts: [NATIVE], ...entry });
+  flow({ id: 'coding-text-choice-cancel', area: 'Cancelling a text choice has no send', make: withTextChoices,
+    open: openTextPicker });
   const stored = h => JSON.stringify([...h.storage].filter(([key]) => !/^(demo:)?(module|last-page|open-thread|view-.*|position|place|wake.*)$/.test(key)).sort());
   const writes = h => JSON.stringify({ sends: h.sends, choices: h.choices, ai: (h.guard?.fake?.calls ?? []).filter(call => ['create', 'delete', 'engine'].includes(call[0])) });
   flow({ id: 'ai-select-models', area: 'AI Chat: Select models opened and cancelled', make: dataModule('ai'),

@@ -266,6 +266,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
         toggle: (name, on) => on ? classes.add(name) : classes.delete(name) } }),
       ...(id === 'glasses-canvas' && options.previewContext && { getContext: () => options.previewContext }),
       addEventListener(name, fn) { this.listeners[name] = fn; },
+      ...(id === 'coding-text-choices-rows' && { replaceChildren(...children) { this.children = children; } }),
       focus() { if (focus.id === id) return; focus.id = id; this.listeners.focus?.({ type: 'focus' }); },
       blur() { if (focus.id !== id) return; focus.id = null; this.listeners.blur?.({ type: 'blur' }); },
       dispatchEvent(ev) { this.listeners[ev.type]?.(ev); return true; } });
@@ -305,6 +306,9 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     documentListeners.set(name, previous ? event => { previous(event); fn(event); } : fn);
   } };
   if (options.hudPhone) pageDocument.createElement = () => ({ getContext: () => null });
+  if (options.phoneTextChoiceButtons) pageDocument.createElement = tag => tag === 'button'
+    ? { listeners: {}, addEventListener(name, fn) { this.listeners[name] = fn; } }
+    : { getContext: () => null };
   const phoneCalls = [];
   const bridgeUpdates = [];
   // apiTrace (2026-12-04): startup-order tests push start/end marks while connect runs.
@@ -10939,6 +10943,55 @@ const prompt = { id: 'question-a', question: 'Which test approach?', options: [
   { value: '1', label: 'First approach', description: 'Detailed first approach.' },
   { value: '2', label: 'Second approach' }, { value: '3', label: 'Type something.' },
 ] };
+
+const replyList = { id: 'text-list-a', kind: 'text', question: 'Which fixture color?', options: [
+  { value: '1', label: 'Red' }, { value: '2', label: 'Green' }, { value: '3', label: 'Blue' },
+] };
+const replyListText = '> Which fixture color?\n  1. Red\n  2. Green\n  3. Blue';
+
+test('text choices send nothing on open or Back, and digits and ring taps send the selected row', async () => {
+  for (const useDigit of [false, true]) {
+    const h = await harness(2, false, 'tap', '', 0, false, '', '', '', { phoneTextChoiceButtons: true });
+    h.api.thread = async () => ({ text: replyListText, menu: h.choices.length ? null : replyList });
+    await h.pick(2);
+    await h.tap();
+    await h.back();
+    assert.deepEqual(h.choices, []);
+    await h.tap();
+    if (useDigit) await h.key('2', { code: 'Digit2' });
+    else { await h.scroll('down'); await h.tap(); }
+    assert.deepEqual(h.choices, [{ handle: 'terminal-0', menuId: replyList.id, value: '2' }]);
+    assert.deepEqual(h.sends, []);
+  }
+});
+
+test('phone text choices show the current reply and send only after a button is tapped', async () => {
+  const h = await harness(2, false, 'tap', '', 0, false, '', '', '', { phoneTextChoiceButtons: true });
+  h.api.thread = async () => ({ text: replyListText, menu: h.choices.length ? null : replyList });
+  await h.pick(2);
+  const panel = h.elements.get('coding-text-choices');
+  const { children } = h.elements.get('coding-text-choices-rows');
+  assert.equal(panel.hidden, false);
+  assert.deepEqual(Array.from(children, button => button.textContent), ['1. Red', '2. Green', '3. Blue']);
+  assert.deepEqual(h.choices, []);
+  await children[2].listeners.click();
+  assert.deepEqual(h.choices, [{ handle: 'terminal-0', menuId: replyList.id, value: '3' }]);
+  assert.equal(panel.hidden, true);
+});
+
+test('a spoken text choice stays in review until tapped and accepts a localized number', async () => {
+  const h = await harness(2, true, 'hold', '', 0, false, '', '', '', { phoneTextChoiceButtons: true });
+  h.api.thread = async () => ({ text: replyListText, menu: replyList });
+  h.api.transcribe = async () => ({ text: 'Deux.' });
+  await h.pick(2);
+  h.press(); await h.flush(); h.audio(); h.release();
+  await h.flush(); await h.flush();
+  assert.ok(h.upgrades.some(u => u.containerName === 'voice-body' && u.content === '2. Green'));
+  assert.deepEqual(h.choices, []);
+  await h.tap();
+  assert.deepEqual(h.choices, [{ handle: 'terminal-0', menuId: replyList.id, value: '2' }]);
+  assert.deepEqual(h.sends, []);
+});
 
 test('Claude progress keeps the public reply visible and freezes body updates on swipe', async () => {
   const h = await harness();

@@ -423,6 +423,8 @@ export const zhHans: Record<Key, string> = {
   voiceReturn: '单击或双击返回',
   finishingTranscription: '正在完成转写…',
   sayOptionNumber: '请说出屏幕上的一个选项编号。未发送任何内容。',
+  textChoices: '文本选项',
+  textChoiceHint: '轻点查看选项',
   askTypeSomething: '输入其他内容…',
   askTypeTitle: '你的回答',
   askTypeHint: '长按口述回答，或在手机的回复框中输入。发送前会先让你确认；发送之前不会在电脑上输入任何内容。',
