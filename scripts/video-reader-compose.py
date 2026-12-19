@@ -1,4 +1,4 @@
-"""Compose and master HUD Desk Reader Tour (16:9 4K) and Chesly-style 9:16 Short audio/video.
+"""Compose and master HUD Desk Reader Tour (16:9 4K) and a draft 9:16 Short (superseded by the reader-short worker).
 
 Outputs under .local/video/reader/:
   - 16:9 Master Tour (3840x2160, 30 fps, H.264 High crf 10, BT.709, aac_mf 320k):
@@ -226,7 +226,7 @@ class DarkRoomBackground:
             capture_output=True, check=True,
         ).stdout
         self.clip = np.frombuffer(data, dtype=np.uint8).reshape(-1, self.sh, self.sw, 3)
-        # Deeper cool-dark room multiplier (vs 0.72 in 1.0.300) for Chesly-grade green contrast
+        # Deeper cool-dark room multiplier (vs 0.72 in 1.0.300) for stronger green contrast
         self.clip_f = self.clip.astype(np.float32) * 0.48
         log(f"backdrop {width}x{height}: {bg_file.name} ({len(self.clip)} frames)")
 
@@ -901,7 +901,7 @@ def build_short_mix() -> dict:
     # S7: Airplane toggle + offline card + G2/phone proof
     s7 = tl["s7"]["start"]
     sfx_marks += [(s7 + 0.35, "click"), (s7 + 1.25, "whoosh"), (s7 + 4.32, "whoosh")]
-    # S8: Chesly B&W rapid slam + white end card chime!
+    # S8: rapid black-and-white cut + white end card chime (draft Short, superseded)
     s8 = tl["s8"]["start"]
     sfx_marks += [(s8 + 0.02, "click"), (s8 + 0.55, "click"), (s8 + 1.10, "click"), (s8 + 1.65, "chime")]
 
