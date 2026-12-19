@@ -305,3 +305,13 @@ Until option a ships, the truthful line is the current one: "Read the articles y
 - Sources for the services: jina.ai/reader, jina.ai/pricing, jina.ai/legal; readwise.io/reader_api, readwise.io/pricing;
   firecrawl.dev/pricing, docs.firecrawl.dev; rss2json.com/plans; developers.cloudflare.com (Workers limits and pricing,
   KV limits); developer.android.com (`TransactionTooLargeException`); MDN (`Clipboard.readText`). Read 2026-12-19 UTC.
+
+## Decisions (Eugene, 2026-12-19)
+
+- Step 1 (Copy-for-HUD-Desk bookmark + Paste page, no service) approved and in progress (worker reader-paste), with the
+  upload of phone-only saves to the PC library when the bridge returns. Tier (free or HUD Desk+) still open.
+- Step 2 (Jina Reader with user keys) CANCELLED: no Jina integration. Eugene's test the same day: r.jina.ai returned
+  only Bloomberg's metered shell (headline, summary, subscribe banner) for an article his own Chrome extension saved in
+  full; an anonymous server fetch cannot help with subscriptions, and public pages alone did not justify a third party.
+  No email was sent to Jina.
+- Hosted relay and phone-side feeds: not now.
