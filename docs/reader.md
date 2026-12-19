@@ -1569,6 +1569,10 @@ leaves the phone. Two-step save is accepted." Worker reader-paste (Claude Opus 5
 link below?"). The names are *Save to HUD Desk* (the bookmark) and **Paste article** (the button); the card gives the setup
 (once) and the use (each article) as numbered steps, says the bookmark copies the text and not the link, and why a link alone
 is not enough ("a link cannot be opened without your PC"). A pasted link gets that hint.
+Second round the same day: the card is *Add without the PC* with two separate blocks, each with its own heading, line and
+status: *Save a web article* (steps 1-3, step 1 "From phone Chrome browser, open the article", **Paste article** under
+step 3, the bookmark setup) and *Open a PDF from this phone* (one line, **Open a file**). Both buttons use the app's
+primary button style; they are never side by side.
 
 **How it works** (code: `app/src/reader-paste.ts`, the card `app/src/phone-paste.ts`, the upload `app/src/offline-sync.ts`
 `uploadPhoneCopies`, the bridge `bridge/reader.mjs` `addPhoneCopy`)
@@ -1576,7 +1580,7 @@ is not enough ("a link cannot be opened without your PC"). A pasted link gets th
 1. Phone Chrome, on the article: tap the *Save to HUD Desk* bookmark. It copies the page to the clipboard and says
    *Article copied for HUD Desk (the text, not the link). Now open HUD Desk and tap Paste article* at the top of the page. When Chrome does not count the
    bookmark as a tap, the note says *Tap here to copy this article for HUD Desk*, and that tap copies.
-2. HUD Desk > Reader > *Save from Chrome* > **Paste article**. The phone reads the clipboard (`navigator.clipboard.readText`).
+2. HUD Desk > Reader > *Add without the PC* > *Save a web article* > **Paste article**. The phone reads the clipboard (`navigator.clipboard.readText`).
    Where the Even app's WebView refuses that, or answers with nothing, a paste box opens: long-press, Paste, Save.
 3. The phone cleans the page with the same code the bridge uses for a page sent from the browser (Readability, the Markdown
    blocks, archive snapshots, sign-up boxes: `app/src/reader-markdown-core.mjs`, split out of `bridge/reader-markdown.mjs`)
@@ -1618,7 +1622,7 @@ HUDDESK1
 
 **The bookmark** (`COPY_BOOKMARK_SOURCE`, `copyBookmarkCode`): one line of printable ASCII, no `%` and no `#` (a bookmark
 URL is percent-decoded before it runs, and Chrome may read `#` as a fragment), its page notes in the app's language. Kept as
-source text, not a function's `toString()`, because the app bundle is minified. Its setup is in the *Save from Chrome*
+source text, not a function's `toString()`, because the app bundle is minified. Its setup is in the *Add without the PC*
 card: the code, *Copy code*, and three steps (bookmark any page, edit it: name *Save to HUD Desk*, the code as URL; on an
 article, type the name in the address bar and choose it). The card works with no pairing and no PC.
 
@@ -1634,7 +1638,7 @@ queue entries of the old id leave (they went up with the upload); when the PC id
 pinned, and the phone-only one goes. Never two copies.
 
 **The tier switch** (Eugene, 2026-12-19: "Tier undecided (free vs HUD Desk+): put the feature behind ONE named switch").
-`READER_PHONE_SAVE_TIER` in `app/src/reader-paste.ts`, `'free'` by default: every build offers *Save from Chrome*. To make
+`READER_PHONE_SAVE_TIER` in `app/src/reader-paste.ts`, `'free'` by default: every build offers the *Add without the PC* card. To make
 it a HUD Desk+ feature, set it to `'plus'`: then only the HUD Desk+ build (`vite --mode plus`, `__PLUS_BUILD__`, the
 supporters' beta) shows the card; the free build hides it and its empty-Reader hint, and uploads nothing new. One line, no
 payment UI. Demo mode never offers it (demo data is not kept).
@@ -1647,7 +1651,7 @@ reads the clipboard. The card says the first in one line.
 bar counts as a tap for `writeText`), and whether the Even app's WebView grants `navigator.clipboard.readText()`. The paste
 box is the fallback for the second. Device check, 5 steps:
 
-1. Open HUD Desk > Reader > *Save from Chrome* > *Set up the Save to HUD Desk bookmark* > *Copy code*.
+1. Open HUD Desk > Reader > *Add without the PC* > *Save a web article* > *Add the Save to HUD Desk bookmark to Chrome (once)* > *Copy code*.
 2. In Chrome on the phone, bookmark any page, edit the bookmark: name `Save to HUD Desk`, URL = the pasted code; save.
 3. Open a news article; type `Save to HUD Desk` in the address bar and pick the bookmark. Note which message shows (Copied,
    or Tap here; then tap it).
@@ -1659,8 +1663,8 @@ box is the fallback for the second. Device check, 5 steps:
 
 ### Open a file without the PC (2026-12-19)
 
-Eugene, 2026-12-19 (added to the same worker, approved): "Open a PDF from the phone", no PC. The *Save from Chrome* card
-has **Open a file** next to *Paste article* (`app/src/reader-file-phone.ts`, the button in `app/src/phone-paste.ts`).
+Eugene, 2026-12-19 (added to the same worker, approved): "Open a PDF from the phone", no PC. The *Add without the PC* card
+has **Open a file** in its own block, *Open a PDF from this phone*, below the web-article block (`app/src/reader-file-phone.ts`, the button in `app/src/phone-paste.ts`).
 
 - **The picker.** A plain `<input type="file">` (accept `.pdf,.txt,.md,.markdown,.html,.htm` and their types). Whether the
   Even app's WebView opens a file picker for a plugin page is **not known**: no phone has run it (the older *Choose file*
@@ -1689,7 +1693,7 @@ has **Open a file** next to *Paste article* (`app/src/reader-file-phone.ts`, the
   leaves the phone then. A bridge without the upload route gets the text through `phone-copy` instead.
 
 Device check (5 steps): 1. In Chrome on the phone, open an article > Share > Print > Save as PDF > save to Downloads.
-2. Open HUD Desk > Reader > *Save from Chrome* > **Open a file**. Note whether a picker opens (if nothing opens, stop: the
+2. Open HUD Desk > Reader > *Add without the PC* > *Open a PDF from this phone* > **Open a file**. Note whether a picker opens (if nothing opens, stop: the
 WebView refuses file picking). 3. Pick the PDF; the card says *Reading page n of m*, then *Saved on this phone*. 4. On the
 glasses, open it from Clipped (`[PDF|On phone]`): pages, *Contents*, *Go to page*. 5. Open a scanned PDF (a photo of a page
 saved as PDF): the card says it has no text layer.

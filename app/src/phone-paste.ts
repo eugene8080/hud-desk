@@ -19,7 +19,7 @@ export type PasteDeps = {
 };
 
 export const PASTE_IDS = ['paste-card', 'paste-read', 'paste-box', 'paste-input', 'paste-save', 'paste-status', 'paste-setup', 'paste-code',
-  'paste-copy', 'paste-code-status', 'paste-file', 'paste-file-input'] as const;
+  'paste-copy', 'paste-code-status', 'paste-file', 'paste-file-input', 'paste-file-status', 'paste-pdf'] as const;
 
 const REASON: Record<Extract<PasteResult, { ok: false }>['reason'], string> = {
   empty: 'pasteEmpty', cut: 'pasteCut', version: 'pasteVersion', format: 'pasteFormat', 'not-https': 'pasteNotHttps',
@@ -94,7 +94,8 @@ export function createPhonePaste(deps: PasteDeps, doc: Document = document, clip
 
   // Open a file: the WebView's own file picker (input type=file). Whether the Even app opens one for a plugin page is not
   // known (no phone test yet); where it does not, the tap does nothing and the card's note says what to do instead.
-  const fileButton = $<HTMLButtonElement>('paste-file'), fileInput = $<HTMLInputElement>('paste-file-input');
+  // Its own block and status line (2026-12-19): the PDF block is a separate feature from Paste article.
+  const fileButton = $<HTMLButtonElement>('paste-file'), fileInput = $<HTMLInputElement>('paste-file-input'), fileStatus = $('paste-file-status');
   fileInput.setAttribute('accept', PHONE_FILE_ACCEPT);
   fileButton.addEventListener('click', () => { if (!busy) { fileInput.value = ''; fileInput.click(); } });
   fileInput.addEventListener('change', async () => {
@@ -102,13 +103,13 @@ export function createPhonePaste(deps: PasteDeps, doc: Document = document, clip
     if (!file || !deps.openFile || busy) return;
     busy = true;
     read.disabled = save.disabled = fileButton.disabled = true;
-    status.textContent = t('fileReading');
+    fileStatus.textContent = t('fileReading');
     try {
-      const result = await deps.openFile(file, (done, total) => { status.textContent = t('fileReadingPages', done, total); });
-      status.textContent = fileMessage(result);
+      const result = await deps.openFile(file, (done, total) => { fileStatus.textContent = t('fileReadingPages', done, total); });
+      fileStatus.textContent = fileMessage(result);
       if (result.ok) deps.saved?.();
     } catch (e) {
-      status.textContent = (e as Error).message || t('readerNotDone');
+      fileStatus.textContent = (e as Error).message || t('readerNotDone');
     } finally {
       busy = false;
       read.disabled = save.disabled = fileButton.disabled = false;
@@ -139,11 +140,11 @@ export function createPhonePaste(deps: PasteDeps, doc: Document = document, clip
     render(reading: boolean) {
       card.hidden = !reading || !deps.offered();
       if (card.hidden) return;
-      fileButton.hidden = !deps.openFile;
+      $('paste-pdf').hidden = !deps.openFile;
       // The code follows the interface language; it is cheap to make again.
       const next = pasteBookmarkCode();
       if (code.value !== next) { code.value = next; codeStatus.textContent = ''; }
     },
-    reset() { busy = false; box.hidden = true; input.value = ''; status.textContent = ''; codeStatus.textContent = ''; read.disabled = save.disabled = false; },
+    reset() { busy = false; box.hidden = true; input.value = ''; status.textContent = ''; codeStatus.textContent = ''; fileStatus.textContent = ''; read.disabled = save.disabled = false; },
   };
 }

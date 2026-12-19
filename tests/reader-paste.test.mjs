@@ -687,7 +687,7 @@ test('phone card: Open a file uses the file picker and reports the result', asyn
     openFile: async (file, progress) => { progress(1, 2); opened.push(file.name); return { ok: false, reason: 'file-no-text' }; } }, document, () => undefined);
   ui.render(true);
   const input = document.getElementById('paste-file-input');
-  assert.equal(document.getElementById('paste-file').hidden, false);
+  assert.equal(document.getElementById('paste-pdf').hidden, false);
   assert.match(input.getAttribute('accept'), /\.pdf/);
   let picked = 0;
   input.click = () => { picked++; };
@@ -697,7 +697,9 @@ test('phone card: Open a file uses the file picker and reports the result', asyn
   input.dispatchEvent(new document.defaultView.Event('change'));
   await settle();
   assert.deepEqual(opened, ['scan.pdf']);
-  assert.equal(document.getElementById('paste-status').textContent, 'This PDF has no text layer; open it with the PC for OCR.');
+  assert.equal(document.getElementById('paste-file-status').textContent, 'This PDF has no text layer; open it with the PC for OCR.');
+  assert.equal(document.getElementById('paste-status').textContent, '', 'the web-article block keeps its own line');
+  assert.notEqual(document.getElementById('paste-file').closest('.paste-part'), document.getElementById('paste-read').closest('.paste-part'), 'two separate blocks');
   for (const lang of LANGS) {
     i18n.setLang(lang);
     for (const reason of ['file-kind', 'file-too-large', 'file-empty', 'file-no-text', 'file-password', 'file-unreadable']) {
