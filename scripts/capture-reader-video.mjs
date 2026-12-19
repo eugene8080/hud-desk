@@ -24,8 +24,8 @@ const SYNTH_CODE = 'eho3.aHR0cHM6Ly95b3VyLXBjLmV4YW1wbGUudHMubmV0Ojg0NDM.video30
 
 const BASE_PREFS = {
   'list-text': 'blex14',
-  'reader-text': 'helv17',
-  'reader-font': 'helv17',
+  'reader-text': 'blex14',
+  'reader-font': 'blex14',
   'reader-turn-bg': 'bar',
   'reader-halo': 'off',
   'reader-ink': 'none',
@@ -91,19 +91,22 @@ const scenes = [
   {
     id: 'R05', slug: 'feed', chapter: 'Newspapers', phone: true,
     setup: async h => {
-      await h.load();
+      await h.load({ 'reader-tab': 'news' });
       await h.module(4);
       await h.openPhoneModule('reader');
-      await wait(400);
+      await h.expandPhoneSection('Feed');
+      await wait(450);
     },
     run: async h => {
-      await h.step('tap', 'Tap the tab row -> Feed', async () => {
-        await h.input('down', 400);  // row 0 [Reader] -> row 1 tab row
-        await h.input('click', 750); // cycles Clipped -> Feed
-        await h.settle(600);
-      }, 1000);
-      await h.step('down', 'Feed: your papers, paid or free', async () => {
-        await h.input('down', 550);  // highlights The Harbour Ledger [Subscribed]
+      await h.step('down', 'Feed: your papers & Reddit feeds in Blex Mono', async () => {
+        await h.input('down', 380); // row 0 [Reader] -> row 1 tab row
+        await h.input('down', 550); // row 2 -> Terminal Front Page [Subscribed]
+        await h.settle(500);
+      }, 1400);
+      await h.step('down', 'Paid, free stories, free & Reddit feeds', async () => {
+        await h.input('down', 350); // Terminal Opinion
+        await h.input('down', 350); // Terminal Explainers
+        await h.input('down', 450); // New Yorkshire Times Top Stories [Free stories]
         await h.settle(500);
       }, 1800);
     },
@@ -111,9 +114,10 @@ const scenes = [
   {
     id: 'R06', slug: 'headlines', chapter: 'Newspapers',
     setup: async h => {
-      await h.load();
-      await h.openReaderTab('feed');
-      await h.input('down', 380); // row 1 tab row -> row 2 The Harbour Ledger
+      await h.load({ 'reader-tab': 'news' });
+      await h.module(4);
+      await h.input('down', 350); // row 0 -> row 1 tab row
+      await h.input('down', 380); // row 1 -> row 2 Terminal Front Page
       await h.settle(500);
     },
     run: async h => {
@@ -132,23 +136,24 @@ const scenes = [
   {
     id: 'R07', slug: 'article', chapter: 'Newspapers',
     setup: async h => {
-      await h.load();
-      await h.openReaderTab('feed');
-      await h.input('down', 380); // The Harbour Ledger
-      await h.input('click', 750); // Headlines (row 1 = lead story, cursor on row 1)
+      await h.load({ 'reader-tab': 'news' });
+      await h.module(4);
+      await h.input('down', 350); // row 1 tab row
+      await h.input('down', 380); // row 2 Terminal Front Page
+      await h.input('click', 750); // Headlines (row 1 = lead story)
       await h.settle(650);
     },
     run: async h => {
       await h.step('tap', 'The full article, fetched ahead', async () => {
-        await h.input('click', 750); // Pg 1/4
+        await h.input('click', 750); // Pg 1
         await h.settle(650);
       }, 1500);
       await h.step('down', 'Swipe: page by page', async () => {
-        await h.input('down', 750); // Pg 2/4
+        await h.input('down', 750); // Pg 2
         await h.settle(500);
       }, 1400);
-      await h.step('down', 'Page 3 of 4', async () => {
-        await h.input('down', 750); // Pg 3/4
+      await h.step('down', 'Swipe: page by page', async () => {
+        await h.input('down', 750); // Pg 3
         await h.settle(500);
       }, 1400);
     },
@@ -156,9 +161,10 @@ const scenes = [
   {
     id: 'R08', slug: 'paper-through', chapter: 'Newspapers',
     setup: async h => {
-      await h.load();
-      await h.openReaderTab('feed');
-      await h.input('down', 380); // The Harbour Ledger
+      await h.load({ 'reader-tab': 'news' });
+      await h.module(4);
+      await h.input('down', 350);
+      await h.input('down', 380); // Terminal Front Page
       await h.input('click', 750); // Headlines
       await h.input('click', 750); // story 1 open
       await h.settle(650);
@@ -184,17 +190,12 @@ const scenes = [
   {
     id: 'R09', slug: 'book', chapter: 'Books',
     setup: async h => {
-      await h.load();
+      await h.load({ 'reader-tab': 'pc' });
       await h.module(4);
     },
     run: async h => {
-      await h.step('tap', 'PC Library', async () => {
-        await h.input('down', 350);  // row 0 -> row 1 tab row
-        await h.input('click', 550); // Feed
-        await h.input('click', 700); // PC Library (rows: * Recently opened, Books, Reports)
-        await h.settle(600);
-      }, 900);
-      await h.step('tap', 'Books -> The Wealth of Nations', async () => {
+      await h.step('tap', 'PC Library · Books -> The Wealth of Nations', async () => {
+        await h.input('down', 320); // row 1 tab row
         await h.input('down', 320); // * Recently opened
         await h.input('down', 320); // Books
         await h.input('click', 750); // inside Books (cursor starts on The Wealth of Nations)
@@ -219,7 +220,6 @@ const scenes = [
         // Swipe down to the pin factory passage ("eighteen distinct operations")
         await h.input('down', 650);
         await h.input('down', 650);
-        await h.input('down', 650);
         await h.settle(600);
       }, 1500);
     },
@@ -227,7 +227,7 @@ const scenes = [
   {
     id: 'R10', slug: 'ask-book', chapter: 'Ask AI',
     setup: async h => {
-      await h.load();
+      await h.load({ 'reader-tab': 'pc' });
       await h.openPcBook('wealth');
       await wait(1200);
       await h.input('context_menu', 800);
@@ -240,7 +240,6 @@ const scenes = [
       await h.settle(700);
       await h.input('down', 500);
       await h.input('down', 500);
-      await h.input('down', 500);
       await h.settle(750);
     },
     run: async h => {
@@ -248,39 +247,36 @@ const scenes = [
         await h.input('context_menu', 800);
         await h.pickDocMenu('Ask AI', { hasBack: true });
         await h.settle(650);
-      }, 800);
+      }, 700);
       await h.step('tap', 'Ollama: the model on your PC', async () => {
         await h.input('click', 750); // Ollama (index 0)
         await h.settle(650);
-      }, 800);
+      }, 650);
       await h.step('key:r', 'Type the question', async () => {
         await h.key('r');
         await wait(450);
-        await h.typeText('What does Smith say about joint-stock companies and their directors? Answer in about 60 words.', 24);
-        await wait(550);
-      }, 700);
-      await h.step('key:Enter', 'Review and send', async () => {
+        await h.typeText('What does Smith say about joint-stock companies and their directors? Answer in about 60 words.', 22);
+        await wait(450);
+      }, 550);
+      await h.step('key:Enter', 'Model finds the passages that matter', async () => {
         await h.key('Enter'); // review
-        await wait(700);
+        await wait(650);
         await h.key('Enter'); // send (moving dots -> answer in ~1.8 s)
         await wait(2800);
         await h.settle(800);
-      }, 1800);
-      await h.step('down', 'Page 2 of the answer', async () => {
-        await h.input('down', 650);
-        await h.settle(550);
-      }, 1600);
+      }, 2400);
     },
   },
   {
     id: 'R11', slug: 'ask-report', chapter: 'Ask AI',
     setup: async h => {
-      await h.load();
-      await h.openReaderTab('pc');
+      await h.load({ 'reader-tab': 'pc' });
+      await h.module(4);
       await h.settle(550);
     },
     run: async h => {
       await h.step('tap', 'Reports -> Monetary Policy Report', async () => {
+        await h.input('down', 300); // row 1 tab row
         await h.input('down', 300); // * Recently opened
         await h.input('down', 300); // Books
         await h.input('down', 300); // Reports
@@ -288,41 +284,39 @@ const scenes = [
         await h.settle(550);
         await h.input('click', 900); // opens Monetary Policy Report (Pg 1/77)
         await h.settle(700);
-      }, 1000);
+      }, 900);
       await h.step('hold', 'Go to the Summary (page 9)', async () => {
         await h.input('context_menu', 650);
         await h.pickDocMenu('Contents');
         for (let i = 0; i < 5; i++) await h.input('down', 220);
         await h.input('click', 750); // jumps to Summary (PDF page 9)
         await h.settle(650);
-      }, 1200);
+      }, 1000);
       await h.step('hold', 'Ask AI on the PDF', async () => {
         await h.input('context_menu', 650);
         await h.pickDocMenu('Ask AI', { hasBack: true });
         await h.input('click', 700); // Ollama
         await h.settle(600);
-      }, 700);
+      }, 650);
       await h.step('key:r', 'Ask how high inflation is', async () => {
         await h.key('r');
         await wait(450);
-        await h.typeText('How high is inflation, why, and what is the Fed doing about it? Answer in about 60 words and give the page.', 22);
-        await wait(550);
+        await h.typeText('How high is inflation, why, and what is the Fed doing about it? Answer in about 60 words and give the page.', 20);
+        await wait(450);
         await h.key('Enter');
-        await wait(650);
+        await wait(600);
         await h.key('Enter');
         await wait(2800);
         await h.settle(800);
-      }, 2000);
-      await h.step('down', 'With page citations', async () => {
-        await h.input('down', 650);
-        await h.settle(550);
-      }, 1500);
+      }, 2600);
     },
   },
   {
     id: 'R12', slug: 'keep-on-phone', chapter: 'Offline', phone: true,
     setup: async h => {
-      await h.load({}, { code: SYNTH_CODE });
+      await h.load({ 'reader-tab': 'pc' }, { code: SYNTH_CODE });
+      await h.clearOfflineDb();
+      await h.load({ 'reader-tab': 'pc' }, { code: SYNTH_CODE });
       await h.openPcBook('mpr');
       await h.openPhoneModule('reader');
       await h.scrollPhoneTo('#reader-offline, #reader-panel');
@@ -335,13 +329,13 @@ const scenes = [
         await h.pickDocMenu('Keep on phone');
         await h.settle(800);
       }, 2200);
-      await wait(5000); // let offlineSync cache Harbour Ledger ready articles for R13
+      await wait(5000); // let offlineSync cache Terminal Front Page ready articles for R13
     },
   },
   {
     id: 'R13', slug: 'airplane', chapter: 'Offline', phone: true,
     setup: async h => {
-      await h.load({}, { code: SYNTH_CODE, query: 'offline=1' });
+      await h.load({ 'reader-tab': 'saved' }, { code: SYNTH_CODE, query: 'offline=1' });
       await h.key('4', { ctrl: true });
       await wait(1600);
       await h.openPhoneModule('reader');
@@ -353,10 +347,10 @@ const scenes = [
         await wait(1500);
       }, 600);
       await h.step('tap', 'Saved papers on the phone', async () => {
-        await h.input('down', 350);  // row 0 -> row 1 tab row
+        await h.input('down', 350);  // row 0 -> row 1 tab row (Feed {N} [Clipped])
         await h.input('click', 750); // cycles Clipped -> Feed (offline saved papers)
         await h.settle(650);
-      }, 1600);
+      }, 1800);
       await h.step('tap', 'Back to kept documents', async () => {
         await h.input('click', 750); // cycles back to Clipped (On phone)
         await h.settle(650);
@@ -366,7 +360,8 @@ const scenes = [
   {
     id: 'R14', slug: 'offline-read', chapter: 'Offline',
     setup: async h => {
-      await h.load({}, { code: SYNTH_CODE, query: 'offline=1' });
+      // Use Scientifica (5x11, 112 cols) for the Fed PDF so its printed Contents lines fit on one row without wrapping
+      await h.load({ 'reader-tab': 'saved', 'reader-text': 'scientifica', 'reader-font': 'scientifica', 'list-text': 'blex14' }, { code: SYNTH_CODE, query: 'offline=1' });
       await h.key('4', { ctrl: true });
       await wait(1400);
       await h.settle(700);
@@ -377,21 +372,23 @@ const scenes = [
         await h.input('down', 320); // row 2 -> Monetary Policy Report - July 2026 [PDF|On phone]
         await h.input('click', 850);
         await h.settle(700);
-      }, 1000);
-      await h.step('down', 'Swipe pages offline', async () => {
-        await h.input('down', 600);
-        await h.settle(500);
-      }, 900);
+      }, 600);
       await h.step('hold', 'Contents still works offline', async () => {
         await h.input('context_menu', 650);
         await h.pickDocMenu('Contents');
+        await h.settle(700);
+      }, 1600);
+      await h.step('tap', 'Jump to Summary & swipe (Scientifica)', async () => {
+        // From Contents · Outline (cursor on Monetary Policy Report / Contents), move to Summary & open
+        for (let i = 0; i < 5; i++) await h.input('down', 200);
+        await h.input('click', 800); // jumps to Summary in Scientifica 5x11
         await h.settle(650);
-      }, 1400);
-      await h.step('hold', 'Ask AI waits for your PC', async () => {
-        await h.input('double_click', 650); // back to document
+        await h.input('down', 600); // swipe next page of Summary offline
         await h.settle(550);
+      }, 1200);
+      await h.step('hold', 'Ask AI waits for your PC', async () => {
         await h.input('context_menu', 650);
-        await h.pickDocMenu('Ask AI');
+        await h.pickDocMenu('Ask AI', { hasBack: true });
         await h.settle(700);
       }, 1800);
     },
@@ -531,7 +528,8 @@ async function recordScene(scene, page) {
       await settle(650);
     },
     async openPcBook(which) {
-      await h.openReaderTab('pc');
+      await h.module(4);
+      await input('down', 300); // row 0 -> row 1 tab row
       await input('down', 300); // * Recently opened
       await input('down', 300); // Books
       if (which === 'mpr') await input('down', 300); // Reports
@@ -586,6 +584,8 @@ async function recordScene(scene, page) {
     },
     async openPhoneModule(mod) {
       await evaluate(`(() => {
+        const closeWn = document.querySelector('#whats-new-note .wn-close');
+        if (closeWn) closeWn.click();
         const tab = document.querySelector('#tab-remote, #tab-home');
         if (tab) tab.click();
         const btn = document.querySelector('#module-switch > button[data-module="${mod}"]');
@@ -593,6 +593,29 @@ async function recordScene(scene, page) {
         return true;
       })()`);
       await wait(450);
+    },
+    async expandPhoneSection(label) {
+      await evaluate(`(() => {
+        for (const el of document.querySelectorAll('summary, button, h2, h3')) {
+          if ((el.textContent || '').trim().toLowerCase().startsWith(${JSON.stringify(label.toLowerCase())})) {
+            const det = el.closest('details');
+            if (det && !det.open) el.click();
+            else if (el.tagName === 'BUTTON' && el.getAttribute('aria-expanded') === 'false') el.click();
+            el.scrollIntoView({ behavior: 'instant', block: 'center' });
+            return true;
+          }
+        }
+        return false;
+      })()`);
+      await wait(350);
+    },
+    async clearOfflineDb() {
+      await evaluate(`(async () => {
+        const dbs = (await indexedDB.databases?.()) || [];
+        for (const db of dbs) if (db.name) indexedDB.deleteDatabase(db.name);
+        return dbs.length;
+      })()`);
+      await wait(400);
     },
     async scrollPhoneTo(selector) {
       await evaluate(`(() => { const el = document.querySelector(${JSON.stringify(selector)}); if (el) el.scrollIntoView({ behavior: 'instant', block: 'start' }); return !!el; })()`);

@@ -1,5 +1,5 @@
 # HUD Desk Reader tour: narration
-Updated: 2026-12-16 (UTC)
+Updated: 2026-12-19 (UTC)
 
 One line per tour scene of `docs/video/storyboard-reader.md`, for ElevenLabs (made by the coordinator when Eugene says
 go; no credits spent yet). Plain spoken English, no hype words, at most 2.3 words a second of the planned scene length
@@ -23,16 +23,16 @@ quote spoken comes from the real answers in the storyboard's 'AI output'.
 | R07 | 0:39  | 9 s    | 14    | Each one is the whole article, not a preview. Swipe to turn the page. |
 | R08 | 0:48  | 8 s    | 14    | Double tap for the headlines, and read the paper through, one story after another. |
 | R09 | 0:56  | 10 s   | 20    | Books open with their contents. This is Adam Smith's Wealth of Nations, from seventeen seventy-six, open at the pin factory. |
-| R10 | 1:06  | 20 s   | 35    | Hold for the menu and ask what Smith says about joint-stock companies. The model on your computer finds the passages that matter: directors manage other people's money, not their own, so negligence and profusion prevail. |
-| R11 | 1:26  | 18 s   | 39    | It reads P D Fs too: the Federal Reserve's July Monetary Policy Report. Ask how high inflation is. Four point one percent, core three point four, an energy surge, and the Fed holding rates, with the page to check. |
-| R12 | 1:44  | 6 s    | 9     | Keep on phone saves a copy on your phone. |
-| R13 | 1:50  | 12 s   | 26    | On a plane, with no internet and no computer, the Reader still opens. The documents you opened, and the papers' ready articles, are on the phone. |
-| R14 | 2:02  | 7 s    | 12    | Pages, contents and bookmarks still work. Ask AI waits for your computer. |
-| R15 | 2:09  | 11 s   | 16    | Back online, send the report to a friend's chat. You see the message before it goes. |
-| R16 | 2:20  | 10 s   | 18    | Then add a comment. Hold to talk, and Whisper turns your voice into text on your own computer. |
-| R17 | 2:30  | 5 s    | 6     | Find HUD Desk on Even Hub. |
+| R10 | 1:06  | 14 s   | 26    | Hold for the menu and ask what Smith says about joint-stock companies. The model on your computer, or your cloud subscription, finds the passages that matter. |
+| R11 | 1:20  | 16 s   | 32    | It reads P D Fs too. For example, here's the Fed's July twenty twenty-six Monetary Policy Report. Ask how high inflation is: four point one percent, core three point four, with the page to check. |
+| R12 | 1:36  | 6 s    | 9     | Keep on phone saves a copy on your phone. |
+| R13 | 1:42  | 12 s   | 26    | On a plane, with no internet and no computer, the Reader still opens. The documents you opened, and the papers' ready articles, are on the phone. |
+| R14 | 1:54  | 7 s    | 12    | Pages, contents and bookmarks still work. Ask AI waits for your computer. |
+| R15 | 2:01  | 11 s   | 16    | Back online, send the report to a friend's chat. You see the message before it goes. |
+| R16 | 2:12  | 10 s   | 18    | Then add a comment. Hold to talk, and Whisper turns your voice into text on your own computer. |
+| R17 | 2:22  | 5 s    | 6     | Find HUD Desk on Even Hub. |
 
-Total 155 s (2:35). Highest rate: R11, 2.2 words a second (39 words in 18 s); R09 2.0, R10 1.8.
+Total 147 s (2:27). Highest rate: R13, 2.2 words a second (26 words in 12 s); R09 2.0, R11 2.0, R10 1.9.
 
 ## What each line rests on
 
@@ -42,12 +42,10 @@ Total 155 s (2:35). Highest rate: R11, 2.2 words a second (39 words in 18 s); R0
   Book I, chapter I (*eighteen distinct operations*). Credited to Adam Smith and 1776, never to Project Gutenberg (its
   trademark terms once the licence is removed; storyboard 'Sources').
 - R10: answer (a) in the storyboard (long-document path, so "finds the passages that matter", not "reads the whole
-  book"). "Other people's money, not their own" and "negligence and profusion" are the answer's two quotes, both word
-  for word in Book V, chapter I. "Prevail" is Smith's verb ("must always prevail").
+  book"). The voice no longer reads the quotes aloud; the model's verbatim answer appears on screen while "The model
+  on your computer, or your cloud subscription, finds the passages that matter" plays.
 - R11: answer (b) at Effort Default: PCE inflation 4.1 % and core 3.4 % over the 12 months to May (printed pp. 1, 5),
-  the funds rate held at 3½-3¾ % (pp. 3, 37). "An energy surge" is the answer's "surge in energy prices" (p. 1).
-  The report's own energy figure (24 %, p. 5) is only in the Effort Off answer, so the line does not speak it.
-  "With the page to check": the answer cites its pages.
+  with page citations shown in the answer on screen.
 - R14: Pages, Contents, Go to and Bookmarks work on the phone copy; Ask AI, Fetch again, Send to a chat and Delete say
   *This needs your PC*.
 - R16: the comment is a Messaging voice reply after Send to a chat, not a field in the share review (no such field in

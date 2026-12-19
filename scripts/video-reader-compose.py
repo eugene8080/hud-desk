@@ -357,15 +357,15 @@ TOUR_SCENES = [
     {"id": "R06", "chapter": "Newspapers", "target": 7.0, "kind": "live", "cap": "R06",
      "captions": ["A paper's headlines: / ready, - read", "Full articles fetched ahead"], "note": "Invented papers."},
     {"id": "R07", "chapter": "Newspapers", "target": 9.0, "kind": "live", "cap": "R07",
-     "captions": ["The full article, fetched ahead", "Swipe: page by page (Pg 2/4)", "Swipe: page by page (Pg 3/4)"], "note": "Invented paper."},
+     "captions": ["The full article, fetched ahead", "Swipe: page by page", "Swipe: page by page"], "note": "Invented paper."},
     {"id": "R08", "chapter": "Newspapers", "target": 8.0, "kind": "live", "cap": "R08",
      "captions": ["Double tap: back to the headlines", "The next story", "Read the paper through", "Or J on a keyboard"], "note": "Invented paper."},
     {"id": "R09", "chapter": "Books", "target": 10.0, "kind": "live", "cap": "R09",
      "captions": ["PC Library · Books", "The Wealth of Nations", "Hold, then Contents", "Chapter I: Of the Division of Labour", "The pin factory"], "note": "Public-domain book: Adam Smith, 1776."},
-    {"id": "R10", "chapter": "Ask AI", "target": 20.0, "kind": "live", "cap": "R10",
-     "captions": ["Hold, then Ask AI", "Ollama: the model on your PC", "Type your question about joint-stock directors", "Long document: the most relevant excerpts", "Real answer from local Ollama"], "note": "Public-domain book: Adam Smith, 1776. Answer from a local model on this PC."},
-    {"id": "R11", "chapter": "Ask AI", "target": 18.0, "kind": "live", "cap": "R11",
-     "captions": ["PC Library · Monetary Policy Report (77 pp.)", "Go to the Summary (page 9)", "Hold, then Ask AI (local Ollama)", "Ask how high inflation is", "Real answer: 4.1% PCE, 3.4% core, pages cited"], "note": "Federal Reserve Board, Monetary Policy Report, July 2026 (public domain). Answer from a local model on this PC."},
+    {"id": "R10", "chapter": "Ask AI", "target": 14.0, "kind": "live", "cap": "R10",
+     "captions": ["Hold, then Ask AI", "Local model or cloud subscription", "Ask about joint-stock companies", "Long document: the most relevant excerpts", "Real answer on screen"], "note": "Public-domain book: Adam Smith, 1776. Answer from a local model on this PC."},
+    {"id": "R11", "chapter": "Ask AI", "target": 16.0, "kind": "live", "cap": "R11",
+     "captions": ["PC Library · Monetary Policy Report (77 pp.)", "Go to the Summary (page 9)", "Hold, then Ask AI", "Ask how high inflation is", "Real answer: 4.1% PCE, 3.4% core, pages cited"], "note": "Federal Reserve Board, Monetary Policy Report, July 2026 (public domain). Answer from a local model on this PC."},
     {"id": "R12", "chapter": "Offline", "target": 6.0, "kind": "live", "cap": "R12", "phone": True,
      "captions": ["Hold, then Keep on phone"], "note": "Copy stored locally on your phone."},
     {"id": "R13", "chapter": "Offline", "target": 12.0, "kind": "offline", "cap": "R13", "phone": True,
@@ -664,30 +664,15 @@ def loop_music_to(music: np.ndarray, target_samples: int) -> np.ndarray:
     return out
 
 
-def spectral_duck_music(bed: np.ndarray, voice_env: np.ndarray) -> np.ndarray:
-    """Spectral mid-high ducking under speech (preserves bass & stereo width, per g2-app-video skill):
-    mid >220 Hz: -11.5 dB, mid <=220 Hz: -2 dB, stereo side: -3 dB."""
-    # Mid / Side split
-    mid = 0.5 * (bed[:, 0] + bed[:, 1])
-    side = 0.5 * (bed[:, 0] - bed[:, 1])
-    # First-order low-pass at 220 Hz for bass/high split of mid channel (FFT fast & exact)
-    n = len(mid)
-    freqs = np.fft.rfftfreq(n, 1.0 / SR)
-    M = np.fft.rfft(mid)
-    lp = 1.0 / np.sqrt(1.0 + (freqs / 220.0) ** 4)
-    mid_low = np.fft.irfft(M * lp, n=n)
-    mid_high = mid - mid_low
-
-    g_hi = 10 ** (-11.5 / 20.0)
-    g_lo = 10 ** (-2.0 / 20.0)
-    g_si = 10 ** (-3.0 / 20.0)
-    d_mid = mid_low * (1.0 - (1.0 - g_lo) * voice_env) + mid_high * (1.0 - (1.0 - g_hi) * voice_env)
-    d_side = side * (1.0 - (1.0 - g_si) * voice_env)
-    return np.column_stack([d_mid + d_side, d_mid - d_side])
+def plain_sidechain_duck(bed: np.ndarray, voice_env: np.ndarray, duck_db: float = -13.5) -> np.ndarray:
+    """Plain broadband sidechain ducking on the music bed only (zero spectral/FFT processing on voice)."""
+    g_duck = 10 ** (duck_db / 20.0)
+    gain = 1.0 - (1.0 - g_duck) * voice_env
+    return bed * gain[:, None]
 
 
 def build_voice_envelope(n: int, speech_spans: list[tuple[float, float]]) -> np.ndarray:
-    """Smooth ducking envelope: 0.20 s ramp down before speech, 0.55 s ramp up after."""
+    """Smooth cosine-ramped ducking envelope: 0.20 s ramp down before speech, 0.55 s ramp up after."""
     env = np.zeros(n, dtype=np.float64)
     atk = int(0.20 * SR)
     rel = int(0.55 * SR)
@@ -697,62 +682,61 @@ def build_voice_envelope(n: int, speech_spans: list[tuple[float, float]]) -> np.
         i2 = min(n, int(round(s1 * SR)))
         i3 = min(n, i2 + rel)
         if i1 > i0:
-            env[i0:i1] = np.maximum(env[i0:i1], np.linspace(0.0, 1.0, i1 - i0))
+            ramp = 0.5 - 0.5 * np.cos(np.linspace(0.0, np.pi, i1 - i0))
+            env[i0:i1] = np.maximum(env[i0:i1], ramp)
         if i2 > i1:
             env[i1:i2] = 1.0
         if i3 > i2:
-            env[i2:i3] = np.maximum(env[i2:i3], np.linspace(1.0, 0.0, i3 - i2))
+            ramp = 0.5 + 0.5 * np.cos(np.linspace(0.0, np.pi, i3 - i2))
+            env[i2:i3] = np.maximum(env[i2:i3], ramp)
     return env
 
 
-def soft_limit(x: np.ndarray, ceiling: float = 0.891) -> np.ndarray:
-    """Gentle peak ceiling at -1.0 dBTP (0.891) without harsh clipping."""
+def linear_peak_fit(x: np.ndarray, ceiling: float = 0.891) -> np.ndarray:
+    """Pure linear gain trim only if peak exceeds ceiling (never waveshapes or distorts audio)."""
     peak = float(np.max(np.abs(x)))
-    if peak <= ceiling:
+    if peak <= ceiling or peak == 0.0:
         return x
-    return np.tanh(x / ceiling) * ceiling
+    return x * (ceiling / peak)
 
 
 def mux_audio(silent_video: Path, audio: np.ndarray, out_mp4: Path) -> tuple[float, float]:
     wav_tmp = out_mp4.with_suffix(".wav")
-    # Write 24-bit PCM WAV master, then encode AAC (aac_mf 320k preferred on Windows)
+    # Write 24-bit PCM WAV master, then ONE final AAC encode at 320 kbps 48 kHz
     subprocess.run(
         [FFMPEG, "-y", "-v", "error", "-f", "f32le", "-ar", str(SR), "-ac", "2", "-i", "-", "-c:a", "pcm_s24le", str(wav_tmp)],
         input=audio.astype("<f4").tobytes(), check=True,
     )
-    codec = ["aac_mf", "-b:a", "320k"] if has_aac_mf() else ["aac", "-b:a", "256k"]
+    codec = ["aac_mf", "-b:a", "320k", "-ar", str(SR)] if has_aac_mf() else ["aac", "-b:a", "320k", "-ar", str(SR)]
     subprocess.run(
         [FFMPEG, "-y", "-v", "error", "-i", str(silent_video), "-i", str(wav_tmp),
          "-map", "0:v:0", "-map", "1:a:0", "-c:v", "copy", "-c:a", *codec, "-movflags", "+faststart", "-shortest", str(out_mp4)],
         check=True,
     )
     lufs, peak = measure_audio(audio)
-    log(f"mastered {out_mp4.name}: {lufs:.2f} LUFS, peak {peak:.2f} dBFS ({codec[0]})")
+    log(f"mastered {out_mp4.name}: {lufs:.2f} LUFS, peak {peak:.2f} dBFS ({codec[0]} 320k 48kHz)")
     return lufs, peak
 
 
 def master_cut(silent_mp4: Path, out_prefix: str, total_dur: float, sfx_marks: list[tuple[float, str]],
                narr_placements: list[tuple[str, float, float, Path]], lead: float) -> dict:
-    """Produce -music.mp4 and (if narration MP3s exist) -narrated.mp4 with full loudness report."""
+    """Produce -music.mp4 and (if narration MP3s exist) -narrated.mp4 with voice untouched except linear level."""
     n = int(round(total_dur * SR))
-    music_raw = decode_audio(find_music(), ch=2, hq_resample=False)
+    music_raw = decode_audio(find_music(), ch=2, hq_resample=True)
     bed = loop_music_to(music_raw, n)
 
-    # Normalize music-only bed to -14.0 LUFS
+    # Normalize music-only bed linearly to -14.0 LUFS (never waveshape)
     m_lufs, _ = measure_audio(bed)
-    bed_music_only = bed * (10 ** ((TARGET_LUFS - m_lufs) / 20.0))
+    bed_music_only = linear_peak_fit(bed * (10 ** ((TARGET_LUFS - m_lufs) / 20.0)), ceiling=0.891)
 
-    # Build tactile SFX stem
+    # Build subtle tactile SFX stem
     sfx_stem = np.zeros((n, 2), dtype=np.float64)
     sfx_lib = {"click": sfx_click(), "whoosh": sfx_whoosh(), "chime": sfx_chime()}
     for at_s, kind in sfx_marks:
         if kind in sfx_lib:
             place_sfx(sfx_stem, sfx_lib[kind], at_s)
 
-    music_mix = soft_limit(bed_music_only + sfx_stem * 0.85, ceiling=0.891)
-    # Trim final music-only mix right to -14.0 LUFS
-    ml, _ = measure_audio(music_mix)
-    music_mix = soft_limit(music_mix * (10 ** ((TARGET_LUFS - ml) / 20.0)), ceiling=0.891)
+    music_mix = linear_peak_fit(bed_music_only + sfx_stem * 0.70, ceiling=0.891)
     music_mp4 = OUT / f"{out_prefix}-music.mp4"
     m_final_lufs, m_final_peak = mux_audio(silent_mp4, music_mix, music_mp4)
 
@@ -768,8 +752,18 @@ def master_cut(silent_mp4: Path, out_prefix: str, total_dur: float, sfx_marks: l
     if all_narr_present:
         voice_stem = np.zeros((n, 2), dtype=np.float64)
         spans: list[tuple[float, float]] = []
+        # Voice untouched except pure linear level: decode cleanly at 48 kHz (soxr), no EQ/denoise/limiter/tanh.
+        # Apply gentle per-clip linear gain toward -19.5 LUFS, strictly capped so no sample ever exceeds -1.8 dBFS (0.813).
+        VOICE_CLIP_TARGET_LUFS = -19.5
+        VOICE_PEAK_CEILING = 0.813  # -1.8 dBFS leaves ample headroom for ducked music -> zero limiting anywhere
         for sid, s_start, s_dur, mp3 in narr_placements:
             v = decode_audio(mp3, ch=2, hq_resample=True)
+            v_lufs, _ = measure_audio(v)
+            v_peak = float(np.max(np.abs(v)))
+            want_gain = 10 ** ((VOICE_CLIP_TARGET_LUFS - v_lufs) / 20.0)
+            max_linear_gain = (VOICE_PEAK_CEILING / v_peak) if v_peak > 0 else 1.0
+            gain = min(want_gain, max_linear_gain)
+            v = v * gain
             v_sec = len(v) / SR
             v_start = s_start + lead
             v_end = v_start + v_sec
@@ -785,20 +779,17 @@ def master_cut(silent_mp4: Path, out_prefix: str, total_dur: float, sfx_marks: l
                 "sceneStart": round(s_start, 3), "sceneDur": round(s_dur, 3),
                 "speechStart": round(v_start, 3), "speechEnd": round(v_end, 3),
                 "voiceSec": round(v_sec, 3), "tailMargin": round(tail, 3),
+                "linearGainDb": round(20.0 * math.log10(gain), 2),
             })
 
-        # Voice stem -> -13.5 LUFS with light limiter on voice only
-        v_lufs, _ = measure_audio(voice_stem)
-        voice_stem = soft_limit(voice_stem * (10 ** ((-13.5 - v_lufs) / 20.0)), ceiling=0.84)
-        # Music bed -> -17.0 LUFS, then spectral duck under voice
-        bed_narr = bed * (10 ** ((-17.0 - m_lufs) / 20.0))
+        # Music bed -> -21.5 LUFS in pauses, plain broadband sidechain duck -13.5 dB under speech (-35 LUFS)
+        bed_narr = bed * (10 ** ((-21.5 - m_lufs) / 20.0))
         env = build_voice_envelope(n, spans)
-        bed_ducked = spectral_duck_music(bed_narr, env)
-        # Keep SFX gently ducked slightly during speech so it never masks a word
-        sfx_ducked = sfx_stem * (1.0 - 0.35 * env)[:, None]
-        full = voice_stem + bed_ducked + sfx_ducked
-        fl, _ = measure_audio(full)
-        full = soft_limit(full * (10 ** ((TARGET_LUFS - fl) / 20.0)), ceiling=0.891)
+        bed_ducked = plain_sidechain_duck(bed_narr, env, duck_db=-13.5)
+        # Keep subtle SFX ducked during speech so it never masks a consonant
+        sfx_ducked = sfx_stem * 0.60 * (1.0 - 0.55 * env)[:, None]
+        # Sum with pure linear ceiling safety only (never triggers when voice<=0.813 + ducked bed<=0.06)
+        full = linear_peak_fit(voice_stem + bed_ducked + sfx_ducked, ceiling=0.891)
         narr_mp4 = OUT / f"{out_prefix}-narrated.mp4"
         n_lufs, n_peak = mux_audio(silent_mp4, full, narr_mp4)
         report["narrated"] = {"file": str(narr_mp4), "lufs": round(n_lufs, 2), "peakDbfs": round(n_peak, 2)}
