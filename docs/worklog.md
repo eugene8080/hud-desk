@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-19 UTC worker reader-no-pc-scope (Claude Opus 5.5, branch eugene8080/reader-no-pc, scope only: no code, no beta, no push): docs/reader-no-pc.md. Checked: SDK 0.0.16 has no share target, deep link or background API; CORS probe from the PC (Origin 127.0.0.1): 2 of 12 feeds (NYT, WSJ) and no article page readable by the WebView, Jina Reader CORS-open. Recommendation: a 'Copy for HUD Desk' bookmark + Paste in the phone's Reader (no service, 3-4 days), then Add link with the user's own Jina key (2 days); relay and phone feeds left to the Cloud plan. Six open questions for Eugene in the doc, section 4.
+
 2026-12-19 UTC Eugene's G2 wake test on beta 1.0.445 (npm run wake:test, self-pacing, phrase "Krakora", built-in round-1 model, threshold 0.995): 20/20 HIT, 0 misses, 0 skipped, 19 detector starts (1 cold). Earlier the same day: "Okay Krakora" 19/20 (miss his own). BUILTIN_THRESHOLD stays 0.995.
 
 2026-12-19 UTC Reader tour published on YouTube (public, https://youtu.be/6WYhAJ1o3lg; form filled by the coordinator, Publish approved by Eugene) and posted by Eugene as a reply in the HUD Desk thread of the Even Realities Discord #even-hub-projects. Reddit post drafted, not posted. Details: store/promo-posts-2026-12.md section 8.
