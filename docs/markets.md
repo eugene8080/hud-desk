@@ -89,14 +89,14 @@ Watchlist edits keep available prices and apply to the next read. Each bridge so
 same watchlist as the card. A tap on a ticker opens it on the glasses and its company view (or quote) under the row
 (section 'Company view').
 
-Hey Jarvis does no stock lookups since 2026-12-16 ([jarvis-navigation.md](jarvis-navigation.md); say "markets" and
-pick a row, or search on the phone). Until then Jarvis used the selected source for spoken lookups, a spoken source
+Okay Krakora does no stock lookups since 2026-12-16 ([jarvis-navigation.md](jarvis-navigation.md); say "markets" and
+pick a row, or search on the phone). Until then Krakora used the selected source for spoken lookups, a spoken source
 name could override it, and a match on another source was opened only after a confirmation. The phone caches the last 30 opened securities per source and a public company directory for
 local name matching. The directory refreshes on demand after 30 days. [Twelve Data reference directory](https://support.twelvedata.com/en/articles/5620513-how-to-find-all-available-symbols-at-twelve-data)
 
 ### Spoken lookup
 
-*Name kept for links. Since 2026-12-16 Hey Jarvis no longer calls this lookup; it serves typed search in Markets.*
+*Name kept for links. Since 2026-12-16 Okay Krakora no longer calls this lookup; it serves typed search in Markets.*
 
 On Bloomberg the bridge worker (`bridge/markets-bloomberg.py`, op `lookup`) sends one `instrumentListRequest` with no
 yellow-key filter (every asset class, 100 results; since 2026-12-16). It turns each parse key into a security string

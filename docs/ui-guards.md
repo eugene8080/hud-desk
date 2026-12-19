@@ -21,6 +21,7 @@ Run only the guards: `node --test --test-name-pattern "ui-guard" tests/ui.test.m
 |---|---|
 | `ui-guard registry` | A duplicate scene id; a `type Screen` kind in `app/src/main.ts` that no scene covers; a back target that is not a scene; a font in the picker that the guards do not run; a known failure with no reason. |
 | `ui-guard 1 text overflow` | In native: a fixed-row container line wider than its container (ASCII lines only), more rows than the container height, an ellipsis that is not an authored dictionary string, any `Page limits` finding from `app/src/page-limits.ts`. In every pixel font: a glyph run (`Surface.text`) that needs more cells than it was given, or that ends in an ellipsis. Authored strings that end in `…` on purpose (`Loading email…`) are exempt. Scenes with `plain: true` also fail on a visible `**bold**`, `__bold__` or `` `code` `` marker. |
+| `ui-guard long assistant name` | The scene `coding-reader-long-name` (a 12-character name, `Maximilianus`) in the largest pixel font, Blex and native: the standby label is missing, is not `<start of the name>… standby`, or any glyph run needs more room than it was given. In the overflow check this scene allows only that one ellipsis. |
 | `ui-guard 2 reachability` | Scrolling a list `steps` times never draws its last row, or draws it cut off. |
 | `ui-guard 3 input` | A key the screen shows does nothing: a digit, Enter, a ring swipe and tap, Esc. A screen "acts" when it sends a new page or, in a pixel font, new tiles. |
 | `ui-guard 4 back target` | A double click lands anywhere but the registered target. The page is compared with the target scene by its container names, head text and image count. `exit` means the app asks the glasses to close, `same` means a popup closes in place. |
@@ -61,15 +62,19 @@ with "known failure no longer happens; delete it", so the list cannot rot. Never
 
 Open entries: none. `ai-new-chat` was removed on 2026-12-18 (ask-ai worker): a new AI chat is a draft until its first
 question (`app/src/ai-draft.ts`), so New chat opened and left creates nothing. The same worker added the flows
-`ask-ai-messaging-menu`, `ask-ai-email-ctrl-i`, `ask-ai-chat-page` and `ask-ai-markets-company`. Jarvis's "ask AI
+`ask-ai-messaging-menu`, `ask-ai-email-ctrl-i`, `ask-ai-chat-page` and `ask-ai-markets-company`. Krakora's "ask AI
 <words>" cancel window is covered by the `Jarvis ask AI with words` test in `tests/ui.test.mjs` (no create after Cancel
 or a double tap), not by a guard flow: the guard context has no wake-word helper.
 
 ## Rules the guards enforce, and where the code applies them
 
-- **Standby slot (Jarvis) in a proportional pixel font.** The slot counted cells, but a proportional font's cell is one
+- **Standby slot (Krakora) in a proportional pixel font.** The slot counted cells, but a proportional font's cell is one
   pixel, so `Jarvis standby` was clipped to `J…` in Blex and every larger font. `standbySlotCells()` in
   `app/src/wake-targets.ts` now sizes the slot to the widest short standby label of any language, measured in that font.
+- **The assistant's name in a slot (2026-12-18).** The name is a setting (`app/src/assistant-name.ts`, at most 12
+  characters). Where a label holding it does not fit, `fitWithName()` shortens the NAME with `…` and keeps the other
+  words (`Maximili… standby`); a monospace font counts characters, a proportional one pixels. The slots are sized for
+  the default name, so they never move with the setting (the native text-page slot is 160 px since 2026-12-18).
 - **Left status beside the slot (Coding page).** `fitStatusLeft()` in `app/src/main.ts` drops, in this order: the
   animated dots (`Processing...` to `Processing`), the second word (`Burning Tokens` to `Burning`), the model name. The
   spinner and the state word are never cut. An ellipsis remains only when nothing fits.

@@ -1,5 +1,5 @@
 // The '?' page, page 2: voice commands (2026-12-15, app/src/voice-commands.ts, docs/voice-commands.md).
-// Drift guards: every Hey Jarvis parser command has a row whose phrase the parser matches back to it, and every Hey
+// Drift guards: every wake-word parser command has a row whose phrase the parser matches back to it, and every Hey
 // Even phrase (page and help reply) is one bridge/even-agent.mjs recognises. Layout: every row fits its column in
 // every reader font and language, and the page draws every row (none cut off at the bottom of column two).
 import test from 'node:test';
@@ -24,7 +24,7 @@ function inLang(lang, fn) {
 
 test('both glasses help pages omit the power level shortcuts', () => {
   for (const lang of i18n.LANGS) inLang(lang, dict => {
-    const rows = voiceCommandRows(true).join('\n');
+    const rows = voiceCommandRows().join('\n');
     for (const alias of Object.values(WAKE_SECRET_COMMANDS).flat()) {
       assert.ok(!rows.includes(alias), `${lang}: ${alias}`);
     }
@@ -32,7 +32,7 @@ test('both glasses help pages omit the power level shortcuts', () => {
   });
 });
 
-test('every Hey Jarvis command has exactly one row, and its phrase matches back to it', () => {
+test('every Okay Krakora command has exactly one row, and its phrase matches back to it', () => {
   const ids = [...Object.keys(WAKE_COMMANDS), ...Object.keys(WAKE_NUMBER_PHRASES)].sort();
   assert.deepEqual([...VOICE_JARVIS_ORDER].sort(), ids, 'VOICE_JARVIS_ORDER lists each parser command once');
   for (const id of Object.keys(WAKE_COMMANDS)) {
@@ -66,12 +66,18 @@ test('every Hey Even phrase on the page and in the help reply is one the bridge 
   }
 });
 
-test('the Hey Even section shows only when the bridge advertises the pilot', () => {
-  const without = voiceCommandRows(false), withEven = voiceCommandRows(true);
-  assert.equal(without[0], '# Hey Jarvis');
-  assert.ok(!without.includes('# Hey Even'));
-  assert.deepEqual([...withEven.slice(0, without.length)], [...without]);
-  assert.deepEqual([...withEven.slice(without.length)], ['# Hey Even', ...EVEN_PHRASES]);
+// One section headed by the wake phrase, sub-labels Go to and Answers; Hey Even never listed (Eugene, 2026-12-18).
+test('the voice page is one section with two sub-labels and no Hey Even rows', () => {
+  const rows = voiceCommandRows();
+  assert.equal(rows[0], '# Okay Krakora');
+  assert.deepEqual([...rows.filter(row => /^# /.test(row))], ['# Okay Krakora']);
+  assert.deepEqual([...rows.filter(row => /^## /.test(row))], [`## ${i18n.t('voiceGoToHeading')}`, `## ${i18n.t('voiceAnswersHeading')}`]);
+  assert.equal(rows[1], `## ${i18n.t('voiceGoToHeading')}`);
+  assert.ok(!rows.some(row => /Hey Even/.test(row) || EVEN_PHRASES.includes(row)));
+  for (const lang of i18n.LANGS) {
+    const d = i18n.dictionaryFor(lang);
+    assert.ok(d.voiceGoToHeading?.trim() && d.voiceAnswersHeading?.trim() && !d.voiceAnswersHeading.includes('{'), lang);
+  }
 });
 
 test('createEvenAgent reports whether a key is configured (capabilities.evenAgent)', async () => {
@@ -89,26 +95,28 @@ test('createEvenAgent reports whether a key is configured (capabilities.evenAgen
 test('the voice commands page fits every reader font in every language and draws every row', () => {
   const problems = [];
   for (const lang of i18n.LANGS) inLang(lang, () => {
-    const rows = voiceCommandRows(true);
+    const rows = voiceCommandRows();
     for (const reader of fine.FINE_FONTS) {
       const font = fine.keysPageFont(rows, reader);
       const { columns } = fine.fineLayout(font);
       const colCells = Math.floor((columns - 2) / 2);
       for (const row of rows) {
-        const [action, phrase = ''] = row.replace(/^# /, '').split('\t');
+        const [action, phrase = ''] = row.replace(/^##? /, '').split('\t');
         const cells = fine.fineCells(action, font) + (phrase ? 1 + fine.fineCells(phrase, font) : 0);
         if (cells > colCells) problems.push(`${lang} ${font}: '${row}' needs ${cells} of ${colCells} cells`);
       }
       // keysPageFont falls back to its smallest font when nothing fits: check the chosen font holds every row.
       const perColumn = Math.floor((288 - 4 - 4) / fine.fontHeight(font));
-      const firstBreak = rows[perColumn - 1]?.startsWith('# ') ? perColumn - 1 : perColumn;
+      // As fine-text.ts keysColumnBreak: a heading or sub-label at a column's foot moves to the next column.
+      const columnBreak = list => { let at = perColumn; while (at > 1 && /^##? /.test(list[at - 1] ?? '')) at--; return at; };
+      const firstBreak = columnBreak(rows);
       const rest = rows.slice(firstBreak);
-      const secondBreak = rest[perColumn - 1]?.startsWith('# ') ? perColumn - 1 : perColumn;
+      const secondBreak = columnBreak(rest);
       if (rest.length > secondBreak) problems.push(`${lang} ${font}: ${rows.length} rows do not fit two columns of ${perColumn}`);
       const missing = fine.missingGlyphs(rows.join(' ').replaceAll('\t', ' '), font)
         .filter(ch => !(font === 'cronyx17' && ch.codePointAt(0) >= 0xa0 && ch.codePointAt(0) <= 0x17f));
       // Keys page 1 has the same allowance: a glyph the English page also lacks in that font is drawn by the fallback.
-      const english = inLang('en', () => fine.missingGlyphs(voiceCommandRows(true).join(' '), font));
+      const english = inLang('en', () => fine.missingGlyphs(voiceCommandRows().join(' '), font));
       const unexpected = missing.filter(ch => !english.includes(ch) && !fine.missingGlyphs(i18n.dictionaryFor(lang).keysAll, font).includes(ch));
       if (unexpected.length) problems.push(`${lang} ${font}: missing ${unexpected.join('')}`);
     }
@@ -116,7 +124,7 @@ test('the voice commands page fits every reader font in every language and draws
   assert.deepEqual(problems, []);
 });
 
-test('the labels have one line per Hey Jarvis row in every language, and keys page 1 points to page 2', () => {
+test('the labels have one line per Okay Krakora row in every language, and keys page 1 points to page 2', () => {
   for (const lang of i18n.LANGS) {
     const d = i18n.dictionaryFor(lang);
     assert.equal(d.voiceJarvisRows.split('\n').length, VOICE_JARVIS_ORDER.length, lang);
@@ -127,12 +135,11 @@ test('the labels have one line per Hey Jarvis row in every language, and keys pa
 
 // Navigation only (Eugene, 2026-12-16, docs/jarvis-navigation.md): the page lists no stock lookups, mail actions or
 // new chat, and the "Not a navigation command" answer fits one line of the 280 px list home in every language.
-test('the Hey Jarvis rows are navigation only, and Not a navigation command fits the list home in every language', () => {
-  const rows = voiceCommandRows(true).join('\n');
+test('the Okay Krakora rows are navigation only, and Not a navigation command fits the list home in every language', () => {
+  const rows = voiceCommandRows().join('\n');
   assert.doesNotMatch(rows, /stock|archive|star this|new chat|ticker|Bloomberg/i);
-  // Two sections without Hey Even: the navigation commands and the personal answers (2026-12-18, jarvis-answers.ts).
-  const answersHeading = `# ${i18n.dictionaryFor(i18n.getLang()).voiceAnswersHeading}`;
-  assert.deepEqual(JSON.parse(JSON.stringify(voiceCommandRows(false).filter(row => /^# /.test(row)))), ['# Hey Jarvis', answersHeading]);
+  // One section: the navigation commands and the personal answers (2026-12-18, jarvis-answers.ts) under sub-labels.
+  assert.deepEqual(JSON.parse(JSON.stringify(voiceCommandRows().filter(row => /^# /.test(row)))), ['# Okay Krakora']);
   const textExports = load('text');
   const { WAKE_HOME_LIST_NATIVE } = load('wake-targets');
   for (const lang of i18n.LANGS) {
@@ -142,8 +149,9 @@ test('the Hey Jarvis rows are navigation only, and Not a navigation command fits
   }
 });
 
-// Idle Jarvis is standby, not listening (Eugene, 2026-12-16): "Standby · say Hey Jarvis", or "Jarvis standby" where
-// that does not fit. A label reading like "Jarvis listening" made people say a navigation word without the wake word.
+// Idle is standby, not listening (Eugene, 2026-12-16): "Standby · say Okay Krakora", or "Krakora standby" where that
+// does not fit. A label reading like "Krakora listening" made people say a navigation word without the wake word. The
+// dictionaries write {phrase} and {name}; the widths are checked with the defaults (assistant-name.ts).
 test('idle Jarvis labels say standby and the wake word, never listening, and fall back full -> short', () => {
   const listening = { en: /listen/i, de: /hör/i, es: /escuch/i, fr: /écout/i, it: /ascolt/i, ja: /聞/, ko: /듣/,
     'zh-Hans': /听/, 'zh-Hant': /聽/ };
@@ -151,22 +159,27 @@ test('idle Jarvis labels say standby and the wake word, never listening, and fal
   const textExports = load('text');
   const { standbyForRoom, WAKE_HOME_LIST_NATIVE, WAKE_HOME_TEXT_SLOT_NATIVE } = load('wake-targets');
   const width = text => textExports.glassTextWidth(text, () => 21);
+  const fill = text => text.replace('{name}', 'Krakora').replace('{phrase}', 'Okay Krakora');
   for (const lang of i18n.LANGS) {
-    const d = i18n.dictionaryFor(lang);
+    const raw = i18n.dictionaryFor(lang);
+    const d = Object.fromEntries(Object.entries(raw).map(([key, value]) => [key, fill(value)]));
     assert.equal(d.wakeListening, undefined, `${lang}: no listening label left`);
     for (const key of ['wakeStandby', 'wakeStandbyShort', 'wakeFollowNext', 'wakeAwake']) {
       assert.ok(d[key]?.trim(), `${lang}.${key}`);
       assert.doesNotMatch(d[key], listening[lang], `${lang}.${key}: ${d[key]}`);
     }
-    assert.match(d.wakeStandby, /Hey Jarvis/, `${lang}: the full label names the wake word`);
-    assert.match(d.wakeStandbyShort, /^Jarvis\b/, `${lang}: the short label names Jarvis`);
-    assert.ok(!/\[Hey Jarvis\]/.test(d.wakeStandby + d.wakeStandbyShort), lang);
+    assert.match(raw.wakeStandby, /\{phrase\}/, `${lang}: the full label names the wake word`);
+    assert.match(raw.wakeStandbyShort, /^\{name\} /, `${lang}: the short label starts with the name`);
+    assert.ok(!/\[\{phrase\}\]/.test(raw.wakeStandby + raw.wakeStandbyShort), lang);
     // The short label fits the native text-page slot and the full one the native list home.
     assert.ok(width(d.wakeStandbyShort) <= WAKE_HOME_TEXT_SLOT_NATIVE.width, `${lang}: ${d.wakeStandbyShort}`);
     assert.ok(width(d.wakeStandby) <= WAKE_HOME_LIST_NATIVE.width, `${lang}: ${d.wakeStandby}`);
-    // Fallback order: full, then short; never '[Hey Jarvis]' or 'Jarvis' alone, even with no room.
+    // Fallback order: full, then short, then the short one with the name cut ('Krak… standby'); never the name alone.
     assert.equal(standbyForRoom(d.wakeStandby, d.wakeStandbyShort, 1000, width), d.wakeStandby);
-    assert.equal(standbyForRoom(d.wakeStandby, d.wakeStandbyShort, width(d.wakeStandby) - 1, width), d.wakeStandbyShort);
-    assert.equal(standbyForRoom(d.wakeStandby, d.wakeStandbyShort, 1, width), d.wakeStandbyShort);
+    if (width(d.wakeStandbyShort) < width(d.wakeStandby)) {
+      assert.equal(standbyForRoom(d.wakeStandby, d.wakeStandbyShort, width(d.wakeStandby) - 1, width), d.wakeStandbyShort);
+    }
+    const tight = standbyForRoom(d.wakeStandby, d.wakeStandbyShort, width(d.wakeStandbyShort) - 1, width);
+    assert.ok(tight.includes('…') && tight !== 'Krakora' && width(tight) < width(d.wakeStandbyShort), `${lang}: ${tight}`);
   }
 });

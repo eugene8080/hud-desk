@@ -1225,8 +1225,8 @@ export function renderUsagePage(page: UsagePage, readerFont: FineFont, level = I
 
 // The keys page (Eugene, 2026-11-27: "can you fit everything there? If not make it rendered image
 // page"): every key in two columns in the pixel font, a heading row per group ('# Group') with a
-// thin rule under it, then 'action<TAB>keys' rows with the keys at the right of the column. A group
-// heading never ends a column.
+// thin rule under it, then 'action<TAB>keys' rows with the keys at the right of the column. A sub-label ('## Go
+// to', the voice page since 2026-12-18) is a dimmer line with no rule. A heading or sub-label never ends a column.
 // Screens with a fixed number of rows draw in the reader's font when it fits, else in the largest
 // smaller font that does (the Keys page needs lines of at most 14 px, so UW ttyp0 8x15 shows it
 // in Misc Fixed 7x14). These screens are laid out in columns of cells
@@ -1241,8 +1241,12 @@ export function fitting(font: FineFont, fits: (font: FineFont) => boolean): Fine
 export const gridFont = (font: FineFont) => fitting(font, () => true);
 const keysPerColumn = (font: FineFont) => Math.floor((SCREEN.height - TOP - 4) / fontHeight(font));
 // Leave the last slot empty when a heading needs to carry its first action into the next column.
-const keysColumnBreak = (rows: readonly string[], capacity: number) =>
-  rows[capacity - 1]?.startsWith('# ') ? capacity - 1 : capacity;
+const keysColumnBreak = (rows: readonly string[], capacity: number) => {
+  let at = capacity;
+  // Back off over a trailing heading and sub-label ('# A', '## B' at the column's foot move to the next column).
+  while (at > 1 && /^##? /.test(rows[at - 1] ?? '')) at--;
+  return at;
+};
 export const keysPageFont = (rows: readonly string[], font: FineFont) => fitting(font, f => {
   const capacity = keysPerColumn(f);
   const afterFirst = rows.slice(keysColumnBreak(rows, capacity));
@@ -1259,12 +1263,16 @@ export function renderKeysPage(rows: string[], readerFont: FineFont, level = INK
   const columnBreak = keysColumnBreak(rows, perColumn);
   const rule = Math.max(inkByte(1), Math.round(s.ink * 0.3 / 17) * 17);
   for (const [i, line] of rows.entries()) {
-    const heading = line.startsWith('# ');
+    const sub = line.startsWith('## ');
+    const heading = !sub && line.startsWith('# ');
     const col = i < columnBreak ? 0 : 1;
     const row = col === 0 ? i : i - columnBreak;
-    if (row >= perColumn || (heading && row === perColumn - 1)) break;
+    if (row >= perColumn || ((heading || sub) && row === perColumn - 1)) break;
     const x = textX + col * (colCells + 2) * cw, y = TOP + row * ch;
-    if (heading) {
+    if (sub) {
+      // Dimmer than the rows (60% ink), so it reads as a label of the group, not a command.
+      s.text(line.slice(3), x, y, colCells, Math.max(inkByte(1), Math.round(s.ink * 0.6 / 17) * 17));
+    } else if (heading) {
       s.text(line.slice(2), x, y, colCells);
       s.rect(x, y + ch - 1, colCells * cw, 1, rule);
     } else {

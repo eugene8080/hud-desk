@@ -2,7 +2,7 @@
 
 Updated: 2026-12-16
 
-The hidden Jarvis command "detect power level" (also "power level", "detect power", "detect level", and the HUD
+The hidden Krakora command "detect power level" (also "power level", "detect power", "detect level", and the HUD
 long-press menu's first row) reads a random power level. Since 2026-12-16 the reading runs from 1 to 200,000,000, and
 a reading of exactly 200,000,000 ends in an explosion.
 
@@ -49,7 +49,7 @@ explosion    10.0 s  full screen: a glow blooms from the       crack, deep boom,
 end                  the page underneath comes back exactly
 ```
 
-- Build-up on the HUD styles with a power readout: the HUD's own Jarvis panel draws it (`runPowerLevelEasterEgg` in
+- Build-up on the HUD styles with a power readout: the HUD's own Krakora panel draws it (`runPowerLevelEasterEgg` in
   `app/src/main.ts`, with the 200M timeline from `buildPowerLevelTimeline`). Its animator's end starts the explosion.
 - Build-up on every other surface (lists, readers, Markets, HUD styles without a readout): the takeover draws it in the
   Sodium band, a scanner reticle at the left and the reading at the right (`renderBuildupFrame`).
@@ -77,7 +77,7 @@ end                  the page underneath comes back exactly
 At any point of the build-up or the explosion (including while the cloud dissipates under the hiss):
 
 - Say **exit**, **stop**, **back** or **cancel**, without the wake word. Up to two other words may come with it ("stop
-  it", "go back", "Hey Jarvis, stop"); a longer sentence never cancels (`isPowerExplosionCancel`).
+  it", "go back", "Okay Krakora, stop"); a longer sentence never cancels (`isPowerExplosionCancel`).
 - Or double-click the ring.
 
 Animation and sound stop at once and the page underneath comes back. All other ring input during the sequence is
@@ -129,7 +129,7 @@ Eugene (2026-12-16, beta 1.0.399 on the G2): "explosion is smooth now. But the a
 200m number refreshes onto the screen". The build-up sound ran on the nominal 145 ms frame clock, the G2 showed the
 frames later (one image write takes 145-900 ms), and the boom started at the explosion phase, before the cover page and
 its first tile were on the glasses: the tone ended, then silence, then the boom. On the HUD, the explosion phase also
-closed the Jarvis panel with `clearWakeCaption`, which stopped the build-up sound outright. The sound itself is
+closed the Krakora panel with `clearWakeCaption`, which stopped the build-up sound outright. The sound itself is
 unchanged (samples and cue schedule identical to 1.0.399); only the playback changed. Since then
 (`createPowerExplosionAudio` in `app/src/power-level-explosion-sound.ts`):
 

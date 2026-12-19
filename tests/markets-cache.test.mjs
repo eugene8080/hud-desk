@@ -22,8 +22,8 @@ const transpile = name => ts.transpileModule(readFileSync(new URL(`../app/src/${
   compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
 }).outputText;
 
-const { exports: i18n } = loadI18n();
-const imports = { './i18n': i18n, './markets-cache-policy.mjs': cachePolicy };
+const { exports: i18n, assistant } = loadI18n();
+const imports = { './i18n': i18n, './assistant-name': assistant, './markets-cache-policy.mjs': cachePolicy };
 const load = (name, extra = {}) => {
   const exports = {};
   vm.runInNewContext(transpile(name), {

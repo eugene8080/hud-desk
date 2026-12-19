@@ -22,7 +22,7 @@ function Write-Speech([string]$Name, [scriptblock]$Read) {
 }
 
 if ($Commands) {
-    $phrases = @('Hey Jarvis', 'Open Coding', 'Open Email', 'Open Messaging', 'Open Reader', 'Open AI Chat',
+    $phrases = @('Okay Krakora', 'Open Coding', 'Open Email', 'Open Messaging', 'Open Reader', 'Open AI Chat',
         'Open Markets', 'Back to HUD', 'Next page', 'Previous page', 'New chat', 'Refresh', 'Select two')
     for ($voice = 0; $voice -lt $voices.Count; $voice++) {
         $speaker.Voice = $voices[$voice]
@@ -42,10 +42,10 @@ for ($v = 0; $v -lt $voices.Count; $v++) {
     foreach ($rate in -3, -2, -1, 0, 2, 4) {
         $speaker.Rate = $rate
         Write-Speech "positive-$v-$rate-alone.wav" {
-            [void]$speaker.Speak('<silence msec="800"/>Hey Jarvis.<silence msec="1000"/>', 8)
+            [void]$speaker.Speak('<silence msec="800"/>Okay Krakora.<silence msec="1000"/>', 8)
         }
         Write-Speech "positive-$v-$rate-command.wav" {
-            [void]$speaker.Speak('<silence msec="500"/>Hey Jarvis.<silence msec="500"/>Open reader.<silence msec="500"/>', 8)
+            [void]$speaker.Speak('<silence msec="500"/>Okay Krakora.<silence msec="500"/>Open reader.<silence msec="500"/>', 8)
         }
     }
 }

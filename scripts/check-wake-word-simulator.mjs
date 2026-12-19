@@ -179,11 +179,11 @@ try {
     const before = original.filter(symbol => symbol !== 'RLCD US Equity');
     await saveWatchlist(before);
     try {
-      for (const [utterance, view] of [['Hey Jarvis, bring me the stock chart for R L C D', 'chart'], ['Open the stock page for RLCD US Equity', 'page']]) {
+      for (const [utterance, view] of [['Okay Krakora, bring me the stock chart for R L C D', 'chart'], ['Open the stock page for RLCD US Equity', 'page']]) {
         const since = await mark();
         await trigger(utterance);
         await until(async () => (await logs(since)).some(entry => entry.message === 'Jarvis fixture stock lookup ' + view), `stock ${view} lookup`);
-        await until(async () => (await logs(since)).some(entry => /^Hey Jarvis stock-lookup /.test(entry.message)), `stock ${view} completion`);
+        await until(async () => (await logs(since)).some(entry => /^Okay Krakora stock-lookup /.test(entry.message)), `stock ${view} completion`);
         assert.deepEqual((await settings()).watchlist, before);
         await shot(`jarvis-stock-${view}`);
         await until(listening, 'listening after stock lookup');
@@ -195,7 +195,7 @@ try {
     await wait(350);
     const coding = await mark();
     await trigger('Coding.');
-    await until(async () => (await logs(coding)).some(entry => /^Hey Jarvis coding /.test(entry.message)), 'Coding list');
+    await until(async () => (await logs(coding)).some(entry => /^Okay Krakora coding /.test(entry.message)), 'Coding list');
     await until(listening, 'listening on Coding');
     const correction = await mark();
     await trigger('Number end.');
@@ -203,7 +203,7 @@ try {
       .some(entry => /Did you mean.*1\. 10/.test(JSON.stringify(entry.data))), 'ten confirmation for number end');
     await shot('jarvis-number-ten');
     await trigger('Ten.', false, undefined, true);
-    await until(async () => (await logs(correction)).some(entry => /^Hey Jarvis select-10 /.test(entry.message)), 'spoken ten confirmation');
+    await until(async () => (await logs(correction)).some(entry => /^Okay Krakora select-10 /.test(entry.message)), 'spoken ten confirmation');
     await menuFont('native');
     console.log('Jarvis confirmed by ring and voice, opened two stock views without writing the watchlist, and asked before choosing 10 for “number end”.');
   } else if (foreground) {
@@ -274,7 +274,7 @@ try {
     assert.equal((await logs(wakeStart)).filter(entry => entry.message.startsWith('Jarvis fixture wake ')).length, 1);
     const stop = await mark();
     await trigger('Thanks.', false, undefined, true);
-    await until(async () => (await logs(stop)).some(entry => entry.message.includes('Hey Jarvis stop')), 'spoken end of follow-up');
+    await until(async () => (await logs(stop)).some(entry => entry.message.includes('Okay Krakora stop')), 'spoken end of follow-up');
     await until(() => evaluate("document.getElementById('wake-status')?.textContent === 'Listening'"), 'ordinary wake listening');
     console.log('Ten hands-free page turns used ten transcription requests and one initial wake.');
   } else if (corners) {

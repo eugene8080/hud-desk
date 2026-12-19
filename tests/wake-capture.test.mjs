@@ -134,13 +134,13 @@ test('room noise opens no follow-up command, and a spoken reply is found and end
 async function bridgeSession(t, { floor, words, traceLevels = false }) {
   const folder = await mkdtemp(join(tmpdir(), 'hud-wake-capture-'));
   t.after(() => rm(folder, { recursive: true, force: true }));
-  await Promise.all(['melspectrogram.onnx', 'embedding_model.onnx', 'hey_jarvis_v0.1.onnx']
+  await Promise.all(['melspectrogram.onnx', 'embedding_model.onnx', 'okay_krakora.onnx']
     .map(name => writeFile(join(folder, name), Buffer.alloc(0))));
   const listening = clip([noise(2000, 0, seeded(11))], floor, seeded(12));
   const hitAfter = listening.length / 25600;
   const log = [];
   const detector = createWakeWord({
-    folder, traceLevels, log: line => log.push(line),
+    folder, classifier: join(folder, 'okay_krakora.onnx'), traceLevels, log: line => log.push(line),
     launch: () => spawn(process.execPath, ['-e', `let n = 0; console.log('ready');
       process.stdin.on('data', bytes => console.log(!bytes.readUInt32LE(0) ? 'ready' : ++n >= ${hitAfter} ? 'hit' : 'quiet'));`],
     { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true }),
@@ -218,21 +218,25 @@ test('a repeated wake word is an acknowledgement that opens a fresh command wind
   const { matchWakeCommand, wakeCommandLabel, wakeTimingLine, isWakeWordOnly, createWakeWord: controller } = appLoader({
     globals: { crypto: globalThis.crypto, Uint8Array, performance: { now: () => 0 },
       setTimeout: () => 0, clearTimeout() {} } })('wake-word');
-  for (const text of ['Hey Jarvis.', 'hey jarvis', 'Jarvis?', 'Hey, Jarvis!', 'OK Jarvis.', 'Okay, Jarvis.', 'Hi Jarvis',
-    'A Jarvis.', "Jarvis's", 'Hey Jarvis, hey Jarvis.', 'Jarvis, Jarvis', 'Hey Jervis.', 'Hey Jarvis please']) {
+  // The default phrase "Okay Krakora", its Whisper mishearings (assistant-name.ts KRAKORA_MISHEARINGS) and, for
+  // migration, the old wake word.
+  for (const text of ['Okay Krakora.', 'okay krakora', 'Krakora?', 'OK, Krakora!', 'Hey Krakora.', 'Okay, cracora.',
+    'Okay Krakow a.', 'Okay Cora.', "Krakora's", 'Okay Krakora, okay Krakora.', 'Krakora, Krakora', 'OK Krakora please',
+    'Hey Jarvis.', 'Jarvis?']) {
     assert.equal(matchWakeCommand(text), 'ack', text);
     assert.equal(isWakeWordOnly(text), true, text);
   }
-  for (const [text, expected] of [['Hey Jarvis, coding.', 'coding'], ['Jarvis, next.', 'next'], ['OK Jarvis go home', 'hud'],
-    ['hey jarvis hey jarvis previous module', 'previousModule'], ['Hey Jarvis, number four', { select: 4 }]]) {
+  for (const [text, expected] of [['Okay Krakora, coding.', 'coding'], ['Krakora, next.', 'next'], ['OK Krakora go home', 'hud'],
+    ['okay krakora okay krakora previous module', 'previousModule'], ['Okay Krakora, number four', { select: 4 }],
+    ['Okay cracora, next.', 'next'], ['Hey Jarvis, coding.', 'coding']]) {
     assert.deepEqual(JSON.parse(JSON.stringify(matchWakeCommand(text))), expected, text);
   }
-  for (const text of ['', 'hey', 'Jarvis is great', 'hey there', 'Travis', 'jar']) {
+  for (const text of ['', 'hey', 'okay', 'Krakora is great', 'hey there', 'Travis', 'jar', 'cracker']) {
     assert.notEqual(matchWakeCommand(text), 'ack', text);
     assert.equal(isWakeWordOnly(text), false, text);
   }
   assert.equal(wakeCommandLabel('ack'), 'ack');
-  assert.match(wakeTimingLine('ack', { capture: 900 }, {}, 'Hey Jarvis.', false), /^Hey Jarvis ack total=900ms capture=900ms words=2$/);
+  assert.match(wakeTimingLine('ack', { capture: 900 }, {}, 'Okay Krakora.', false), /^Wake ack total=900ms capture=900ms words=2$/);
 
   const phases = [], actions = [];
   const wake = controller({
@@ -243,7 +247,7 @@ test('a repeated wake word is an acknowledgement that opens a fresh command wind
         : action === 'follow' ? { detected: false, capture: true }
           : action === 'capture' ? { detected: false, speechBytes: 2560, endBytes: 5120 } : { detected: false };
     },
-    transcribe: async () => 'Hey Jarvis.',
+    transcribe: async () => 'Okay Krakora.',
     command: async command => command === 'ack',
     followUpMs: () => 0,
     phaseChanged: phase => { phases.push(phase); },
@@ -354,11 +358,11 @@ test('a paced command is capped 2.5 s after its onset, not after the wake', () =
 test('the bridge rejects a malformed wait, and logs the wait of a paced capture', async t => {
   const folder = await mkdtemp(join(tmpdir(), 'hud-wake-wait-'));
   t.after(() => rm(folder, { recursive: true, force: true }));
-  await Promise.all(['melspectrogram.onnx', 'embedding_model.onnx', 'hey_jarvis_v0.1.onnx']
+  await Promise.all(['melspectrogram.onnx', 'embedding_model.onnx', 'okay_krakora.onnx']
     .map(name => writeFile(join(folder, name), Buffer.alloc(0))));
   const log = [];
   const detector = createWakeWord({
-    folder, log: line => log.push(line),
+    folder, classifier: join(folder, 'okay_krakora.onnx'), log: line => log.push(line),
     launch: () => spawn(process.execPath, ['-e', `console.log('ready');
       process.stdin.on('data', bytes => console.log(bytes.readUInt32LE(0) ? 'hit' : 'ready'));`],
     { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true }),

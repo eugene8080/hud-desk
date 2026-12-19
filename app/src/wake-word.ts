@@ -1,5 +1,6 @@
 import type { AskAiCommand } from './jarvis-ask-ai';
 import type { JarvisAnswer } from './jarvis-answers';
+import { wakeWordsSource, wakeWordsSourceWith } from './assistant-name';
 
 export type WakeAction = 'start' | 'score' | 'capture' | 'follow' | 'stop';
 export type WakePhase = 'idle' | 'starting' | 'listening' | 'command' | 'followup' | 'transcribing' | 'unavailable';
@@ -486,7 +487,7 @@ export function createWakeWord(deps: WakeDeps) {
   };
 }
 
-// The whole-phrase grammar. The first alias of each command is the one the phone's Hey Jarvis card and the
+// The whole-phrase grammar. The first alias of each command is the one the phone's wake-word card and the
 // glasses' voice commands page (voice-commands.ts, '?' page 2) show, so those lists come from this table.
 // Jarvis is navigation only (Eugene, 2026-12-16, docs/jarvis-navigation.md "Command set"): modules, moving, numbered
 // rows, reader position, refresh, menus and stop. Stock lookups, price questions, archive / star mail, new chat and
@@ -516,7 +517,7 @@ export const WAKE_SECRET_COMMANDS = {
 const COMMANDS = WAKE_COMMANDS;
 export type WakeCommandName = keyof typeof WAKE_COMMANDS;
 export type WakeSecretCommandName = keyof typeof WAKE_SECRET_COMMANDS;
-// 'ack': the transcript was only the wake word again ("Hey Jarvis" said while Jarvis already listens). The app answers
+// 'ack': the transcript was only the wake word again ("Okay Krakora" said while Jarvis already listens). The app answers
 // with an acknowledgement (wakeAcks) and opens a fresh command window; never Understanding (Eugene, 2026-12-16).
 // { answer }: a personal answer (jarvis-answers.ts, 2026-12-18): usage, catch me up, email from / latest from a name.
 // matchWakeCommand never returns it; main.ts runWakeCommand matches it after the navigation grammar missed.
@@ -714,7 +715,7 @@ function smallNumber(text: string): number | undefined {
 export function wakeNumberCorrection(text: string, visibleTargets: number): number | undefined {
   if (!visibleTargets || matchWakeCommand(text) !== undefined) return;
   const phrase = text.normalize('NFKC').toLowerCase().replace(/’/g, "'").trim()
-    .replace(/[.!?,]+$/, '').replace(/^(?:(?:(?:hey|hi|hay|ok|okay|oh|yo|a)[, ]+)?(?:jarvis|jervis|jarvas|jarves|javis|jarvus)[,.!? ]+|please )+/, '')
+    .replace(/[.!?,]+$/, '').replace(new RegExp(`^(?:${wakeWordsSourceWith('[,.!? ]+')}[,.!? ]+|please )+`), '')
     .replace(/ please$/, '').replace(/^(?:number|select)\s+/, '');
   const value = NUMBER_ALIASES.get(phrase);
   if (value !== undefined && value <= visibleTargets) return value;
@@ -767,7 +768,7 @@ export function wakeTimingLine(command: WakeCommand | undefined, stages: WakeTim
     ...order.filter(stage => stages[stage] !== undefined).map(stage => `${stage}=${Math.round(stages[stage]!)}ms`),
     ...Object.entries(work).map(([stage, ms]) => `${stage}=${Math.round(ms)}ms`)];
   const text = heard.replace(/[\p{Cc}\p{Cf}]/gu, ' ').replace(/\s+/g, ' ').trim().slice(0, 120);
-  return `Hey Jarvis ${label} ${parts.join(' ')} ${withText ? `heard=[${text}]` : `words=${text ? text.split(' ').length : 0}`}`;
+  return `Wake ${label} ${parts.join(' ')} ${withText ? `heard=[${text}]` : `words=${text ? text.split(' ').length : 0}`}`;
 }
 
 export function wakeCommandLabel(command: WakeCommand): string {
@@ -796,20 +797,26 @@ function oneEdit(a: string, b: string) {
     || (a[i] === b[i + 1] && a[i + 1] === b[i] && a.slice(i + 2) === b.slice(i + 2));
 }
 
-// The wake word as Whisper writes it after punctuation is removed: "Hey Jarvis", "Hey, Jarvis.", "Jarvis?",
-// "OK Jarvis", "Hi Jarvis", "A Jarvis", "Jarvis's" (-> "jarvis s"), and its near spellings.
-const WAKE_WORD = /^(?:(?:hey|hi|hay|ok|okay|oh|yo|a) )?(?:jarvis|jervis|jarvas|jarves|javis|jarvus)(?: s)?(?: |$)/;
+// The wake words as Whisper writes them after punctuation is removed: "Okay Krakora", "OK, Krakora.", "Krakora?",
+// "Hey Krakora", "Krakora's" (-> "krakora s"), its mishearings ("cracora", "krakow a", "okay cora") and the configured
+// phrase and name (assistant-name.ts wakeWordsSource). Rebuilt when the setting changes.
+let wakeWordCache: { source: string; regex: RegExp } | undefined;
+function wakeWordRegex(): RegExp {
+  const source = wakeWordsSource();
+  if (wakeWordCache?.source !== source) wakeWordCache = { source, regex: new RegExp(`^${source}(?: |$)`) };
+  return wakeWordCache.regex;
+}
 
 function plainPhrase(text: string) {
   return text.normalize('NFKC').toLowerCase().replace(/(?<=\d),(?=\d)/g, '')
     .replace(/[^a-z0-9% ]/g, ' ').replace(/\s+/g, ' ').trim();
 }
 
-// Leading wake words and "please" removed, as often as they repeat ("hey jarvis hey jarvis coding").
+// Leading wake words and "please" removed, as often as they repeat ("okay krakora okay krakora coding").
 function withoutWakeWord(phrase: string) {
   for (let before = ''; before !== phrase;) {
     before = phrase;
-    phrase = phrase.replace(WAKE_WORD, '').replace(/^please(?: |$)/, '').trim();
+    phrase = phrase.replace(wakeWordRegex(), '').replace(/^please(?: |$)/, '').trim();
   }
   return phrase;
 }
@@ -824,7 +831,7 @@ export function wakePhrase(text: string) {
 // True when a transcript is the wake word and nothing else (one or more times, any punctuation).
 export function isWakeWordOnly(text: string) {
   const phrase = plainPhrase(text);
-  return WAKE_WORD.test(phrase) && !withoutWakeWord(phrase).replace(/^please$/, '');
+  return wakeWordRegex().test(phrase) && !withoutWakeWord(phrase).replace(/^please$/, '');
 }
 
 // The acknowledgement for a repeated wake word: a random one of the language's list (wakeAcks, entries separated by

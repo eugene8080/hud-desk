@@ -2588,11 +2588,13 @@
         </div>
       </section>
       <section class="card" id="wake-word-card" aria-labelledby="wake-word-title">
-        <h4 class="card-t"><button type="button" class="card-toggle" id="set-wake-word-toggle" aria-expanded="false" aria-controls="set-wake-word-fold"><span class="card-tt" id="wake-word-title" lang="en">Hey Jarvis</span><span class="chev" aria-hidden="true"></span></button></h4>
+        <h4 class="card-t"><button type="button" class="card-toggle" id="set-wake-word-toggle" aria-expanded="false" aria-controls="set-wake-word-fold"><span class="card-tt" id="wake-word-title" data-i18n="wakeCardTitle">Voice: Okay Krakora</span><span class="chev" aria-hidden="true"></span></button></h4>
         <div id="set-wake-word-fold" hidden>
-          <label class="check"><input type="checkbox" role="switch" id="wake-word-enabled" aria-describedby="wake-word-hint wake-status"><span data-i18n="wakeEnabled">Hey Jarvis wake word (prototype)</span></label>
+          <label class="check"><input type="checkbox" role="switch" id="wake-word-enabled" aria-describedby="wake-word-hint wake-status"><span data-i18n="wakeEnabled">Okay Krakora wake word (prototype)</span></label>
           <p class="note" id="wake-word-hint" data-i18n="wakeHint">Streams the glasses microphone to your PC bridge while listening. Commands are in English.</p>
           <p class="note" id="wake-status" role="status" hidden></p>
+          <label class="row row-field" id="wake-name-row"><span class="row-l" data-i18n="wakeNameLabel">Assistant name</span><input id="wake-name" type="text" maxlength="12" autocomplete="off" spellcheck="false" placeholder="Krakora" aria-describedby="wake-name-hint"></label>
+          <p class="note" id="wake-name-hint" data-i18n="wakeNameHint">Shown on the glasses, in Settings and in help. Up to 12 characters; where a long name does not fit, it ends with …</p>
           <label class="row hud-pick"><span class="row-l" data-i18n="wakeUnderstanding">Understanding</span>
             <select id="wake-understanding" aria-describedby="wake-understanding-hint">
               <option id="wake-understanding-local" value="local" data-i18n="wakeIntentLocal">Local model (PC)</option>
@@ -2611,15 +2613,23 @@
           <label class="row hud-pick" id="wake-follow-up-row"><span class="row-l" data-i18n="wakeFollowUp">Follow-up window</span><select id="wake-follow-up"
             data-i18n-aria="wakeFollowUp" aria-label="Follow-up window"><option value="off" data-i18n="hudStartOff">Off</option><option value="5">5 s</option><option value="8" selected>8 s</option><option value="15">15 s</option></select></label>
           <p class="note" id="wake-command-list" lang="en"></p>
-          <label class="check"><input type="checkbox" role="switch" id="wake-idle-anim" checked aria-describedby="wake-idle-anim-hint"><span data-i18n="wakeIdleAnim">Animate idle Jarvis mark</span></label>
-          <p class="note" id="wake-idle-anim-hint" data-i18n="wakeIdleAnimHint">Spins the Jarvis mark on the HUD while in standby. Turn off to save glasses battery.</p>
+          <label class="check"><input type="checkbox" role="switch" id="wake-idle-anim" checked aria-describedby="wake-idle-anim-hint"><span data-i18n="wakeIdleAnim">Animate idle Krakora mark</span></label>
+          <p class="note" id="wake-idle-anim-hint" data-i18n="wakeIdleAnimHint">Spins the Krakora mark on the HUD while in standby. Turn off to save glasses battery.</p>
           <label class="check" id="power-level-sound-row"><input type="checkbox" role="switch" id="power-level-sound" checked><span data-i18n="powerLevelSound">Power level sound</span></label>
           <button class="sec" id="power-level-test" type="button" data-i18n="powerLevelTest">Test sound</button>
           <label class="check"><input type="checkbox" role="switch" id="battery-log-enabled" aria-describedby="battery-log-hint"><span data-i18n="batteryLogTitle">Battery log</span></label>
           <p class="note" id="battery-log-hint" data-i18n="batteryLogHint">Keeps 14 days of readings on this phone. Compare glasses drain in Diagnostics.</p>
+          <details class="settings-advanced" id="wake-model-advanced">
+            <summary data-i18n="wakeModelTitle">Advanced: custom wake-word model</summary>
+            <p class="note" data-i18n="wakeModelHint">For power users: an openWakeWord model file on the PC that runs the bridge. Leave the file empty to use the built-in Okay Krakora model.</p>
+            <label class="row row-field"><span class="row-l" data-i18n="wakeModelPath">Model file on the PC (.onnx)</span><input id="wake-model-path" type="text" maxlength="400" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="C:\models\my_wake_word.onnx"></label>
+            <label class="row row-field"><span class="row-l" data-i18n="wakeModelPhrase">Spoken phrase</span><input id="wake-model-phrase" type="text" maxlength="32" autocomplete="off" spellcheck="false" placeholder="Okay Krakora"></label>
+            <label class="row row-field"><span class="row-l" data-i18n="wakeModelThreshold">Threshold (0.30 to 0.99)</span><input id="wake-model-threshold" type="text" inputmode="decimal" maxlength="4" autocomplete="off" placeholder="0.50"></label>
+            <p class="note wake-alert" id="wake-model-invalid" data-i18n="wakeModelInvalid" role="status" hidden>Type the full path of an .onnx file on the PC.</p>
+          </details>
           <details>
             <summary data-i18n="wakeBatteryTitle">Wake-word battery test</summary>
-            <p class="note" data-i18n="wakeBatteryHint">Run once with Hey Jarvis on and once with it off. Keep the glasses on and HUD Desk in the foreground. Samples are taken every five minutes.</p>
+            <p class="note" data-i18n="wakeBatteryHint">Run once with Okay Krakora on and once with it off. Keep the glasses on and HUD Desk in the foreground. Samples are taken every five minutes.</p>
             <button type="button" class="sec" id="wake-battery-toggle" data-i18n="wakeBatteryStart">Start battery test</button>
             <p class="note" id="wake-battery-summary" role="status"></p>
             <pre id="wake-battery-log" hidden></pre>

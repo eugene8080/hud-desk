@@ -15,7 +15,7 @@ export const KNOWN_FAILURES = [
 ];
 
 export function registerGuards(ctx) {
-  const { test, assert, harness, moduleHarness, container, wakePaging, settle, fineExports, textExports, mirrorExports, i18nExports, fixtures } = ctx;
+  const { test, assert, harness, moduleHarness, container, wakePaging, settle, fineExports, textExports, mirrorExports, i18nExports, assistantExports, fixtures } = ctx;
   const FONTS = [NATIVE, ...fineExports.FINE_FONTS];
   const nativeWidth = text => textExports.glassTextWidth(text, () => 21);
 
@@ -29,6 +29,9 @@ export function registerGuards(ctx) {
     ...extra,
     storage: { 'wake-word-enabled': 'on', 'reader-text': font, 'list-text': font, lang: activeLang, ...extra.storage },
   });
+  // The longest name Settings accepts, in wide letters, and the only form it may be cut to: its start, '…', the rest.
+  const LONG_NAME = 'Maximilianus';
+  const LONG_NAME_CUT = /^\s*Max\S*… standby\s*$/;
   const LONG_REPLY = Array.from({ length: 80 }, (_, i) => `Line ${i + 1}: Coding output paragraph text.`).join('\n');
 
   // A Coding fixture: four sessions, the reply above, the model name Eugene's footer shows.
@@ -94,6 +97,12 @@ export function registerGuards(ctx) {
   scene({ id: 'coding-reader-working', langs: true, area: 'Coding session page while the agent works', kinds: ['text'],
     make: font => codingHarness(font, { activity: { state: 'working', elapsedSeconds: 125 } }),
     open: async h => { await h.pick(2); await settle(h); }, back: 'coding-sessions' });
+  // A 12-character custom assistant name (the cap, assistant-name.ts; Eugene, 2026-12-18: "maximum # of characters for
+  // mono space or width for proportional text, otherwise ... '...'"): where the standby slot cannot hold it, the NAME
+  // ends with '…' and 'standby' stays whole. The only ellipsis allowed on this page is that one.
+  scene({ id: 'coding-reader-long-name', area: 'Coding session page with a 12-character assistant name in the standby slot',
+    kinds: ['text'], make: font => codingHarness(font, { extra: { storage: { 'wake-name': LONG_NAME } } }),
+    open: async h => { await h.pick(2); }, back: 'coding-sessions', allowEllipsis: [LONG_NAME_CUT] });
   scene({ id: 'coding-reader-long-model', area: 'Coding session page with a long model name (the model drops, the state word stays)',
     kinds: ['text'], make: font => codingHarness(font, { model: 'claude-opus-4-6-extended-thinking' }),
     open: async h => { await h.pick(2); }, back: 'coding-sessions' });
@@ -262,6 +271,37 @@ export function registerGuards(ctx) {
           .map(d => `"${d.text}" needs ${d.needed} cells, has ${d.maxCells}`))];
       } finally { watch?.stop(); }
     });
+  });
+
+  // The long-name scene, in the fonts where room is tightest: the largest pixel font, Blex (proportional, measured in
+  // pixels) and native. The standby label must be drawn, whole in its slot, with the name cut by '…' and the word
+  // 'standby' kept; nothing else on the page may be cut.
+  test('ui-guard long assistant name: the name ends with … in the largest pixel font, Blex and native; the label keeps its word', async () => {
+    const entry = scenes.find(item => item.id === 'coding-reader-long-name');
+    const largest = [...fineExports.FINE_FONTS].sort((a, b) => fineExports.fontHeight(b) - fineExports.fontHeight(a))[0];
+    try {
+      for (const font of [largest, 'blex14', NATIVE]) {
+        const watch = font === NATIVE ? undefined : watchPixelText();
+        try {
+          const h = await opened(entry, font);
+          if (font === NATIVE) {
+            const slot = nativeContainers(h).map(c => (c.content ?? '').trim()).find(text => /standby$/.test(text));
+            assert.ok(slot, `${font}: the standby label is shown`);
+            assert.match(slot, /^Maxi\S*… standby$/, `${font}: the name is cut, the word stays ("${slot}")`);
+            assert.ok(nativeWidth(slot) <= 160, `${font}: "${slot}" fits the 160 px slot`);
+          } else {
+            const label = watch.runs.find(run => /standby$/.test(run));
+            assert.ok(label, `${font}: the standby label is drawn`);
+            assert.match(label, /^Max\S*… standby$/, `${font}: the name is cut, the word stays ("${label}")`);
+            const cut = watch.drawn.filter(d => d.needed > d.maxCells);
+            assert.deepEqual(cut.map(d => d.text), [], `${font}: nothing drawn past its room`);
+          }
+        } finally { watch?.stop(); }
+      }
+    } finally {
+      // The app under test set the shared name; later tests start from the default.
+      assistantExports.setAssistantIdentity({ name: 'Krakora', phrase: 'Okay Krakora' });
+    }
   });
 
   test('ui-guard 2 reachability: scrolling a list reaches its last row and draws it whole', async () => {

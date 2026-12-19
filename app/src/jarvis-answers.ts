@@ -1,4 +1,4 @@
-// Hey Jarvis personal answers (Eugene, 2026-12-18: "Yes add" four answers, with NO AI and NO tokens): usage, catch me
+// wake-word personal answers (Eugene, 2026-12-18: "Yes add" four answers, with NO AI and NO tokens): usage, catch me
 // up, email from <name>, latest from <name>. Fixed phrases, data lookups and fixed-wording answers only; nothing here
 // generates text or calls a model (docs/voice-commands.md, "Personal answers").
 //
@@ -13,6 +13,7 @@ import type { ChatItem, ChatMessage, MailThread, Usage, UsageLimit } from './api
 import { CLOSE_MARGIN, MAX_CHOICES, nameScore, nameWords, parseSpelled, WORD_MIN } from './chat-search';
 import { t } from './i18n';
 import { wrapStart, keepStart, type Measure } from './jarvis-display';
+import { assistantLabel } from './assistant-name';
 import { usageProviders, usageSections } from './usage-reset';
 import { repairAnswerWords } from './voice-funnel';
 import { wakePhrase } from './wake-word';
@@ -331,5 +332,5 @@ export function latestAnswer(chat: ChatItem, messages: readonly ChatMessage[], t
 
 // The page heading: 'JARVIS · <title>' fitted to the head's width.
 export function answerHead(title: string, maxPx: number, measure: Measure): string {
-  return keepStart(`JARVIS · ${oneLine(title)}`, maxPx, measure);
+  return keepStart(`${assistantLabel()} · ${oneLine(title)}`, maxPx, measure);
 }

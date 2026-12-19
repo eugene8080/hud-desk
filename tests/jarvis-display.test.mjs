@@ -1,4 +1,4 @@
-// Hey Jarvis display, phase 3 of docs/jarvis-navigation.md (2026-12-16).
+// wake-word display, phase 3 of docs/jarvis-navigation.md (2026-12-16).
 // - The shared formatter: a 40-word sentence shows its newest words; every growing word changes the visible text.
 // - Every Jarvis string in all nine languages fits the popup (native glasses font and every pixel font) and each HUD
 //   style's panel, unclipped.
@@ -35,7 +35,7 @@ const words40 = Array.from({ length: 40 }, (_, i) => `word${i + 1}`).join(' ');
 
 // Every string Jarvis can show, per language: states, results and the command labels (English phrases).
 function jarvisStrings(lang) {
-  const d = dictionaryFor(lang);
+  const d = named(dictionaryFor(lang));
   return {
     states: [d.wakeSpeak, d.wakeIntentThinking, d.wakeFollowNext],
     results: [d.wakeNotNavigation, d.wakeFailed, d.wakeLastPage.replace('{0}', '9999'), ...WAKE_COMMAND_PHRASES,
@@ -51,7 +51,7 @@ test('a 40-word sentence shows its newest words in the popup and every new word 
   for (const [name, measure, maxPx] of fonts) {
     const lines = jd.jarvisPopupLines({ phase: 'heard', words: words40 }, maxPx, measure);
     assert.equal(lines.length, 3, name);
-    assert.equal(lines[0], 'JARVIS', name);
+    assert.equal(lines[0], 'KRAKORA', name);
     assert.match(lines[1], /^…/, `${name}: older words give way to a left ellipsis`);
     assert.match(lines[2], /word40$/, `${name}: the newest word is last`);
     assert.ok(lines.every(line => measure(line) <= maxPx), `${name}: every line fits`);
@@ -83,7 +83,7 @@ test('every Jarvis string in all nine languages fits the popup unclipped (native
     for (const [name, measure, maxPx] of fonts) {
       for (const state of states) {
         const lines = jd.jarvisPopupLines({ phase: 'understanding', state, words: 'open email' }, maxPx, measure);
-        const rest = lines.slice(0, -1).join(' ').replace(/^JARVIS(?: · )?/, '');
+        const rest = lines.slice(0, -1).join(' ').replace(/^KRAKORA(?: · )?/, '');
         assert.equal(rest.replace(/\s/g, ''), state.replace(/\s/g, ''), `${lang} ${name}: "${state}" unclipped`);
         assert.equal(lines.at(-1), 'open email', `${lang} ${name}: the words keep a line`);
       }
@@ -99,7 +99,7 @@ test('every Jarvis string in all nine languages fits the popup unclipped (native
 
 test('the follow-up countdown fits the native standby slots in all nine languages', () => {
   for (const lang of LANGS) {
-    const d = dictionaryFor(lang);
+    const d = named(dictionaryFor(lang));
     const text = jd.followupSlotText({ phase: 'followup', state: d.wakeFollowNext, right: '15s' });
     // The list slot's narrowest room is 120 px (wakeListHomeRoom); the native reader slot is 144 px wide.
     assert.ok(nativeMeasure(text) <= 256, `${lang}: "${text}" ${nativeMeasure(text)} px`);
@@ -125,7 +125,9 @@ for (const { id, family } of Object.values(home.hud.VFONTS)) {
   assert.ok(GlobalFonts.registerFromPath(fileURLToPath(font), family), `Failed to register HUD font ${id}`);
 }
 
-const en = dictionaryFor('en');
+// The dictionaries write {name} and {phrase}; the app fills them (i18n.t). Here: the defaults, as a fresh install shows.
+const named = d => Object.fromEntries(Object.entries(d).map(([key, value]) => [key, value.replaceAll('{name}', 'Krakora').replaceAll('{phrase}', 'Okay Krakora')]));
+const en = named(dictionaryFor('en'));
 // The HUD states of the brief, as the app builds them (main.ts hudStateFor over jarvis-display hudJarvisStateOf).
 const hudState = view => {
   const state = jd.hudJarvisStateOf(view);
@@ -224,7 +226,7 @@ for (const id of registeredHudStyleIds(load)) {
 
   test(`HUD Jarvis panel ${id}: every Jarvis string in all nine languages fits unclipped`, () => {
     for (const lang of LANGS) {
-      const d = dictionaryFor(lang);
+      const d = named(dictionaryFor(lang));
       const { results } = jarvisStrings(lang);
       const states = [
         hudState({ phase: 'understanding', state: d.wakeIntentThinking, words: 'open email' }),

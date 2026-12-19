@@ -139,7 +139,7 @@ try {
   for (const phrase of captions ? ['refresh', 'open coding', 'open ai chat'] : numbersOnly ? ['select two'] : phrases) {
     for (const voice of [0, 1]) {
       for (const rate of captions ? [-2, 0, 2] : [-2, -1, 0, 1, 2]) {
-        const wake = await clip(voice, rate, 'hey jarvis');
+        const wake = await clip(voice, rate, 'okay krakora');
         const command = await clip(voice, rate, phrase);
         // Each detector times out when its lease is idle. Alternate in the same order per clip.
         results.before.push(await measure(baseline, wake, command, phrase, false));

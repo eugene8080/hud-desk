@@ -1,6 +1,6 @@
-# Voice commands: Hey Jarvis, Hey Even, and the keyboard-to-voice review
+# Voice commands: Okay Krakora, Hey Even, and the keyboard-to-voice review
 
-> **Hey Jarvis does navigation and personal answers, with no AI** (navigation only since 2026-12-16, phase 2 of
+> **Okay Krakora does navigation and personal answers, with no AI** (navigation only since 2026-12-16, phase 2 of
 > [jarvis-navigation.md](jarvis-navigation.md); four personal answers added 2026-12-18, see
 > [Personal answers](#personal-answers-2026-12-18)). Stock lookup, price questions, archive / star mail, new chat
 > and "ask Claude …" were removed; the one way into AI is the exact prefix **"ask AI"**
@@ -8,35 +8,45 @@
 > navigation command, a personal answer nor "ask AI" answers **Not a navigation command** and sends nothing anywhere. Sections marked *history* describe 1.0.388
 > and earlier and are kept for their measurements.
 
-Generated: 2026-12-16 (Speech errors section: 2026-12-18; Personal answers: 2026-12-18)
+Generated: 2026-12-16 (Speech errors section: 2026-12-18; Personal answers: 2026-12-18; name setting and one voice
+section: 2026-12-18)
+
+> **The name is a setting** (2026-12-18). The wake phrase is **Okay Krakora** with the built-in model, and the
+> assistant's display name is **Krakora**; both come from one setting (`app/src/assistant-name.ts`, Settings →
+> Voice). This page writes the defaults. The phrases spoken after the wake phrase are the same whatever the name.
+> "Hey Jarvis" was the wake phrase until this change; it still works in front of a command as a migration aid, but no
+> model listens for it. See [wake-word.md](wake-word.md).
 
 The glasses' **?** page has two pages. Page 1 lists the keys (`keysAll` in `app/src/i18n/*.ts`). Page 2 lists the
 voice commands (`app/src/voice-commands.ts`). A swipe, **Right** / **PgDn** or a short **Space** turns to page 2;
-**Left** / **PgUp** / **Shift+Space** turn back. **Hey Jarvis, commands** opens page 2 directly.
+**Left** / **PgUp** / **Shift+Space** turn back. **Okay Krakora, commands** opens page 2 directly.
 
 Every long-press menu (the HUD, each module list, readers, Markets) ends with **Keys and voice commands**
 (`keysMenu`, at most 32 bytes in all nine languages; `withKeysMenu` in `app/src/main.ts`). It opens the same page;
 back returns to the screen, or to the Ctrl+, list when it was picked there. A picker list, the **?** page itself and a
 menu already at the firmware's ten items do not get it.
 
-- **Hey Jarvis** rows come from the parser's own table (`WAKE_COMMANDS` and `WAKE_NUMBER_PHRASES` in
+- **Okay Krakora** rows come from the parser's own table (`WAKE_COMMANDS` and `WAKE_NUMBER_PHRASES` in
   `app/src/wake-word.ts`). Only the left-hand labels are translated (`voiceJarvisRows`). The phrases stay English:
   the matcher reads English words.
-- **Hey Even** rows show only when the bridge advertises `capabilities.evenAgent` (a pilot key is configured;
-  `bridge/even-agent.mjs`, [even-agent.md](even-agent.md)).
+- Page 2 is ONE section headed by the wake phrase (Eugene, 2026-12-18: "why are there 2 jarvis sections"), with two
+  sub-labels: **Go to** (navigation and Ask AI) and **Answers** (usage, catch me up, email from, latest from). A
+  sub-label is a `## ` row in `renderKeysPage` (`app/src/fine-text.ts`), drawn dimmer with no rule.
+- **Hey Even** rows are never shown (Eugene, 2026-12-18). The pilot itself (`bridge/even-agent.mjs`,
+  [even-agent.md](even-agent.md)) is unchanged and off unless a key is set.
 - `tests/voice-commands.test.mjs` fails when a parser command has no row, when a row's phrase does not match its
-  command, or when a Hey Even phrase (page or help reply) is not one `evenIntent` recognises.
+  command, or when an `EVEN_PHRASES` entry is not one `evenIntent` recognises.
 
 ## Which tool for which job
 
-Keyboard commands act on the row or page in front of you. Hey Jarvis moves between screens: exact phrases run at
+Keyboard commands act on the row or page in front of you. Okay Krakora moves between screens: exact phrases run at
 once, and Understanding (when on) maps a paraphrase of a navigation command to that command. Hey Even is Even AI's
 sentence-level agent for read-only questions. Stocks: the ring and the phone (Markets search). Mail actions: the ring.
 AI questions: AI Chat, opened by voice ("ai chat") and asked there.
 
 ## Understanding
 
-**Settings → Hey Jarvis → Understanding** defaults to **Local model (PC)**. The app checks its existing whole-phrase
+**Settings → Voice: Okay Krakora → Understanding** defaults to **Local model (PC)**. The app checks its existing whole-phrase
 grammar first. On a miss it sends the transcript, module, page kind and available command choices to the selected
 provider. Choices use the same IDs as the help list and are filtered against the mounted screen. Numbered actions
 refer to visible targets. A page or percentage choice requires a spoken number in range. Private row titles are
@@ -58,15 +68,15 @@ low score, an invalid result, a timeout or any other error answer **Not a naviga
 nine languages) on one line and end the command; nothing is sent to AI Chat, a Claude or Codex session or Markets.
 The 1.0.388 setting **Send unmatched questions to AI Chat** was removed; a stored value is ignored.
 
-Since phase 3 (2026-12-16) the glasses show no score: a navigation closes the Jarvis popup (the new page replaces it)
-and **Not a navigation command** shows in the popup without one. The confirmation picker shows each offered choice's score. **Last result** in Hey Jarvis Settings shows the latest
+Since phase 3 (2026-12-16) the glasses show no score: a navigation closes the Krakora popup (the new page replaces it)
+and **Not a navigation command** shows in the popup without one. The confirmation picker shows each offered choice's score. **Last result** in the Voice card shows the latest
 unmatched utterance checked during the current app session, the provider and time, and the top two choices with
 scores or a short reason why classification was unavailable. The phone keeps that line in memory.
 
 | Provider | Where Understanding runs | Key |
 | --- | --- | --- |
 | **Local model (PC)** | On the paired PC in loopback Ollama. Uses the smallest installed completion model by default. | None |
-| **TypeSafe Jev (through your PC)** | The paired bridge sends unmatched transcripts, screen context and available command choices to TypeSafe. | Paste a TypeSafe key into the Hey Jarvis card and choose **Save on PC**. The phone shows **Saved on PC** with **Replace** and **Remove key**. |
+| **TypeSafe Jev (through your PC)** | The paired bridge sends unmatched transcripts, screen context and available command choices to TypeSafe. | Paste a TypeSafe key into the Voice card and choose **Save on PC**. The phone shows **Saved on PC** with **Replace** and **Remove key**. |
 | **TypeSafe Jev (OpenRouter, phone)** | The phone uses `typesafe/jev-router` on OpenRouter for unmatched transcripts and command choices, including when the PC bridge is absent. | **AI Chat → On this phone** |
 | **Off** | Built-in phrases and visible-number correction remain available. | None |
 
@@ -81,12 +91,12 @@ private local folder and exposes only a saved status and call count to the phone
 one Choice question with up to 255 options to `POST https://api.typesafe.ai/v1/systemone` using `jev-latest`.
 The bridge validates the returned choice and probability distribution. The Settings card counts outbound
 attempts since bridge start, including failed attempts. A seven-second timeout or invalid response leaves
-Jarvis on the built-in command path. A missing key makes no call. TypeSafe lists $0.042 per million input
+Krakora on the built-in command path. A missing key makes no call. TypeSafe lists $0.042 per million input
 tokens with free output as of 2026-12-15. [TypeSafe API](https://docs.typesafe.ai/api/system-one) ·
 [Choice](https://docs.typesafe.ai/primitives/choice) · [Pricing](https://typesafe.ai/pricing)
 
 TypeSafe Jev on the phone uses the saved AI Chat OpenRouter key directly from phone storage. The key goes only to OpenRouter.
-With no key, a timeout or an invalid response, Jarvis uses the built-in command path. Jev Router selects the serving
+With no key, a timeout or an invalid response, Krakora uses the built-in command path. Jev Router selects the serving
 model for each request and the cost varies with that model. [Jev Router model and pricing](https://openrouter.ai/typesafe/jev-router)
 
 ### Classifier measurement
@@ -206,12 +216,12 @@ the bridge timing log shows `Hey Jarvis funnel alias -> ai` for them.
 
 ## Personal answers (2026-12-18)
 
-Eugene, 2026-12-18: "Yes add" four answers to Hey Jarvis, with **no AI and no tokens**: fixed phrases, data the app
+Eugene, 2026-12-18: "Yes add" four answers to Okay Krakora, with **no AI and no tokens**: fixed phrases, data the app
 already reads, and fixed-wording answers. Code: `app/src/jarvis-answers.ts` (grammar, name matching, answer rows),
 `runJarvisAnswer` / `showJarvisAnswer` in `app/src/main.ts`. Tests: `tests/jarvis-answers.test.mjs` and the
 `Jarvis answers:` tests in `tests/ui.test.mjs`.
 
-| Answer | Phrases (English, as every Jarvis phrase) | What it shows | Data |
+| Answer | Phrases (English, as every Krakora phrase) | What it shows | Data |
 | --- | --- | --- | --- |
 | Usage | Claude usage, Codex usage, Cursor usage, Gemini usage, Antigravity usage, my usage, how much usage left, how much is left on Cursor | One row per available window, such as `Monthly 27.2% used · resets Tue 8:00 AM` or `Gemini week 67.5% left`. “Gemini usage” shows the Gemini pools. “Antigravity usage” includes the Claude + GPT pool. “My usage” lists every provider with data. Asking how much is left reports remaining quota for each provider. | `GET /api/usage` (the usage dials and the Usage page). Reset times follow the Usage page's selected mode. Without the PC bridge, the last read of this app session appears under `Saved 14:05 · PC not connected`. With no prior read, the answer says `Usage needs the PC bridge`. |
 | Catch me up | catch me up, catch up, catch me up on everything, what did I miss | `Chats · 5 unread`, the newest three unread chats (`title: newest message`, time), `Email · 12 unread`, the newest three unread threads (`sender: subject`, time). One row each. | The Messaging and Email modules of the active source (PC bridge or Chesly), as the HUD tiles read them. A module that is not set up: `Messaging is not connected` / `Email is not connected`. |
@@ -228,28 +238,28 @@ Rules:
 - **Names** use the Messaging search's matcher (`app/src/chat-search.ts`: phonetic key and edit distance per word,
   0.70 minimum, close = within 0.15 of the best). One clear match answers at once; several close ones give a numbered
   choice (at most five, `+N more: say more of the name`) picked by tap, by the number key 1-9, or by saying the
-  number while Jarvis listens. Spelled-out names work as in the search: "latest from Eiden spelled E I D E N", "email
+  number while Krakora listens. Spelled-out names work as in the search: "latest from Eiden spelled E I D E N", "email
   from E-I-D-E-N", "... veronika with a K". No match: `No chat matches <name>` / `No email from <name>`.
 - **Understanding** (the closed-list classifier) gets two more choices, `answer_usage` and `answer_catch_up`, so a
   paraphrase ("how am I doing on my limits") can reach them. Never a name answer: a classifier cannot fill a name, and
   no text-generating model is ever used. The benchmark scripts do not offer these choices, so the measurements above
   are unchanged; they were not re-run with them.
-- **Display.** A Jarvis answer page in the list font (native or pixel): row 0 `JARVIS · <answer>` where it fits beside
-  the Jarvis standby slot, otherwise row 0 `JARVIS` and the answer's title as the first row, so a name is never cut.
+- **Display.** A Krakora answer page in the list font (native or pixel): row 0 `JARVIS · <answer>` where it fits beside
+  the Krakora standby slot, otherwise row 0 `JARVIS` and the answer's title as the first row, so a name is never cut.
   Rows are wrapped to the row width in that font (tested in the narrowest pixel list font in all nine languages);
   longer answers turn pages with a swipe (`1/2` in row 0's right). A tap on a row (or its number) opens that chat,
   email or, for usage, the Usage page; back from it returns to the answer, and a double tap on the answer returns to the
-  page Jarvis was called from. The popup shows `Looking it up…` while the data is read (at most 10 s per read).
+  page Krakora was called from. The popup shows `Looking it up…` while the data is read (at most 10 s per read).
 - **Privacy.** The timing line and the bridge log name only the kind (`answer latest from`), never the name.
 - Labels and answer text are in nine languages (translations by the worker, not native-reviewed). The `?` voice page
-  has a **Jarvis answers** section; the phone's Hey Jarvis card lists the phrases.
+  has an **Answers** sub-label; the phone's Voice card lists the phrases.
 
 Not done: no live check on glasses or against a real Beeper, Gmail or Chesly account (fixtures only); the usage
 fallback does not survive an app restart; "anything from &lt;name&gt;" (mail or chat) is not a phrase, as it is ambiguous.
 
 ## Ask AI by voice (2026-12-18)
 
-Eugene approved, 2026-12-18, after the personal answers: Ask AI is "the precise instrument", so Jarvis opens it rather
+Eugene approved, 2026-12-18, after the personal answers: Ask AI is "the precise instrument", so Krakora opens it rather
 than replacing it. Code: `app/src/jarvis-ask-ai.ts` (grammar), `runAskAiByVoice` / `confirmAskAiPrompt` in
 `app/src/main.ts`. Tests: the `ask AI` test in `tests/jarvis-answers.test.mjs`, the `Jarvis ask AI` tests in
 `tests/ui.test.mjs`.
@@ -257,7 +267,7 @@ than replacing it. Code: `app/src/jarvis-ask-ai.ts` (grammar), `runAskAiByVoice`
 - **"ask AI"** (also "open Ask AI"): navigation. Opens the screen's Ask AI exactly as the long-press menu's **Ask AI…**
   does: a new chat about the page, or **New chat** and the earlier chats about it. Tap and hold to talk, cancel and
   re-record, and the model choice are Ask AI's own.
-- **"ask AI &lt;words&gt;"**, **"ask AI to &lt;words&gt;"**, "ask AI: &lt;words&gt;": one voice prompt. A Jarvis page shows the words
+- **"ask AI &lt;words&gt;"**, **"ask AI to &lt;words&gt;"**, "ask AI: &lt;words&gt;": one voice prompt. A Krakora page shows the words
   (`JARVIS · Ask AI`, the prompt in quotes, `Sends in 3 s · double tap cancels`, **Send now**, **Cancel**). After 3 s the
   words go to a new Ask AI chat about the page, with the default model, as typed text. **Send now** sends at once;
   **Cancel**, a double tap or "Hey Jarvis, cancel" return to the page and send nothing. Decision: a cancel window
@@ -276,7 +286,7 @@ than replacing it. Code: `app/src/jarvis-ask-ai.ts` (grammar), `runAskAiByVoice`
 
 ## Stocks by voice (removed 2026-12-16)
 
-Jarvis no longer opens stocks or answers price questions (Eugene, 2026-12-16: "not even to open stock pages").
+Krakora no longer opens stocks or answers price questions (Eugene, 2026-12-16: "not even to open stock pages").
 "Stock chart for Google on Bloomberg", "what is the price of bitcoin", "look up nvidia" and "find a stock" answer
 **Not a navigation command**. Say **markets** to open the watchlist, then pick a row with the ring or by its number,
 or search on the phone. The lookup code (`app/src/markets-lookup.ts`, provider searches, asset classes) stays for
@@ -285,7 +295,7 @@ measurements are in this file's git history (before commit `7c676f4c`).
 
 ## What the glasses show (since 2026-12-16)
 
-Idle, the wake detector is waiting: **Standby · say Hey Jarvis**, or **Jarvis standby** where that does not fit, in
+Idle, the wake detector is waiting: **Standby · say Okay Krakora**, or **Krakora standby** where that does not fit, in
 each surface's small standby slot. The idle label never says "listening": people read "Jarvis listening" as "speak
 now" and said a navigation word without the wake word (Eugene, 2026-12-16).
 
@@ -293,14 +303,14 @@ After the wake word (phase 3 of [jarvis-navigation.md](jarvis-navigation.md), 20
 
 - **Every surface except the HUD: a centred popup**, a bordered box over the page (276 x 96 px at x 150, y 96). Line 1
   is **JARVIS · Say a command**, then **JARVIS** with the words heard so far on lines 2 and 3: the newest words, with a
-  left ellipsis when older words no longer fit, so a long sentence always shows what Jarvis heard last. With
+  left ellipsis when older words no longer fit, so a long sentence always shows what Krakora heard last. With
   Understanding running, line 1 reads **JARVIS · Understanding…**. A result replaces the words: **Not a navigation
   command**, **Could not run command**, or a note such as **Page 5 (last page)**; it shows for 1.5 s, then the popup
   closes. A command that opens another page closes the popup at once (the new page replaces it); a command that stays
   on the page closes it too. Numbered rows stay visible to the left of the box. Say a displayed number or press its
   number key (1–9). When the popup itself offers actions, a ring swipe moves the `>` marker and a tap picks that
   action. **More actions** appears during the command prompt on pages that have an action menu.
-- **The HUD: each style's Jarvis panel**, row 1 **JARVIS** and the state (LIVE, Understanding…, the follow-up seconds),
+- **The HUD: each style's Krakora panel**, row 1 **JARVIS** and the state (LIVE, Understanding…, the follow-up seconds),
   row 2 the newest words with a left ellipsis; a result takes the panel. Prism Chassis shows the same on its one-line
   dock.
 - **Follow-up window** (no wake word needed): **Next command? 8s** in the standby slot; words spoken in the window open
@@ -327,7 +337,7 @@ Commands are one to three words, so capture is short (`bridge/wake-word.mjs` cre
   started at 25 RMS and learned only from frames under the threshold, so a room level of 90 RMS or more (the G2) held
   it there: no command ever ended on silence (0 of 90 timing lines had `speechEnd`), and room noise opened follow-up
   "replies" (all 39 empty transcripts were follow-ups).
-- **Wait for a command (setting, Hey Jarvis card, 2026-12-16):** 3 s, **5 s** (default), 10 s or 15 s, counted from the
+- **Wait for a command (setting, Voice card, 2026-12-16):** 3 s, **5 s** (default), 10 s or 15 s, counted from the
   moment the "say a command" cue is shown on the glasses; if the cue paint is skipped, from the wake plus the last
   measured cue delay. No onset by then ends the capture at once with no audio (`noSpeech`, timing line
   `audio=0ms words=0`) and goes back to standby with nothing shown; a transcript with no words after a wake does the
@@ -338,8 +348,8 @@ Commands are one to three words, so capture is short (`bridge/wake-word.mjs` cre
   1.52 s with no speech at all (peak 480-618 against a floor of 320-438). Without `wakeWait` (an older bridge) the
   1.5 s from the wake still applies.
 - **Follow-up window:** unchanged: it waits for its own countdown, and a reply is capped 2.5 s after its onset.
-- **Repeated wake word:** a transcript that is only the wake word ("Hey Jarvis.", "Jarvis?", "OK Jarvis", "Hey Jarvis,
-  hey Jarvis", Whisper's near spellings) is command `ack`: a random acknowledgement (`wakeAcks`: "Yes?", "I'm here",
+- **Repeated wake word:** a transcript that is only the wake word ("Hey Jarvis.", "Jarvis?", "OK Jarvis", "Okay Krakora,
+  hey Krakora", Whisper's near spellings) is command `ack`: a random acknowledgement (`wakeAcks`: "Yes?", "I'm here",
   "Ready and waiting", "At your service", "More work, master?", "Still here", "Go ahead", "All ears", "Listening, sir",
   "Standing by"; never the same twice in a row) and a fresh command window with the follow-up countdown, 8 s when the
   follow-up window is Off. No Understanding call. "Hey Jarvis, coding" runs coding (the wake word is removed first).
@@ -364,7 +374,7 @@ The phone and the bridge log still get one timing line per command (`wakeTimingL
 `stockUnderstand` and `open` stages are gone:
 
 ```
-Hey Jarvis next-module total=2102ms cue=310ms capture=1400ms speechEnd=900ms endpoint=500ms
+Okay Krakora next-module total=2102ms cue=310ms capture=1400ms speechEnd=900ms endpoint=500ms
   audio=1300ms transcribe=402ms match=0ms page=300ms understand=420ms heard=[Next module.]
 ```
 
@@ -398,7 +408,7 @@ How a command is captured now (`bridge/wake-word.mjs` createEndpoint, `app/src/w
 - **A reply after "Which company?"** keeps 400 ms before the detected onset (was 160 ms): a soft first sound (the f
   of "Facebook") comes before the onset the detector needs.
 
-What Jarvis reads in a lookup (`app/src/markets-lookup.ts` parseMarketLookup):
+What Krakora reads in a lookup (`app/src/markets-lookup.ts` parseMarketLookup):
 
 - A spoken source at the end is a provider choice, never part of the name: "on", "from", "with", "using", "via",
   "in" or "through" before Bloomberg, Twelve Data or FMP ("using the Bloomberg terminal", "with Twelve Data", "via
@@ -426,7 +436,7 @@ diagnostics (`wakeTimingLine`). The phone's copy ends with the transcript; the b
 (`words=6`), as the bridge does not log transcripts (store/privacy-and-terms.md):
 
 ```
-Hey Jarvis stock-lookup total=9002ms cue=310ms capture=3400ms speechEnd=2700ms endpoint=700ms hold=1250ms
+Okay Krakora stock-lookup total=9002ms cue=310ms capture=3400ms speechEnd=2700ms endpoint=700ms hold=1250ms
   audio=3300ms transcribe=402ms match=0ms page=5200ms lookup=2100ms stockUnderstand=900ms open=2000ms
   heard=[Stock chart for Google on Bloomberg.]
 ```
@@ -473,17 +483,17 @@ neither the exact parser nor the alias check to the local classifier with 12 vis
 19 correct number confirmations and asked for a retry 15 times. It ran zero automatic actions. Median intent
 latency was 510 ms and p95 was 747 ms. The first request, which loaded the model, took 8,151 ms.
 
-A keyboard action moves to Hey Jarvis when it is (1) a navigation verb or a whole-screen action, (2) expressible as a
+A keyboard action moves to Okay Krakora when it is (1) a navigation verb or a whole-screen action, (2) expressible as a
 short phrase no other command sounds like, and (3) safe on a false wake (reversible or harmless). An action moves to
 Hey Even when the useful form is a question about state across a module ("what needs me"), not a step.
 
 ## Review of every keys-page entry
 
-Decision: **K** keyboard-only, **J** Hey Jarvis (built in this change unless marked "had"), **E** Hey Even proposal.
+Decision: **K** keyboard-only, **J** Okay Krakora (built in this change unless marked "had"), **E** Hey Even proposal.
 
 | Keys-page entry | Keys | Decision | Reason |
 |---|---|---|---|
-| Row down, up | j k · Down Up | K | One row at a time is too fine for speech; Jarvis numbers the rows instead ("four"). |
+| Row down, up | j k · Down Up | K | One row at a time is too fine for speech; Krakora numbers the rows instead ("four"). |
 | Page, talk | Space · hold Space | K | Talk is the hold itself; paging is covered by "next" / "previous". |
 | Page down, up | Right Left · PgDn PgUp | J (had) | "next", "previous", and "page N" for a jump. |
 | First, last page | Ctrl+Home · Ctrl+End | J (had, partly) | "page one" covers the first page. "last page" already means the previous page, so it is not reused for the end. |
@@ -495,9 +505,9 @@ Decision: **K** keyboard-only, **J** Hey Jarvis (built in this change unless mar
 | Compose | c | K | Needs typed text; dictation follows the hold, not the wake word. |
 | Reply, reply all | r · a | K | As compose: a draft needs text. |
 | Forward | f | K | As compose. |
-| Archive, delete | e · # · Del | K | "archive mail" was a Jarvis command from 2026-12-15 to 2026-12-16; removed with navigation only: the ring archives. Delete stays on keys: harder to reverse. |
+| Archive, delete | e · # · Del | K | "archive mail" was a Krakora command from 2026-12-15 to 2026-12-16; removed with navigation only: the ring archives. Delete stays on keys: harder to reverse. |
 | Unread, read | Shift+U · Shift+I | K | Opening a mail marks it read; "mark unread" is a rare correction and a two-word phrase near others. Candidate if asked. |
-| Star, undo | s · z | K | "star this mail" was a Jarvis command from 2026-12-15 to 2026-12-16; removed with navigation only: the ring stars. Undo stays on keys: it is timed (MAIL_UNDO_MS) and context-bound. |
+| Star, undo | s · z | K | "star this mail" was a Krakora command from 2026-12-15 to 2026-12-16; removed with navigation only: the ring stars. Undo stays on keys: it is timed (MAIL_UNDO_MS) and context-bound. |
 | Next box | Tab | K | Draft editing. |
 | Review mail | Ctrl+Enter | K | Draft editing; review precedes a send. |
 | Review reply | Enter | K | Draft editing. |
@@ -534,7 +544,7 @@ measured on this pipeline.
 
 - Short words are recognised worse. Goldwater, Jurafsky and Manning found higher word error rates for short and
   infrequent words, for words at the start of a turn and for doubly confusable pairs; speaker differences add large
-  variance ([Speech Communication 52(3), 2010](https://nlp.stanford.edu/~manning/papers/goldwater10.pdf)). A Jarvis
+  variance ([Speech Communication 52(3), 2010](https://nlp.stanford.edu/~manning/papers/goldwater10.pdf)). A Krakora
   command is a whole turn of one or two words, the hardest case on all three counts.
 - Whisper does worse on very short input. An analysis of Whisper hallucinations reports more of them for short audio
   (about 0.7 s or less) and for non-speech, mostly a small set of stock phrases such as "Thank you"
@@ -618,7 +628,7 @@ Limits: generated voices, not Eugene's voice or the G2 microphone; one recognise
 model may differ); no endpoint timing from the live wake capture. Repeat on a real recording before drawing more from
 small differences (one or two clips).
 
-## Hey Jarvis commands (since 2026-12-16)
+## Okay Krakora commands (since 2026-12-16)
 
 The command set is the "Command set" table of [jarvis-navigation.md](jarvis-navigation.md): modules (coding, email,
 messaging, markets, open reader, ai chat, go home), moving (next, previous, back, next module, previous module),
@@ -627,7 +637,7 @@ recent, voice commands and stop listening. Back also answers to exit, close and 
 ([Long commands](#long-commands-2026-12-16)). The hidden power level answers "detect power level", "detect power" and
 "detect level" (and the other forms in `WAKE_SECRET_COMMANDS`). `tests/wake-word.test.mjs` checks the aliases and near
 misses ("start", "stars", "the menu", "archive mail", "new chat" and "help me" match nothing). Where a command does not
-apply (back on the HUD), Jarvis answers **Could not run command** and nothing changes.
+apply (back on the HUD), Krakora answers **Could not run command** and nothing changes.
 
 ## Hey Even: today, and proposals
 

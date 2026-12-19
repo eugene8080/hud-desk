@@ -1,3 +1,4 @@
+import { wakeWordsSourceWith } from './assistant-name';
 import { bloombergClass, listedClass, symbolClass, type AssetClass, type ClassFacts } from './markets-asset-class';
 
 export type SpokenMarketProvider = 'bloomberg' | 'twelve-data' | 'fmp';
@@ -135,7 +136,7 @@ function askedMarket(text: string): RegExpExecArray | null {
 }
 
 export function parseMarketLookup(input: string, guided = false): MarketLookup | undefined {
-  let text = input.normalize('NFKC').trim().replace(/^(?:hey jarvis[, ]+|please +)+/i, '')
+  let text = input.normalize('NFKC').trim().replace(new RegExp(`^(?:${wakeWordsSourceWith('[, ]+')}[, ]+|please +)+`, 'i'), '')
     .replace(/\s+/g, ' ').replace(/[.!?]+$/, '').replace(/(?:,? please| for me)+$/i, '').trim();
   const sourceWords = sourcePhrase.exec(text);
   const source = sourceWords && (/^bl/i.test(sourceWords[1]) ? 'bloomberg' : /^f/i.test(sourceWords[1]) ? 'fmp' : 'twelve-data');

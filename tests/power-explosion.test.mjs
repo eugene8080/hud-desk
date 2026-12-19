@@ -88,7 +88,7 @@ test('the sequence is a 10 s build-up and a 10 s explosion, with no static phase
 });
 
 test('only exit, stop, back and cancel act, without the wake word and in short utterances', () => {
-  for (const said of ['exit', 'Stop.', 'back', 'Cancel!', 'stop it', 'go back', 'Hey Jarvis, stop', 'Jarvis exit', 'cancel cancel', 'STOP']) {
+  for (const said of ['exit', 'Stop.', 'back', 'Cancel!', 'stop it', 'go back', 'Okay Krakora, stop', 'Jarvis exit', 'cancel cancel', 'STOP']) {
     assert.equal(isPowerExplosionCancel(said), true, said);
   }
   for (const said of ['', '   ', 'next', 'go home', 'thanks', 'done', 'stop listening to the music now', 'boom', 'Thank you.',

@@ -1,4 +1,4 @@
-// One-word vs multi-word Hey Jarvis commands on our own pipeline (2026-12-15; Eugene: "if I just say next sometimes
+// One-word vs multi-word wake-word commands on our own pipeline (2026-12-15; Eugene: "if I just say next sometimes
 // it doesn't pick it up as well as next page"). Each clip from scripts/voice-command-samples.ps1 goes through the
 // bridge's private POST /api/transcribe (the path wake commands use, local Whisper on the CPU, the default) and then
 // the app's matchWakeCommand. A clip counts as recognised when the transcript matches the same command the written

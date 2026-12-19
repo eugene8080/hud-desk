@@ -21,7 +21,7 @@ import { relayIdentity, relayOrigin } from './relay-config.mjs';
 import { CLAUDE_PANEL_OPEN, createLocalAgents, isLocalAgent, localAgentKey } from './local-agents.mjs';
 import { patientConnections } from './network.mjs';
 import { leaveOnStop } from './lifecycle.mjs';
-import { createWakeWord, MAX_WAKE_WORD_BYTES, WakeWordError } from './wake-word.mjs';
+import { createWakeWord, customClassifier, MAX_WAKE_WORD_BYTES, WakeWordError } from './wake-word.mjs';
 import { createVoiceIntent } from './voice-intent.mjs';
 import { createJevIntent } from './jev-intent.mjs';
 import { createMishearingLog } from './voice-mishearings.mjs';
@@ -800,7 +800,7 @@ export function createBridge({
     return handle(req, res, token, routes, async () => ({
       ...await capabilities(),
       ...(privateHostAllowed(req.headers) && wakeWord.available() &&
-        { wakeWord: true, wakeFollowUp: true, wakeWait: true, wakeIntent: true, wakeJev: true }),
+        { wakeWord: true, wakeFollowUp: true, wakeWait: true, wakeIntent: true, wakeJev: true, wakeModel: true }),
     }), mail, chat, privateHostAllowed, reader, ai, widget, watch, markets, hud, wakeWord, analysisShare);
   };
   const server = createServer(direct);
@@ -987,7 +987,10 @@ async function handle(req, res, token, routes, capabilities, mail, chat, private
         // wait (after 1.0.394): the app's no-onset deadline for a wake capture, bridge/wake-word.mjs WAKE_FRAMES.
         const waitText = url.searchParams.get('wait');
         const wait = waitText === null ? undefined : /^\d{1,9}$/.test(waitText) ? Number(waitText) : Number.NaN;
-        return send(res, 200, await wakeWord.request(url.searchParams.get('id'), url.searchParams.get('action'), packet, { wait }));
+        // model and threshold (capabilities.wakeModel): a custom wake-word model on this PC, with 'start' only (Settings, advanced).
+        const modelPath = url.searchParams.get('model');
+        const model = modelPath === null ? undefined : customClassifier(modelPath, url.searchParams.get('threshold'));
+        return send(res, 200, await wakeWord.request(url.searchParams.get('id'), url.searchParams.get('action'), packet, { wait, model }));
       }
       const route = key === 'GET /api/capabilities' ? capabilities : routes[key];
       if (!route) return send(res, 404, { error: 'not found' });

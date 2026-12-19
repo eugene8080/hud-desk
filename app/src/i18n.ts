@@ -12,6 +12,7 @@ import { de } from './i18n/de';
 import { it } from './i18n/it';
 import { ko } from './i18n/ko';
 import { es } from './i18n/es';
+import { assistantName, wakePhraseText } from './assistant-name';
 
 export type { Key };
 
@@ -90,8 +91,14 @@ export function intlLocale(english = 'en-GB'): string {
   return lang === 'en' ? english : lang === 'zh-Hant' ? 'zh-Hant-TW' : lang === 'zh-Hans' ? 'zh-Hans-CN' : lang;
 }
 
+// {0}..{9}: the call's arguments. {name} and {phrase}: the assistant's display name and wake phrase, one setting for
+// every string (assistant-name.ts). Filled once, in one pass, so a name can never introduce a placeholder.
 export function t(key: Key, ...args: (string | number)[]): string {
-  return dict[lang][key].replace(/\{(\d)\}/g, (_, i) => String(args[Number(i)] ?? ''));
+  return fillText(dict[lang][key], args);
+}
+export function fillText(text: string, args: readonly (string | number)[] = []): string {
+  return text.replace(/\{(\d|name|phrase)\}/g, (_, slot: string) =>
+    slot === 'name' ? assistantName() : slot === 'phrase' ? wakePhraseText() : String(args[Number(slot)] ?? ''));
 }
 
 // Bridges predating localized feed errors send English reasons, including nested Chrome diagnostics.

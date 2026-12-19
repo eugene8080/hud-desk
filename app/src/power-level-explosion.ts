@@ -15,7 +15,7 @@
 //
 // Pixels: Gray8, one byte per pixel, on the 16 G2 levels (n * 17). main.ts applies the user's brightness.
 
-import { buildPowerLevelTimeline, POWER_LEVEL_MAX, POWER_LEVEL_TOTAL_FRAMES, type PowerLevelFrame } from './wake-word';
+import { buildPowerLevelTimeline, POWER_LEVEL_MAX, POWER_LEVEL_TOTAL_FRAMES, wakePhrase, type PowerLevelFrame } from './wake-word';
 import { POWER_EXPLOSION_HISS_FROM, seededRandom } from './power-level-explosion-sound';
 
 export const SCREEN_W = 576;
@@ -84,14 +84,16 @@ export const TAKEOVER_TILES: Record<TakeoverLayout, readonly TakeoverTile[]> = {
 // ---- Cancel words ---------------------------------------------------------------------------------------------------
 
 // Only these words act during the sequence, with no wake word (Eugene: "exit or stop or back"; the coordinator added
-// "cancel"). The utterance may carry the wake word and up to two other words ("stop it", "go back", "Hey Jarvis, stop"),
+// "cancel"). The utterance may carry the wake word and up to two other words ("stop it", "go back", "Okay Krakora, stop"),
 // so a sentence or the explosion's own noise transcribed as words never cancels.
 export const POWER_EXPLOSION_CANCEL_WORDS = ['exit', 'stop', 'back', 'cancel'] as const;
 
 export function isPowerExplosionCancel(heard: string | undefined | null): boolean {
   if (!heard) return false;
   const words = heard.toLowerCase().replace(/[^a-z' ]+/g, ' ').trim().split(/\s+/).filter(Boolean);
-  while (words[0] === 'hey' || words[0] === 'hi' || words[0] === 'jarvis') words.shift();
+  // The wake words in front ("okay krakora stop"): stripped by the shared matcher, which follows the name setting.
+  const stripped = wakePhrase(words.join(' ')).split(' ').filter(Boolean);
+  words.splice(0, words.length, ...stripped);
   if (!words.length || words.length > 3) return false;
   return words.some(word => (POWER_EXPLOSION_CANCEL_WORDS as readonly string[]).includes(word));
 }

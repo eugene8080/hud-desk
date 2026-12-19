@@ -1,5 +1,6 @@
 import { FINE_TILES, INK_MAX, Surface, fineCells, fineLayout, fineListLayout, isProportional, scaleGlassPixel, type FineFont } from './fine-text';
 import { LANGS, dictionaryFor } from './i18n';
+import { DEFAULT_ASSISTANT_NAME, fitWithName } from './assistant-name';
 
 export type WakeMark = { number: number; x: number; y: number };
 
@@ -8,17 +9,20 @@ export const WAKE_HOME_LIST_NATIVE = { x: 185, y: 0, width: 280, height: 28 } as
 export const WAKE_HOME_TEXT_NATIVE = { x: 16, y: 254, width: 464, height: 28 } as const;
 // Fixed steady Jarvis slot in the bottom middle of Native text pages (centered on x=288).
 // Left status (VOICE) clips before x - 8; right hint/page (HINT) fits right of x + width + 8.
-// 144 px holds the short standby label (wakeStandbyShort) in every language: "Jarvis en espera" is 142 px
-// (2026-12-16; was 116 px for "[Hey Jarvis]", 104 px). Same centre, x 288.
-export const WAKE_HOME_TEXT_SLOT_NATIVE = { x: 216, width: 144 } as const;
-// Cells of the pixel-font slot: the longest short standby label, "Jarvis 대기 중" in Scientifica (17 cells).
+// 160 px holds the short standby label (wakeStandbyShort) with the default name in every language: "Krakora en
+// espera" is 157 px (2026-12-18; 144 px held "Jarvis en espera", 142 px). A longer custom name ends with '…' in it.
+// Same centre, x 288.
+export const WAKE_HOME_TEXT_SLOT_NATIVE = { x: 208, width: 160 } as const;
+// Cells of the pixel-font slot: the longest short standby label with the default name, "Krakora en espera" in a
+// monospace font (17 cells; "Jarvis 대기 중" set it at 17 before 2026-12-18).
 export const WAKE_STANDBY_SLOT_CELLS = 17;
 
 // Idle Jarvis reads as standby and names the wake word (Eugene, 2026-12-16): the full label ("Standby · say Hey
-// Jarvis") where it fits, else the short one ("Jarvis standby"); never "[Hey Jarvis]" or "Jarvis" alone, which read
+// Jarvis") where it fits, else the short one ("Jarvis standby"); never "[wake-word]" or "Jarvis" alone, which read
 // as listening and made people say a navigation word without the wake word.
+// A long custom name shortens with '…' inside the short label, which keeps its other words (assistant-name.ts).
 export function standbyForRoom(full: string, short: string, maxPx: number, measure: (s: string) => number): string {
-  return measure(full) <= maxPx ? full : short;
+  return measure(full) <= maxPx ? full : fitWithName(short, maxPx, measure);
 }
 export const WAKE_HOME_LIST_PIXEL = { x: 168, width: 260 } as const;
 export const WAKE_HOME_MARKET_BAR = { x: 4, y: 271, width: 568, height: 14 } as const;
@@ -47,7 +51,8 @@ export function standbySlotCells(font: FineFont): number {
   if (!isProportional(font)) return WAKE_STANDBY_SLOT_CELLS;
   let cells = proportionalSlotCells.get(font);
   if (cells === undefined) {
-    cells = Math.max(...LANGS.map(lang => fineCells(dictionaryFor(lang).wakeStandbyShort, font)));
+    // Sized for the default name, so the slot never moves with a setting; a longer name ends with '…' in it.
+    cells = Math.max(...LANGS.map(lang => fineCells(dictionaryFor(lang).wakeStandbyShort.replace('{name}', DEFAULT_ASSISTANT_NAME), font)));
     proportionalSlotCells.set(font, cells);
   }
   return cells;
@@ -82,10 +87,9 @@ function copyTiles(surface: Surface, base: readonly (readonly number[])[]) {
 function clipFine(text: string, maxPx: number, font: FineFont): string {
   const unit = fineCells('a', font) ? Math.round(fineLayout(font).textWidth / fineLayout(font).columns) : 6;
   const maxCells = Math.max(1, Math.floor(maxPx / unit));
-  if (fineCells(text, font) <= maxCells) return text;
-  const chars = Array.from(text);
-  while (chars.length > 1 && fineCells(chars.join('') + '…', font) > maxCells) chars.pop();
-  return chars.join('').trimEnd() + '…';
+  // Cells: a monospace font's character count, a proportional font's pixels (unit 1). A label holding the assistant's
+  // name shortens the name and keeps its other words ("Bartholo… standby").
+  return fitWithName(text, maxCells, s => fineCells(s, font));
 }
 
 function wakeTone(ink: number, dim: boolean, userLevel: number): number {

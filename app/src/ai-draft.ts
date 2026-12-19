@@ -1,5 +1,5 @@
 // Draft AI chats (2026-12-18). Eugene: his AI Chat list showed several empty 'New chat' rows. Every way into a new
-// chat (New chat, Ask AI, Hey Jarvis) used to create the chat on the bridge or phone before anything was asked, and
+// chat (New chat, Ask AI, wake-word) used to create the chat on the bridge or phone before anything was asked, and
 // back or cancel left it behind. Now a new chat starts as a DRAFT that lives only in this app: the chat page opens on
 // it at once (same page, hold to talk, review, cancel and re-record, Engine menu), and the real chat is created when
 // the first question is sent (materialize). Leaving without a question leaves nothing.

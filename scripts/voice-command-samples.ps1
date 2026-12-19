@@ -1,4 +1,4 @@
-# One-word vs multi-word Hey Jarvis commands (2026-12-15, docs/voice-commands.md "Short or longer phrases"):
+# One-word vs multi-word wake-word commands (2026-12-15, docs/voice-commands.md "Short or longer phrases"):
 # speaks every phrase in scripts/voice-command-forms.json with the local Windows voices (SAPI desktop and OneCore
 # English voices; no cloud, no paid service) at three rates, as 16 kHz 16-bit mono WAV files in $Output.
 # -Forms voice-command-forms-round2.json speaks round 2. Then: node scripts/benchmark-voice-command-forms.mjs [forms file]

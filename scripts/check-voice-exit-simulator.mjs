@@ -2,7 +2,7 @@
 // there doesn't seem to be a way to exit from there with a voice command?"). On the official G2 simulator against the
 // wake-word fixture (scripts/simulator-fixture.mjs, demo data, no bridge, nothing sent anywhere):
 //   1. "open coding": the Coding list;  2. "voice commands": the '?' page 2;  3. "exit": back on the Coding list.
-// Repeated with "close" and "go back". Each step waits for the command's timing line ("Hey Jarvis <command> total=...",
+// Repeated with "close" and "go back". Each step waits for the command's timing line ("Okay Krakora <command> total=...",
 // app/src/wake-word.ts wakeTimingLine) and saves a glasses capture to ORCA_GLASS_VOICE_EXIT_OUT
 // (default .local/voice-exit). The exit must leave the commands page and match the list it came from.
 // Start, in named Orca terminals (CLAUDE.md, Terminal policy):
@@ -77,7 +77,7 @@ async function say(phrase) {
   const since = (await logs()).at(-1)?.id ?? -1;
   const response = await fetch(`${fixture}/__fixture/wake?${new URLSearchParams({ command: phrase })}`, { method: 'POST' });
   assert.equal(response.status, 204);
-  const line = await until(async () => (await logs(since)).find(entry => entry.message.startsWith('Hey Jarvis ')
+  const line = await until(async () => (await logs(since)).find(entry => entry.message.startsWith('Wake ')
     && entry.message.includes(' total=')), `the timing line for '${phrase}'`);
   await wait(1200); // Page writes after the command.
   return line.message;
@@ -86,20 +86,20 @@ async function say(phrase) {
 await mkdir(out, { recursive: true });
 const start = `${fixture}/?code=demo`;
 if (page.url === start) await cdp('Page.reload'); else await cdp('Page.navigate', { url: start });
-// The phone's status line while Jarvis listens: 'Listening', '[Hey Jarvis] to wake...', or since 1.0.389 the standby label.
-await until(() => evaluate(`/^(?:Listening|\\[Hey Jarvis\\] to wake|Standby)/.test(document.getElementById('wake-status')?.textContent ?? '')`), 'Listening');
+// The phone's status line while Jarvis listens: 'Listening', '[wake-word] to wake...', or since 1.0.389 the standby label.
+await until(() => evaluate(`/^(?:Listening|\\[Okay Krakora\\] to wake|Standby)/.test(document.getElementById('wake-status')?.textContent ?? '')`), 'Listening');
 
 const report = [];
 for (const exit of ['exit', 'close', 'go back']) {
   const opened = await say('open coding');
-  assert.match(opened, /^Hey Jarvis coding /, opened);
+  assert.match(opened, /^Okay Krakora coding /, opened);
   await wait(2500); // The result caption clears.
   const list = await shot(`list-before-${exit.replace(' ', '-')}`);
   const help = await say('voice commands');
-  assert.match(help, /^Hey Jarvis voice-commands /, help);
+  assert.match(help, /^Okay Krakora voice-commands /, help);
   const commands = await shot(`commands-before-${exit.replace(' ', '-')}`);
   const left = await say(exit);
-  assert.match(left, /^Hey Jarvis back /, left);
+  assert.match(left, /^Okay Krakora back /, left);
   await wait(2500);
   const after = await shot(`after-${exit.replace(' ', '-')}`);
   const fromCommands = await difference(after, commands), fromList = await difference(after, list);

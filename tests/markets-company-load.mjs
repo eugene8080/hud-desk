@@ -5,7 +5,7 @@
 import vm from 'node:vm';
 import { readFileSync } from 'node:fs';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
-import { loadI18n } from './load-i18n.mjs';
+import { loadI18n, sharedAssistant } from './load-i18n.mjs';
 import * as synthetic from '../app/src/markets-synthetic.mjs';
 import * as cachePolicy from '../app/src/markets-cache-policy.mjs';
 
@@ -28,6 +28,7 @@ export function loadCompanyModules(globals = {}) {
   imports['./markets-chart-axes'] = load('markets-chart-axes.ts');
   imports['./markets-intraday'] = load('markets-intraday.ts');
   imports['./markets-asset-class'] = load('markets-asset-class.ts');
+  imports['./assistant-name'] = sharedAssistant;
   imports['./markets-lookup'] = load('markets-lookup.ts');
   imports['./markets-voice-directory'] = load('markets-voice-directory.ts');
   imports['./markets-twelve-data'] = load('markets-twelve-data.ts', { URL, AbortSignal });
