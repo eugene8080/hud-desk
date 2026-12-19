@@ -1725,7 +1725,7 @@ export const zhHant: Record<Key, string> = {
   wakeModelPath: "電腦上的模型檔案 (.onnx)",
   wakeModelPhrase: "喚醒短語",
   wakeModelThreshold: "閾值（0.30 至 0.99）",
-  wakeModelHint: "進階使用者：執行橋接的電腦上的 openWakeWord 模型檔案。留空則使用內建的 Okay Krakora 模型。",
+  wakeModelHint: "進階使用者：執行橋接的電腦上的 openWakeWord 模型檔案。留空則使用內建模型。",
   wakeModelInvalid: "請輸入電腦上 .onnx 檔案的完整路徑。",
   wakeSpeak: "請說出指令",
   wakeAwake: "{name}: 請說出指令",

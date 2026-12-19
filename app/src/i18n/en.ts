@@ -1759,7 +1759,7 @@ export const en = {
   wakeModelPath: "Model file on the PC (.onnx)",
   wakeModelPhrase: "Spoken phrase",
   wakeModelThreshold: "Threshold (0.30 to 0.99)",
-  wakeModelHint: "For power users: an openWakeWord model file on the PC that runs the bridge. Leave the file empty to use the built-in Okay Krakora model.",
+  wakeModelHint: "For power users: an openWakeWord model file on the PC that runs the bridge. Leave the file empty to use the built-in model.",
   wakeModelInvalid: "Type the full path of an .onnx file on the PC.",
   wakeSpeak: "Say a command",
   wakeAwake: "{name}: say a command",

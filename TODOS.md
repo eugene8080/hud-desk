@@ -70,9 +70,11 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   threshold and whether "Hey Krakora" is worth adding (the comparison model's figures are in the same section);
   (2) the private HUD styles (smoked-twin, sodium-band, in the private repo) still draw 'JARVIS' and '[Hey Jarvis]'
   literals: switch them to `assistantLabel()` / the standby labels the app passes; (3) a native speaker's check of the
-  new Settings strings (agent translations); (4) false wakes on varied audio are about ten times hey_jarvis's: a second
-  training round needs more licence-clean negative audio (FSD50K CC0/CC BY clips, Free Music Archive CC BY/CC0 tracks,
-  People's Speech CC BY), waiting on Eugene's yes for the downloads (asked 2026-12-19, no answer).
+  new Settings strings (agent translations); (4) false wakes on varied audio are about ten times hey_jarvis's: round 2
+  adds FSD50K (Eugene chose it 2026-12-19; 43,379 CC0/CC BY clips downloaded and prepared); (5) the phrase will change:
+  "Okay/Hey Krakora" open Gemini on Eugene's Android phone (2026-12-19); candidates "What's up Krakora", "Yo Krakora",
+  "Hiya Krakora", "Krakora Krakora"; round-2 training waits for his choice, then `--phrase`. His G2 run with the round-1
+  model: 19/20 (2026-12-19).
 - [ ] **Website revamp (Eugene, 2026-12-19, later).** "our website was copied from ocuclaw's website when this was
   still a pet project ... The website needs a revamp so it doesn't look copied". Rebuild site/ from the phone app's own
   look (HUD Desk Classic theme, phone UI), not OcuClaw's layout. Do it with the move to huddesk.ai (registered

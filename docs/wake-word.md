@@ -119,11 +119,39 @@ A follow-up window keeps the microphone and detector lease open. The bridge chec
 
 ## Test on the glasses
 
-`npm run wake:test` (scripts/wake-word-test.mjs) is the real-microphone test. Run it yourself from the checkout that runs
-the bridge, with the glasses on, HUD Desk in front and **Listening** shown: it prompts 20 times, you say "Okay Krakora"
-once per prompt, and it counts a hit when the bridge logs a wake within 5 s. `--quiet 300` adds five minutes of normal
-talk without the phrase and counts false wakes. It only reads `.local/custom-output.log`; it sends nothing to the bridge,
-the phone or the glasses. An agent never runs it (live voice input stays with Eugene).
+`npm run wake:test` (scripts/wake-word-test.mjs) is the real-microphone test. Run it yourself from the checkout that
+runs the bridge, with the glasses on, HUD Desk in front and **Listening** shown. It reads only
+`.local/custom-output.log` and sends nothing to the bridge, the phone or the glasses; an agent never runs it.
+
+It follows the detector in the bridge log: a wake opens a command capture of up to about 5 s, then the app stops and
+restarts the detector session, and a phrase said in that gap is heard as a command, not a wake. So each take waits
+until the detector listens again (`[wake-word] start session=`, or still listening since the last start) plus `--settle`
+(default 1,000 ms), then prints **SAY IT NOW**. A take is a hit when a `wake` line appears within `--window` (default
+5,000 ms) of the cue; a take that finds no listening detector within `--wait` (30 s) is skipped, not a miss. The summary
+counts detector sessions that started cold (`warm=false`). `--cue "<command>"` also runs a command at each cue with the
+cue text as its last argument (for example a phone notifier); `--quiet 300` adds five minutes of normal talk without the
+phrase and counts false wakes. `tests/wake-test-script.test.mjs` drives the pacing with a synthetic log.
+
+G2 runs with the round-1 model (Eugene, 2026-12-19, the first version of the script):
+- `--window 9000 --rest 1000`: 13 of 20 hits; six of the seven misses came right after a hit, inside the command
+  capture or the detector restart. That is the pacing bug the version above fixes.
+- `--window 9000 --rest 6000`: **19 of 20 hits (95%)**; the one miss was a take he did not say.
+
+## Phone assistant collisions
+
+"Okay Krakora" and "Hey Krakora" open Gemini on Eugene's Android phone (2026-12-19): the phone's own microphone hears
+"Okay/Hey" followed by a word starting with K as close enough to "Okay Google" / "Hey Google". Glasses worn with a
+phone nearby hear both. Avoid a phrase that opens with "Okay" or "Hey" followed by a K-initial word. Candidates under
+test against his phone (2026-12-19): "What's up Krakora", "Yo Krakora", "Hiya Krakora", "Krakora Krakora".
+
+The phrase is one parameter: `DEFAULT_WAKE_PHRASE` in `app/src/assistant-name.ts` (labels, Settings placeholders,
+`npm run wake:test`'s default prompt) and `--phrase` in the training script, which builds the positives (the word
+"krakora" in its kra-KOR-a phoneme forms, other words from espeak and `LEAD_FORMS`) and the negatives from the phrase's
+own parts (each shorter run of its words, so "krakora" alone is a negative for "Krakora Krakora"; the lead words with
+sound-alike names; the lead words in everyday speech; other assistants' phrases). A new phrase is: set
+`DEFAULT_WAKE_PHRASE`, run `wake-word-train.py --phrase "<phrase>" generate`, `features`, `train`, measure, copy the
+model over `bridge/models/okay_krakora.onnx` (or rename it with `BUILTIN_CLASSIFIER` in bridge/wake-word.mjs) and set
+`BUILTIN_THRESHOLD`.
 
 ## Okay Krakora model
 
@@ -165,6 +193,26 @@ Attribution (CC BY 4.0): LibriTTS-R (Koizumi et al., 2023, Google); LibriSpeech 
 2015); MUSAN (Snyder, Chen, Povey, 2015); AMI Meeting Corpus (Carletta et al., 2005, University of Edinburgh and the
 AMI Consortium). OpenSLR 28 (Ko, Peddinti, Povey, Seltzer, Khudanpur, 2017) is Apache-2.0. The trained weights contain
 no audio from these sets; the attributions are given because the model was trained on them.
+
+### Round 2 data: FSD50K (prepared 2026-12-19, not trained yet)
+
+Eugene chose option (a) on 2026-12-19: FSD50K, CC0 and CC BY clips only. Source: Zenodo record 4060432 (Fonseca,
+Favory, Pons, Font, Serra, "FSD50K: an Open Dataset of Human-Labeled Sound Events", 2020), 11 files, 24.4 GB, every
+file checked against Zenodo's MD5, downloaded through EYWFS. Licences per clip (metadata `*_clips_info_FSD50K.json`):
+
+| Licence | Clips | Used |
+| --- | ---: | --- |
+| CC BY 3.0 | 23,506 | yes |
+| CC0 1.0 | 19,873 | yes |
+| CC BY-NC 3.0 | 6,041 | no (non-commercial) |
+| Sampling+ 1.0 | 1,777 | no |
+| **Total** | **51,197** | **43,379 kept (90.0 h)** |
+
+The kept clips become 152,813 two-second negative windows (`negative_fsd50k`; clips shorter than 2 s are centred in
+silence) and, from 3 s up, augmentation backgrounds. CC BY attribution: the FSD50K dataset as above, and each CC BY
+clip's Freesound uploader; `scripts/wake-word-train.py prepare` writes the list (clip id, licence, uploader, Freesound
+URL) to `<training folder>/data/fsd50k/attribution.tsv`, to be committed next to a model trained on it. Round-2
+training is on hold until the phrase is chosen (see Phone assistant collisions); the round-1 model below stays shipped.
 
 ### Measurement (2026-12-19 UTC)
 

@@ -30,6 +30,7 @@ import json
 import logging
 import os
 import random
+import re
 import sys
 import tarfile
 import time
@@ -66,6 +67,14 @@ POSITIVE["okhey"] = POSITIVE["okay"] + [f"phoneme:hˈeɪ {name}" for name in NAM
 # Measurement only: held-out "hey jarvis" clips, so the old model's recall is measured the same way (never trained on,
 # never shipped). `generate --variant jarvis` writes positive_test only.
 POSITIVE["jarvis"] = ["hey jarvis", "hey, jarvis", "hey jarvis."]
+# Round 2 (Eugene, 2026-12-19: option (a), FSD50K CC0 / CC BY clips only): the same phrases and clips as "okay", with
+# FSD50K added to the augmentation backgrounds and to the negative audio. Round 1 ("okay") stays reproducible: it never
+# reads FSD50K.
+POSITIVE["okay2"] = POSITIVE["okay"]
+ROUND2 = {"okay2"}
+CLIPS_OF = {"okay2": "okay"}
+# FSD50K licences kept (allow use in a paid app) and dropped (CC BY-NC: non-commercial; Sampling+: restrictive).
+FSD50K_KEEP = ("creativecommons.org/publicdomain/zero/", "creativecommons.org/licenses/by/")
 
 # Sound-alikes and everyday "okay ..." phrases the model must NOT wake on. Chosen by ear and by espeak's phonemes
 # (2026-12-18): the name's tail ("cora", "kora"), its head ("crack", "cracker", "krakow"), other three-syllable names
@@ -82,6 +91,82 @@ ADVERSARIAL = [
     "phoneme:oʊkˈeɪ kˈɔːɹə", "phoneme:oʊkˈeɪ kɹˈæk", "phoneme:oʊkˈeɪ kəɹˈoʊlə", "phoneme:kɹəkˈɔːɹ",
     "phoneme:oʊkˈeɪ ɹˈɔːɹə", "phoneme:oʊkˈeɪ əkˈɔːɹd", "phoneme:oʊkˈeɪ kˈɑːɹə",
 ]
+
+# ---- Any phrase as one parameter (2026-12-19: "Okay Krakora" and "Hey Krakora" wake Gemini on Eugene's Android phone,
+# so the phrase may change; candidates "What's up Krakora", "Yo Krakora", "Hiya Krakora", "Krakora Krakora").
+# `--phrase "yo krakora"` defines variant "phrase_yo_krakora": the word "krakora" takes the kra-KOR-a phoneme forms
+# above, every other word espeak's phonemes, plus plain spellings; its negatives are built from the phrase's own parts
+# (each shorter run of its words, so "krakora" alone is a negative for "krakora krakora"), the lead words with
+# sound-alike names, the lead words in everyday speech, other assistants' phrases, and the generic list below.
+NAME_WORD = "krakora"
+SOUND_ALIKE_NAMES = ["cora", "kora", "korra", "korea", "corolla", "karaoke", "cracker", "crack", "krakow", "kroger",
+                     "aurora", "pandora", "theodora", "andorra", "dakota", "camera", "laura", "cortana", "clara", "kara",
+                     "sakura", "barbara", "decorum", "quora", "color"]
+EVERYDAY = ["so", "thanks", "that works", "let's go", "what about that", "can you check", "sure", "cool", "great", "i see",
+            "one more", "no", "i guess", "the record"]
+OTHER_ASSISTANTS = ["okay google", "hey google", "hey siri", "alexa", "hey cortana", "okay computer", "hey bixby"]
+# Hand-made lead variants (espeak gives one form per word; people reduce these).
+LEAD_FORMS = {"okay": OKAY_PREFIXES, "ok": OKAY_PREFIXES, "hey": ["hˈeɪ", "heɪ"], "yo": ["jˈoʊ", "jˈoː"],
+              "hiya": ["hˈaɪjə", "hˈaɪə"], "what's": ["wˈʌts", "wʌts", "wəts"], "whats": ["wˈʌts", "wʌts", "wəts"],
+              "up": ["ˈʌp", "ʌp"]}
+ADVERSARIAL_BY: dict[str, list[str]] = {}
+
+
+def phrase_words(phrase: str) -> list[str]:
+    return [word for word in re.sub(r"[^a-z' ]", " ", phrase.lower()).split() if word]
+
+
+def phrase_variant(phrase: str) -> str:
+    return "phrase_" + "_".join(word.replace("'", "") for word in phrase_words(phrase))
+
+
+def _espeak(word: str) -> str:
+    from piper.phonemize_espeak import EspeakPhonemizer
+
+    return "".join("".join(sentence) for sentence in EspeakPhonemizer().phonemize("en-us", word))
+
+
+def phrase_positives(phrase: str) -> list[str]:
+    words = phrase_words(phrase)
+    if not words:
+        raise ValueError("an empty phrase")
+    options = [NAME_FORMS if word == NAME_WORD else LEAD_FORMS.get(word, [_espeak(word)]) for word in words]
+    combos = [" ".join(parts) for parts in itertools.islice(itertools.product(*options), 64)]
+    plain = " ".join(words)
+    spellings = [plain, plain + ".", " ".join(words[:-1]) + ", " + words[-1] if len(words) > 1 else plain + "!"]
+    return [f"phoneme:{combo}" for combo in combos] + spellings
+
+
+def phrase_negatives(phrase: str) -> list[str]:
+    words = phrase_words(phrase)
+    plain = " ".join(words)
+    lead = words[:-1]
+    out = []
+    # Every shorter run of the phrase's words ("yo", "krakora"; "krakora" for "krakora krakora").
+    for size in range(1, len(words)):
+        for start in range(0, len(words) - size + 1):
+            out.append(" ".join(words[start:start + size]))
+    out += [" ".join(lead + [name]) for name in SOUND_ALIKE_NAMES]
+    out += [" ".join(lead + [word]) for word in EVERYDAY] if lead else []
+    out += [f"{name} {name}" for name in ("cora", "corolla", "cracker")] if lead == [NAME_WORD] else []
+    out += OTHER_ASSISTANTS
+    # The generic list, minus anything that contains the phrase itself.
+    out += [text for text in ADVERSARIAL if plain not in text]
+    seen, result = set(), []
+    for text in out:
+        if text and text != plain and text not in seen:
+            seen.add(text)
+            result.append(text)
+    return result
+
+
+def register_phrase(phrase: str) -> str:
+    variant = phrase_variant(phrase)
+    POSITIVE[variant] = phrase_positives(phrase)
+    ADVERSARIAL_BY[variant] = phrase_negatives(phrase)
+    ROUND2.add(variant)
+    return variant
+
 
 COUNTS = {"positive_train": 25000, "positive_test": 3000, "adversarial_train": 25000, "adversarial_test": 3000}
 
@@ -107,7 +192,7 @@ class Paths:
         self.piper_train_src = root / "src" / "piper-sample-generator-2.0.0"
 
     def clip_dir(self, variant: str, kind: str) -> Path:
-        return self.clips / variant / kind
+        return self.clips / CLIPS_OF.get(variant, variant) / kind
 
     def feature_file(self, variant: str, kind: str) -> Path:
         return self.features / variant / f"{kind}.npy"
@@ -146,6 +231,142 @@ def extract_tar(archive_path: Path, target: Path, prefixes: Sequence[str], marke
     LOG.info("prepare: %s files from %s", count, archive_path.name)
 
 
+class SplitZip:
+    """Reads a multi-part ("spanned") zip, FSD50K.dev_audio.z01 ... .z05 + .zip, which Python's zipfile cannot. Each
+    central-directory entry names the part ("disk") its data starts on and the offset within that part; the parts are
+    read as one stream. Stored (0) and deflated (8) members; ZIP64 sizes and offsets."""
+
+    def __init__(self, last: Path):
+        import struct
+
+        self.struct = struct
+        stem = last.with_suffix("")
+        self.parts = sorted(last.parent.glob(stem.name + ".z[0-9][0-9]")) + [last]
+        self.starts, total = [], 0
+        for part in self.parts:
+            self.starts.append(total)
+            total += part.stat().st_size
+        self.total = total
+        self.entries = self._central_directory()
+
+    def _read(self, offset: int, size: int) -> bytes:
+        out = bytearray()
+        for index, start in enumerate(self.starts):
+            end = start + self.parts[index].stat().st_size
+            if offset >= end or offset + size <= start or not size:
+                continue
+            with open(self.parts[index], "rb") as handle:
+                handle.seek(max(0, offset - start))
+                take = min(end, offset + size) - max(start, offset)
+                out += handle.read(take)
+        return bytes(out)
+
+    def _central_directory(self):
+        st = self.struct
+        tail = self._read(max(0, self.total - 70000), min(self.total, 70000))
+        at = tail.rfind(b"PK\x05\x06")
+        if at < 0:
+            raise ValueError("no end of central directory")
+        # signature, this disk, disk where the directory starts, entries here, entries total, size, offset, comment.
+        _, _, cd_disk, _, count, cd_size, cd_offset, _ = st.unpack("<IHHHHIIH", tail[at:at + 22])
+        z64 = tail.rfind(b"PK\x06\x06")
+        if z64 >= 0:
+            (_, _, _, _, _, cd_disk, _, count, cd_size, cd_offset) = st.unpack("<IQHHIIQQQQ", tail[z64:z64 + 56])
+        cd = self._read(self.starts[cd_disk] + cd_offset, cd_size)
+        entries, i = [], 0
+        while i + 46 <= len(cd) and cd[i:i + 4] == b"PK\x01\x02":
+            (method, csize, usize, nlen, xlen, clen, disk, offset) = (
+                st.unpack("<H", cd[i + 10:i + 12])[0], *st.unpack("<II", cd[i + 20:i + 28]),
+                *st.unpack("<HHH", cd[i + 28:i + 34]), st.unpack("<H", cd[i + 34:i + 36])[0],
+                st.unpack("<I", cd[i + 42:i + 46])[0])
+            name = cd[i + 46:i + 46 + nlen].decode("utf-8", "replace")
+            extra = cd[i + 46 + nlen:i + 46 + nlen + xlen]
+            # ZIP64 extra field: the 64-bit values replace the ones set to 0xFFFFFFFF (0xFFFF for the disk), in order.
+            j = 0
+            while j + 4 <= len(extra):
+                tag, size = st.unpack("<HH", extra[j:j + 4])
+                if tag == 1:
+                    data, k = extra[j + 4:j + 4 + size], 0
+                    if usize == 0xFFFFFFFF:
+                        usize, k = st.unpack("<Q", data[k:k + 8])[0], k + 8
+                    if csize == 0xFFFFFFFF:
+                        csize, k = st.unpack("<Q", data[k:k + 8])[0], k + 8
+                    if offset == 0xFFFFFFFF:
+                        offset, k = st.unpack("<Q", data[k:k + 8])[0], k + 8
+                    if disk == 0xFFFF:
+                        disk = st.unpack("<I", data[k:k + 4])[0]
+                j += 4 + size
+            entries.append((name, method, csize, usize, disk, offset))
+            i += 46 + nlen + xlen + clen
+        if len(entries) != count:
+            LOG.warning("split zip: %s entries listed, %s read", count, len(entries))
+        return entries
+
+    def extract(self, entry, target: Path) -> None:
+        import zlib
+
+        name, method, csize, usize, disk, offset = entry
+        at = self.starts[disk] + offset
+        header = self._read(at, 30)
+        if header[:4] != b"PK\x03\x04":
+            raise ValueError(f"{name}: no local header")
+        nlen, xlen = self.struct.unpack("<HH", header[26:30])
+        data = self._read(at + 30 + nlen + xlen, csize)
+        if method == 8:
+            data = zlib.decompress(data, -15)
+        elif method != 0:
+            raise ValueError(f"{name}: compression method {method}")
+        if len(data) != usize:
+            raise ValueError(f"{name}: {len(data)} bytes, expected {usize}")
+        target.write_bytes(data)
+
+
+def prepare_fsd50k(paths: Paths) -> None:
+    """FSD50K (Fonseca et al., Zenodo 4060432): extract only the CC0 and CC BY clips, and write the attribution list
+    (clip id, licence, Freesound uploader) that CC BY asks for, to <data>/fsd50k/attribution.tsv."""
+    folder = paths.downloads / "fsd50k"
+    target = paths.data / "fsd50k"
+    done = target / ".fsd50k.done"
+    if done.exists():
+        LOG.info("prepare: FSD50K already extracted")
+        return
+    if not (folder / "FSD50K.dev_audio.zip").exists() or not (folder / "FSD50K.metadata.zip").exists():
+        LOG.warning("prepare: FSD50K not downloaded; skipped")
+        return
+    target.mkdir(parents=True, exist_ok=True)
+    info = {}
+    with zipfile.ZipFile(folder / "FSD50K.metadata.zip") as archive:
+        for member in archive.namelist():
+            if member.endswith("_clips_info_FSD50K.json"):
+                info.update(json.loads(archive.read(member)))
+    counts: dict[str, int] = {}
+    keep = {}
+    for clip, meta in info.items():
+        licence = meta.get("license", "")
+        counts[licence] = counts.get(licence, 0) + 1
+        if any(mark in licence for mark in FSD50K_KEEP):
+            keep[str(clip)] = meta
+    started = time.time()
+    written = 0
+    rows = ["clip_id\tlicense\tuploader\tfreesound_url"]
+    for name in ("FSD50K.dev_audio.zip", "FSD50K.eval_audio.zip"):
+        archive = SplitZip(folder / name)
+        for entry in archive.entries:
+            clip = Path(entry[0]).stem
+            if not entry[0].endswith(".wav") or clip not in keep:
+                continue
+            out = target / f"{clip}.wav"
+            if not out.exists():
+                archive.extract(entry, out)
+            written += 1
+            meta = keep[clip]
+            rows.append(f"{clip}\t{meta.get('license', '')}\t{meta.get('uploader', '')}\thttps://freesound.org/s/{clip}/")
+    (target / "attribution.tsv").write_text("\n".join(rows) + "\n", encoding="utf-8")
+    (target / "licences.json").write_text(json.dumps(counts, indent=1), encoding="utf-8")
+    done.write_text(f"{written} clips kept of {len(info)}, {time.time() - started:.0f} s\n", encoding="utf-8")
+    LOG.info("prepare: FSD50K %s of %s clips kept (CC0, CC BY); licences %s", written, len(info), counts)
+
+
 def prepare(paths: Paths) -> None:
     # OpenSLR 28: only the simulated rooms (Apache-2.0); the "real" RIRs inside come from corpora with other licences.
     done = paths.rir / ".rir.done"
@@ -170,6 +391,7 @@ def prepare(paths: Paths) -> None:
     for name in ("test-clean", "train-clean-100", "train-other-500"):
         extract_tar(paths.downloads / f"librispeech-{name}.tar.gz", paths.data, [f"LibriSpeech/{name}/"],
                     f"librispeech-{name}")
+    prepare_fsd50k(paths)
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -262,9 +484,10 @@ def generate(paths: Paths, variant: str, batch_size: int) -> None:
                SEED + 1, 0.98)
     synthesise(paths, positives, paths.clip_dir(variant, "positive_test"), COUNTS["positive_test"], batch_size,
                SEED + 2, 1.0)
-    synthesise(paths, ADVERSARIAL, paths.clip_dir(variant, "adversarial_train"), COUNTS["adversarial_train"],
+    negatives = ADVERSARIAL_BY.get(variant, ADVERSARIAL)
+    synthesise(paths, negatives, paths.clip_dir(variant, "adversarial_train"), COUNTS["adversarial_train"],
                batch_size, SEED + 3, 0.98)
-    synthesise(paths, ADVERSARIAL, paths.clip_dir(variant, "adversarial_test"), COUNTS["adversarial_test"], batch_size,
+    synthesise(paths, negatives, paths.clip_dir(variant, "adversarial_test"), COUNTS["adversarial_test"], batch_size,
                SEED + 4, 1.0)
 
 
@@ -355,8 +578,9 @@ def _install_torchaudio_shim() -> None:
     torchaudio.info = info
 
 
-def background_paths(paths: Paths) -> list[str]:
-    """Noise and music from MUSAN, plus a sample of LibriSpeech speech for babble, mixed behind the clips."""
+def background_paths(paths: Paths, variant: str = "okay") -> list[str]:
+    """Noise and music from MUSAN, plus a sample of LibriSpeech speech for babble, mixed behind the clips; round 2 adds
+    the FSD50K CC0 / CC BY clips (sound events of every kind)."""
     noise = [str(p) for p in (paths.data / "musan" / "noise").rglob("*.wav")]
     music = [str(p) for p in (paths.data / "musan" / "music").rglob("*.wav")]
     speech = sorted(str(p) for p in (paths.data / "LibriSpeech" / "train-clean-100").rglob("*.flac"))
@@ -364,10 +588,37 @@ def background_paths(paths: Paths) -> list[str]:
     speech = rng.sample(speech, min(3000, len(speech)))
     if not noise or not music:
         raise FileNotFoundError("MUSAN is not extracted; run the prepare stage")
-    return noise + music + speech
+    sounds = fsd50k_backgrounds(paths) if variant in ROUND2 else []
+    if variant in ROUND2 and not sounds:
+        raise FileNotFoundError("FSD50K is not extracted; run the prepare stage")
+    return noise + music + speech + sounds
 
 
-def augmented_features(paths: Paths, clips: list[str], output: Path, rounds: int) -> None:
+def fsd50k_backgrounds(paths: Paths) -> list[str]:
+    """The FSD50K clips of at least 3 s, as backgrounds. torch-audiomentations' AddBackgroundNoise reads a window of
+    the clip at its own rate and fails (ValueError) when a short 44.1 kHz clip is a few samples too short after
+    rounding; 3 s leaves room for the 2 s window. The list is cached in <data>/fsd50k/backgrounds.txt. Every clip,
+    short ones included, still goes into the negative features."""
+    import soundfile
+
+    folder = paths.data / "fsd50k"
+    cache = folder / "backgrounds.txt"
+    if cache.exists():
+        return [line for line in cache.read_text(encoding="utf-8").splitlines() if line]
+    keep = []
+    for path in sorted(folder.glob("*.wav")):
+        try:
+            meta = soundfile.info(str(path))
+        except Exception:
+            continue
+        if meta.frames >= 3 * meta.samplerate:
+            keep.append(str(path))
+    cache.write_text("\n".join(keep) + "\n", encoding="utf-8")
+    LOG.info("features: %s FSD50K clips of 3 s or more as backgrounds", len(keep))
+    return keep
+
+
+def augmented_features(paths: Paths, clips: list[str], output: Path, rounds: int, variant: str = "okay") -> None:
     if output.exists():
         LOG.info("features: %s exists; skipped", output.name)
         return
@@ -377,7 +628,7 @@ def augmented_features(paths: Paths, clips: list[str], output: Path, rounds: int
 
     output.parent.mkdir(parents=True, exist_ok=True)
     rirs = [str(p) for p in paths.rir.glob("*.wav")]
-    backgrounds = background_paths(paths)
+    backgrounds = background_paths(paths, variant)
     items = clips * rounds
     random.Random(SEED).shuffle(items)
     generator = augment_clips(items, total_length=TOTAL_LENGTH, batch_size=16, background_clip_paths=backgrounds,
@@ -390,7 +641,7 @@ def features(paths: Paths, variant: str) -> None:
         clips = sorted(str(p) for p in paths.clip_dir(variant, kind).glob("*.wav"))
         if not clips:
             raise FileNotFoundError(f"no clips in {paths.clip_dir(variant, kind)}; run the generate stage")
-        augmented_features(paths, clips, paths.feature_file(variant, kind), rounds)
+        augmented_features(paths, clips, paths.feature_file(variant, kind), rounds, variant)
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -406,8 +657,10 @@ def _read_audio(path: Path) -> np.ndarray:
     return np.clip(mono * 32767, -32768, 32767).astype(np.int16)
 
 
-def _chunks(files: Iterable[Path], batch: int) -> Iterator[np.ndarray]:
-    """Non-overlapping 2.0 s windows of every file, in batches (the last partial window of a file is dropped)."""
+def _chunks(files: Iterable[Path], batch: int, pad_short: bool = False) -> Iterator[np.ndarray]:
+    """Non-overlapping 2.0 s windows of every file, in batches (the last partial window of a file is dropped).
+    pad_short: a file shorter than one window (most FSD50K clips are 0.3 to 30 s) is centred in silence instead of
+    dropped, when it lasts at least 0.3 s."""
     pending: list[np.ndarray] = []
     for path in files:
         try:
@@ -415,6 +668,9 @@ def _chunks(files: Iterable[Path], batch: int) -> Iterator[np.ndarray]:
         except Exception as error:  # a damaged file is skipped, not fatal
             LOG.warning("negatives: %s unreadable (%s)", path, error)
             continue
+        if pad_short and 4800 <= len(audio) < TOTAL_LENGTH:
+            lead = (TOTAL_LENGTH - len(audio)) // 2
+            audio = np.pad(audio, (lead, TOTAL_LENGTH - len(audio) - lead))
         for start in range(0, len(audio) - TOTAL_LENGTH + 1, TOTAL_LENGTH):
             pending.append(audio[start:start + TOTAL_LENGTH])
             if len(pending) == batch:
@@ -424,7 +680,7 @@ def _chunks(files: Iterable[Path], batch: int) -> Iterator[np.ndarray]:
         yield np.stack(pending)
 
 
-def stream_features(paths: Paths, name: str, files: list[Path]) -> Path:
+def stream_features(paths: Paths, name: str, files: list[Path], pad_short: bool = False) -> Path:
     output = paths.features / f"negative_{name}.npy"
     if output.exists():
         trim_rows(output)  # a file from a run whose own trim failed
@@ -439,9 +695,9 @@ def stream_features(paths: Paths, name: str, files: list[Path]) -> Path:
             seconds += soundfile.info(str(path)).duration
         except Exception:
             pass
-    n_total = max(64, int(seconds // (TOTAL_LENGTH / SR)) + 64)
+    n_total = max(64, int(seconds // (TOTAL_LENGTH / SR)) + 64 + (len(files) if pad_short else 0))
     LOG.info("negatives: %s, %s files, %.1f h", name, len(files), seconds / 3600)
-    _compute(_chunks(files, 256), n_total, output)
+    _compute(_chunks(files, 256, pad_short), n_total, output)
     return output
 
 
@@ -478,6 +734,11 @@ def negatives(paths: Paths) -> None:
             stream_features(paths, f"librispeech_{name.replace('-', '_')}", files)
         else:
             LOG.warning("negatives: %s not extracted; skipped", name)
+    sounds = sorted((paths.data / "fsd50k").glob("*.wav"))
+    if sounds:
+        stream_features(paths, "fsd50k", sounds, pad_short=True)
+    else:
+        LOG.warning("negatives: FSD50K not extracted; skipped")
     validation_stream(paths)
 
 
@@ -494,7 +755,8 @@ def train(paths: Paths, variant: str, steps: int, max_negative_weight: float, ta
     name = name or variant
     output = paths.models / f"{name}.onnx"
     paths.models.mkdir(parents=True, exist_ok=True)
-    negative_files = {path.stem: str(path) for path in sorted(paths.features.glob("negative_*.npy"))}
+    negative_files = {path.stem: str(path) for path in sorted(paths.features.glob("negative_*.npy"))
+                      if variant in ROUND2 or path.stem != "negative_fsd50k"}
     if not negative_files:
         raise FileNotFoundError("no negative features; run the negatives stage")
     feature_files = dict(negative_files)
@@ -504,7 +766,7 @@ def train(paths: Paths, variant: str, steps: int, max_negative_weight: float, ta
     # Batch: about 1,800 negative windows (LibriSpeech speech weighted over music and noise), 100 sound-alikes and
     # 100 positives, as openWakeWord's example config (1,024 / 50 / 50) scaled to the larger GPU.
     per_class = {"positive": 100, "adversarial_negative": 100}
-    weights = {"negative_musan": 300}
+    weights = {"negative_musan": 300, "negative_fsd50k": 600}
     for key in negative_files:
         per_class[key] = weights.get(key, 750)
 
@@ -581,6 +843,8 @@ def main() -> None:
     parser.add_argument("--root", type=Path, required=True, help="training folder (datasets, clips, features, models)")
     parser.add_argument("stage", choices=["prepare", "generate", "features", "negatives", "train", "all"])
     parser.add_argument("--variant", choices=sorted(POSITIVE), default="okay")
+    parser.add_argument("--phrase", default="", help='any wake phrase, e.g. "yo krakora"; overrides --variant '
+                        '(variant phrase_<words>, round-2 data)')
     parser.add_argument("--batch-size", type=int, default=64, help="TTS batch size on the GPU")
     parser.add_argument("--steps", type=int, default=50000)
     parser.add_argument("--max-negative-weight", type=float, default=1500)
@@ -594,6 +858,10 @@ def main() -> None:
     random.seed(SEED)
     np.random.seed(SEED)
     paths = Paths(args.root.resolve())
+    if args.phrase:
+        args.variant = register_phrase(args.phrase)
+        LOG.info("phrase %r -> variant %s: %s positive forms, %s negative phrases", args.phrase, args.variant,
+                 len(POSITIVE[args.variant]), len(ADVERSARIAL_BY[args.variant]))
     stages = ["prepare", "generate", "features", "negatives", "train"] if args.stage == "all" else [args.stage]
     for stage in stages:
         LOG.info("stage %s (%s)", stage, args.variant)

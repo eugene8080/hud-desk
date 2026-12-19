@@ -16,6 +16,24 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-19 UTC worker krakora round 2 (Claude Opus 5.5, branch eugene8080/krakora, not merged, no beta, no push, no
+version numbers). (1) FSD50K (Eugene's option (a)): Zenodo 4060432, 11 files, 24.4 GB, MD5 checked, through EYWFS in
+256 MB ranges (Zenodo throttles each connection to about 0.5 MB/s); kept 43,379 CC0/CC BY clips (90.0 h), dropped
+6,041 CC BY-NC and 1,777 Sampling+; `scripts/wake-word-train.py` reads the multi-part zips itself (`SplitZip`), writes
+the CC BY attribution list locally, adds `negative_fsd50k` (152,813 windows) and FSD50K backgrounds (clips of 3 s and
+more) for round-2 variants. (2) Round-2 training was started for "okay krakora" and STOPPED before training on the
+coordinator's message (2026-12-19): "Okay/Hey Krakora" open Gemini on Eugene's Android phone, so the phrase will
+change; the round-1 model stays shipped. No round-2 figures exist yet. (3) The phrase is one parameter: `--phrase` in
+the training script (positives from the kra-KOR-a forms plus espeak, negatives from the phrase's parts);
+`DEFAULT_WAKE_PHRASE` drives the Settings placeholders and `npm run wake:test`'s prompt; the custom-model hint no
+longer names the built-in phrase (nine languages). (4) `npm run wake:test` pacing fixed after Eugene's run 13/20 (six
+misses right after a hit): a take starts when the bridge log shows the detector listening again plus `--settle`, prints
+SAY IT NOW, `--cue <cmd>` optional, cold starts counted; tests/wake-test-script.test.mjs drives it with a synthetic log.
+His later run with longer rest: 19/20 (the miss was a take he did not say). (5) docs/wake-word.md: Phone assistant
+collisions, FSD50K source and licence counts, the phrase parameter. Checked: tsc, `npm run worker:check`, public suite
+2790 tests 0 fail. NOT done: round-2 training and measurement (waits on the chosen phrase from the coordinator); the
+private styles' JARVIS literals (private repo, listed in the worker report, not edited).
+
 2026-12-19 UTC worker krakora (Claude Opus 5.5, branch eugene8080/krakora, NOT merged, no beta, no push, no version
 numbers; bridge/ CHANGED, the release must restart the bridge). Replaces Hey Jarvis with **Okay Krakora** (Eugene,
 2026-12-18). (1) The name is one setting: `app/src/assistant-name.ts` (name, default Krakora, at most 12 characters;
