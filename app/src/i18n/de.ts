@@ -518,7 +518,6 @@ export const de: Record<Key, string> = {
   keysTitle: 'Tastatur',
   loadingShort: 'Wird geladen…',
   // The phone page's keyboard button: its label follows the keys that actually arrive.
-  keyFocusEnable: 'BT-Tastatur aktivieren',
   keyFocusArmed: 'BT-Tastatur an: drück eine Taste',
   keyFocusWorking: 'BT-Tastatur aktiv ✓ (erneut tippen, wenn Tasten ausfallen)',
   keyFocusWarn: 'BT-Tastatur nicht verbunden: tippen',
@@ -1099,7 +1098,6 @@ export const de: Record<Key, string> = {
   sortActivityMenu: 'Aktivität',
   keyboardTitle: 'Bluetooth-Tastatur',
   keyAwakeLabel: 'Handy für die Tastatur wach halten',
-  keyWarnLabel: 'Tastaturknopf rot, wenn Tasten ausfallen',
   hudHomeTitle: 'HUD-Startseite',
   hudStartLabel: 'Im HUD starten',
   hudStartOn: 'Ein',

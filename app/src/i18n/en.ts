@@ -528,7 +528,6 @@ export const en = {
   keysTitle: 'Keyboard',
   loadingShort: 'Loading…',
   // The phone page's keyboard button (1.0.84): its label follows the keys that actually arrive.
-  keyFocusEnable: 'Enable BT keyboard',
   keyFocusArmed: 'BT keyboard on: press any key',
   keyFocusWorking: 'BT keyboard working ✓ (tap again if keys stop)',
   // Title and aria-label when the button is red: keys are not arriving (2026-12-07).
@@ -1123,7 +1122,6 @@ export const en = {
   // Settings > Bluetooth keyboard, the keyboard hint's second line, the header's Black screen button.
   keyboardTitle: 'Bluetooth keyboard',
   keyAwakeLabel: 'Keep the phone awake for the keyboard',
-  keyWarnLabel: 'Red keyboard button when keys stop',
   hudHomeTitle: 'HUD home',
   hudStartLabel: 'Start on the HUD',
   hudStartOn: 'On',

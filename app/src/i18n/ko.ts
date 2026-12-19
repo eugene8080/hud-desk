@@ -519,7 +519,6 @@ export const ko: Record<Key, string> = {
   keysTitle: '키보드',
   loadingShort: '불러오는 중…',
   // The phone page's keyboard button: its label follows the keys that actually arrive.
-  keyFocusEnable: 'BT 키보드 사용',
   keyFocusArmed: 'BT 키보드 켜짐: 아무 키나 누르세요',
   keyFocusWorking: 'BT 키보드 작동 중 ✓ (키가 멈추면 다시 탭)',
   keyFocusWarn: 'BT 키보드 연결 안 됨: 탭',
@@ -1100,7 +1099,6 @@ export const ko: Record<Key, string> = {
   sortActivityMenu: '에이전트 활동',
   keyboardTitle: '블루투스 키보드',
   keyAwakeLabel: '키보드를 쓰는 동안 휴대폰 화면 켜 두기',
-  keyWarnLabel: '키가 멈추면 키보드 버튼을 빨간색으로',
   hudHomeTitle: 'HUD 홈',
   hudStartLabel: '시작할 때 HUD 표시',
   hudStartOn: '켬',

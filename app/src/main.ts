@@ -69,7 +69,7 @@ import { installExternalUrls } from './external-url';
 import { createHelpLinks, phoneOsFromUserAgent } from './help-links';
 import { createLastPage, type LastPageController } from './last-page';
 import { PHONE_CHAT_PAGE, sendToChatView } from './phone-chat';
-import { fitHeader, keyButtonClass, KEY_WARN_KEY, type KeyState } from './phone-header';
+import { fitHeader, keyButtonClass, type KeyState } from './phone-header';
 import { AWAKE_TEXT, createAwakeVideo, createKeyAwake, KEY_AWAKE_KEY, type AwakeStatus, type WakeLockLike } from './key-awake';
 import { createBlackCover } from './black-cover';
 import { createTheme, THEME_KEY } from './theme';
@@ -14527,19 +14527,15 @@ function confirm(w: Workspace, p: Provider, model: string, prompt: number, label
 // do for itself. The phone page's top button (1.0.84; Eugene: "one press wakes the keyboard ...
 // better than toggling back and forth") is that tap. Its state follows what is seen, not
 // document.hasFocus() (1.0.83's banner hid on hasFocus() and did not help on G2):
-// off at start, armed after a press, working once a key event arrives; a blur or a hidden page turns
-// it off again. Since 2026-11-30 (Eugene: "the enable BT button can go next to the home button ...
-// just make it go from grey to green") it is a small tab in the header row (phone-header.ts). Since
-// 2026-12-07 (Eugene: "the even app's keyboard button needs to be a very obvious warning color when the
-// keyboard is not connected"; option 1, red fill; then "it just needs to be red even if 'never connected'"):
-// off is red on every phone from the first start (Settings switch on by default; off gives quiet grey);
-// armed is a green dashed outline; working is the accent fill.
+// off at start, armed after a press, working once a key event arrives. Off and armed share the solid
+// red button. Working has a green outline until the WebView loses focus or the page is hidden.
 // Its full state text is its aria-label and title. The header status stays visible while armed
 // and briefly reports when keys start or stop arriving.
 let keyState: KeyState = 'off';
 const KEY_HINT_MS = 4000;
+const KEY_BLUR_GRACE_MS = 200;
 let keyHintTimer: ReturnType<typeof setTimeout> | undefined;
-let keyWarnOn = true; // Settings switch: red when keys stop (on unless saved 'off')
+let keyBlurTimer: ReturnType<typeof setTimeout> | undefined;
 // Keeping the screen on while the keyboard is in use (Eugene, 2026-12-02: the keys stopped the moment the
 // phone's screen went off; app/src/key-awake.ts says why only a screen kept on helps). Every key and the
 // keyboard button's press hold the screen; the hint's second line and Settings > Bluetooth keyboard show how
@@ -14573,13 +14569,20 @@ let cover: ReturnType<typeof createBlackCover> | undefined;
 // A key arrived: the button turns green and the screen is held (again) for KEY_AWAKE_IDLE_MS. Keys arrive, so
 // no reconnect is needed (the Even app may give the focus back by itself).
 function keyArrived() {
+  cancelKeyBlur();
   keysBack();
   setKeyState('working');
   awake.keyUsed();
 }
+function cancelKeyBlur() {
+  if (keyBlurTimer === undefined) return;
+  clearTimeout(keyBlurTimer);
+  keyBlurTimer = undefined;
+}
 // The window lost the keys (blur) or the page was hidden: off, and remembered when keys were in use.
 // A Space that was held must not leave a recording running when the key-up never arrives.
 function loseKeys() {
+  cancelKeyBlur();
   clearSpaceDown(true);
   if (keyState !== 'off') keysLost = true;
   setKeyState('off');
@@ -14615,8 +14618,6 @@ function showKeyAwake() {
   if (toggle) toggle.checked = awake.enabled();
   const status = document.getElementById('key-awake-status');
   if (status) status.textContent = tr(AWAKE_TEXT[awakeStatus]);
-  const warn = document.getElementById('key-warn') as HTMLInputElement | null;
-  if (warn) warn.checked = keyWarnOn;
   const hudStartSelect = document.getElementById('hud-start') as HTMLSelectElement | null;
   if (hudStartSelect) hudStartSelect.value = hudStart ? 'on' : 'off';
 }
@@ -14632,7 +14633,7 @@ function setKeyState(next: KeyState) {
   if (next === keyState) return;
   keyState = next;
   if (keyHintTimer !== undefined) { clearTimeout(keyHintTimer); keyHintTimer = undefined; }
-  if (next === 'working' || (next === 'off' && keyWarnOn)) {
+  if (next !== 'armed') {
     keyHintTimer = setTimeout(() => { keyHintTimer = undefined; showKeyFocus(); }, KEY_HINT_MS);
   }
   showKeyFocus();
@@ -14640,9 +14641,8 @@ function setKeyState(next: KeyState) {
 function showKeyFocus() {
   const button = document.getElementById('key-focus');
   if (!button) return;
-  const lookWarn = keyState === 'off' && keyWarnOn;
-  const text = tr(keyState === 'working' ? 'keyFocusWorking' : keyState === 'armed' ? 'keyFocusArmed' : lookWarn ? 'keyFocusWarn' : 'keyFocusEnable');
-  button.className = keyButtonClass(keyState, keyWarnOn); // quiet, red, dashed wait, or the accent while keys arrive
+  const text = tr(keyState === 'working' ? 'keyFocusWorking' : keyState === 'armed' ? 'keyFocusArmed' : 'keyFocusWarn');
+  button.className = keyButtonClass(keyState);
   button.setAttribute?.('data-state', keyState);
   button.setAttribute?.('aria-label', text); // the visible label is an icon (and a word where it fits)
   button.title = text;
@@ -14655,7 +14655,7 @@ function showKeyFocus() {
   }
   const hint = document.getElementById('key-hint');
   if (!hint) return;
-  const shown = keyState === 'armed' || (keyHintTimer !== undefined && (keyState === 'working' || lookWarn));
+  const shown = keyState === 'armed' || keyHintTimer !== undefined;
   // Second line: how the screen is held once a key or the press has tried (wake lock, video, not available),
   // so a phone test shows which one the Even app's WebView allows.
   const held = keyState !== 'off' && (awakeStatus === 'wakeLock' || awakeStatus === 'video' || awakeStatus === 'none');
@@ -14673,7 +14673,8 @@ function pressKeyButton() {
   ensureKeyFocus();
   diag('Keyboard: button pressed');
   keysBack();
-  setKeyState('armed');
+  // Enter and Space can activate the focused button. A tap or activation cannot undo a received key.
+  if (keyState === 'off') setKeyState('armed');
   awake.keyUsed();
 }
 
@@ -16121,7 +16122,6 @@ async function loadPreferences() {
   }
   for (const key of PHONE_PREF_KEYS) phonePrefs.set(key, await prefs.get(key));
   aiDefaultEngine = parseAiDefaultEngine(await prefs.get(AI_DEFAULT_ENGINE_KEY));
-  keyWarnOn = (await prefs.get(KEY_WARN_KEY)) !== 'off';
   wakeEnabled = (await prefs.get(WAKE_WORD_KEY)) === 'on';
   const understanding = await prefs.get(WAKE_UNDERSTANDING_KEY);
   wakeUnderstanding = parseUnderstanding(understanding);
@@ -16974,11 +16974,11 @@ async function main() {
   const arrowsDown = new Set<string>();
   const wakeKeys = new Set<string>();
   const wakeOnKey = (ev: KeyboardEvent) => {
+    keyArrived(); // Observe delivery before a phone control, dialog or the glasses wake handler consumes it.
     const key = ev.code || keyName(ev);
     const swallowed = ev.type === 'keyup' ? wakeKeys.delete(key) : wakeKeys.has(key);
     if (!swallowed && !screenTimeout.consumeInput()) return;
     if (ev.type === 'keydown') wakeKeys.add(key);
-    keyArrived();
     ev.preventDefault();
     ev.stopImmediatePropagation();
   };
@@ -16989,7 +16989,6 @@ async function main() {
   const inHelpDialog = (ev: KeyboardEvent) =>
     (ev.target as Element | null)?.closest?.('#full-changelog[open], .external-url-sheet[open]');
   window.addEventListener('keyup', (ev: KeyboardEvent) => {
-    keyArrived(); // a key reached the page: the phone button turns green and the screen stays on
     if (inHelpDialog(ev)) return;
     const key = keyName(ev);
     // Space: short press pages (Reader); a hold that already started releases through LONG_PRESS_RELEASE.
@@ -17019,7 +17018,6 @@ async function main() {
     if (s && !(ev.ctrlKey || ev.metaKey || ev.altKey) && gmailKey(ev, s, glassEvent)) ev.preventDefault();
   });
   window.addEventListener('keydown', (ev: KeyboardEvent) => {
-    keyArrived();
     if (inHelpDialog(ev)) return;
     const target = ev.target as HTMLElement | null;
     const arrow = keyName(ev);
@@ -17207,11 +17205,6 @@ async function main() {
     hudStart = hudStartOn((event.target as HTMLSelectElement).value);
     prefs.set(HUD_START_KEY, hudStart ? 'on' : 'off').catch(e => diag((e as Error).message));
   });
-  document.getElementById('key-warn')?.addEventListener('change', event => {
-    keyWarnOn = (event.target as HTMLInputElement).checked;
-    prefs.set(KEY_WARN_KEY, keyWarnOn ? 'on' : 'off').catch(e => diag((e as Error).message));
-    showKeyFocus();
-  });
   cover = createBlackCover({
     cover: document.getElementById('black-cover'),
     hint: document.getElementById('black-cover-hint'),
@@ -17224,10 +17217,20 @@ async function main() {
   window.addEventListener('pageshow', ensureKeyFocus);
   // A focus event alone does not prove that keys arrive (1.0.83 on G2), so it leaves the label as is.
   window.addEventListener('focus', () => {
+    cancelKeyBlur();
     reconcileWakeWord('focus', true);
     ensureKeyFocus();
   });
-  window.addEventListener('blur', () => { wakeKeys.clear(); loseKeys(); });
+  window.addEventListener('blur', () => {
+    wakeKeys.clear();
+    clearSpaceDown(true);
+    // Let focus settle during native control handoffs. A key or refocus supersedes the pending blur.
+    cancelKeyBlur();
+    keyBlurTimer = setTimeout(() => {
+      keyBlurTimer = undefined;
+      if (document.hasFocus?.() !== true) loseKeys();
+    }, KEY_BLUR_GRACE_MS);
+  });
   // Capture: runs before the tapped control's own click (reconnectTap).
   document.addEventListener?.('click', reconnectTap, true);
   document.addEventListener?.('pointerdown', checkWakePhoneInteraction, { capture: true, passive: true });

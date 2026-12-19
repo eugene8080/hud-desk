@@ -519,7 +519,6 @@ export const es: Record<Key, string> = {
   keysTitle: 'Teclado',
   loadingShort: 'Cargando…',
   // The phone page's keyboard button: its label follows the keys that actually arrive.
-  keyFocusEnable: 'Activar teclado BT',
   keyFocusArmed: 'Teclado BT activo: pulsa una tecla',
   keyFocusWorking: 'Teclado BT funcionando ✓ (toca de nuevo si las teclas dejan de responder)',
   keyFocusWarn: 'Teclado BT no conectado: toca',
@@ -1100,7 +1099,6 @@ export const es: Record<Key, string> = {
   sortActivityMenu: 'Actividad',
   keyboardTitle: 'Teclado Bluetooth',
   keyAwakeLabel: 'Mantener el teléfono activo para el teclado',
-  keyWarnLabel: 'Botón del teclado en rojo si las teclas paran',
   hudHomeTitle: 'Inicio HUD',
   hudStartLabel: 'Iniciar en el HUD',
   hudStartOn: 'Sí',

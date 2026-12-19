@@ -520,7 +520,6 @@ export const zhHans: Record<Key, string> = {
   keysTitle: '键盘',
   loadingShort: '正在加载…',
   // The phone page's keyboard button: its label follows the keys that actually arrive.
-  keyFocusEnable: '启用蓝牙键盘',
   keyFocusArmed: '蓝牙键盘已开启: 请按任意键',
   keyFocusWorking: '蓝牙键盘工作中 ✓（按键失灵时再点一次）',
   keyFocusWarn: '蓝牙键盘未连接: 点一下',
@@ -1101,7 +1100,6 @@ export const zhHans: Record<Key, string> = {
   sortActivityMenu: '智能体活动',
   keyboardTitle: '蓝牙键盘',
   keyAwakeLabel: '使用键盘时保持手机屏幕常亮',
-  keyWarnLabel: '按键停止时键盘按钮变红',
   hudHomeTitle: 'HUD 主页',
   hudStartLabel: '启动时显示 HUD',
   hudStartOn: '开',

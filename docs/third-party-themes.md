@@ -2,6 +2,8 @@
 
 HUD Desk's Tokyo Night, Nord and Night Owl palettes are adaptations of the original themes below.
 
+**HUD Desk Classic** is the app's original D Lens palette from commit `449d43cb`, named for HUD Desk.
+
 - **Tokyo Night**, by Enkia and the Tokyo Night project, MIT.
   `Copyright (c) 2018-present Enkia`.
   [Original project](https://github.com/tokyo-night/tokyo-night-vscode-theme) · [Upstream licence](https://github.com/tokyo-night/tokyo-night-vscode-theme/blob/master/LICENSE.txt)
