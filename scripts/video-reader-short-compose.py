@@ -1079,7 +1079,7 @@ class ShortRenderer:
                 (self.title_face, "HUD Desk", 765, TA_ACCENT),
                 (self.brand_face, "by Quiet Signal", 902, TA_MUTED),
                 (self.sub_face, "Free on Even Hub", 996, TA_TEXT),
-                (self.url_face, "eugene8080.github.io/hud-desk", 1084, TA_MUTED),
+                (self.url_face, "huddesk.ai", 1084, TA_MUTED),
             ]
             for face, txt, y, col in lines:
                 draw.text((SAFE_CX - face.getlength(txt) / 2, y), txt, font=face, fill=(*col, 255))

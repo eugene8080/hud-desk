@@ -13,7 +13,7 @@ const repo = fileURLToPath(new URL('../', import.meta.url));
 const read = path => readFileSync(path, 'utf8').replace(/\r\n/g, '\n');
 const fmp = load('markets-fmp.ts');
 const twelve = load('markets-twelve-data.ts');
-const site = 'https://eugene8080.github.io/hud-desk/';
+const site = 'https://huddesk.ai/';
 
 test('the short addresses sit on our site', () => {
   assert.equal(fmp.FMP_SHORT_URL, `${site}fmp`);

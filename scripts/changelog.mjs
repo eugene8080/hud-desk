@@ -25,7 +25,7 @@ export const SOURCE = 'CHANGELOG.md';
 export const README = 'README.md';
 export const SITE_PAGE = 'site/changelog.html';
 export const APP_DATA = 'app/src/changelog-data.ts';
-export const SITE_URL = 'https://eugene8080.github.io/hud-desk/changelog.html';
+export const SITE_URL = 'https://huddesk.ai/changelog.html';
 export const REPO_URL = 'https://github.com/eugene8080/hud-desk/blob/main/CHANGELOG.md';
 export const README_COUNT = 3;
 export const APP_COUNT = 10;
@@ -172,6 +172,8 @@ export function renderSitePage({ entries, footer }) {
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>HUD Desk: changelog</title>
   <meta name="description" content="What changed in each version of HUD Desk, a plugin for Even Realities G2 by Quiet Signal.">
+  <meta property="og:url" content="${SITE_URL}">
+  <link rel="canonical" href="${SITE_URL}">
   <meta name="color-scheme" content="dark">
   <meta name="theme-color" content="#000000">
   <link rel="icon" href="favicon.svg" type="image/svg+xml">

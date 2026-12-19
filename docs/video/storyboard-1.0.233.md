@@ -80,7 +80,7 @@ the second page of fonts); remove the `# ` before its line in `order.txt` to use
 | 27 | 27-ai-engines               | Ctrl+5 -> AI Chat; Ctrl+N -> A new chat: a local model or a cloud engine                                   | fixture engines |
 | 28 | 28-ai-chats                 | Swipe down -> Ask AI in any module: the chat lands here; Tap -> A chat about a Reader article               | fixture chats |
 | 29 | 29-phone                    | phone taps -> a live copy of the glasses, the Reader card, Recent AI chats, Settings folded; -> Red keyboard button: no keys arriving; `j` -> A key arrives: it turns green | phone WebView (no key before the last step) |
-| 30 | 30-outro                    | none: end card, eugene8080.github.io/hud-desk -> Find HUD Desk on Even Hub                                  | card |
+| 30 | 30-outro                    | none: end card, huddesk.ai -> Find HUD Desk on Even Hub                                  | card |
 
 ## Short cut: 9:16, 1080x1920, 30 fps, about 50 s, captions only (no narration)
 
@@ -96,7 +96,7 @@ clip; the Android captures scaled to fit. Caption large near the top; badges top
 | S5 | 14 (full article)            | Page by page                              |
 | S6 | 10 (from 'pick an engine')   | Ask AI, answered on your PC               |
 | S7 | 19 (from 'Tap to read it')   | Answer Claude Code from your glasses      |
-| S8 | 30 (end card)                | eugene8080.github.io/hud-desk             |
+| S8 | 30 (end card)                | huddesk.ai             |
 
 ## AI output
 

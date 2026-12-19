@@ -530,7 +530,7 @@ class Renderer:
             image = Image.new("RGBA", (self.w, self.h), (0, 0, 0, 0))
             draw = ImageDraw.Draw(image)
             title = "HUD Desk"
-            sub = f"{self.plan['version']} for Even Realities G2" if kind == "title" else "eugene8080.github.io/hud-desk"
+            sub = f"{self.plan['version']} for Even Realities G2" if kind == "title" else "huddesk.ai"
             line2 = "Your PC's agents, mail, chats and reading, on your glasses" if kind == "title" else "On Even Hub. Source on GitHub."
             cy = self.h * (0.40 if not self.short else 0.42)
             for face, text, y, fill in ((self.title_face, title, cy - 120, (*GREEN, 255)), (self.sub_face, sub, cy + 30, (240, 244, 240, 255)),

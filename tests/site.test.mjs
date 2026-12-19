@@ -102,6 +102,8 @@ test('the website loads nothing from another origin except the visit counter', (
     for (const ref of references(read(page))) {
       // Links the visitor clicks may go anywhere; anything the browser fetches by itself must not.
       if (ref.tag === 'a') continue;
+      // Canonical metadata does not load a resource. Its destination is checked below.
+      if (ref.tag === 'link' && ref.attr === 'href' && ref.element.includes(' rel="canonical"')) continue;
       // The one exception (Eugene, 2026-12-03): GoatCounter's script, exactly the COUNTER tag. Another
       // script, attribute order or endpoint from that host still fails here.
       // ref.element is the opening tag, so the comparison covers every attribute.
@@ -117,6 +119,16 @@ test('the website loads nothing from another origin except the visit counter', (
 // The short sign-up addresses are bare redirects (Eugene, 2026-12-18: no tracking of our own, no third-party scripts on
 // them): they carry no counter. tests/key-signup-redirect.test.mjs pins their content, including "no <script>".
 const REDIRECT_DIRS = ['fmp', 'twelve-data'].map(dir => join(site, dir, 'index.html'));
+
+test('content pages declare their canonical and Open Graph URLs on huddesk.ai', () => {
+  for (const page of pages().filter(path => !REDIRECT_DIRS.includes(path))) {
+    const path = relative(site, page).split(sep).join('/');
+    const url = `https://huddesk.ai/${path === 'index.html' ? '' : path}`;
+    const html = read(page);
+    assert.deepEqual([...html.matchAll(/<link rel="canonical" href="([^"]+)">/g)].map(match => match[1]), [url], path);
+    assert.deepEqual([...html.matchAll(/<meta property="og:url" content="([^"]+)">/g)].map(match => match[1]), [url], path);
+  }
+});
 
 test('both pages count visits with the one counter tag in <head>, and the policy discloses it', () => {
   assert(COUNTER.includes(`src="${COUNTER_SRC}"`) && COUNTER.includes('data-goatcounter="https://quietsignalapp.goatcounter.com/count"'));

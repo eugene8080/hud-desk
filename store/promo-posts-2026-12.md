@@ -114,7 +114,7 @@ Some features in the videos are in the beta. They reach the public build when Ev
 **Install**
 
 - Even Hub: https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass
-- Demo mode needs no PC. For your own data: a Windows PC that stays on (Mac untested) and Tailscale on the PC and phone. Setup: https://eugene8080.github.io/hud-desk/?ref=reddit
+- Demo mode needs no PC. For your own data: a Windows PC that stays on (Mac untested) and Tailscale on the PC and phone. Setup: https://huddesk.ai/?ref=reddit
 
 iPhone is untested. If something breaks, tell me here or on GitHub: https://github.com/eugene8080/hud-desk
 ```
@@ -133,7 +133,7 @@ The `< >` round the two non-video links stops Discord from embedding them, so on
 New 1-minute video (scenes made with AI; the glasses display is the real app): https://www.youtube.com/watch?v=OzjeC5L65EA
 Some features in it (offline reading, the Reader's tabs) are in the beta and reach the public build when Even Realities approves the update. Markets comes after that.
 Install from Even Hub (demo mode needs no PC): <https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass>
-Setup: <https://eugene8080.github.io/hud-desk/?ref=discord>
+Setup: <https://huddesk.ai/?ref=discord>
 iPhone untested. Tell me what breaks.
 ```
 
@@ -166,7 +166,7 @@ HUD Desk puts your own PC on Even Realities G2 glasses: coding agents, chats, ar
 
 Install: in the Even Realities app, open Even Hub and find HUD Desk.
 Even Hub: https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass
-Website and setup: https://eugene8080.github.io/hud-desk/?ref=youtube
+Website and setup: https://huddesk.ai/?ref=youtube
 Source (MIT licence): https://github.com/eugene8080/hud-desk
 
 Some features in this video are in the beta: the plane scene (articles and books read offline from the phone, the Reader's tabs) is HUD Desk 1.0.233. It reaches the public build when Even Realities approves the update. Even Hub has 1.0.199 today; the cafe, couch and store scenes work in it.
@@ -200,7 +200,7 @@ HUD Desk puts your own PC on Even Realities G2 glasses: coding agents, chats, ar
 
 Install: in the Even Realities app, open Even Hub and find HUD Desk.
 Even Hub: https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass
-Website and setup: https://eugene8080.github.io/hud-desk/?ref=youtube
+Website and setup: https://huddesk.ai/?ref=youtube
 
 Some features in this video are in the beta: the plane scene (reading offline from the phone) is HUD Desk 1.0.233. It reaches the public build when Even Realities approves the update. Even Hub has 1.0.199 today; the cafe, couch and store scenes work in it.
 
@@ -220,7 +220,7 @@ Set the Short's **Related video** (Studio > the Short > Details) to the 16:9 vid
 
 ```text
 Install HUD Desk from Even Hub: https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass
-Setup and every feature: https://eugene8080.github.io/hud-desk/?ref=youtube
+Setup and every feature: https://huddesk.ai/?ref=youtube
 Offline reading (the plane) is in 1.0.233, which waits for Even Realities' approval; Even Hub has 1.0.199 today.
 Questions and bug reports: here, or https://github.com/eugene8080/hud-desk/issues
 ```
@@ -307,7 +307,7 @@ HUD Desk <version> is now on Even Hub with a Markets module: a watchlist on the 
 <Demo data screenshots: the watchlist and one detail page>
 
 Install: https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass
-Setup: https://eugene8080.github.io/hud-desk/?ref=reddit
+Setup: https://huddesk.ai/?ref=reddit
 Earlier post: <link to the first post>
 ```
 

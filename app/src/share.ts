@@ -16,7 +16,7 @@
 import { t } from './i18n';
 
 // The website every footer points to.
-export const SITE_URL = 'https://eugene8080.github.io/hud-desk/';
+export const SITE_URL = 'https://huddesk.ai/';
 // The 'Converted on Even G2 with HUD Desk' footer: on by default, one tap off, remembered on the phone
 // (phone preference; 'off' = no footer, anything else = the footer).
 export const SHARE_FOOTER_KEY = 'phone-share-footer';

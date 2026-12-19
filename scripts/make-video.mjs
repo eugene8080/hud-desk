@@ -308,7 +308,7 @@ const shortScenes = [
   { id: 'S5', scene: '14', caption: 'Page by page' },
   { id: 'S6', scene: '10', from: 2, caption: 'Ask AI, answered on your PC' },
   { id: 'S7', scene: '19', from: 1, caption: 'Answer Claude Code from your glasses' },
-  { id: 'S8', scene: '30', caption: 'eugene8080.github.io/hud-desk' },
+  { id: 'S8', scene: '30', caption: 'huddesk.ai' },
 ];
 
 // ---- Recording ------------------------------------------------------------------------------------------------------
@@ -712,7 +712,7 @@ function composeLifestyle(ids, cuts = null) {
   const plan = { mode: 'lifestyle', root, ffmpeg: ffmpegPath(), version: VERSION, dir: LIFESTYLE_DIR, out: join(LIFESTYLE_DIR, 'out'),
     placeholder, only: ids, cuts, shortEnd: SHORT_END,
     scenes: lifestyleScenes.map(({ setup, run, transcript, ...rest }) => rest),
-    end: { title: 'HUD Desk', sub: 'for Even Realities G2', url: 'eugene8080.github.io/hud-desk' },
+    end: { title: 'HUD Desk', sub: 'for Even Realities G2', url: 'huddesk.ai' },
     aiLine: 'Scenes made with AI. The glasses display is the real app.',
     // The HUD Desk icon from Even Hub: end card and the first shot only (video-compose.py LS_LOGO_*).
     logo: join(root, 'store', 'icon', 'hud-desk-icon.png') };

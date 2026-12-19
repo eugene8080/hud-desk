@@ -6,6 +6,7 @@
 #
 # site/ is plain HTML, CSS, JS, images and one font: no build step, so the job uploads the folder
 # as it is.
+# The custom domain (huddesk.ai) and HTTPS enforcement are set in repository Settings > Pages.
 name: pages
 
 on:
@@ -36,6 +37,7 @@ jobs:
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
       - uses: actions/checkout@v4
+      # Read the existing Pages configuration without changing the custom domain.
       - uses: actions/configure-pages@v6
       - uses: actions/upload-pages-artifact@v5
         with:
