@@ -1759,7 +1759,7 @@ export const en = {
   wakeModelPath: "Model file on the PC (.onnx)",
   wakeModelPhrase: "Spoken phrase",
   wakeModelThreshold: "Threshold (0.30 to 0.99)",
-  wakeModelHint: "For power users: an openWakeWord model file on the PC that runs the bridge. Leave the file empty to use the built-in Okay Krakora model.",
+  wakeModelHint: "For power users: an openWakeWord model file on the PC that runs the bridge. Leave the file empty to use the built-in model.",
   wakeModelInvalid: "Type the full path of an .onnx file on the PC.",
   wakeSpeak: "Say a command",
   wakeAwake: "{name}: say a command",
@@ -1827,7 +1827,7 @@ export const en = {
   jarvisAskAiSendNow: "Send now",
   jarvisAskAiCancel: "Cancel",
   voiceAskAiRows: "Ask AI\nAsk AI a question",
-  // Answers to a repeated "Okay Krakora" (Eugene, 2026-12-16): one picked at random, never the same twice in a row;
+  // Answers to a repeated wake phrase ("Krakora") (Eugene, 2026-12-16): one picked at random, never the same twice in a row;
   // entries separated by '|', any count per language, each short enough for one line of the 280 px list home.
   wakeAcks: "Yes?|I'm here|Ready and waiting|At your service|More work, master?|Still here|Go ahead|All ears|Listening, sir|Standing by",
   wakeWait: "Wait for a command",

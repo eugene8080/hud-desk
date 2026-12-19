@@ -16,7 +16,7 @@ const MODELS = [
 // The built-in wake phrase "Okay Krakora": our own model, trained with openWakeWord's Apache-2.0 tools on data that
 // allows commercial use (docs/wake-word.md, "Okay Krakora model"), tracked in the repo. HUD Desk never ships or
 // downloads the CC BY-NC-SA Hey Jarvis model (2026-12-18).
-export const BUILTIN_CLASSIFIER = fileURLToPath(new URL('./models/okay_krakora.onnx', import.meta.url));
+export const BUILTIN_CLASSIFIER = fileURLToPath(new URL('./models/krakora.onnx', import.meta.url));
 // 0.995 (docs/wake-word.md, "Okay Krakora model", measured 2026-12-19): 3.4 false wakes/h on openWakeWord's held-out
 // set, 0.33/h on 3.1 h of real meetings, 99.5% recall on held-out synthetic positives. Eugene's npm run wake:test on
 // the G2 microphone decides whether it moves.

@@ -119,7 +119,7 @@ Rule for every agent: each beta release updates this file in the release commit:
   AI Chat 8/20/22 items a page in Native/Terminus/Scientifica (the bridge serves 1-40). A cursor move
   redraws one picture tile (two across the middle), so it is slower than Native text (simulator
   about 11 ms against 3 ms; on G2 estimated about 2x); the busy dot steps every second in pixel lists.
-- Glasses screen timeout in phone Settings > Glasses display. Choose 30 s, 1 min, 10 min, 30 min, 1 hr or Never (default). Ring, temple or keyboard input restores the same page, and Okay Krakora can wake the display and run a command.
+- Glasses screen timeout in phone Settings > Glasses display. Choose 30 s, 1 min, 10 min, 30 min, 1 hr or Never (default). Ring, temple or keyboard input restores the same page, and Krakora can wake the display and run a command.
 - Menus in English, 简体中文, 繁體中文, Français, Deutsch, Italiano, 日本語, 한국어 and Español, the
   languages of Even's own app (1.0.118). The phone's Settings > Language starts with Automatic
   (follows the phone's language); a saved English or Japanese stays. Chat days and Usage times

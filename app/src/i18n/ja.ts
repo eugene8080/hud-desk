@@ -1716,7 +1716,7 @@ export const ja: Record<Key, string> = {
   wakeModelPath: "PC 上のモデル ファイル (.onnx)",
   wakeModelPhrase: "話すフレーズ",
   wakeModelThreshold: "しきい値 (0.30〜0.99)",
-  wakeModelHint: "上級者向け: ブリッジを実行する PC 上の openWakeWord モデル ファイル。空欄なら内蔵の Okay Krakora モデルを使います。",
+  wakeModelHint: "上級者向け: ブリッジを実行する PC 上の openWakeWord モデル ファイル。空欄なら内蔵モデルを使います。",
   wakeModelInvalid: "PC 上の .onnx ファイルのフルパスを入力してください。",
   wakeSpeak: "コマンドを話してください",
   wakeAwake: "{name}: コマンドを話してください",

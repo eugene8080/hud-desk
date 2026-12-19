@@ -10,7 +10,7 @@
 // measured width and ends it with '…'.
 
 export const DEFAULT_ASSISTANT_NAME = 'Krakora';
-export const DEFAULT_WAKE_PHRASE = 'Okay Krakora';
+export const DEFAULT_WAKE_PHRASE = 'Krakora';
 // About 12 characters (Eugene, 2026-12-18). Counted in code points, so one CJK character is one.
 export const ASSISTANT_NAME_MAX = 12;
 // A spoken phrase is a few words; 32 characters holds "Hey Computer Assistant" with room to spare.

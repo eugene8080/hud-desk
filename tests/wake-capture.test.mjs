@@ -134,13 +134,13 @@ test('room noise opens no follow-up command, and a spoken reply is found and end
 async function bridgeSession(t, { floor, words, traceLevels = false }) {
   const folder = await mkdtemp(join(tmpdir(), 'hud-wake-capture-'));
   t.after(() => rm(folder, { recursive: true, force: true }));
-  await Promise.all(['melspectrogram.onnx', 'embedding_model.onnx', 'okay_krakora.onnx']
+  await Promise.all(['melspectrogram.onnx', 'embedding_model.onnx', 'krakora.onnx']
     .map(name => writeFile(join(folder, name), Buffer.alloc(0))));
   const listening = clip([noise(2000, 0, seeded(11))], floor, seeded(12));
   const hitAfter = listening.length / 25600;
   const log = [];
   const detector = createWakeWord({
-    folder, classifier: join(folder, 'okay_krakora.onnx'), traceLevels, log: line => log.push(line),
+    folder, classifier: join(folder, 'krakora.onnx'), traceLevels, log: line => log.push(line),
     launch: () => spawn(process.execPath, ['-e', `let n = 0; console.log('ready');
       process.stdin.on('data', bytes => console.log(!bytes.readUInt32LE(0) ? 'ready' : ++n >= ${hitAfter} ? 'hit' : 'quiet'));`],
     { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true }),
@@ -358,11 +358,11 @@ test('a paced command is capped 2.5 s after its onset, not after the wake', () =
 test('the bridge rejects a malformed wait, and logs the wait of a paced capture', async t => {
   const folder = await mkdtemp(join(tmpdir(), 'hud-wake-wait-'));
   t.after(() => rm(folder, { recursive: true, force: true }));
-  await Promise.all(['melspectrogram.onnx', 'embedding_model.onnx', 'okay_krakora.onnx']
+  await Promise.all(['melspectrogram.onnx', 'embedding_model.onnx', 'krakora.onnx']
     .map(name => writeFile(join(folder, name), Buffer.alloc(0))));
   const log = [];
   const detector = createWakeWord({
-    folder, classifier: join(folder, 'okay_krakora.onnx'), log: line => log.push(line),
+    folder, classifier: join(folder, 'krakora.onnx'), log: line => log.push(line),
     launch: () => spawn(process.execPath, ['-e', `console.log('ready');
       process.stdin.on('data', bytes => console.log(bytes.readUInt32LE(0) ? 'hit' : 'ready'));`],
     { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true }),

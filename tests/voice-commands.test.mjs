@@ -32,7 +32,7 @@ test('both glasses help pages omit the power level shortcuts', () => {
   });
 });
 
-test('every Okay Krakora command has exactly one row, and its phrase matches back to it', () => {
+test('every Krakora command has exactly one row, and its phrase matches back to it', () => {
   const ids = [...Object.keys(WAKE_COMMANDS), ...Object.keys(WAKE_NUMBER_PHRASES)].sort();
   assert.deepEqual([...VOICE_JARVIS_ORDER].sort(), ids, 'VOICE_JARVIS_ORDER lists each parser command once');
   for (const id of Object.keys(WAKE_COMMANDS)) {
@@ -69,8 +69,8 @@ test('every Hey Even phrase on the page and in the help reply is one the bridge 
 // One section headed by the wake phrase, sub-labels Go to and Answers; Hey Even never listed (Eugene, 2026-12-18).
 test('the voice page is one section with two sub-labels and no Hey Even rows', () => {
   const rows = voiceCommandRows();
-  assert.equal(rows[0], '# Okay Krakora');
-  assert.deepEqual([...rows.filter(row => /^# /.test(row))], ['# Okay Krakora']);
+  assert.equal(rows[0], '# Krakora');
+  assert.deepEqual([...rows.filter(row => /^# /.test(row))], ['# Krakora']);
   assert.deepEqual([...rows.filter(row => /^## /.test(row))], [`## ${i18n.t('voiceGoToHeading')}`, `## ${i18n.t('voiceAnswersHeading')}`]);
   assert.equal(rows[1], `## ${i18n.t('voiceGoToHeading')}`);
   assert.ok(!rows.some(row => /Hey Even/.test(row) || EVEN_PHRASES.includes(row)));
@@ -124,7 +124,7 @@ test('the voice commands page fits every reader font in every language and draws
   assert.deepEqual(problems, []);
 });
 
-test('the labels have one line per Okay Krakora row in every language, and keys page 1 points to page 2', () => {
+test('the labels have one line per Krakora row in every language, and keys page 1 points to page 2', () => {
   for (const lang of i18n.LANGS) {
     const d = i18n.dictionaryFor(lang);
     assert.equal(d.voiceJarvisRows.split('\n').length, VOICE_JARVIS_ORDER.length, lang);
@@ -135,11 +135,11 @@ test('the labels have one line per Okay Krakora row in every language, and keys 
 
 // Navigation only (Eugene, 2026-12-16, docs/jarvis-navigation.md): the page lists no stock lookups, mail actions or
 // new chat, and the "Not a navigation command" answer fits one line of the 280 px list home in every language.
-test('the Okay Krakora rows are navigation only, and Not a navigation command fits the list home in every language', () => {
+test('the Krakora rows are navigation only, and Not a navigation command fits the list home in every language', () => {
   const rows = voiceCommandRows().join('\n');
   assert.doesNotMatch(rows, /stock|archive|star this|new chat|ticker|Bloomberg/i);
   // One section: the navigation commands and the personal answers (2026-12-18, jarvis-answers.ts) under sub-labels.
-  assert.deepEqual(JSON.parse(JSON.stringify(voiceCommandRows().filter(row => /^# /.test(row)))), ['# Okay Krakora']);
+  assert.deepEqual(JSON.parse(JSON.stringify(voiceCommandRows().filter(row => /^# /.test(row)))), ['# Krakora']);
   const textExports = load('text');
   const { WAKE_HOME_LIST_NATIVE } = load('wake-targets');
   for (const lang of i18n.LANGS) {
@@ -149,7 +149,7 @@ test('the Okay Krakora rows are navigation only, and Not a navigation command fi
   }
 });
 
-// Idle is standby, not listening (Eugene, 2026-12-16): "Standby · say Okay Krakora", or "Krakora standby" where that
+// Idle is standby, not listening (Eugene, 2026-12-16): "Standby · say Krakora", or "Krakora standby" where that
 // does not fit. A label reading like "Krakora listening" made people say a navigation word without the wake word. The
 // dictionaries write {phrase} and {name}; the widths are checked with the defaults (assistant-name.ts).
 test('idle Jarvis labels say standby and the wake word, never listening, and fall back full -> short', () => {
@@ -159,7 +159,7 @@ test('idle Jarvis labels say standby and the wake word, never listening, and fal
   const textExports = load('text');
   const { standbyForRoom, WAKE_HOME_LIST_NATIVE, WAKE_HOME_TEXT_SLOT_NATIVE } = load('wake-targets');
   const width = text => textExports.glassTextWidth(text, () => 21);
-  const fill = text => text.replace('{name}', 'Krakora').replace('{phrase}', 'Okay Krakora');
+  const fill = text => text.replace('{name}', 'Krakora').replace('{phrase}', 'Krakora');
   for (const lang of i18n.LANGS) {
     const raw = i18n.dictionaryFor(lang);
     const d = Object.fromEntries(Object.entries(raw).map(([key, value]) => [key, fill(value)]));

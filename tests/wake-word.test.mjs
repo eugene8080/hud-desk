@@ -123,7 +123,7 @@ test('the bridge detector checks packet sizes and ownership and closes a lease',
   let launches = 0;
   const log = [];
   const detector = createWakeWord({
-    folder, classifier: join(folder, 'okay_krakora.onnx'), log: line => log.push(line),
+    folder, classifier: join(folder, 'krakora.onnx'), log: line => log.push(line),
     // Test the subprocess contract without a model download or Python environment.
     launch: () => {
       launches++;
@@ -136,7 +136,7 @@ test('the bridge detector checks packet sizes and ownership and closes a lease',
   try {
     assert.equal(detector.available(), false);
     await assert.rejects(detector.request(id, 'start', empty), { status: 503 });
-    await Promise.all(['melspectrogram.onnx', 'embedding_model.onnx', 'okay_krakora.onnx']
+    await Promise.all(['melspectrogram.onnx', 'embedding_model.onnx', 'krakora.onnx']
       .map(name => writeFile(join(folder, name), empty)));
     await detector.request(id, 'start', empty);
     await assert.rejects(detector.request(other, 'start', empty), { status: 409 });
@@ -314,7 +314,7 @@ test('automatic model discovery rejects incorrect hashes and respects an explici
     assert.equal(automatic.available(), false, 'no default folder yet');
     await mkdir(models, { recursive: true });
     for (const [name, bytes] of [
-      ['melspectrogram.onnx', 1087958], ['embedding_model.onnx', 1326578], ['okay_krakora.onnx', 1271370],
+      ['melspectrogram.onnx', 1087958], ['embedding_model.onnx', 1326578], ['krakora.onnx', 1271370],
     ]) await writeFile(join(models, name), Buffer.alloc(bytes));
     assert.equal(automatic.available(), false, 'the expected names and sizes are insufficient');
     await assert.rejects(automatic.request('a'.repeat(32), 'start', Buffer.alloc(0)), { status: 503 });
@@ -421,7 +421,7 @@ test('the bridge loads a custom wake-word model named by the start packet, and t
   const folder = await mkdtemp(join(tmpdir(), 'hud-wake-model-'));
   const launches = [];
   const detector = createWakeWord({
-    folder, classifier: join(folder, 'okay_krakora.onnx'), log: () => {},
+    folder, classifier: join(folder, 'krakora.onnx'), log: () => {},
     launch: (_python, args) => {
       launches.push(args);
       return spawn(process.execPath, ['-e', `console.log('ready'); process.stdin.on('data', () => console.log('ready'));`],
@@ -430,7 +430,7 @@ test('the bridge loads a custom wake-word model named by the start packet, and t
   });
   const empty = Buffer.alloc(0), id = 'c'.repeat(32), next = 'd'.repeat(32);
   try {
-    await Promise.all(['melspectrogram.onnx', 'embedding_model.onnx', 'okay_krakora.onnx', 'friday.onnx']
+    await Promise.all(['melspectrogram.onnx', 'embedding_model.onnx', 'krakora.onnx', 'friday.onnx']
       .map(name => writeFile(join(folder, name), Buffer.from('onnx'))));
     // Path and threshold checks.
     assert.throws(() => customClassifier('friday.onnx', '0.5'), { status: 400 }, 'a relative path');
@@ -443,7 +443,7 @@ test('the bridge loads a custom wake-word model named by the start packet, and t
     await assert.rejects(detector.request(id, 'score', Buffer.alloc(2560), { model: custom }), { status: 400 }, 'model only with start');
     // Built-in first.
     await detector.request(id, 'start', empty);
-    assert.deepEqual(launches[0].slice(-4), ['--classifier', join(folder, 'okay_krakora.onnx'), '--threshold', String(BUILTIN_THRESHOLD)]);
+    assert.deepEqual(launches[0].slice(-4), ['--classifier', join(folder, 'krakora.onnx'), '--threshold', String(BUILTIN_THRESHOLD)]);
     assert.equal(BUILTIN_THRESHOLD, 0.995, 'the measured threshold (docs/wake-word.md)');
     assert.ok(!launches[0].join(' ').includes('jarvis'));
     await detector.request(id, 'stop', empty);
@@ -465,7 +465,7 @@ test('the repo ships the built-in Okay Krakora classifier and no Hey Jarvis mode
   const { readFile, readdir } = await import('node:fs/promises');
   const { createHash } = await import('node:crypto');
   const models = new URL('../bridge/models/', import.meta.url);
-  const bytes = await readFile(new URL('okay_krakora.onnx', models));
+  const bytes = await readFile(new URL('krakora.onnx', models));
   assert.equal(bytes.length, 205409);
   assert.equal(createHash('sha256').update(bytes).digest('hex'), '5bb88592c4afcacca227678cb195c7d76abdc3d7e6747e4dcad8c880fd314525');
   assert.deepEqual((await readdir(models)).filter(name => /jarvis/i.test(name)), []);

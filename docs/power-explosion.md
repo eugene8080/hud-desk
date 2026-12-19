@@ -77,7 +77,7 @@ end                  the page underneath comes back exactly
 At any point of the build-up or the explosion (including while the cloud dissipates under the hiss):
 
 - Say **exit**, **stop**, **back** or **cancel**, without the wake word. Up to two other words may come with it ("stop
-  it", "go back", "Okay Krakora, stop"); a longer sentence never cancels (`isPowerExplosionCancel`).
+  it", "go back", "Krakora, stop"); a longer sentence never cancels (`isPowerExplosionCancel`).
 - Or double-click the ring.
 
 Animation and sound stop at once and the page underneath comes back. All other ring input during the sequence is

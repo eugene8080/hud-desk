@@ -2,8 +2,10 @@
 
 Updated: 2026-12-19 UTC
 
-`okay_krakora.onnx`: the built-in "Okay Krakora" wake-phrase classifier, loaded by `bridge/wake-word.py` after
-openWakeWord's shared melspectrogram and embedding models (docs/wake-word.md).
+`krakora.onnx`: the built-in "Krakora" wake-phrase classifier, loaded by `bridge/wake-word.py` after openWakeWord's
+shared melspectrogram and embedding models (docs/wake-word.md). It was trained on "okay krakora" (round 1) and wakes on
+"Krakora" alone as well (97.0% clean / 90.2% noisy synthetic recall at the threshold); the round-2 models trained on
+"krakora" alone and on FSD50K measured worse and are not shipped (renamed from okay_krakora.onnx 2026-12-19, same bytes).
 
 | Field | Value |
 | --- | --- |

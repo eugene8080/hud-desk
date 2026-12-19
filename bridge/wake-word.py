@@ -1,5 +1,5 @@
 """Stream 16 kHz mono PCM through openWakeWord ONNX models: the shared melspectrogram and embedding models and one
-wake-phrase classifier (the built-in Okay Krakora model, bridge/models/okay_krakora.onnx, or a user's own)."""
+wake-phrase classifier (the built-in Okay Krakora model, bridge/models/krakora.onnx, or a user's own)."""
 
 import argparse
 import json
@@ -19,7 +19,7 @@ FRAME_BYTES = 2 * FRAME_SAMPLES
 # gets its own from Settings (default 0.5, openWakeWord's default).
 THRESHOLD = 0.995
 FEATURE_NAMES = ("melspectrogram.onnx", "embedding_model.onnx")
-DEFAULT_CLASSIFIER = Path(__file__).resolve().parent / "models" / "okay_krakora.onnx"
+DEFAULT_CLASSIFIER = Path(__file__).resolve().parent / "models" / "krakora.onnx"
 
 
 class Detector:

@@ -1,17 +1,19 @@
-# Wake word: Okay Krakora
+# Wake word: Krakora
 
 Updated: 2026-12-19 UTC
 
-The wake phrase is **Okay Krakora** and the assistant's name is **Krakora** (Eugene, 2026-12-18: "Ok krakora is the best
-I think"; chosen over Huddy, Huckleberry, Hudson and Hudini for false-wake risk). Until 2026-12-18 it was **Hey Jarvis**,
+The wake phrase is **Krakora** and the assistant's name is **Krakora** (Eugene, 2026-12-19: "just Krakora works best";
+the name was chosen 2026-12-18 over Huddy, Huckleberry, Hudson and Hudini for false-wake risk, first as "Okay Krakora",
+which wakes Gemini on Android phones, see [Phone assistant collisions](#phone-assistant-collisions)). "Okay Krakora" still
+wakes the built-in model and still works in front of a command. Until 2026-12-18 the phrase was **Hey Jarvis**,
 run on openWakeWord's pretrained hey_jarvis model. That model is CC BY-NC-SA 4.0 (non-commercial; HUD Desk+ is paid) and
 JARVIS is a third-party trademark for voice-assistant software, so HUD Desk no longer ships, downloads or loads it. The
-built-in model is our own (see [Okay Krakora model](#okay-krakora-model)).
+built-in model is our own (see [Krakora model](#krakora-model)).
 
 ## The name is one setting
 
 **Settings → Voice → Assistant name** sets the name shown on the glasses and in the phone app (default **Krakora**, at
-most 12 characters). The wake phrase is the phrase of the model in use: **Okay Krakora** for the built-in model, or the
+most 12 characters). The wake phrase is the phrase of the model in use: **Krakora** for the built-in model, or the
 phrase entered with a custom model. Every user-visible string takes them from this one place
 (`app/src/assistant-name.ts`; the dictionaries write `{name}` and `{phrase}`, filled by `i18n.t()`): the popup heading
 (`KRAKORA · Say a command`), the standby label on every screen, Settings, the `?` voice page heading, answer pages
@@ -83,7 +85,7 @@ transform) and Google's `speech_embedding` (Apache-2.0, re-implemented by openWa
 the ignored `.local/wake-word/` folder and checks their SHA-256. The pretrained wake-word models that openWakeWord bundles
 (alexa, hey_jarvis, ...) are CC BY-NC-SA 4.0 because of their training data; HUD Desk uses none of them.
 
-The wake-phrase classifier is `bridge/models/okay_krakora.onnx` (tracked; see the model section for its licence and
+The wake-phrase classifier is `bridge/models/krakora.onnx` (tracked; see the model section for its licence and
 size). `bridge/wake-word.py` runs the three models with ONNX Runtime on one CPU thread; `bridge/wake-word.mjs` starts it
 per listening lease with `--classifier` and `--threshold`.
 
@@ -112,20 +114,49 @@ A follow-up window keeps the microphone and detector lease open. The bridge chec
 | [melspectrogram.onnx](https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/melspectrogram.onnx) | `ba2b0e0f8b7b875369a2c89cb13360ff53bac436f2895cced9f479fa65eb176f` |
 | [embedding_model.onnx](https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/embedding_model.onnx) | `70d164290c1d095d1d4ee149bc5e00543250a7316b59f31d056cff7bd3075c1f` |
 
-3. The classifier comes with the repo (`bridge/models/okay_krakora.onnx`). A `hey_jarvis_v0.1.onnx` left in
+3. The classifier comes with the repo (`bridge/models/krakora.onnx`). A `hey_jarvis_v0.1.onnx` left in
    `.local/wake-word/` from the prototype is no longer read; delete it.
 4. Start the bridge as usual, connect the phone directly to an allowed bridge host and turn on **Settings → Voice →
    wake word**. **Listening** means the detector and the glasses microphone are ready.
 
 ## Test on the glasses
 
-`npm run wake:test` (scripts/wake-word-test.mjs) is the real-microphone test. Run it yourself from the checkout that runs
-the bridge, with the glasses on, HUD Desk in front and **Listening** shown: it prompts 20 times, you say "Okay Krakora"
-once per prompt, and it counts a hit when the bridge logs a wake within 5 s. `--quiet 300` adds five minutes of normal
-talk without the phrase and counts false wakes. It only reads `.local/custom-output.log`; it sends nothing to the bridge,
-the phone or the glasses. An agent never runs it (live voice input stays with Eugene).
+`npm run wake:test` (scripts/wake-word-test.mjs) is the real-microphone test. Run it yourself from the checkout that
+runs the bridge, with the glasses on, HUD Desk in front and **Listening** shown. It reads only
+`.local/custom-output.log` and sends nothing to the bridge, the phone or the glasses; an agent never runs it.
 
-## Okay Krakora model
+It follows the detector in the bridge log: a wake opens a command capture of up to about 5 s, then the app stops and
+restarts the detector session, and a phrase said in that gap is heard as a command, not a wake. So each take waits
+until the detector listens again (`[wake-word] start session=`, or still listening since the last start) plus `--settle`
+(default 1,000 ms), then prints **SAY IT NOW**. A take is a hit when a `wake` line appears within `--window` (default
+5,000 ms) of the cue; a take that finds no listening detector within `--wait` (30 s) is skipped, not a miss. The summary
+counts detector sessions that started cold (`warm=false`). `--cue "<command>"` also runs a command at each cue with the
+cue text as its last argument (for example a phone notifier); `--quiet 300` adds five minutes of normal talk without the
+phrase and counts false wakes. `tests/wake-test-script.test.mjs` drives the pacing with a synthetic log.
+
+G2 runs with the round-1 model (Eugene, 2026-12-19, the first version of the script):
+- `--window 9000 --rest 1000`: 13 of 20 hits; six of the seven misses came right after a hit, inside the command
+  capture or the detector restart. That is the pacing bug the version above fixes.
+- `--window 9000 --rest 6000`: **19 of 20 hits (95%)**; the one miss was a take he did not say.
+
+## Phone assistant collisions
+
+"Okay Krakora" and "Hey Krakora" open Gemini on Eugene's Android phone (2026-12-19): the phone's own microphone hears
+"Okay/Hey" followed by a word starting with K as close enough to "Okay Google" / "Hey Google". Glasses worn with a
+phone nearby hear both. Avoid a phrase that opens with "Okay" or "Hey" followed by a K-initial word. He tested "What's
+up Krakora", "Yo Krakora", "Hiya Krakora" and "Krakora Krakora" against his phone and chose **"Krakora"** alone
+(2026-12-19: "just Krakora works best"; no Gemini trigger).
+
+The phrase is one parameter: `DEFAULT_WAKE_PHRASE` in `app/src/assistant-name.ts` (labels, Settings placeholders,
+`npm run wake:test`'s default prompt) and `--phrase` in the training script, which builds the positives (the word
+"krakora" in its kra-KOR-a phoneme forms, other words from espeak and `LEAD_FORMS`) and the negatives from the phrase's
+own parts (each shorter run of its words, so "krakora" alone is a negative for "Krakora Krakora"; the lead words with
+sound-alike names; the lead words in everyday speech; other assistants' phrases). A new phrase is: set
+`DEFAULT_WAKE_PHRASE`, run `wake-word-train.py --phrase "<phrase>" generate`, `features`, `train`, measure, copy the
+model over `bridge/models/krakora.onnx` (or rename it with `BUILTIN_CLASSIFIER` in bridge/wake-word.mjs) and set
+`BUILTIN_THRESHOLD`.
+
+## Krakora model
 
 Trained 2026-12-19 on the bridge PC (RTX 5090, CUDA build of PyTorch) with openWakeWord 0.6.0's Apache-2.0 training
 code (`openwakeword.train.Model.auto_train`, `openwakeword.data.augment_clips`), driven by
@@ -165,6 +196,55 @@ Attribution (CC BY 4.0): LibriTTS-R (Koizumi et al., 2023, Google); LibriSpeech 
 2015); MUSAN (Snyder, Chen, Povey, 2015); AMI Meeting Corpus (Carletta et al., 2005, University of Edinburgh and the
 AMI Consortium). OpenSLR 28 (Ko, Peddinti, Povey, Seltzer, Khudanpur, 2017) is Apache-2.0. The trained weights contain
 no audio from these sets; the attributions are given because the model was trained on them.
+
+### Round 2: FSD50K and the phrase "Krakora" (2026-12-19; not shipped)
+
+Eugene chose option (a) on 2026-12-19: FSD50K, CC0 and CC BY clips only. Source: Zenodo record 4060432 (Fonseca,
+Favory, Pons, Font, Serra, "FSD50K: an Open Dataset of Human-Labeled Sound Events", 2020), 11 files, 24.4 GB, every
+file checked against Zenodo's MD5, downloaded through EYWFS. Licences per clip (metadata `*_clips_info_FSD50K.json`):
+
+| Licence | Clips | Used |
+| --- | ---: | --- |
+| CC BY 3.0 | 23,506 | yes |
+| CC0 1.0 | 19,873 | yes |
+| CC BY-NC 3.0 | 6,041 | no (non-commercial) |
+| Sampling+ 1.0 | 1,777 | no |
+| **Total** | **51,197** | **43,379 kept (90.0 h)** |
+
+The kept clips become 152,813 two-second negative windows (`negative_fsd50k`; clips shorter than 2 s are centred in
+silence) and, from 3 s up, augmentation backgrounds. CC BY attribution: the FSD50K dataset as above, and each CC BY
+clip's Freesound uploader; `scripts/wake-word-train.py prepare` writes the list (clip id, licence, uploader, Freesound
+URL) to `<training folder>/data/fsd50k/attribution.tsv`, to be committed next to a model trained on it. No such model
+ships (below), so the list is not in the repo.
+
+Two round-2 models, measured exactly as round 1 below (bridge Detector; held-out openWakeWord set 10.7 h; AMI meetings
+3.06 h; 1,000 held-out synthetic clips of "krakora" alone and 1,000 of "okay krakora", clean and with MUSAN noise):
+- **r2 krakora** (`--phrase krakora`): positives "krakora" alone (kra-KOR-a forms, said alone, as a question, before a
+  pause), negatives round 1's plus the phrase's sound-alikes and FSD50K, FSD50K backgrounds.
+- **r2 okay+FSD50K** (`--variant okay2`): round 1's phrases and clips, with FSD50K added to negatives and backgrounds.
+
+| Model | Thr | Held-out FP/h | AMI FP/h | "krakora" clean / noisy | "okay krakora" clean / noisy |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| **r1 (shipped)** | **0.995** | **3.37** | **0.33** | **97.0% / 90.2%** | **99.5% / 98.7%** |
+| r1 | 0.98 | 4.96 | 0.65 | 98.1% / 92.9% | 99.6% / 99.1% |
+| r1 | 0.90 | 8.23 | 1.63 | 98.4% / 94.7% | 99.8% / 99.1% |
+| r1 | 0.80 | 9.91 | 1.96 | 98.6% / 95.2% | 99.8% / 99.1% |
+| r2 krakora | 0.995 | 5.70 | 1.31 | 99.7% / 99.4% | 42.9% / 46.4% |
+| r2 krakora | 0.95 | 9.54 | 1.96 | 100% / 99.8% | 56.2% / 58.9% |
+| r2 okay+FSD50K | 0.995 | 5.14 | 0.65 | 87.7% / 89.6% | 99.8% / 98.9% |
+| r2 okay+FSD50K | 0.95 | 9.44 | 0.65 | 92.3% / 92.2% | 99.9% / 99.4% |
+
+Decision (rule from the coordinator, 2026-12-19: ship round 2 only if its false wakes stay at or below round 1's at a
+recall of at least 95%): **round 1 stays.** Both round-2 models wake more often on both negative sets at every matched
+threshold. The "krakora"-only model also stops waking for most "okay krakora" (43 to 69%), because it learned to want a
+pause before the name. FSD50K did not lower held-out false wakes in either form; differences of this size between single
+training runs were also seen in round 1 (5.89 vs 3.37 for two settings), so the data alone is not the lever; more runs
+or a different negative mix would be the next step, not a reason to ship.
+
+**Threshold for "Krakora" with the round-1 model: 0.995 (unchanged).** It gives the fewest false wakes (3.37/h held-out,
+0.33/h in meetings); synthetic "krakora" alone reaches 97.0% clean and 90.2% noisy (95% noisy needs 0.80, at three times
+the false wakes). Eugene's G2 run with this model reached 19/20; his `npm run wake:test` saying "Krakora" alone is the
+check that can move `BUILTIN_THRESHOLD`.
 
 ### Measurement (2026-12-19 UTC)
 

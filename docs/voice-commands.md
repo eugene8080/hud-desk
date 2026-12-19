@@ -1,6 +1,6 @@
-# Voice commands: Okay Krakora, Hey Even, and the keyboard-to-voice review
+# Voice commands: Krakora, Hey Even, and the keyboard-to-voice review
 
-> **Okay Krakora does navigation and personal answers, with no AI** (navigation only since 2026-12-16, phase 2 of
+> **Krakora does navigation and personal answers, with no AI** (navigation only since 2026-12-16, phase 2 of
 > [jarvis-navigation.md](jarvis-navigation.md); four personal answers added 2026-12-18, see
 > [Personal answers](#personal-answers-2026-12-18)). Stock lookup, price questions, archive / star mail, new chat
 > and "ask Claude …" were removed; the one way into AI is the exact prefix **"ask AI"**
@@ -11,7 +11,7 @@
 Generated: 2026-12-16 (Speech errors section: 2026-12-18; Personal answers: 2026-12-18; name setting and one voice
 section: 2026-12-18)
 
-> **The name is a setting** (2026-12-18). The wake phrase is **Okay Krakora** with the built-in model, and the
+> **The name is a setting** (2026-12-18). The wake phrase is **Krakora** with the built-in model, and the
 > assistant's display name is **Krakora**; both come from one setting (`app/src/assistant-name.ts`, Settings →
 > Voice). This page writes the defaults. The phrases spoken after the wake phrase are the same whatever the name.
 > "Hey Jarvis" was the wake phrase until this change; it still works in front of a command as a migration aid, but no
@@ -19,14 +19,14 @@ section: 2026-12-18)
 
 The glasses' **?** page has two pages. Page 1 lists the keys (`keysAll` in `app/src/i18n/*.ts`). Page 2 lists the
 voice commands (`app/src/voice-commands.ts`). A swipe, **Right** / **PgDn** or a short **Space** turns to page 2;
-**Left** / **PgUp** / **Shift+Space** turn back. **Okay Krakora, commands** opens page 2 directly.
+**Left** / **PgUp** / **Shift+Space** turn back. **Krakora, commands** opens page 2 directly.
 
 Every long-press menu (the HUD, each module list, readers, Markets) ends with **Keys and voice commands**
 (`keysMenu`, at most 32 bytes in all nine languages; `withKeysMenu` in `app/src/main.ts`). It opens the same page;
 back returns to the screen, or to the Ctrl+, list when it was picked there. A picker list, the **?** page itself and a
 menu already at the firmware's ten items do not get it.
 
-- **Okay Krakora** rows come from the parser's own table (`WAKE_COMMANDS` and `WAKE_NUMBER_PHRASES` in
+- **Krakora** rows come from the parser's own table (`WAKE_COMMANDS` and `WAKE_NUMBER_PHRASES` in
   `app/src/wake-word.ts`). Only the left-hand labels are translated (`voiceJarvisRows`). The phrases stay English:
   the matcher reads English words.
 - Page 2 is ONE section headed by the wake phrase (Eugene, 2026-12-18: "why are there 2 jarvis sections"), with two
@@ -39,14 +39,14 @@ menu already at the firmware's ten items do not get it.
 
 ## Which tool for which job
 
-Keyboard commands act on the row or page in front of you. Okay Krakora moves between screens: exact phrases run at
+Keyboard commands act on the row or page in front of you. Krakora moves between screens: exact phrases run at
 once, and Understanding (when on) maps a paraphrase of a navigation command to that command. Hey Even is Even AI's
 sentence-level agent for read-only questions. Stocks: the ring and the phone (Markets search). Mail actions: the ring.
 AI questions: AI Chat, opened by voice ("ai chat") and asked there.
 
 ## Understanding
 
-**Settings → Voice: Okay Krakora → Understanding** defaults to **Local model (PC)**. The app checks its existing whole-phrase
+**Settings → Voice: Krakora → Understanding** defaults to **Local model (PC)**. The app checks its existing whole-phrase
 grammar first. On a miss it sends the transcript, module, page kind and available command choices to the selected
 provider. Choices use the same IDs as the help list and are filtered against the mounted screen. Numbered actions
 refer to visible targets. A page or percentage choice requires a spoken number in range. Private row titles are
@@ -210,13 +210,13 @@ Left over: "go to chad" (Messaging or AI Chat is not knowable from "chat" alone)
 produce no funnel run. Not measured with a provider: Understanding still decides the other rows, and its numbers in
 "Classifier measurement" are unchanged.
 
-To check on the glasses: say "Okay Krakora" and then "AI chat" a few times, "open messaging", "open email" and "check my
+To check on the glasses: say "Krakora" and then "AI chat" a few times, "open messaging", "open email" and "check my
 mail" (it must stay **Not a navigation command**). Mishearings of AI chat as "chet" or "check" should now open AI Chat;
 the bridge timing log shows `Wake word funnel alias -> ai` for them.
 
 ## Personal answers (2026-12-18)
 
-Eugene, 2026-12-18: "Yes add" four answers to Okay Krakora, with **no AI and no tokens**: fixed phrases, data the app
+Eugene, 2026-12-18: "Yes add" four answers to Krakora, with **no AI and no tokens**: fixed phrases, data the app
 already reads, and fixed-wording answers. Code: `app/src/jarvis-answers.ts` (grammar, name matching, answer rows),
 `runJarvisAnswer` / `showJarvisAnswer` in `app/src/main.ts`. Tests: `tests/jarvis-answers.test.mjs` and the
 `Jarvis answers:` tests in `tests/ui.test.mjs`.
@@ -270,7 +270,7 @@ than replacing it. Code: `app/src/jarvis-ask-ai.ts` (grammar), `runAskAiByVoice`
 - **"ask AI &lt;words&gt;"**, **"ask AI to &lt;words&gt;"**, "ask AI: &lt;words&gt;": one voice prompt. A Krakora page shows the words
   (`JARVIS · Ask AI`, the prompt in quotes, `Sends in 3 s · double tap cancels`, **Send now**, **Cancel**). After 3 s the
   words go to a new Ask AI chat about the page, with the default model, as typed text. **Send now** sends at once;
-  **Cancel**, a double tap or "Okay Krakora, cancel" return to the page and send nothing. Decision: a cancel window
+  **Cancel**, a double tap or "Krakora, cancel" return to the page and send nothing. Decision: a cancel window
   rather than a confirm tap, because the words follow a fixed prefix said on purpose; the window covers a mishearing.
   The prompt keeps the words as heard (case and punctuation), at most 500 characters.
 - **The prefix must match exactly**: "ask AI", "ask the AI", and Whisper's spellings of it ("Ask A.I.", "ask a eye",
@@ -295,7 +295,7 @@ measurements are in this file's git history (before commit `7c676f4c`).
 
 ## What the glasses show (since 2026-12-16)
 
-Idle, the wake detector is waiting: **Standby · say Okay Krakora**, or **Krakora standby** where that does not fit, in
+Idle, the wake detector is waiting: **Standby · say Krakora**, or **Krakora standby** where that does not fit, in
 each surface's small standby slot. The idle label never says "listening": people read "Jarvis listening" as "speak
 now" and said a navigation word without the wake word (Eugene, 2026-12-16).
 
@@ -348,11 +348,11 @@ Commands are one to three words, so capture is short (`bridge/wake-word.mjs` cre
   1.52 s with no speech at all (peak 480-618 against a floor of 320-438). Without `wakeWait` (an older bridge) the
   1.5 s from the wake still applies.
 - **Follow-up window:** unchanged: it waits for its own countdown, and a reply is capped 2.5 s after its onset.
-- **Repeated wake word:** a transcript that is only the wake word ("Okay Krakora.", "Krakora?", "OK Krakora", "Okay Krakora,
+- **Repeated wake word:** a transcript that is only the wake word ("Krakora.", "Krakora?", "OK Krakora", "Krakora,
   okay Krakora", Whisper's near spellings; the old "Hey Jarvis." too, as a migration aid) is command `ack`: a random acknowledgement (`wakeAcks`: "Yes?", "I'm here",
   "Ready and waiting", "At your service", "More work, master?", "Still here", "Go ahead", "All ears", "Listening, sir",
   "Standing by"; never the same twice in a row) and a fresh command window with the follow-up countdown, 8 s when the
-  follow-up window is Off. No Understanding call. "Okay Krakora, coding" runs coding (the wake word is removed first).
+  follow-up window is Off. No Understanding call. "Krakora, coding" runs coding (the wake word is removed first).
 
 **Capture levels.** The bridge logs one line per command capture and per follow-up window: levels only, never audio
 or words (frame RMS of 16-bit PCM, full scale 32767):
@@ -374,7 +374,7 @@ The phone and the bridge log still get one timing line per command (`wakeTimingL
 `stockUnderstand` and `open` stages are gone:
 
 ```
-Okay Krakora next-module total=2102ms cue=310ms capture=1400ms speechEnd=900ms endpoint=500ms
+Krakora next-module total=2102ms cue=310ms capture=1400ms speechEnd=900ms endpoint=500ms
   audio=1300ms transcribe=402ms match=0ms page=300ms understand=420ms heard=[Next module.]
 ```
 
@@ -436,7 +436,7 @@ diagnostics (`wakeTimingLine`). The phone's copy ends with the transcript; the b
 (`words=6`), as the bridge does not log transcripts (store/privacy-and-terms.md):
 
 ```
-Okay Krakora stock-lookup total=9002ms cue=310ms capture=3400ms speechEnd=2700ms endpoint=700ms hold=1250ms
+Krakora stock-lookup total=9002ms cue=310ms capture=3400ms speechEnd=2700ms endpoint=700ms hold=1250ms
   audio=3300ms transcribe=402ms match=0ms page=5200ms lookup=2100ms stockUnderstand=900ms open=2000ms
   heard=[Stock chart for Google on Bloomberg.]
 ```
@@ -483,13 +483,13 @@ neither the exact parser nor the alias check to the local classifier with 12 vis
 19 correct number confirmations and asked for a retry 15 times. It ran zero automatic actions. Median intent
 latency was 510 ms and p95 was 747 ms. The first request, which loaded the model, took 8,151 ms.
 
-A keyboard action moves to Okay Krakora when it is (1) a navigation verb or a whole-screen action, (2) expressible as a
+A keyboard action moves to Krakora when it is (1) a navigation verb or a whole-screen action, (2) expressible as a
 short phrase no other command sounds like, and (3) safe on a false wake (reversible or harmless). An action moves to
 Hey Even when the useful form is a question about state across a module ("what needs me"), not a step.
 
 ## Review of every keys-page entry
 
-Decision: **K** keyboard-only, **J** Okay Krakora (built in this change unless marked "had"), **E** Hey Even proposal.
+Decision: **K** keyboard-only, **J** Krakora (built in this change unless marked "had"), **E** Hey Even proposal.
 
 | Keys-page entry | Keys | Decision | Reason |
 |---|---|---|---|
@@ -628,7 +628,7 @@ Limits: generated voices, not Eugene's voice or the G2 microphone; one recognise
 model may differ); no endpoint timing from the live wake capture. Repeat on a real recording before drawing more from
 small differences (one or two clips).
 
-## Okay Krakora commands (since 2026-12-16)
+## Krakora commands (since 2026-12-16)
 
 The command set is the "Command set" table of [jarvis-navigation.md](jarvis-navigation.md): modules (coding, email,
 messaging, markets, open reader, ai chat, go home), moving (next, previous, back, next module, previous module),

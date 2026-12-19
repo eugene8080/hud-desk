@@ -1723,7 +1723,7 @@ export const it: Record<Key, string> = {
   wakeModelPath: "File del modello sul PC (.onnx)",
   wakeModelPhrase: "Frase pronunciata",
   wakeModelThreshold: "Soglia (da 0,30 a 0,99)",
-  wakeModelHint: "Per utenti esperti: un file di modello openWakeWord sul PC del bridge. Lascia vuoto per il modello integrato Okay Krakora.",
+  wakeModelHint: "Per utenti esperti: un file di modello openWakeWord sul PC del bridge. Lascia vuoto per il modello integrato.",
   wakeModelInvalid: "Inserisci il percorso completo di un file .onnx sul PC.",
   wakeSpeak: "Pronuncia un comando",
   wakeAwake: "{name}: pronuncia un comando",

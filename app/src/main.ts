@@ -12428,6 +12428,10 @@ function applyAssistantIdentity(repaint: boolean) {
   setAssistantIdentity({ name: savedAssistantName || DEFAULT_ASSISTANT_NAME, phrase: wakeModelChoice?.phrase ?? DEFAULT_WAKE_PHRASE });
   const name = document.getElementById('wake-name') as HTMLInputElement | null;
   if (name && document.activeElement !== name) name.value = savedAssistantName;
+  // The placeholders show the defaults from assistant-name.ts, the one place the built-in name and phrase are set.
+  if (name) name.placeholder = DEFAULT_ASSISTANT_NAME;
+  const phrasePlaceholder = document.getElementById('wake-model-phrase') as HTMLInputElement | null;
+  if (phrasePlaceholder) phrasePlaceholder.placeholder = DEFAULT_WAKE_PHRASE;
   const path = document.getElementById('wake-model-path') as HTMLInputElement | null;
   const phrase = document.getElementById('wake-model-phrase') as HTMLInputElement | null;
   const threshold = document.getElementById('wake-model-threshold') as HTMLInputElement | null;

@@ -1723,7 +1723,7 @@ export const ko: Record<Key, string> = {
   wakeModelPath: "PC의 모델 파일 (.onnx)",
   wakeModelPhrase: "말할 문구",
   wakeModelThreshold: "임계값 (0.30~0.99)",
-  wakeModelHint: "고급 사용자용: 브리지를 실행하는 PC의 openWakeWord 모델 파일입니다. 비워 두면 내장 Okay Krakora 모델을 사용합니다.",
+  wakeModelHint: "고급 사용자용: 브리지를 실행하는 PC의 openWakeWord 모델 파일입니다. 비워 두면 내장 모델을 사용합니다.",
   wakeModelInvalid: "PC에 있는 .onnx 파일의 전체 경로를 입력하세요.",
   wakeSpeak: "명령을 말하세요",
   wakeAwake: "{name}: 명령을 말하세요",
