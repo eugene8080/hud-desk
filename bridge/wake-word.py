@@ -17,7 +17,7 @@ FRAME_SAMPLES = 1280
 FRAME_BYTES = 2 * FRAME_SAMPLES
 # The built-in model's threshold, from the measurement in docs/wake-word.md ("Okay Krakora model"). A custom model
 # gets its own from Settings (default 0.5, openWakeWord's default).
-THRESHOLD = 0.5
+THRESHOLD = 0.995
 FEATURE_NAMES = ("melspectrogram.onnx", "embedding_model.onnx")
 DEFAULT_CLASSIFIER = Path(__file__).resolve().parent / "models" / "okay_krakora.onnx"
 

@@ -16,6 +16,41 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-19 UTC worker krakora (Claude Opus 5.5, branch eugene8080/krakora, NOT merged, no beta, no push, no version
+numbers; bridge/ CHANGED, the release must restart the bridge). Replaces Hey Jarvis with **Okay Krakora** (Eugene,
+2026-12-18). (1) The name is one setting: `app/src/assistant-name.ts` (name, default Krakora, at most 12 characters;
+phrase, default Okay Krakora), Settings -> Voice (`wake-name`); all nine dictionaries write `{name}`/`{phrase}`, filled by
+`i18n.t()`; where a slot is too narrow the NAME ends with an ellipsis and the other words stay (`fitWithName`); the
+native text-page standby slot widened 144 -> 160 px for "Krakora en espera"; answer pages show the title alone in row 0
+when "KRAKORA · <title>" does not fit. Spoken grammar: the phrase, its last word, the name, lead words, Krakora
+mishearings (cracora, crocora, croquora, krakow a, okay cora ...) and, for migration, the old name are stripped.
+Diagnostics say "Wake" instead of "Hey Jarvis". Internal names (jarvis-*.ts, container names, dictionary keys,
+_jarvisLook, the iris animation id) unchanged. (2) Advanced custom wake-word model slot (path, phrase, threshold,
+`wake-model`); the bridge validates it (`customClassifier`, absolute .onnx, at most 50 MB, threshold 0.30-0.99) and
+loads it per lease (`capabilities.wakeModel`); otherwise `bridge/models/okay_krakora.onnx`; hey_jarvis is never loaded.
+(3) `?` voice page: one section headed by the phrase, sub-labels Go to / Answers (`## ` rows in renderKeysPage), Hey Even
+rows never shown (bridge pilot unchanged). (4) Model: trained on the bridge PC (RTX 5090) with
+`scripts/wake-word-train.py` (openWakeWord 0.6.0 training code, Apache-2.0; Windows; no TensorFlow): 25,000 + 3,000
+synthetic "okay krakora" clips (Piper LibriTTS-R, phonemes for kra-KOR-a), 25,000 + 3,000 sound-alike negatives,
+LibriSpeech clean-100 + other-500 and MUSAN negatives, OpenSLR 28 simulated rooms; no ACAV100M. Shipped 205,409 bytes,
+sha256 5bb88592..., threshold 0.995: held-out 3.37 false wakes/h, AMI meetings 0.33/h, synthetic recall 99.5% clean /
+98.7% noisy; hey_jarvis on the same audio at 0.95: 0.28/h, 0/h, 95.3% / 90.4%. "Hey Krakora" comparison model +36 to
+74% false wakes: not added. Table and decisions: docs/wake-word.md "Okay Krakora model". Downloads (Eugene's yes,
+2026-12-18, through EYWFS): pip wheels (3.1 GB), generator, RIRs, MUSAN (from the Hugging Face mirror
+huseinzol05/musan-mirror after the openslr mirrors throttled; five ranges compared byte for byte with openslr.org's,
+sha256 86d1061c...), LibriSpeech, validation features, one AMI shard; all under the main checkout's
+.local/wake-word/training/. (5) Trademark searches 2026-12-18 (Chrome extension, route IP checked): USPTO no KRAKORA,
+KRAKOA, HUDDESK or HUD DESK record; EUIPO no record for the four; WIPO no record containing "krakora" (phonetic and HUD
+DESK searches did not load). Live HUD marks listed in TODOS.md. (6) `npm run wake:test` for Eugene's 20 takes through
+the G2 microphone (reads .local/custom-output.log only); not run by the agent. Checked: tsc, `npm run worker:check`,
+public suite 2775 tests 0 fail before the model commit and the changed files after it; private suite (linked in
+temporarily) 132 tests 129 pass / 3 fail (the 3 known); ui-guards incl. a new long-name check (largest pixel font,
+Blex, native); renders to Eugene's Telegram (footer default and long name, popup, voice page). NOT done: no live G2
+run; the private HUD styles (smoked-twin, sodium-band) still draw 'JARVIS' / '[Hey Jarvis]' literals (private repo,
+not edited from this worker); a second training round with more varied negative audio waits on Eugene's yes for the
+downloads (asked twice through the coordinator, no answer; option (d), ship the current candidate, chosen);
+store/description.txt has no wake-word text, unchanged.
+
 2026-12-18 UTC beta 1.0.440 (bridge 1.0.440): merged worker ask-ai (Claude Opus 5.5, 42776c29): workspace engines renamed Claude/Codex, plain ids kept as Files-off runners; tool switches per engine + per-chat Tools; drafts (app/src/ai-draft.ts), empty chats hidden; page Ask AI contexts (app/src/ask-ai.ts); openAskAi entry used by menus, Ctrl+I and jarvis-ask-ai; ui-guards ai-new-chat fixed. Checked: tsc, public suite 2767 tests 2765 pass / 0 fail; private suite 132 tests 129 pass / 3 fail (3 known).
 
 2026-12-18 UTC worker ask-ai (Claude Opus 5.5, branch eugene8080/ask-ai, NOT merged, no beta, no push, no version numbers; bridge/ CHANGED, the release must restart the bridge). (1) Engines: the picker, engine list and Settings show one **Claude** and one **Codex** (ids `claude-workspace`, `codex-workspace`, renamed); the plain `claude` / `codex` are no longer listed or probed and stay as runners (Files-off turns, Pictures) and aliases. Tool switches Files, Run code and skills, Web search: per engine in Settings (`settings.tools[id]` files/code, `settings.webSearch[id]`), per chat override from the glasses long-press **Tools** (`POST /api/ai/chats/<id>/tools`); Files off runs the old locked-down runner, Run code needs Files. Migration: old chats on `claude`/`codex` load as the workspace engine with own tools `{files:false, code:false, web:<old switch>}` (`migratedFrom`); a saved default `claude`/`codex` is kept and resolves to the workspace engine (`resolveAiDefault` `legacy`), new chats send the old id and the bridge applies the same locked tools and the old preset; older-app plain ids in create, engine switch and settings patches map the same way. A missing working folder no longer hides Claude/Codex (`folderReady`). (2) Empty chats: every new chat is a draft (`app/src/ai-draft.ts`) created by its first question (`sayToThread` -> `materialize`); Back, Cancel and Jarvis's cancel window create nothing; the bridge and the phone hide chats with no question, no finished turn and no turn running (records kept). ui-guards `ai-new-chat` known failure removed; flows `ask-ai-messaging-menu`, `ask-ai-email-ctrl-i`, `ask-ai-chat-page`, `ask-ai-markets-company` added. (3) Ask AI in the long-press menus of the Messaging, Email, Reader and Coding lists and the HUD home (item `{kind:'page', id}` with the page text, `app/src/ask-ai.ts`, capped 12,000 characters / 40 rows / 300 per row, addresses cut to the part before @; the bridge keeps `pageText` up to 24,000, `capabilities.aiPage`). (4) Markets company page: Ask AI with the loaded pages as context (`companySections`), item `markets:<symbol>` (space -> '-'). (5) One entry `openAskAi({ context, prompt, screen, up })` in app/src/main.ts for the menus, **Ctrl+I** (coordinator request) and Hey Jarvis (`app/src/jarvis-ask-ai.ts` callers switched to it); Ctrl+I shares the `?` page's Refresh, new row (`Ctrl+R · N · I`, label "AI") so the page keeps fitting Misc Fixed 7x14. 21 new strings in nine languages (translations mine, not native-reviewed); four unused "(workspace)" labels removed. Docs: docs/ai-chat.md (Engines and tool switches, Ask AI entry, Page contexts, Empty chats, API), docs/voice-commands.md, docs/ui-guards.md, README keys line. Checked: tsc, app build, `npm run worker:check`, full public suite 2767 tests, 2765 pass, 0 fail, 2 skipped (concurrency 6); new tests/ai-tools.test.mjs (5), tests/ask-ai.test.mjs (7), 5 new UI tests, 9 UI tests updated for create-on-first-question. Renders from the official simulator (scripts/check-ask-ai-simulator.mjs with the new opt-in `ORCA_GLASS_SIM_AI=1` fixture: the bridge's own AI routes with a fake provider) sent to Eugene's Telegram: engine picker, Messaging actions with Ask AI, an Ask AI answer from the list, a company page and its Ask AI page. NOT done: no live Claude/Codex CLI run with the switches (fixtures only); no phone per-chat Tools control (glasses only; the phone sets the per-engine defaults); the HUD menu now has 9 own rows (10 with Keys), not checked in the tallest pixel font on hardware; the private repo was not checked.

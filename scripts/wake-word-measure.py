@@ -15,7 +15,7 @@ bridge's command capture does (the same rule as bridge/wake-word.py's benchmark)
         --model okay=<root>/models/okay.onnx --model hey_jarvis=<folder>/hey_jarvis_v0.1.onnx \\
         --positives okay=<root>/clips/okay/positive_test --positives hey_jarvis=<root>/clips/jarvis/positive_test
 
-Prints a JSON report and writes it to <root>/measure.json.
+Prints a JSON report and writes it to <root>/measure.json (or --out).
 """
 
 from __future__ import annotations
@@ -35,7 +35,7 @@ import numpy as np
 REPO = Path(__file__).resolve().parents[1]
 FRAME = 1280
 COOLDOWN = 50
-THRESHOLDS = [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95]
+THRESHOLDS = [0.3, 0.4, 0.5, 0.6, 0.7, 0.8, 0.9, 0.95, 0.97, 0.98, 0.99, 0.995]
 
 
 def load_detector_module():
@@ -152,6 +152,7 @@ def main() -> None:
     parser.add_argument("--model", action="append", required=True, help="name=path.onnx")
     parser.add_argument("--positives", action="append", default=[], help="name=folder of held-out positive WAVs")
     parser.add_argument("--max-positives", type=int, default=1000)
+    parser.add_argument("--out", default="measure.json", help="report file name in the root folder")
     args = parser.parse_args()
     bridge = load_detector_module()
     downloads = args.root / "downloads"
@@ -181,7 +182,7 @@ def main() -> None:
             entry["recall"] = positive_recall(detector, clips[:args.max_positives], noises)
         report["models"][name] = entry
         print(json.dumps({name: entry}), flush=True)
-    (args.root / "measure.json").write_text(json.dumps(report, indent=1), encoding="utf-8")
+    (args.root / args.out).write_text(json.dumps(report, indent=1), encoding="utf-8")
     print(json.dumps(report, indent=1))
 
 

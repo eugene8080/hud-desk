@@ -1,12 +1,56 @@
-# Hey Jarvis wake-word prototype
+# Wake word: Okay Krakora
 
+Updated: 2026-12-19 UTC
+
+The wake phrase is **Okay Krakora** and the assistant's name is **Krakora** (Eugene, 2026-12-18: "Ok krakora is the best
+I think"; chosen over Huddy, Huckleberry, Hudson and Hudini for false-wake risk). Until 2026-12-18 it was **Hey Jarvis**,
+run on openWakeWord's pretrained hey_jarvis model. That model is CC BY-NC-SA 4.0 (non-commercial; HUD Desk+ is paid) and
+JARVIS is a third-party trademark for voice-assistant software, so HUD Desk no longer ships, downloads or loads it. The
+built-in model is our own (see [Okay Krakora model](#okay-krakora-model)).
+
+## The name is one setting
+
+**Settings → Voice → Assistant name** sets the name shown on the glasses and in the phone app (default **Krakora**, at
+most 12 characters). The wake phrase is the phrase of the model in use: **Okay Krakora** for the built-in model, or the
+phrase entered with a custom model. Every user-visible string takes them from this one place
+(`app/src/assistant-name.ts`; the dictionaries write `{name}` and `{phrase}`, filled by `i18n.t()`): the popup heading
+(`KRAKORA · Say a command`), the standby label on every screen, Settings, the `?` voice page heading, answer pages
+(`KRAKORA · Usage`) and the diagnostics.
+
+Where a slot is too narrow for the name, the NAME is shortened with `…` and the other words stay whole
+(`Maximili… standby`): a monospace font counts characters, a proportional font (Blex and larger) measures pixels
+(`fitWithName`). The fixed slots are sized for the default name in every language (the native text-page slot is 160 px
+since 2026-12-18; `Krakora en espera` is 157 px), so they never move when the name changes. `tests/ui-guards.mjs`
+checks a 12-character name in the largest pixel font, Blex and native.
+
+The spoken grammar follows the setting: the wake words in front of a command are the phrase, its last word, the display
+name, a lead word (okay, ok, hey, hi, oh, yo, a) and the Whisper mishearings of Krakora (`KRAKORA_MISHEARINGS`:
+cracora, crocora, croquora, krakow a, okay cora and others). For migration, "Hey Jarvis" in front of a command is still
+removed from the transcript; no model listens for it.
+
+Internal identifiers keep the old name: file names (`jarvis-display.ts`, `jarvis-panel.ts`, `jarvis-answers.ts`,
+`jarvis-ask-ai.ts`, `boot-jarvis.ts`), CSS classes, container names (`jarvis-caption`, `jarvis-pop`), the dictionary
+keys (`jarvis*`, `voiceJarvisRows`), the HUD style option `_jarvisLook` and the "Jarvis iris" animation id. Saved
+settings keep their keys (`wake-word-enabled`, `wake-idle-anim`, ...), so they keep working.
+
+### Custom wake-word model (advanced)
+
+**Settings → Voice → Advanced: custom wake-word model** is for power users who trained their own openWakeWord model:
+the full path of its `.onnx` on the PC that runs the bridge, the spoken phrase (shown in the labels) and a threshold
+(0.30 to 0.99, default 0.50). The phone sends the path with each listening lease's `start`
+(`/api/wake-word?...&model=<path>&threshold=<t>`, `capabilities.wakeModel`). The bridge accepts only an absolute path
+to an existing `.onnx` file of at most 50 MB, and loads it as the classifier after the shared melspectrogram and
+embedding models; it reads the classifier's input name and window from the file. An empty path returns to the built-in
+model. HUD Desk ships no other model.
+
+## Behaviour
 Updated: 2026-12-15 UTC
 
-The **Hey Jarvis wake word** switch is off by default in **Settings → Hey Jarvis**. The card shows the listening status, command examples, Understanding setting and battery test. With the switch on, a directly paired PC bridge and the glasses in use, the glasses show a steady **Jarvis** indicator in a fixed home on every screen and the phone displays **Listening**. Say **Hey Jarvis**. Numbers appear beside the available targets and the Jarvis home displays words as they are recognised. Say **Select four**, **Number four**, or **Four** to activate target 4. When transcription hears an ambiguous word such as **end**, the glasses can ask for confirmation if the corresponding number is visible.
+The **wake word** switch is off by default in **Settings → Voice**. The card shows the listening status, command examples, Understanding setting and battery test. With the switch on, a directly paired PC bridge and the glasses in use, the glasses show a steady **Krakora** indicator in a fixed home on every screen and the phone displays **Listening**. Say **Okay Krakora**. Numbers appear beside the available targets and the Krakora home displays words as they are recognised. Say **Select four**, **Number four**, or **Four** to activate target 4. When transcription hears an ambiguous word such as **end**, the glasses can ask for confirmation if the corresponding number is visible.
 
 The Settings status shows the reason in red when listening pauses. It distinguishes the glasses showing another screen, the Even app being hidden on the phone, the HUD Desk page being hidden, and HUD Desk closing on the glasses. A disconnected or reconnecting pair of glasses, dictation, and a confirmed not-worn reading can also pause listening. The app trusts a negative wear reading after the sensor has reported that the glasses were worn. When the SDK omits the wear reading on reconnect, the app clears the earlier reading and uses the current connection state.
 
-An Even `FOREGROUND_EXIT` pauses listening. If the host omits the matching `FOREGROUND_ENTER`, the next glasses gesture, glasses audio packet, or accepted page rebuild or text upgrade sent after the departure restores the glasses foreground state. A HUD double-click requests the firmware's exit confirmation. Jarvis pauses if the glasses report a departure and can recover on the next input if the page remains open. `SYSTEM_EXIT` and `ABNORMAL_EXIT` stop listening for the closed page even if delayed input or page acknowledgements arrive. Phone visibility and the WebView's `pagehide` and `pageshow` signals also gate listening. A visible transition after the phone unlocks can restore the page when the WebView omits `pageshow`. Even Hub SDK 0.0.16 exposes connection, wear and battery status, with no field identifying which app is on screen. Diagnostics records the state and cause of each foreground change using fixed labels.
+An Even `FOREGROUND_EXIT` pauses listening. If the host omits the matching `FOREGROUND_ENTER`, the next glasses gesture, glasses audio packet, or accepted page rebuild or text upgrade sent after the departure restores the glasses foreground state. A HUD double-click requests the firmware's exit confirmation. Krakora pauses if the glasses report a departure and can recover on the next input if the page remains open. `SYSTEM_EXIT` and `ABNORMAL_EXIT` stop listening for the closed page even if delayed input or page acknowledgements arrive. Phone visibility and the WebView's `pagehide` and `pageshow` signals also gate listening. A visible transition after the phone unlocks can restore the page when the WebView omits `pageshow`. Even Hub SDK 0.0.16 exposes connection, wear and battery status, with no field identifying which app is on screen. Diagnostics records the state and cause of each foreground change using fixed labels.
 
 The foreground simulator check uses `ORCA_GLASS_WAKE_FOREGROUND=1` with `scripts/check-wake-word-simulator.mjs` and the isolated wake-word fixture. It sends lifecycle signals to the SDK and uses simulator touchpad input to confirm recovery. The fixture keeps the HUD mounted when the app requests the mode-1 confirmation to model a user declining it.
 
@@ -20,21 +64,28 @@ New chat opens a new AI Chat with the configured default. Say **AI Chat** for th
 
 **Page 165** jumps directly to that numbered page in a reply, thread, document, Markets view or paged list. Say digits or a number such as **one hundred sixty-five**, through 9,999. Reader uses physical PDF pages when available and rendered pages otherwise. A request beyond the end goes to the last page and shows its number. **85 percent** or **85%** jumps to the corresponding text position in a structured Reader document.
 
-After a successful command, Jarvis keeps accepting commands for eight seconds by default. The Jarvis home shows the time left beside the numbered targets. For example, say **Hey Jarvis, next**, then say **next** again. Each successful command resets the timer. During the follow-up window, unrecognised nearby speech does not flash **Not a command** and does not clear or repaint the numbered targets; the Jarvis home briefly shows a subtle **…** and keeps the remaining time on the original timer. Say **stop**, **done** or **thanks**, double-click, or open dictation to close the window. Set **Follow-up window** to **Off**, **5 s**, **8 s**, or **15 s** under **Settings → Hey Jarvis**. The phone and PC bridge both need follow-up support.
+After a successful command, Krakora keeps accepting commands for eight seconds by default. The Krakora home shows the time left beside the numbered targets. For example, say **Okay Krakora, next**, then say **next** again. Each successful command resets the timer. During the follow-up window, unrecognised nearby speech does not flash **Not a command** and does not clear or repaint the numbered targets; the Krakora home briefly shows a subtle **…** and keeps the remaining time on the original timer. Say **stop**, **done** or **thanks**, double-click, or open dictation to close the window. Set **Follow-up window** to **Off**, **5 s**, **8 s**, or **15 s** under **Settings → Voice**. The phone and PC bridge both need follow-up support.
 
-Numbers follow the visible rows, including the individual Reader tabs, the in-app Action Menu and HUD rail. Reader actions such as a chat's image and link are available from the action line when that page offers them. The firmware owns the long-press menu. Open the equivalent in-app Action Menu with `Ctrl+,` or a phone-preview hold on a page with a menu. Native app lists patch their text and pixel pages patch their tiles, so the phone preview follows the numbered page. A firmware-rendered plain list already on screen when Jarvis is enabled uses the app's compact text layout on its first wake. Double-click clears the numbers.
+Numbers follow the visible rows, including the individual Reader tabs, the in-app Action Menu and HUD rail. Reader actions such as a chat's image and link are available from the action line when that page offers them. The firmware owns the long-press menu. Open the equivalent in-app Action Menu with `Ctrl+,` or a phone-preview hold on a page with a menu. Native app lists patch their text and pixel pages patch their tiles, so the phone preview follows the numbered page. A firmware-rendered plain list already on screen when Krakora is enabled uses the app's compact text layout on its first wake. Double-click clears the numbers.
 
-Every glasses screen gives Jarvis one fixed home so listening, live transcripts, confirmations and errors update in place without floating boxes or shifting page content:
+Every glasses screen gives Krakora one fixed home so listening, live transcripts, confirmations and errors update in place without floating boxes or shifting page content:
 
-- **Module lists, Reader paper headline lists, Action Menu and pickers (Native and pixel fonts):** the Row 0 middle slot, temporarily replacing the centred app title while Jarvis is on while keeping the left action and right count or Demo status intact. The module strip takes the full row, so Jarvis stays hidden while the strip is open and the selected module loads. Listening continues. A wake closes the strip before showing the caption and numbered targets.
+- **Module lists, Reader paper headline lists, Action Menu and pickers (Native and pixel fonts):** the Row 0 middle slot, temporarily replacing the centred app title while Krakora is on while keeping the left action and right count or Demo status intact. The module strip takes the full row, so Krakora stays hidden while the strip is open and the selected module loads. Listening continues. A wake closes the strip before showing the caption and numbered targets.
 - **Text pages (Reader documents, Coding replies, Email and Messaging threads, AI Chat answers in Native and pixel fonts) and Markets detail:** the bottom status bar to the left of `Pg X/Y`, leaving body text and charts untouched.
 - **HUD Home:** a style-matched instrument panel for each of the seven HUD styles (`Vector Ledger`, `Capital Maven`, `Archival Index`, `Smoked Optics`, `Phosphor Strata`, `Veil Meridian`, `Prism Chassis`) confined to the top panel tiles (`fine-0` and `fine-1`), outside the `keepClear` band, outline-only in Night mode, and keeping fixed outer bounds across Text size `Normal`, `Large` and `Larger`.
 
-After an initial wake, the home shows what Jarvis heard and the matched command, or **Not a command** for 1.5 seconds without repainting anything outside the home.
+After an initial wake, the home shows what Krakora heard and the matched command, or **Not a command** for 1.5 seconds without repainting anything outside the home.
 
 ## Licence and runtime
 
-OpenWakeWord's implementation is Apache-2.0. The upstream project licenses its bundled pretrained models, including **Hey Jarvis**, under **CC BY-NC-SA 4.0**. Keep the three ONNX assets in a local folder for non-commercial evaluation. They are outside Git, the `.ehpk` and the hosted plan. A paid tier needs commercially licensed model weights or separate permission. [Upstream licence statement](https://github.com/dscripka/openWakeWord#license) · [Hey Jarvis model card](https://github.com/dscripka/openWakeWord/blob/main/docs/models/hey_jarvis.md) · [HUD Desk Cloud plan](cloud-plan.md)
+openWakeWord's code is Apache-2.0. Its shared feature models are the melspectrogram (a conversion of the torchaudio
+transform) and Google's `speech_embedding` (Apache-2.0, re-implemented by openWakeWord); the bridge downloads both into
+the ignored `.local/wake-word/` folder and checks their SHA-256. The pretrained wake-word models that openWakeWord bundles
+(alexa, hey_jarvis, ...) are CC BY-NC-SA 4.0 because of their training data; HUD Desk uses none of them.
+
+The wake-phrase classifier is `bridge/models/okay_krakora.onnx` (tracked; see the model section for its licence and
+size). `bridge/wake-word.py` runs the three models with ONNX Runtime on one CPU thread; `bridge/wake-word.mjs` starts it
+per listening lease with `--classifier` and `--threshold`.
 
 | Placement | Package and CPU | Requirements |
 | --- | --- | --- |
@@ -49,20 +100,122 @@ The bridge logs a numbered `start`, `wake` and `stop` event as each happens. A s
 
 A follow-up window keeps the microphone and detector lease open. The bridge checks incoming audio for speech and passes only the speech segment with a short leading and trailing margin to the transcription engine. Ten consecutive page turns in the official simulator made ten transcription requests, with one initial wake. A paced replay using the real bridge and local CPU Whisper matched ten of ten spoken page turns with ten transcription requests, one continuous microphone lease, and zero requests during two seconds of waiting silence. Physical battery measurements remain open.
 
-## Set up the PC for non-commercial evaluation
+## Set up the PC
 
-1. Use a Windows Python environment with NumPy and CPU ONNX Runtime. The bridge uses `python` on its PATH by default. The measured environment used Python 3.14.10, NumPy 2.5.1 and ONNX Runtime 1.31.0. In a fresh virtual environment, install `numpy onnxruntime` with that environment's `python -m pip`.
-2. Download the three files below into the ignored `.local/wake-word/` folder in the checkout that runs the bridge. The bridge resolves the folder from its own module and checks all three SHA-256 hashes. The files total 3,685,906 bytes.
-3. For a custom installation, optionally set `HUD_DESK_WAKE_WORD_MODELS` to an absolute model directory or `HUD_DESK_WAKE_WORD_PYTHON` to a Python executable. An explicit model directory takes precedence. The default paths work with the scheduled bridge when its PATH already includes Python with both dependencies.
-4. Start the prototype bridge using the existing private-host configuration and a working speech transcription engine. Connect the phone directly to an allowed bridge host and turn on the switch. **Listening** indicates the bridge detector and glasses microphone are ready.
+1. Use a Windows Python environment with NumPy and CPU ONNX Runtime (the bridge runs `python` on its PATH; measured with
+   Python 3.14.10, NumPy 2.5.1, ONNX Runtime 1.31.0). `HUD_DESK_WAKE_WORD_PYTHON` names another interpreter.
+2. Put the two shared feature models in the ignored `.local/wake-word/` folder of the checkout that runs the bridge
+   (`HUD_DESK_WAKE_WORD_MODELS` names another folder). The bridge checks their size and SHA-256:
 
 | Asset | SHA-256 |
 | --- | --- |
 | [melspectrogram.onnx](https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/melspectrogram.onnx) | `ba2b0e0f8b7b875369a2c89cb13360ff53bac436f2895cced9f479fa65eb176f` |
 | [embedding_model.onnx](https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/embedding_model.onnx) | `70d164290c1d095d1d4ee149bc5e00543250a7316b59f31d056cff7bd3075c1f` |
-| [hey_jarvis_v0.1.onnx](https://github.com/dscripka/openWakeWord/releases/download/v0.5.1/hey_jarvis_v0.1.onnx) | `94a13cfe60075b132f6a472e7e462e8123ee70861bc3fb58434a73712ee0d2cb` |
 
-## Measurements
+3. The classifier comes with the repo (`bridge/models/okay_krakora.onnx`). A `hey_jarvis_v0.1.onnx` left in
+   `.local/wake-word/` from the prototype is no longer read; delete it.
+4. Start the bridge as usual, connect the phone directly to an allowed bridge host and turn on **Settings → Voice →
+   wake word**. **Listening** means the detector and the glasses microphone are ready.
+
+## Test on the glasses
+
+`npm run wake:test` (scripts/wake-word-test.mjs) is the real-microphone test. Run it yourself from the checkout that runs
+the bridge, with the glasses on, HUD Desk in front and **Listening** shown: it prompts 20 times, you say "Okay Krakora"
+once per prompt, and it counts a hit when the bridge logs a wake within 5 s. `--quiet 300` adds five minutes of normal
+talk without the phrase and counts false wakes. It only reads `.local/custom-output.log`; it sends nothing to the bridge,
+the phone or the glasses. An agent never runs it (live voice input stays with Eugene).
+
+## Okay Krakora model
+
+Trained 2026-12-19 on the bridge PC (RTX 5090, CUDA build of PyTorch) with openWakeWord 0.6.0's Apache-2.0 training
+code (`openwakeword.train.Model.auto_train`, `openwakeword.data.augment_clips`), driven by
+`scripts/wake-word-train.py` (stages: prepare, generate, features, negatives, train; Windows, no TensorFlow). The
+measurement is `scripts/wake-word-measure.py`, which streams audio through the bridge's own `bridge/wake-word.py`
+Detector. Everything else (datasets, clips, features, the training venv) stays in the ignored
+`.local/wake-word/training/` of the main checkout.
+
+**Positives.** 25,000 training and 3,000 held-out clips of "okay krakora" from the Piper LibriTTS-R generator
+(`en_US-libritts_r-medium.pt`, 904 speakers, two speakers mixed per clip at random, five speeds), resampled to 16 kHz.
+Eugene says kra-KOR-a; espeak reads the spelling as KRAK-ora, so 16 of the 20 forms are IPA phoneme strings with the
+stress on the second syllable (`kɹəkˈɔːɹə`, `kɹɑːkˈɔːɹə`, `kɹəkˈoʊɹə`, `kɹʌkˈɔːɹə`) after "okay", "OK", "əkˈeɪ" and
+"'kay"; four are spellings. Whisper hears the clips as "Okay, crocora", "Okay, Kruev-Kora", "of Kay Krakora".
+
+**Negatives.** 25,000 training and 3,000 held-out clips of 67 sound-alike and everyday "okay ..." phrases ("okay cora",
+"okay corolla", "okay cracker", "okay krakow", "okay aurora", "okay pandora", "okay google", "okay so", ...; the list is
+`ADVERSARIAL` in the script). Background speech: LibriSpeech train-clean-100 and train-other-500 (about 600 h), cut
+into 2 s windows. Background noise and music: MUSAN. Every positive and negative clip is augmented (openWakeWord's
+default mix: EQ, distortion, pitch, band-stop, coloured noise, MUSAN or LibriSpeech background at random SNR, and an
+OpenSLR 28 simulated room response for half of them). openWakeWord's own 2,000 h ACAV100M negative features are NOT
+used: their source audio has unknown licences, which is why its pretrained models are non-commercial.
+
+**Model-selection set.** LibriSpeech test-clean (4.85 h of 2 s-or-longer files, held out from training) as a continuous feature stream gives
+the false wakes per hour that openWakeWord's auto-training uses to pick checkpoints. The three measurement sets below
+are never used in training or selection.
+
+| Data | Source | Size | Licence | Use |
+| --- | --- | ---: | --- | --- |
+| Piper sample generator, en_US-libritts_r-medium.pt | github.com/rhasspy/piper-sample-generator v2.0.0 | 204 MB | MIT code; voices from LibriTTS-R (CC BY 4.0) | Synthetic positives and negatives |
+| OpenSLR 28 RIRS_NOISES (simulated rooms only) | openslr.org/resources/28 (elda mirror) | 1.31 GB | Apache-2.0 | Reverb augmentation |
+| MUSAN | openslr.org/resources/17; the identical file from huggingface.co/datasets/huseinzol05/musan-mirror (same size, its first ranges compared byte for byte with openslr.org's) | 11.09 GB | CC BY 4.0 | Background noise and music, negatives |
+| LibriSpeech train-clean-100, train-other-500, test-clean | openslr.org/resources/12 (magicdatatech mirror) | 6.39 + 30.59 + 0.35 GB | CC BY 4.0 | Negatives; test-clean for model selection |
+| openWakeWord validation features | huggingface.co/datasets/davidscripka/openwakeword_features | 185 MB | as on its card | Measurement only (held-out negatives, about 10.7 h) |
+| AMI Meeting Corpus, headset mix, test meetings | huggingface.co/datasets/diarizers-community/ami (ihm/test-00000-of-00003) | 295 MB | CC BY 4.0 | Measurement only (real conversation, 6 meetings) |
+
+Attribution (CC BY 4.0): LibriTTS-R (Koizumi et al., 2023, Google); LibriSpeech (Panayotov, Chen, Povey, Khudanpur,
+2015); MUSAN (Snyder, Chen, Povey, 2015); AMI Meeting Corpus (Carletta et al., 2005, University of Edinburgh and the
+AMI Consortium). OpenSLR 28 (Ko, Peddinti, Povey, Seltzer, Khudanpur, 2017) is Apache-2.0. The trained weights contain
+no audio from these sets; the attributions are given because the model was trained on them.
+
+### Measurement (2026-12-19 UTC)
+
+`scripts/wake-word-measure.py` on the bridge's Detector, one wake counted per 4 s (the bridge's command window).
+Held-out set: openWakeWord's validation features (10.7 h of speech, noise and music). Conversation: AMI headset-mix
+test meetings (6 meetings, 3.06 h). Recall: 1,000 held-out synthetic clips per model, clean and with MUSAN noise at 5 to
+15 dB SNR. The hey_jarvis row measures the old model on the same audio with 1,000 held-out "hey jarvis" clips from the
+same generator (the model file stayed local; it is not shipped).
+
+| Model | Threshold | Held-out FP/h | AMI FP/h | Recall clean | Recall noisy | Size |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| **okay (shipped)** | **0.995** | **3.37** | **0.33** | **99.5%** | **98.7%** | 205,409 B |
+| okay | 0.95 | 5.98 | 1.31 | 99.7% | 99.1% | |
+| okay | 0.50 | 13.09 | 2.94 | 99.9% | 99.4% | |
+| okay+hey (comparison) | 0.995 | 4.58 | 0.33 | 99.5% | 98.6% | 205,409 B |
+| okay+hey (comparison) | 0.95 | 10.38 | 1.96 | 99.9% | 99.2% | |
+| okay, negative weight 5,000, 100k steps | 0.995 | 5.89 | 0.00 | 99.9% | 99.2% | 205,409 B |
+| okay, as above, hidden layer 64 | 0.995 | 7.57 | 0.98 | 99.9% | 99.2% | 415,203 B |
+| hey_jarvis (old, not shipped) | 0.95 | 0.28 | 0.00 | 95.3% | 90.4% | 1,271,370 B |
+| hey_jarvis (old, not shipped) | 0.50 | 0.47 | 0.00 | 98.5% | 96.5% | |
+
+CPU: 8.7 to 10.8 ms per audio second for every model (one thread, Ryzen 9 9950X3D), as before.
+
+Decisions and what they rest on:
+- **Shipped: `okay` at 0.995.** Over the 13.8 h of both negative sets it has the fewest false wakes of our models
+  (about 37, against about 63 for the heavier-weighted one). Its scores saturate near 1.0 on the phrase, so the high
+  threshold costs little synthetic recall; real-voice recall is not measured yet.
+- **"Hey Krakora" is not added.** The okay+hey model's false wakes are about 36% higher at 0.995 and 74% higher at 0.95
+  for no recall gain on "okay krakora".
+- **The gap to hey_jarvis is the negative data**, not the training settings: a heavier negative weight and a larger
+  layer did not lower held-out false wakes. hey_jarvis was trained on about 2,000 h of varied web audio (ACAV100M,
+  non-commercial); ours on about 800 h, most of it read speech. On real conversation (AMI) the two are close; on music
+  and varied audio ours wakes about ten times more often. More licence-clean variety (FSD50K CC0/CC BY clips, Free
+  Music Archive CC BY/CC0 tracks, People's Speech CC BY) is the next lever; each needs Eugene's approval as a download.
+- Synthetic recall says nothing about Eugene's voice through the G2 microphone: `npm run wake:test` is the check, and
+  the threshold (`BUILTIN_THRESHOLD`) may move with it.
+
+Reproduce from the repo root with the training venv (folders as in the script's help):
+
+```powershell
+$t = '<main checkout>\.local\wake-word\training'
+& "$t\venv\Scripts\python.exe" scripts/wake-word-train.py --root $t all --variant okay
+& "$t\venv\Scripts\python.exe" scripts/wake-word-measure.py --root $t --features .local/wake-word `
+  --model okay="$t\models\okay.onnx" --positives okay="$t\clips\okay\positive_test"
+```
+
+
+## Hey Jarvis prototype measurements (history, 2026-12-01 to 2026-12-16)
+
+These measured the old hey_jarvis model and the bridge pipeline before 2026-12-18. The pipeline figures (latency, CPU,
+lease handling) still describe the bridge; the detection figures describe a model HUD Desk no longer uses.
 
 Measured on Windows 11 with a Ryzen 9 9950X3D. The shipped prototype threshold is **0.95**. The two generators use Microsoft Hazel and Zira. The positive set uses six SAPI speech rates for each voice, with the wake phrase alone and with a following command after a pause. The negative sets contain distinct short scripted passages. The near-match set repeatedly includes names such as Travis and Jarvis. Treat its per-hour figure as a deliberate confuser test.
 
@@ -149,18 +302,18 @@ In the official G2 simulator, a live **page nine** caption appeared over the num
 
 ## Battery log during normal use
 
-Turn on **Battery log** under **Settings → Hey Jarvis**. HUD Desk saves readings in its on-phone WebView storage for 14 days. It records UTC time, glasses battery, charging and in-case status when the host reports them, phone battery where supported, and whether HUD Desk is in front on the glasses, Jarvis is enabled or listening, the phone app is visible and the glasses are worn. Turning the switch off stops new readings. Demo mode has its own log.
+Turn on **Battery log** under **Settings → Voice**. HUD Desk saves readings in its on-phone WebView storage for 14 days. It records UTC time, glasses battery, charging and in-case status when the host reports them, phone battery where supported, and whether HUD Desk is in front on the glasses, the wake word is enabled or listening, the phone app is visible and the glasses are worn. Turning the switch off stops new readings. Demo mode has its own log.
 
 The log records state changes and aims for a reading every five minutes while the WebView can run. It uses the reader's existing timer when available and a five-minute timer on other screens. It reuses glasses status events when they supply a recent reading and otherwise asks the SDK for device info. A host that suspends the WebView or stops delivering battery readings can leave gaps.
 
-Open **Settings → Help → Advanced → Diagnostics** to compare rates for Hey Jarvis listening, HUD Desk in front with Jarvis off or paused, and HUD Desk out of the foreground. Each rate is percentage points of glasses battery lost per hour. The calculation sums the observed loss and measured time within each category, using only stretches of at least 20 minutes in the same state. It excludes charging and in-case periods, breaks at gaps or restarts, and discards a stretch before a measured rise in battery level. Charging and other unavailable status fields remain unknown. If the host omits charging status, an unobserved charge can still affect the estimate.
+Open **Settings → Help → Advanced → Diagnostics** to compare rates for wake-word listening, HUD Desk in front with the wake word off or paused, and HUD Desk out of the foreground. Each rate is percentage points of glasses battery lost per hour. The calculation sums the observed loss and measured time within each category, using only stretches of at least 20 minutes in the same state. It excludes charging and in-case periods, breaks at gaps or restarts, and discards a stretch before a measured rise in battery level. Charging and other unavailable status fields remain unknown. If the host omits charging status, an unobserved charge can still affect the estimate.
 
 Rates use whole percentage readings. A rate is marked low confidence when it covers less than two hours or its segment endpoints could add more than about one percentage point per hour of rounding uncertainty. Normal use varies by display activity and other conditions, so the comparison is observational. **Copy battery summary** puts only aggregate rates, hours, and explanatory text on the clipboard.
 
 ## Battery test on glasses and phone
 
-1. With the glasses worn and HUD Desk in the foreground, turn Hey Jarvis off. Open **Settings → Hey Jarvis → Wake-word battery test** and select **Start battery test**. Keep the glasses and phone unplugged and use the same display brightness throughout both runs.
+1. With the glasses worn and HUD Desk in the foreground, turn the wake word off. Open **Settings → Voice → Wake-word battery test** and select **Start battery test**. Keep the glasses and phone unplugged and use the same display brightness throughout both runs.
 2. Run for at least 30 minutes, then stop. The log records UTC timestamps and battery levels at start, every five minutes and at stop. The summary reports each device's battery percentage points lost per hour from its first and last readable samples. A dash denotes insufficient readings.
-3. Turn Hey Jarvis on and wait for **Listening**. Repeat for the same duration and keep HUD Desk and both screens in comparable conditions. Leave the phone page open to keep both runs and copy the summaries and log.
+3. Turn the wake word on and wait for **Listening**. Repeat for the same duration and keep HUD Desk and both screens in comparable conditions. Leave the phone page open to keep both runs and copy the summaries and log.
 
 The harness marks interruptions when the requested listening condition changes. Use uninterrupted runs for comparison. The simulator cannot supply the physical G2 and phone drain figures.

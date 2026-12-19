@@ -334,6 +334,27 @@ def _compute(generator, n_total: int, output: Path) -> None:
     trim_rows(output)
 
 
+def _install_torchaudio_shim() -> None:
+    """torchaudio 2.9+ routes load() through TorchCodec, which is not installed; openwakeword.data uses
+    torchaudio.load for the room responses and torchaudio.info for clip lengths. Both are served by soundfile here,
+    with torchaudio's shapes: load -> (float32 tensor [channels, frames], rate), info -> .sample_rate/.num_frames."""
+    import soundfile
+    import torch
+    import torchaudio
+
+    def load(path, *args, **kwargs):
+        data, rate = soundfile.read(str(path), dtype="float32", always_2d=True)
+        return torch.from_numpy(np.ascontiguousarray(data.T)), rate
+
+    def info(path, *args, **kwargs):
+        meta = soundfile.info(str(path))
+        return types.SimpleNamespace(sample_rate=meta.samplerate, num_frames=meta.frames, num_channels=meta.channels,
+                                     bits_per_sample=16, encoding="PCM_S")
+
+    torchaudio.load = load
+    torchaudio.info = info
+
+
 def background_paths(paths: Paths) -> list[str]:
     """Noise and music from MUSAN, plus a sample of LibriSpeech speech for babble, mixed behind the clips."""
     noise = [str(p) for p in (paths.data / "musan" / "noise").rglob("*.wav")]
@@ -351,6 +372,7 @@ def augmented_features(paths: Paths, clips: list[str], output: Path, rounds: int
         LOG.info("features: %s exists; skipped", output.name)
         return
     _install_acoustics_shim()
+    _install_torchaudio_shim()
     from openwakeword.data import augment_clips
 
     output.parent.mkdir(parents=True, exist_ok=True)
@@ -463,12 +485,14 @@ def negatives(paths: Paths) -> None:
 # train
 # ---------------------------------------------------------------------------------------------------------------------
 
-def train(paths: Paths, variant: str, steps: int, max_negative_weight: float, target_fp: float) -> Path:
+def train(paths: Paths, variant: str, steps: int, max_negative_weight: float, target_fp: float, name: str = "",
+          layer: int = 32) -> Path:
     import torch
     from openwakeword.data import mmap_batch_generator
     from openwakeword.train import Model
 
-    output = paths.models / f"{variant}.onnx"
+    name = name or variant
+    output = paths.models / f"{name}.onnx"
     paths.models.mkdir(parents=True, exist_ok=True)
     negative_files = {path.stem: str(path) for path in sorted(paths.features.glob("negative_*.npy"))}
     if not negative_files:
@@ -517,7 +541,7 @@ def train(paths: Paths, variant: str, steps: int, max_negative_weight: float, ta
         torch.utils.data.TensorDataset(torch.from_numpy(np.vstack((positive_test, adversarial_test))),
                                        torch.from_numpy(labels)), batch_size=len(labels))
 
-    model = Model(n_classes=1, input_shape=(window, 96), model_type="dnn", layer_dim=32,
+    model = Model(n_classes=1, input_shape=(window, 96), model_type="dnn", layer_dim=layer,
                   seconds_per_example=1280 * window / SR)
     # openWakeWord's auto_train assumes its own 11.3 h validation set; ours is LibriSpeech test-clean. The patch
     # makes the reported false wakes per hour use the real duration.
@@ -530,9 +554,24 @@ def train(paths: Paths, variant: str, steps: int, max_negative_weight: float, ta
     model.train_model = train_model
     best = model.auto_train(X_train=loader, X_val=val_loader, false_positive_val_data=fp_loader, steps=steps,
                             max_negative_weight=max_negative_weight, target_fp_per_hour=target_fp)
-    model.export_model(model=best, model_name=variant, output_dir=str(paths.models))
+    # Weights first, so a failed export never loses a training run.
+    import copy
+
+    final = copy.deepcopy(best).to("cpu").eval()
+    torch.save(final.state_dict(), paths.models / f"{name}.pt")
+    export_onnx(final, window, output)
     LOG.info("train: wrote %s (%s bytes)", output, output.stat().st_size)
     return output
+
+
+def export_onnx(module, window: int, output: Path) -> None:
+    """ONNX export with PyTorch's TorchScript exporter (dynamo=False). openWakeWord's export_model calls
+    torch.onnx.export with the default, which since PyTorch 2.9 is the torch.export path and needs onnxscript."""
+    import torch
+
+    with torch.no_grad():
+        torch.onnx.export(module, torch.rand(1, window, 96), str(output), opset_version=13, dynamo=False,
+                          input_names=["x"], output_names=["score"])
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -546,6 +585,8 @@ def main() -> None:
     parser.add_argument("--steps", type=int, default=50000)
     parser.add_argument("--max-negative-weight", type=float, default=1500)
     parser.add_argument("--target-fp", type=float, default=0.2, help="target false wakes per hour")
+    parser.add_argument("--name", default="", help="model file name (default: the variant)")
+    parser.add_argument("--layer", type=int, default=32, help="hidden layer size (openWakeWord's default 32)")
     args = parser.parse_args()
     logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(message)s")
     # openwakeword.data (imported by its feature and training helpers) needs `acoustics`; every stage gets the shim.
@@ -565,7 +606,7 @@ def main() -> None:
         elif stage == "negatives":
             negatives(paths)
         elif stage == "train":
-            train(paths, args.variant, args.steps, args.max_negative_weight, args.target_fp)
+            train(paths, args.variant, args.steps, args.max_negative_weight, args.target_fp, args.name, args.layer)
 
 
 if __name__ == "__main__":

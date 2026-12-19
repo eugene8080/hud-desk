@@ -5,7 +5,7 @@ import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { createWakeWord, customClassifier } from '../bridge/wake-word.mjs';
+import { BUILTIN_THRESHOLD, createWakeWord, customClassifier } from '../bridge/wake-word.mjs';
 import { appLoader } from './app-loader.mjs';
 
 const load = appLoader();
@@ -443,7 +443,8 @@ test('the bridge loads a custom wake-word model named by the start packet, and t
     await assert.rejects(detector.request(id, 'score', Buffer.alloc(2560), { model: custom }), { status: 400 }, 'model only with start');
     // Built-in first.
     await detector.request(id, 'start', empty);
-    assert.deepEqual(launches[0].slice(-4), ['--classifier', join(folder, 'okay_krakora.onnx'), '--threshold', '0.5']);
+    assert.deepEqual(launches[0].slice(-4), ['--classifier', join(folder, 'okay_krakora.onnx'), '--threshold', String(BUILTIN_THRESHOLD)]);
+    assert.equal(BUILTIN_THRESHOLD, 0.995, 'the measured threshold (docs/wake-word.md)');
     assert.ok(!launches[0].join(' ').includes('jarvis'));
     await detector.request(id, 'stop', empty);
     // Then the custom model: the warm built-in detector is retired and a new one launched with the user's file.
@@ -458,4 +459,14 @@ test('the bridge loads a custom wake-word model named by the start packet, and t
     detector.close();
     await rm(folder, { recursive: true, force: true });
   }
+});
+
+test('the repo ships the built-in Okay Krakora classifier and no Hey Jarvis model', async () => {
+  const { readFile, readdir } = await import('node:fs/promises');
+  const { createHash } = await import('node:crypto');
+  const models = new URL('../bridge/models/', import.meta.url);
+  const bytes = await readFile(new URL('okay_krakora.onnx', models));
+  assert.equal(bytes.length, 205409);
+  assert.equal(createHash('sha256').update(bytes).digest('hex'), '5bb88592c4afcacca227678cb195c7d76abdc3d7e6747e4dcad8c880fd314525');
+  assert.deepEqual((await readdir(models)).filter(name => /jarvis/i.test(name)), []);
 });
