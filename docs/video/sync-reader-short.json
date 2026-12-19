@@ -1,0 +1,131 @@
+{
+  "video": "hud-desk-reader-short-narrated.mp4",
+  "maxDuration": 58.0,
+  "defaults": {
+    "lead": 0.20,
+    "minLead": 0.15,
+    "minTail": 0.10
+  },
+  "clips": [
+    {
+      "id": "S1",
+      "beat": "S1",
+      "file": "short-S1.mp3",
+      "slideCues": ["s1_feed"],
+      "minLead": 0.15,
+      "minTail": 0.30,
+      "anchors": [
+        { "word": "paid", "cue": "s1_feed", "rule": "while_visible" },
+        { "word": "free", "cue": "s1_feed", "rule": "while_visible" },
+        { "word": "Reader", "cue": "s1_feed", "rule": "while_visible" }
+      ]
+    },
+    {
+      "id": "S2",
+      "beat": "S2",
+      "file": "short-S2.mp3",
+      "slideCues": ["s2_menu", "s2_share_sheet", "s2_added"],
+      "minLead": 0.15,
+      "minTail": 0.30,
+      "anchors": [
+        { "word": "phone", "cue": "s2_menu", "rule": "while_visible" },
+        { "word": "Share", "cue": "s2_share_sheet", "rule": "after_appear", "minOffset": 0.10 },
+        { "word": "HUD", "aliases": ["hudddesk", "huddesk"], "cue": "s2_share_sheet", "rule": "while_visible" }
+      ]
+    },
+    {
+      "id": "S3",
+      "beat": "S3",
+      "file": "short-S3.mp3",
+      "slideCues": ["s3_pg1", "s3_pg2", "s3_pg3"],
+      "minLead": 0.15,
+      "minTail": 0.30,
+      "anchors": [
+        { "word": "articles", "cue": "s3_pg1", "rule": "while_visible" },
+        { "word": "Swipe", "aliases": ["swiped", "sw"], "cue": "s3_pg2", "rule": "after_appear", "minOffset": 0.10 }
+      ]
+    },
+    {
+      "id": "S4",
+      "beat": "S4",
+      "file": "short-S4.mp3",
+      "slideCues": ["s4_contents", "s4_book_title"],
+      "minLead": 0.15,
+      "minTail": 0.30,
+      "anchors": [
+        { "word": "contents", "cue": "s4_contents", "rule": "while_visible" },
+        { "word": "Adam", "cue": "s4_book_title", "rule": "after_appear", "minOffset": 0.20 },
+        { "word": "Wealth", "cue": "s4_book_title", "rule": "while_visible" },
+        { "word": "Nations", "cue": "s4_book_title", "rule": "while_visible" }
+      ]
+    },
+    {
+      "id": "S5",
+      "beat": "S5",
+      "file": "short-S5.mp3",
+      "slideCues": ["s5_ask_menu", "s5_question", "s5_answer"],
+      "minLead": 0.15,
+      "minTail": 0.30,
+      "anchors": [
+        { "word": "Ask", "cue": "s5_ask_menu", "rule": "while_visible" },
+        { "word": "dictate", "cue": "s5_question", "rule": "after_appear", "minOffset": 0.10 },
+        { "word": "question", "cue": "s5_question", "rule": "while_visible" },
+        { "word": "answers", "cue": "s5_answer", "rule": "after_appear", "minOffset": 0.20 }
+      ]
+    },
+    {
+      "id": "S6a",
+      "beat": "S6",
+      "file": "short-S6a.mp3",
+      "slideCues": ["s6_pdf", "s6_question"],
+      "minLead": 0.15,
+      "minTail": 0.08,
+      "anchors": [
+        { "word": "PDF", "aliases": ["pdfs"], "cue": "s6_pdf", "rule": "while_visible" },
+        { "word": "inflation", "cue": "s6_question", "rule": "while_visible" }
+      ]
+    },
+    {
+      "id": "S6b",
+      "beat": "S6",
+      "file": "short-S6b.mp3",
+      "slideCue": "s6_answer",
+      "minLead": 0.15,
+      "minTail": 0.30,
+      "anchors": [
+        { "word": "It", "cue": "s6_answer", "rule": "after_appear", "minOffset": 0.15 },
+        { "word": "answer", "cue": "s6_answer", "rule": "after_appear", "minOffset": 0.20 },
+        { "word": "four", "aliases": ["4.1%", "4.1"], "occurrence": 1, "cue": "s6_answer", "rule": "after_appear", "minOffset": 0.20 },
+        { "word": "core", "cue": "s6_answer", "rule": "while_visible" },
+        { "word": "page", "cue": "s6_answer", "rule": "while_visible" }
+      ]
+    },
+    {
+      "id": "S7",
+      "beat": "S7",
+      "file": "short-S7.mp3",
+      "slideCues": ["s7_kept_pdf", "s7_saved_feed"],
+      "minLead": 0.15,
+      "minTail": 0.30,
+      "anchors": [
+        { "word": "documents", "cue": "s7_kept_pdf", "rule": "while_visible" },
+        { "word": "ready", "cue": "s7_saved_feed", "rule": "after_appear", "minOffset": 0.10 },
+        { "word": "papers", "cue": "s7_saved_feed", "rule": "while_visible" }
+      ]
+    },
+    {
+      "id": "S8",
+      "beat": "S8",
+      "file": "short-S8.mp3",
+      "slideCue": "s8_end_card",
+      "minLead": 0.15,
+      "minTail": 0.30,
+      "anchors": [
+        { "word": "HUD", "cue": "s8_end_card", "rule": "while_visible" },
+        { "word": "Quiet", "cue": "s8_end_card", "rule": "while_visible" },
+        { "word": "Signal", "cue": "s8_end_card", "rule": "while_visible" },
+        { "word": "Hub", "aliases": ["evenhub"], "cue": "s8_end_card", "rule": "while_visible" }
+      ]
+    }
+  ]
+}
