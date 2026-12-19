@@ -63,9 +63,13 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   check of KRAKORA; decide whether the model also accepts "Hey Krakora" (measure false wakes per hour on conversation
   audio and misses on 20 G2-microphone takes before adding it).
 - [ ] **App name "HUD Desk" (2026-12-18).** huddesk.com (Pleasant Products LLC, Denver) sells a "HUD Desk"
-  subscription indexing US Department of Housing and Urban Development records for multifamily lenders; it predates
-  our rename from Orca Glass. No (R) or TM seen on its pages (checked 2026-12-18). Different market, but the same name
-  for software. To do before the public Even Hub release: a USPTO search for HUD DESK, then Eugene decides keep or rename.
+  subscription indexing US Department of Housing and Urban Development records for multifamily lenders. No (R) or TM
+  seen on its pages (checked 2026-12-18). Dates checked 2026-12-18: huddesk.com registered 2026-12-15 05:37 UTC
+  (Verisign RDAP); our public use as HUD Desk from 2026-11-27 (beta 1.0.90 "renamed HUD Desk" on Even Hub, repo renamed
+  eugene8080/hud-desk the same day, commits 2192be5d and cac653f5); r/EvenRealities post about 2026-12-03. So we used
+  the name publicly about 18 days before their domain existed; their own first use date is not known. Paid use (HUD
+  Desk+ supporters) from 2026-12-18. Different market, same name for software. To do before the public Even Hub
+  release: a USPTO search for HUD DESK; Eugene decides keep, file his own mark, or rename.
 
 - [ ] **Hey Jarvis Understanding and stock lookup (2026-12-15).** Check loose commands, numbered confirmation and
   spoken ticker lookup on the paired G2 after integration. The OpenRouter phone provider needs a user key for a live
