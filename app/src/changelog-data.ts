@@ -12,6 +12,15 @@ export const RECENT_CHANGELOG_COUNT = 10;
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "1.0.443",
+    "date": "2026-12-19",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "Keyboard button: just two states. Red means keyboard off, tap to connect; a green outline means keyboard on. It turns green as soon as you tap it, and typing in a reply now counts as the keyboard working."
+    ]
+  },
+  {
     "version": "1.0.442",
     "date": "2026-12-19",
     "publicRelease": false,

@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.443 — 2026-12-19
+
+- Keyboard button: just two states. Red means keyboard off, tap to connect; a green outline means keyboard on. It turns green as soon as you tap it, and typing in a reply now counts as the keyboard working.
+
 ## 1.0.442 — 2026-12-19
 
 - Keyboard button: solid red when the keys are not reaching the app, a green outline when they are, in every colour theme. Typing no longer turns it red. The old default colour theme is back as HUD Desk Classic.
