@@ -40,7 +40,7 @@ Post the Mac setup as new and not yet tested on a real Mac until someone runs it
 
 ## 1. r/EvenRealities
 
-### Draft 2026-12-03 (Eugene's link post: flair EvenHub/AppDev, link https://eugene8080.github.io/hud-desk/?ref=reddit)
+### Draft 2026-12-03 (Eugene's link post: flair EvenHub/AppDev, link https://huddesk.ai/?ref=reddit)
 
 Ready to post: 1.0.171 is public since 2026-12-04 (with Calendar, Ctrl+F search, Antigravity, the phone
 redesign and Send to a chat). Images, if any: store/screenshots/ only (fictional data).

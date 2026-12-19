@@ -2,7 +2,7 @@
 
 Formerly Orca Glass (renamed 2026-11-27; the plugin ID stays com.eugene8080.orcaglass).
 
-Updated: 2026-12-19. Current beta: **1.0.445**. Finance publication uses the approved 1.0.300 build and its `store/screenshots/portal-1298/` set. The copy below describes the seven released styles.
+Updated: 2026-12-19. Current beta: **1.0.446**. Finance publication uses the approved 1.0.300 build and its `store/screenshots/portal-1298/` set. The copy below describes the seven released styles.
 
 Open this file when you update a release in Even Hub:
 
@@ -12,7 +12,7 @@ Open this file when you update a release in Even Hub:
   Category: Productivity (Eugene, 2026-11-30; was AI). The editor's other fields: Tags (5 at most:
   claude, codex, email, chat, message since 2026-12-02; before: orca, claude, codex, email, chat).
   Purpose (Eugene, 2026-12-02): "this is just a description to get them excited"; the website
-  (https://eugene8080.github.io/hud-desk/) carries the full feature list, so the description sells and
+  (https://huddesk.ai/) carries the full feature list, so the description sells and
   links there instead of listing every feature.
 - **Other languages:** the listing has one description and one tagline; the Even Hub description
   editor has no language choice (Eugene in the portal, 2026-11-30). The translated descriptions and
@@ -777,7 +777,7 @@ Needs G2, the Even Realities app (Android tested, iPhone untested), Tailscale on
 4-minute tour: https://youtu.be/HtZRN_1xOh0
 In daily life: https://youtu.be/OzjeC5L65EA
 
-https://eugene8080.github.io/hud-desk/
+https://huddesk.ai/
 https://github.com/eugene8080/hud-desk
 Fork of: https://github.com/2ero20ne/orca-glass under MIT License
 <!-- description:end -->
@@ -841,5 +841,5 @@ Novedades desde 1.0.233: la pantalla HUD ofrece siete estilos y muestra la hora,
 ## Paste: what's new
 
 <!-- whatsnew:start -->
-1.0.445: The wake word is now just Krakora (saying Okay Krakora still works). It no longer starts the phone's own assistant.
+1.0.446: The HUD Desk website is now huddesk.ai. Links in the app (help, what's new, data sign-up links) point there; old links still work.
 <!-- whatsnew:end -->

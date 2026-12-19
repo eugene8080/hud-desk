@@ -114,7 +114,7 @@ Steps are 'input -> caption'. Target lengths match the narration lines (at most 
 | R14 | `r14-offline-read`      | Offline     | 7 s    | No    | Tap -> the report opens; Swipe -> pages; Hold, Tap Contents -> Contents works (the report's outline: Summary, Recent Economic and Financial Developments, Monetary Policy …); Hold, Ask AI -> *This needs your PC. Connect, then try again.* | the report's phone copy |
 | R15 | `r15-send-chat`         | Sharing     | 11 s   | No    | (online again) Hold; Swipe to Send to a chat…; Tap -> Pick the chat; Tap -> Jo -> Review: To, title, *Attached: Monetary Policy Report - July 2026.pdf*; Tap -> Tap to send (demo) -> *Sent* | chat 'Jo' (WhatsApp, invented); nothing is sent |
 | R16 | `r16-comment`           | Sharing     | 10 s   | No    | Ctrl+3 -> Messaging: Jo's chat, the PDF on top; Hold to talk -> *Have a look at the inflation section on page five.*; Release -> Whisper's text; Tap -> Tap to send (demo) | local Whisper transcript (Phase B, as `scripts/video-assets.mjs` step 3) |
-| R17 | `r17-outro`             | HUD Desk    | 5 s    | No    | none: end card: icon, *HUD Desk*, *Free on Even Hub*, `eugene8080.github.io/hud-desk` | card |
+| R17 | `r17-outro`             | HUD Desk    | 5 s    | No    | none: end card: icon, *HUD Desk*, *Free on Even Hub*, `huddesk.ai` | card |
 
 Running time: 155 s (2:35) planned, as before: the new material keeps every beat and length.
 

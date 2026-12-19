@@ -184,7 +184,7 @@ test('POST /api/chat/share: a link goes as text; a PDF and a Markdown document a
   const h = await serve(t);
   const log = captureConsole(t);
   const docs = await documents(h);
-  const linkText = 'Tidal gardens\nhttps://example.org/tidal-gardens?gift=SECRET\n\nConverted on Even G2 with HUD Desk · https://eugene8080.github.io/hud-desk/';
+  const linkText = 'Tidal gardens\nhttps://example.org/tidal-gardens?gift=SECRET\n\nConverted on Even G2 with HUD Desk · https://huddesk.ai/';
   const sent = await h.call('/api/chat/share', { method: 'POST', body: { chatId: chatOf(0), readerId: docs.article, text: linkText, sendId: SEND } });
   assert.deepEqual(sent, { status: 200, data: { ok: true } });
   assert.deepEqual(h.stub.uploads, [], 'a link uploads nothing');
@@ -362,7 +362,7 @@ test('the chat list sends each chat\'s cap (shareLimit)', async t => {
 
 // The message the app composes for a web article (app/src/chat-share.ts chatShareMessage): title, link,
 // the text, the HUD Desk line.
-const FOOTER = 'Converted on Even G2 with HUD Desk · https://eugene8080.github.io/hud-desk/';
+const FOOTER = 'Converted on Even G2 with HUD Desk · https://huddesk.ai/';
 const fullMessage = (source, footer = true) => [`${source.title}\n${source.url}`, source.body, footer ? FOOTER : ''].filter(Boolean).join('\n\n');
 
 test('POST /api/chat/share: a web article\'s whole text in one message within the chat\'s cap; over it refused, nothing sent', async t => {

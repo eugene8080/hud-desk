@@ -49,7 +49,7 @@ music / narration mastering). Outputs live in `.local/video/1.0.300/` (gitignore
   within 120 ms) are filtered out so style switches snap cleanly with zero black flicker.
 - **Title and end cards.** Crisp nearest-neighbour Even Hub icon (`store/icon/hud-desk-icon.png`, 12x = 288 px at 4K),
   `HUD Desk`, and the outro CTA (`Free on Even Hub: HUD Desk`, `Create with Even Hub: Daily Utility · Finance track`,
-  `eugene8080.github.io/hud-desk`).
+  `huddesk.ai`).
 - **Sound.** Same royalty-free Pixabay track as `1.0.233` (`Electronic Corporate` by orvien, 48 kHz native, 3:02 — plays
   cleanly without looping for both cuts). Mastered in 32-bit float at 48 kHz (SoXR 28-bit resample on 44.1 kHz narration
   only) and encoded with Windows Media Foundation `aac_mf` at 320 kbps: music-only cuts sit at -14.0 LUFS (-3.9 / -3.1
@@ -74,7 +74,7 @@ music / narration mastering). Outputs live in `.local/video/1.0.300/` (gitignore
 | 11 | `11-markets-analysts` | Analysts       | 9.1 s  |  No   | Pg9/10 ANR consensus chart (4.50, Buy/Hold/Sell, $150 target, 2Y spread) held through "two-year price targets" -> Pg10/10 Broker table on "individual broker calls" (6.57 s) | Invented brokers |
 | 12 | `12-markets-phone`   | Phone & Sources | 10.1 s |  Yes  | Phone Settings -> Markets: Twelve Data + FMP (free API key fields) during "Bring your own FMP or Twelve Data key, both with free plans, no PC needed" -> switches to Bloomberg (through your PC) + FBKM Terminal overview on "or connect Bloomberg through your PC" (6.03 s) | Demo data + source UI |
 | 13 | `13-other-modules`   | Six Modules     | 10.1 s |  No   | Voice-synced opened screens across all 5 other modules: Coding (1.13 s), Email (2.13 s), Messaging with translation (2.83 s), Reader (4.47 s), AI Chat (5.40 s -> provider list 6.47 s) | Store fixture |
-| 14 | `14-outro`           | HUD Desk        | 5.3 s  |  No   | End card: pixel icon, HUD Desk, Free on Even Hub: HUD Desk, Create with Even Hub: Daily Utility · Finance track, eugene8080.github.io/hud-desk | Card |
+| 14 | `14-outro`           | HUD Desk        | 5.3 s  |  No   | End card: pixel icon, HUD Desk, Free on Even Hub: HUD Desk, Create with Even Hub: Daily Utility · Finance track, huddesk.ai | Card |
 
 ## Short cut: 16:9 landscape, 3840x2160 (4K), 30 fps, H.264 High (~16.0 Mbps), 57.62 s (< 58 s)
 
@@ -115,7 +115,7 @@ in landscape and not portrait, can't see the screens"). `video-300-compose.py` r
 HUD Desk 1.0.300 brings a customizable 7-style live HUD and a full Markets desk (intraday charts, forward multiples, quarterly EPS beats & misses, segment breakdowns, and analyst ratings) to Even Realities G2 glasses — entered in the "Create with Even Hub: Daily Utility" Finance track. Run Markets directly from your phone with free Twelve Data and FMP keys (no PC needed), or connect Bloomberg through your PC alongside Coding, Email, Messaging, Reader, and AI Chat.
 
 Free on Even Hub: https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass
-Website: https://eugene8080.github.io/hud-desk/
+Website: https://huddesk.ai/
 GitHub: https://github.com/eugene8080/hud-desk
 Free FMP key: <FMP_LINK> (affiliate link; I may earn a commission)
 ```
@@ -126,7 +126,7 @@ Free FMP key: <FMP_LINK> (affiliate link; I may earn a commission)
 7 customizable HUD styles + a full Markets desk on Even Realities G2 glasses — watchlists, intraday charts, forward multiples, earnings beats & misses, segments, and analyst ratings right on your lens (HUD Desk 1.0.300, entered in the Create with Even Hub Finance track). Works with free Twelve Data and FMP keys on your phone (no PC needed) or Bloomberg via PC.
 
 Free on Even Hub: https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass
-Website: https://eugene8080.github.io/hud-desk/
+Website: https://huddesk.ai/
 GitHub: https://github.com/eugene8080/hud-desk
 Free FMP key: <FMP_LINK> (affiliate link; I may earn a commission)
 ```

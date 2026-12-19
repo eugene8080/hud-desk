@@ -16,7 +16,7 @@ export const TWELVE_DATA_ORIGIN = 'https://api.twelvedata.com';
 // Single constant for the 'Get a free key' link so an affiliate URL can replace it in one place.
 export const TWELVE_DATA_SIGNUP_URL = 'https://twelvedata.com/pricing';
 // Short address to copy (site/twelve-data/index.html redirects it to the constant above). No affiliate wording until it has one.
-export const TWELVE_DATA_SHORT_URL = 'https://eugene8080.github.io/hud-desk/twelve-data';
+export const TWELVE_DATA_SHORT_URL = 'https://huddesk.ai/twelve-data';
 export const TWELVE_DATA_AFFILIATE = false;
 export const TWELVE_DATA = 'twelve-data';
 export const TWELVE_DATA_SOURCE = 'Twelve Data';

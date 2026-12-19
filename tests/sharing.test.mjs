@@ -220,14 +220,14 @@ test('the shared text: title, the web address, the text, and the footer only whe
   const doc = { title: 'Keeping a field journal', text: 'A field journal is a plain notebook.\n', url: 'https://example.org/field-journal' };
   const on = share.shareDocumentText(doc, true);
   assert.equal(on, '# Keeping a field journal\n\nSource: https://example.org/field-journal\n\nA field journal is a plain notebook.\n\n---\n\n' +
-    'Converted on Even G2 with HUD Desk · https://eugene8080.github.io/hud-desk/\n');
+    'Converted on Even G2 with HUD Desk · https://huddesk.ai/\n');
   const off = share.shareDocumentText(doc, false);
   assert.doesNotMatch(off, /HUD Desk|eugene8080/);
   assert.match(off, /^# Keeping a field journal\n\nSource: /);
   // A text that starts with its own title gets no second heading; a pasted note has no source line.
   assert.equal(share.shareDocumentText({ title: 'Workshop agenda', text: '# Workshop agenda\n\n1. Welcome' }, false), '# Workshop agenda\n\n1. Welcome\n');
   i18n.setLang('de');
-  try { assert.match(share.shareDocumentText(doc, true), /Quelle: https:\/\/example\.org\/field-journal[\s\S]*Auf der Even G2 mit HUD Desk umgewandelt · https:\/\/eugene8080\.github\.io\/hud-desk\/\n$/); }
+  try { assert.match(share.shareDocumentText(doc, true), /Quelle: https:\/\/example\.org\/field-journal[\s\S]*Auf der Even G2 mit HUD Desk umgewandelt · https:\/\/huddesk\.ai\/\n$/); }
   finally { i18n.setLang('en'); }
 });
 
@@ -532,7 +532,7 @@ test('phone: a document opens its share panel from the icon on its title line; t
   assert.ok(panel, 'the panel takes the action row\'s place');
   const footer = panel.querySelector('input[role="switch"]');
   assert.equal(footer.checked, true, 'on by default');
-  assert.match(panel.textContent, /Converted on Even G2 with HUD Desk · https:\/\/eugene8080\.github\.io\/hud-desk\//);
+  assert.match(panel.textContent, /Converted on Even G2 with HUD Desk · https:\/\/huddesk\.ai\//);
   p.click(p.button(panel, 'Share…'));
   await settle();
   assert.equal(shared.length, 1);
@@ -872,7 +872,7 @@ test('phone: a document goes to a chat as its reviewed message; the bridge attac
   await settle();
   p.click(panel().querySelector('.glist-row'));
   await settle();
-  const message = 'Keeping a field journal\nhttps://example.org/field-journal\n\nConverted on Even G2 with HUD Desk · https://eugene8080.github.io/hud-desk/';
+  const message = 'Keeping a field journal\nhttps://example.org/field-journal\n\nConverted on Even G2 with HUD Desk · https://huddesk.ai/';
   assert.equal(panel().querySelector('.chat-send-to').textContent, 'To: Riverly [WhatsApp]');
   assert.equal(panel().querySelector('.chat-send-message').textContent, message);
   assert.equal(panel().querySelector('.chat-send-message').hidden, false);
@@ -928,7 +928,7 @@ test('phone: a document goes to a chat as its reviewed message; the bridge attac
 const chatShare = load('chat-share.ts', { require: name => ({ './i18n': i18n, './share': share, './chat-article.mjs': chatArticle })[name] });
 test('chat-share helpers: the message, the review text, sizes, the search, the error words', () => {
   assert.equal(chatShare.chatShareText({ title: '  Tidal\n gardens ', url: 'https://example.org/a' }, false), 'Tidal gardens\nhttps://example.org/a');
-  assert.equal(chatShare.chatShareText({ title: 'Packing list' }, true), 'Packing list\n\nConverted on Even G2 with HUD Desk · https://eugene8080.github.io/hud-desk/');
+  assert.equal(chatShare.chatShareText({ title: 'Packing list' }, true), 'Packing list\n\nConverted on Even G2 with HUD Desk · https://huddesk.ai/');
   assert.equal(chatShare.chatShareReview({ title: 'Riverly', network: 'WhatsApp' }, 'Packing list', { name: 'Packing list.md', size: 834 }),
     'To: Riverly [WhatsApp]\n\nPacking list\n\nAttached: Packing list.md (834 B)');
   assert.equal(chatShare.chatShareReview({ title: '', network: '' }, ''), 'To: Chat');
@@ -946,7 +946,7 @@ test('chat-share helpers: the message, the review text, sizes, the search, the e
 // ---- A web article's TEXT (2026-12-02, task share-article-text) ---------------------------------------------
 // The bridge gives the article's text as a chat shows it (body) and the .txt for a chat whose cap the message
 // passes (textFile); each chat row carries its cap (shareLimit, UTF-8 bytes). Invented example.org article.
-const FOOTER_LINE = 'Converted on Even G2 with HUD Desk · https://eugene8080.github.io/hud-desk/';
+const FOOTER_LINE = 'Converted on Even G2 with HUD Desk · https://huddesk.ai/';
 const PARAGRAPH = 'A field journal is a plain notebook kept outdoors: the date, the place, the weather, and what was seen, in that order.';
 const ARTICLE_BODY = Array.from({ length: 40 }, (_, i) => `${i % 8 === 0 ? `**Part ${i / 8 + 1}**\n\n` : ''}${PARAGRAPH} (${i + 1})`).join('\n\n');
 const ARTICLE = { ok: true, id: 'journal', title: 'Keeping a field journal', url: 'https://example.org/field-journal', body: ARTICLE_BODY,

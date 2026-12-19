@@ -80,6 +80,8 @@ SCENES_DIR = OUT / "scenes-short"
 CONTACT_DIR = OUT / "contact"
 NARR_DIR = OUT / "narration"
 ICON_PATH = ROOT / "store" / "icon" / "hud-desk-icon.png"
+SYNC_MAP_PATH = ROOT / "docs" / "video" / "sync-reader-short.json"
+SYNC_CHECK_SCRIPT = ROOT / "scripts" / "video-sync-check.mjs"
 
 BOLD_FONTS = ["segoeuib.ttf", "DejaVuSans-Bold.ttf"]
 REG_FONTS = ["segoeui.ttf", "DejaVuSans.ttf"]
@@ -573,7 +575,7 @@ def make_phone_bezel(path: Path, box_w: int, box_h: int) -> tuple[OverlayArray, 
     return OverlayArray(frame), (pw, ph)
 
 
-# ---- S1–S8 Short Beat Definitions (52.27 s total = 98 blocks = 1,568 frames) ---------------------------------------
+# ---- S1–S8 Short Beat Definitions (56.53 s total = 106 blocks = 1,696 frames) --------------------------------------
 def build_short_beats(cap_dir: Path) -> list[dict]:
     shots_dir = ROOT / "store" / "screenshots"
     return [
@@ -586,22 +588,10 @@ def build_short_beats(cap_dir: Path) -> list[dict]:
             "target": 11 * BLOCK / FPS,  # 5.867 s (voice 5.12 s, tail 0.55 s)
             "cues": [
                 {
+                    "id": "s1_feed",
+                    "kind": "zoom_callout",
+                    "label": "Feed list (paid subscriptions & free news)",
                     "at": 0.00,
-                    "glass": cap_dir / "R05" / "g00001.png",
-                    "badge": "tap",
-                    "focus": (32, 48, 4, 340),
-                    "callout": {
-                        "headerLeft": "G2 DISPLAY · ZOOM",
-                        "headerRight": "READER TABS",
-                        "kind": "prose",
-                        "items": [
-                            {"text": "[Feed {71}]  Clipped {1}  PC Library", "mono": True},
-                            {"text": "Your papers, paid or free, ready to read.", "muted": True},
-                        ],
-                    },
-                },
-                {
-                    "at": 1.20,
                     "glass": cap_dir / "R05" / "g00002.png",
                     "badge": "down",
                     "focus": (50, 162, 4, 572),
@@ -628,6 +618,9 @@ def build_short_beats(cap_dir: Path) -> list[dict]:
             "target": 9 * BLOCK / FPS,  # 4.800 s (voice 3.68 s, tail 0.92 s)
             "cues": [
                 {
+                    "id": "s2_menu",
+                    "kind": "phone_slide",
+                    "label": "Android Chrome menu (Share...)",
                     "at": 0.00,
                     "phoneStill": shots_dir / "50-share-android-menu.png",
                     "phoneFocusFrac": (0.33, 0.65, 0.96, 0.74),
@@ -643,7 +636,10 @@ def build_short_beats(cap_dir: Path) -> list[dict]:
                     },
                 },
                 {
-                    "at": 1.83,
+                    "id": "s2_share_sheet",
+                    "kind": "phone_slide",
+                    "label": "Android share sheet (HUD Desk)",
+                    "at": 1.80,
                     "phoneStill": shots_dir / "51-share-android-sheet.png",
                     "phoneFocusFrac": (0.28, 0.66, 0.54, 0.81),
                     "badge": "phone",
@@ -658,7 +654,10 @@ def build_short_beats(cap_dir: Path) -> list[dict]:
                     },
                 },
                 {
-                    "at": 3.47,
+                    "id": "s2_added",
+                    "kind": "phone_slide",
+                    "label": "Added to HUD Desk confirmation",
+                    "at": 3.50,
                     "phoneStill": shots_dir / "52-share-android-added.png",
                     "phoneFocusFrac": (0.04, 0.08, 0.68, 0.42),
                     "badge": "",
@@ -680,9 +679,12 @@ def build_short_beats(cap_dir: Path) -> list[dict]:
             "chapter": "READING",
             "caption": "Full articles, page by page",
             "note": "Invented demo paper.",
-            "target": 11 * BLOCK / FPS,  # 5.867 s
+            "target": 11 * BLOCK / FPS,  # 5.867 s (voice 5.28 s, tail 0.39 s)
             "cues": [
                 {
+                    "id": "s3_pg1",
+                    "kind": "zoom_callout",
+                    "label": "Full article Pg 1/5",
                     "at": 0.00,
                     "glass": cap_dir / "R07" / "g00002.png",
                     "badge": "tap",
@@ -698,7 +700,10 @@ def build_short_beats(cap_dir: Path) -> list[dict]:
                     },
                 },
                 {
-                    "at": 3.90,
+                    "id": "s3_pg2",
+                    "kind": "zoom_callout",
+                    "label": "Article Pg 2/5 (swipe down)",
+                    "at": 3.80,
                     "glass": cap_dir / "R07" / "g00004.png",
                     "badge": "down",
                     "focus": (4, 118, 4, 572),
@@ -713,6 +718,9 @@ def build_short_beats(cap_dir: Path) -> list[dict]:
                     },
                 },
                 {
+                    "id": "s3_pg3",
+                    "kind": "zoom_callout",
+                    "label": "Article Pg 3/5 (swipe down)",
                     "at": 4.90,
                     "glass": cap_dir / "R07" / "g00006.png",
                     "badge": "down",
@@ -735,9 +743,12 @@ def build_short_beats(cap_dir: Path) -> list[dict]:
             "chapter": "BOOKS",
             "caption": "The Wealth of Nations, with contents",
             "note": "Public-domain book: Adam Smith, 1776.",
-            "target": 13 * BLOCK / FPS,  # 6.933 s (voice 6.16 s, tail 0.57 s)
+            "target": 11 * BLOCK / FPS,  # 5.867 s (voice 4.88 s, tail 0.79 s)
             "cues": [
                 {
+                    "id": "s4_contents",
+                    "kind": "zoom_callout",
+                    "label": "Book Contents (Chapter I. Of the Division of Labour)",
                     "at": 0.00,
                     "glass": cap_dir / "R09" / "g00035.png",
                     "badge": "hold",
@@ -753,17 +764,20 @@ def build_short_beats(cap_dir: Path) -> list[dict]:
                     },
                 },
                 {
-                    "at": 3.40,
-                    "glass": cap_dir / "R09" / "g00039.png",
-                    "badge": "down",
-                    "focus": (196, 252, 4, 572),
+                    "id": "s4_book_title",
+                    "kind": "zoom_callout",
+                    "label": "The Wealth of Nations title page (Adam Smith, 1776)",
+                    "at": 2.50,
+                    "glass": cap_dir / "R09" / "g00007.png",
+                    "badge": "tap",
+                    "focus": (6, 80, 4, 572),
                     "callout": {
                         "headerLeft": "G2 DISPLAY · ZOOM",
-                        "headerRight": "CHAPTER I · PIN FACTORY",
+                        "headerRight": "BOOK · PUBLIC DOMAIN",
                         "kind": "prose",
                         "items": [
-                            {"text": "To take an example, therefore, from a very trifling manufacture,", "quote": True},
-                            {"text": "the trade of a pin-maker", "quote": True},
+                            {"text": "The Wealth of Nations", "quote": True},
+                            {"text": "by Adam Smith. First published in 1776.", "muted": True},
                         ],
                     },
                 },
@@ -775,9 +789,12 @@ def build_short_beats(cap_dir: Path) -> list[dict]:
             "chapter": "ASK AI · BOOK",
             "caption": "Ask AI: Adam Smith on company directors",
             "note": "Adam Smith, 1776 · Answer from local model on PC.",
-            "target": 19 * BLOCK / FPS,  # 10.133 s (voice 7.68 s, quotes visible 3.58 s, tail 2.25 s)
+            "target": 19 * BLOCK / FPS,  # 10.133 s (voice 7.20 s, quotes visible 3.63 s, tail 2.73 s)
             "cues": [
                 {
+                    "id": "s5_ask_menu",
+                    "kind": "zoom_callout",
+                    "label": "Action menu (> Ask AI...)",
                     "at": 0.00,
                     "glass": cap_dir / "R10" / "g00042.png",
                     "badge": "hold",
@@ -793,7 +810,10 @@ def build_short_beats(cap_dir: Path) -> list[dict]:
                     },
                 },
                 {
-                    "at": 1.36,
+                    "id": "s5_question",
+                    "kind": "question_card",
+                    "label": "Book Ask AI question card",
+                    "at": 1.80,
                     "glass": cap_dir / "R10" / "g00140.png",
                     "badge": "key:Enter",
                     "focus": (58, 112, 4, 560),
@@ -807,7 +827,10 @@ def build_short_beats(cap_dir: Path) -> list[dict]:
                     },
                 },
                 {
-                    "at": 6.55,
+                    "id": "s5_answer",
+                    "kind": "answer_card",
+                    "label": "Book Ask AI answer (a) with zoomed quotes",
+                    "at": 6.50,
                     "glass": cap_dir / "R10" / "g00149.png",
                     "badge": "",
                     "focus": (26, 82, 4, 572),
@@ -829,10 +852,12 @@ def build_short_beats(cap_dir: Path) -> list[dict]:
             "chapter": "ASK AI · PDF",
             "caption": "Or ask the Fed's report about inflation",
             "note": "Federal Reserve Board, Monetary Policy Report, July 2026 (public domain).",
-            "target": 25 * BLOCK / FPS,  # 13.333 s (S6a 6.24 s @ +0.20, answer @ 6.55, S6b 6.00 s @ +6.75, tail 0.58 s)
-            "answerAt": 6.55,
+            "target": 25 * BLOCK / FPS,  # 13.333 s (S6a 6.24 s @ +0.20, answer @ 6.55, S6b 6.00 s @ +6.75)
             "cues": [
                 {
+                    "id": "s6_pdf",
+                    "kind": "zoom_callout",
+                    "label": "Fed July 2026 Monetary Policy Report PDF outline",
                     "at": 0.00,
                     "glass": cap_dir / "R11" / "g00037.png",
                     "badge": "tap",
@@ -848,7 +873,10 @@ def build_short_beats(cap_dir: Path) -> list[dict]:
                     },
                 },
                 {
-                    "at": 4.26,
+                    "id": "s6_question",
+                    "kind": "question_card",
+                    "label": "Fed PDF inflation question card",
+                    "at": 4.20,
                     "glass": cap_dir / "R11" / "g00202.png",
                     "badge": "key:Enter",
                     "focus": (4, 44, 4, 560),
@@ -862,6 +890,9 @@ def build_short_beats(cap_dir: Path) -> list[dict]:
                     },
                 },
                 {
+                    "id": "s6_answer",
+                    "kind": "answer_card",
+                    "label": "Fed PDF answer (b) with zoomed PCE & funds rate",
                     "at": 6.55,
                     "glass": cap_dir / "R11" / "g00205.png",
                     "badge": "",
@@ -884,9 +915,12 @@ def build_short_beats(cap_dir: Path) -> list[dict]:
             "chapter": "OFFLINE",
             "caption": "No internet? It reads from the phone",
             "note": "Real offline capture — no PC bridge connected.",
-            "target": 12 * BLOCK / FPS,  # 6.400 s
+            "target": 12 * BLOCK / FPS,  # 6.400 s (voice 5.84 s, tail 0.36 s)
             "cues": [
                 {
+                    "id": "s7_kept_pdf",
+                    "kind": "zoom_callout",
+                    "label": "Offline kept PDF ([PDF|On phone])",
                     "at": 0.00,
                     "glass": cap_dir / "R14" / "g00002.png",
                     "badge": "",
@@ -902,7 +936,10 @@ def build_short_beats(cap_dir: Path) -> list[dict]:
                     },
                 },
                 {
-                    "at": 3.57,
+                    "id": "s7_saved_feed",
+                    "kind": "zoom_callout",
+                    "label": "Offline saved Feed list (12 sources)",
+                    "at": 3.55,
                     "glass": cap_dir / "R13" / "g00002.png",
                     "badge": "tap",
                     "focus": (50, 162, 4, 572),
@@ -927,7 +964,9 @@ def build_short_beats(cap_dir: Path) -> list[dict]:
             "caption": "",
             "note": "",
             "card": "outro",
-            "target": 7 * BLOCK / FPS,  # 3.733 s
+            "cueId": "s8_end_card",
+            "cueLabel": "End card (HUD Desk by Quiet Signal on Even Hub)",
+            "target": 8 * BLOCK / FPS,  # 4.267 s (voice 3.28 s, tail 0.79 s)
             "cues": [],
         },
     ]
@@ -958,8 +997,9 @@ class ShortRenderer:
             raise RuntimeError(f"Callout cap height below 40 px: body={ch_body}, mono={ch_mono}")
 
         # End card fonts
-        self.title_face = load_font(BOLD_FONTS, 108)
-        self.sub_face = load_font(BOLD_FONTS, 46)
+        self.title_face = load_font(BOLD_FONTS, 106)
+        self.brand_face = load_font(BOLD_FONTS, 44)
+        self.sub_face = load_font(BOLD_FONTS, 44)
         self.url_face = load_font(MONO_FONTS, 32)
 
         self.glass_mask = dark_mask_small((GLASS_X, GLASS_Y, GLASS_X + GLASS_W, GLASS_Y + GLASS_H))
@@ -1021,12 +1061,12 @@ class ShortRenderer:
         return self.cache[key]
 
     def outro_overlays(self) -> tuple[OverlayArray, OverlayArray]:
-        key = ("outro",)
+        key = ("outro-qs",)
         if key not in self.cache:
             # Dark translucent plate behind end card (inside safe area, no neon glow)
             bg = Image.new("RGBA", (W, H), (0, 0, 0, 0))
             ImageDraw.Draw(bg).rounded_rectangle(
-                [SAFE_X0, 490, SAFE_X1, 1210], radius=16,
+                [SAFE_X0, 470, SAFE_X1, 1245], radius=16,
                 fill=(*TA_SURFACE, 224), outline=(*TA_ACCENT, 235), width=3,
             )
             fg = Image.new("RGBA", (W, H), (0, 0, 0, 0))
@@ -1034,16 +1074,37 @@ class ShortRenderer:
             if ICON_PATH.exists():
                 im = Image.open(ICON_PATH).convert("RGBA")
                 icon = im.resize((im.width * 8, im.height * 8), Image.Resampling.NEAREST)
-                fg.alpha_composite(icon, (SAFE_CX - icon.width // 2, 575))
+                fg.alpha_composite(icon, (SAFE_CX - icon.width // 2, 540))
             lines = [
-                (self.title_face, "HUD Desk", 805, TA_ACCENT),
-                (self.sub_face, "Free on Even Hub", 955, TA_TEXT),
-                (self.url_face, "eugene8080.github.io/hud-desk", 1045, TA_MUTED),
+                (self.title_face, "HUD Desk", 765, TA_ACCENT),
+                (self.brand_face, "by Quiet Signal", 902, TA_MUTED),
+                (self.sub_face, "Free on Even Hub", 996, TA_TEXT),
+                (self.url_face, "huddesk.ai", 1084, TA_MUTED),
             ]
             for face, txt, y, col in lines:
                 draw.text((SAFE_CX - face.getlength(txt) / 2, y), txt, font=face, fill=(*col, 255))
             self.cache[key] = (OverlayArray(bg), OverlayArray(fg))
         return self.cache[key]
+
+    def active_cue_meta(self, beat: dict, t: float) -> tuple[str, str, str]:
+        """Returns (cue_id, kind, label) for the visual element actually rendered at local time t."""
+        if beat.get("card") == "outro":
+            return (
+                beat.get("cueId", f"{beat['id'].lower()}_end_card"),
+                "end_card",
+                beat.get("cueLabel", "End card"),
+            )
+        cues = beat.get("cues") or []
+        cue_idx = 0
+        for i, c in enumerate(cues):
+            if t >= c["at"]:
+                cue_idx = i
+        c = cues[cue_idx]
+        return (
+            c.get("id", f"{beat['id'].lower()}_cue_{cue_idx}"),
+            c.get("kind", "zoom_callout"),
+            c.get("label", c["callout"].get("headerRight", "")),
+        )
 
     def render_frame(self, beat: dict, t: float, scene_idx: int) -> np.ndarray:
         self.bg.start_scene(scene_idx)
@@ -1284,24 +1345,104 @@ def mux_audio(video_in: Path, audio_f64: np.ndarray, out_mp4: Path, use_aac_mf: 
     return {"file": out_mp4.name, "seconds": round(dur, 3), "lufs": round(lufs, 2), "peak_dbtp": round(tp, 2)}
 
 
-def resolve_beat_narration(beat_id: str, beat_dur: float, answer_at: float | None = None) -> list[dict]:
-    """Returns ordered narration placement entries [{label, offset, window_end, file}] for a beat."""
-    if beat_id == "S6":
-        p_a = NARR_DIR / "short-S6a.mp3"
-        p_b = NARR_DIR / "short-S6b.mp3"
-        if p_a.exists() and p_b.exists():
-            ans = float(answer_at if answer_at is not None else 6.55)
-            return [
-                {"label": "S6a", "offset": SHORT_LEAD, "window_end": ans, "file": str(p_a)},
-                {"label": "S6b", "offset": ans + SHORT_LEAD, "window_end": beat_dur, "file": str(p_b)},
-            ]
-    p = NARR_DIR / f"short-{beat_id}.mp3"
-    if p.exists() and p.stat().st_size > 200:
-        return [{"label": beat_id, "offset": SHORT_LEAD, "window_end": beat_dur, "file": str(p)}]
-    return []
+def load_words_timings() -> dict[str, list[tuple[str, float, float]]]:
+    p = NARR_DIR / "words.json"
+    if not p.exists():
+        return {}
+    raw = json.loads(p.read_text(encoding="utf-8"))
+    out: dict[str, list[tuple[str, float, float]]] = {}
+    for k, arr in raw.items():
+        out[k] = [(str(item[0]), float(item[1]), float(item[2])) for item in arr]
+    return out
 
 
-def mix_masters(silent_mp4: Path, items: list[dict], music_path: Path) -> dict:
+def find_word_offset(words: list[tuple[str, float, float]], anchor: dict) -> float | None:
+    targets = [anchor["word"], *(anchor.get("aliases") or [])]
+    norm = lambda s: re.sub(r"^[^a-z0-9%.]+|[^a-z0-9%.]+$", "", s.lower())
+    tnorms = [norm(t) for t in targets if norm(t)]
+    occ = max(1, int(anchor.get("occurrence", 1)))
+    hits = []
+    for raw_w, s0, _ in words:
+        wn = norm(raw_w)
+        if any(wn == t or (len(t) >= 3 and (t in wn or (len(wn) >= 3 and wn in t))) for t in tnorms):
+            hits.append(s0)
+    return hits[occ - 1] if len(hits) >= occ else None
+
+
+def solve_clip_placements(
+    beats: list[dict],
+    cues_list: list[dict],
+    beats_timeline: list[dict],
+    sync_doc: dict,
+    words_by_file: dict[str, list[tuple[str, float, float]]],
+) -> list[dict]:
+    """Solves absolute clip placements directly from rendered cues.json + sync map + words.json
+    so every slide lead and every word anchor holds mathematically."""
+    cue_by_id = {c["id"]: c for c in cues_list}
+    beat_by_id = {b["id"]: b for b in beats_timeline}
+    default_lead = float(sync_doc.get("defaults", {}).get("lead", SHORT_LEAD))
+    placed: list[dict] = []
+
+    for spec in sync_doc.get("clips", []):
+        mp3 = NARR_DIR / spec["file"]
+        if not mp3.exists() or mp3.stat().st_size <= 200:
+            continue
+        clip_dur = probe_seconds(mp3)
+        span_ids = spec.get("slideCues") or ([spec["slideCue"]] if spec.get("slideCue") else [])
+        if span_ids:
+            resolved = [cue_by_id[cid] for cid in span_ids if cid in cue_by_id]
+            span_appear = min(c["appear"] for c in resolved)
+            span_disappear = max(c["disappear"] for c in resolved)
+        else:
+            b = beat_by_id[spec["beat"]]
+            span_appear, span_disappear = b["start"], b["end"]
+
+        lead = float(spec.get("lead", default_lead))
+        start = span_appear + lead
+
+        # Enforce every after_appear / while_visible anchor using exact ElevenLabs words.json offsets
+        wlist = words_by_file.get(spec["file"], [])
+        for anchor in spec.get("anchors", []):
+            cue = cue_by_id.get(anchor["cue"])
+            if not cue:
+                continue
+            woff = find_word_offset(wlist, anchor)
+            if woff is None:
+                continue
+            rule = anchor.get("rule", "while_visible")
+            min_off = float(anchor.get("minOffset", 0.0))
+            if rule in ("after_appear", "while_visible"):
+                need_start = cue["appear"] + min_off - woff
+                if need_start > start:
+                    start = need_start
+
+        # Ensure no overlap with the previous placed clip
+        if placed and start < placed[-1]["end"] + 0.05:
+            start = placed[-1]["end"] + 0.05
+
+        end = start + clip_dur
+        min_tail = float(spec.get("minTail", SHORT_TAIL))
+        if end > span_disappear - min_tail + 0.02:
+            raise RuntimeError(
+                f"Sync placement overflow on {spec['id']}: end({end:.3f}) > span_disappear({span_disappear:.3f}) - tail({min_tail:.2f})"
+            )
+
+        placed.append({
+            "id": spec["id"],
+            "beat": spec["beat"],
+            "file": spec["file"],
+            "path": str(mp3),
+            "start": round(start, 4),
+            "end": round(end, 4),
+            "duration": round(clip_dur, 4),
+            "spanAppear": round(span_appear, 4),
+            "spanDisappear": round(span_disappear, 4),
+            "tailMargin": round(span_disappear - end, 4),
+        })
+    return placed
+
+
+def mix_masters_from_placements(silent_mp4: Path, placed_clips: list[dict], music_path: Path) -> dict:
     total_s = probe_seconds(silent_mp4)
     if total_s > SHORT_MAX_SECONDS:
         raise RuntimeError(f"Short duration {total_s:.2f} s exceeds YouTube Short cap ({SHORT_MAX_SECONDS} s)")
@@ -1319,55 +1460,41 @@ def mix_masters(silent_mp4: Path, items: list[dict], music_path: Path) -> dict:
     #    - Voice untouched except pure linear level (no tanh, no spectral ducking, no limiter on voice)
     #    - Plain broadband sidechain ducking on music only (-13.5 dB under speech)
     #    - One final 320 kbps 48 kHz AAC encode; Telegram copy keeps that audio (bit copy)
-    has_any_narr = any(it.get("narrationClips") for it in items)
-    if not has_any_narr:
+    if not placed_clips:
         return report
 
     voice_stem = np.zeros((n, 2), dtype=np.float64)
     spans: list[tuple[float, float]] = []
     VOICE_CLIP_TARGET_LUFS = -19.5
     VOICE_PEAK_CEILING = 0.813  # -1.8 dBFS -> ample headroom for ducked music, zero limiting anywhere
-    cursor = 0.0
-    for it in items:
-        sc_len = it["seconds"]
-        for clip_spec in it.get("narrationClips") or []:
-            mp3 = Path(clip_spec["file"])
-            if not mp3.exists():
-                continue
-            v = decode_audio(mp3, ch=2, hq_resample=True)
-            v_lufs, _ = measure_audio(v)
-            v_peak = float(np.max(np.abs(v)))
-            want_gain = 10 ** ((VOICE_CLIP_TARGET_LUFS - v_lufs) / 20.0)
-            max_linear_gain = (VOICE_PEAK_CEILING / v_peak) if v_peak > 0 else 1.0
-            gain = min(want_gain, max_linear_gain)
-            v = v * gain
+    for pc in placed_clips:
+        mp3 = Path(pc["path"])
+        v = decode_audio(mp3, ch=2, hq_resample=True)
+        v_lufs, _ = measure_audio(v)
+        v_peak = float(np.max(np.abs(v)))
+        want_gain = 10 ** ((VOICE_CLIP_TARGET_LUFS - v_lufs) / 20.0)
+        max_linear_gain = (VOICE_PEAK_CEILING / v_peak) if v_peak > 0 else 1.0
+        gain = min(want_gain, max_linear_gain)
+        v = v * gain
 
-            clip_s = len(v) / SR
-            off = float(clip_spec["offset"])
-            win_end = float(clip_spec["window_end"])
-            margin = win_end - (off + clip_s)
-            if margin < 0.05:
-                raise RuntimeError(
-                    f"Narration overflow on {clip_spec['label']}: offset({off:.2f})+clip({clip_s:.2f}) > window({win_end:.2f})"
-                )
-            v_start = cursor + off
-            v_end = v_start + clip_s
-            s_idx = int(round(v_start * SR))
-            e_idx = min(n, s_idx + len(v))
-            if e_idx > s_idx:
-                voice_stem[s_idx:e_idx] += v[:e_idx - s_idx]
-                spans.append((v_start, v_end))
-            report["lines"].append({
-                "id": clip_spec["label"],
-                "file": mp3.name,
-                "scene_start": round(cursor, 3),
-                "speech_start": round(v_start, 3),
-                "speech_end": round(v_end, 3),
-                "window_end": round(cursor + win_end, 3),
-                "tail_margin": round(margin, 3),
-                "linear_gain_db": round(20.0 * math.log10(gain), 2),
-            })
-        cursor += sc_len
+        v_start = float(pc["start"])
+        v_end = v_start + len(v) / SR
+        s_idx = int(round(v_start * SR))
+        e_idx = min(n, s_idx + len(v))
+        if e_idx > s_idx:
+            voice_stem[s_idx:e_idx] += v[:e_idx - s_idx]
+            spans.append((v_start, v_end))
+        report["lines"].append({
+            "id": pc["id"],
+            "file": pc["file"],
+            "beat": pc["beat"],
+            "speech_start": round(v_start, 3),
+            "speech_end": round(v_end, 3),
+            "span_appear": round(pc["spanAppear"], 3),
+            "span_disappear": round(pc["spanDisappear"], 3),
+            "tail_margin": round(pc["tailMargin"], 3),
+            "linear_gain_db": round(20.0 * math.log10(gain), 2),
+        })
 
     if not spans:
         return report
@@ -1385,7 +1512,7 @@ def mix_masters(silent_mp4: Path, items: list[dict], music_path: Path) -> dict:
     tg_out = OUT / "hud-desk-reader-short-narrated-tg.mp4"
     subprocess.run(
         [FFMPEG, "-y", "-v", "error", "-i", str(narr_out),
-         "-c:v", "libx264", "-crf", "20", "-preset", "medium", "-pix_fmt", "yuv420p",
+         "-c:v", "libx264", "-crf", "24", "-preset", "medium", "-pix_fmt", "yuv420p",
          "-c:a", "copy", "-movflags", "+faststart", str(tg_out)],
         check=True,
     )
@@ -1396,6 +1523,23 @@ def mix_masters(silent_mp4: Path, items: list[dict], music_path: Path) -> dict:
     }
     log(f"telegram preview {tg_out.name}: {tg_out.stat().st_size / 1e6:.2f} MB (-c:a copy)")
     return report
+
+
+def run_sync_check_gate(cues_path: Path, eyes_id: str | None = None) -> None:
+    """Runs scripts/video-sync-check.mjs and refuses delivery (raises RuntimeError) on any violation."""
+    cmd = ["node", str(SYNC_CHECK_SCRIPT), "--cues", str(cues_path), "--sync", str(SYNC_MAP_PATH)]
+    words_path = NARR_DIR / "words.json"
+    if words_path.exists():
+        cmd += ["--words", str(words_path)]
+    if eyes_id:
+        cmd += ["--eyes", eyes_id]
+    res = subprocess.run(cmd, capture_output=True, text=True)
+    if res.stdout:
+        print(res.stdout, end="", flush=True)
+    if res.stderr:
+        print(res.stderr, file=sys.stderr, end="", flush=True)
+    if res.returncode != 0:
+        raise RuntimeError(f"Delivery refused: video-sync-check.mjs failed with exit code {res.returncode}")
 
 
 # ---- Phase A style frames, full render, and contact sheet ----------------------------------------------------------
@@ -1469,34 +1613,73 @@ def build_contact_sheet(beats: list[dict]) -> Path:
 def render_full_short(renderer: ShortRenderer, beats: list[dict], use_narration: bool, music_path: Path) -> None:
     SCENES_DIR.mkdir(parents=True, exist_ok=True)
     CONTACT_DIR.mkdir(parents=True, exist_ok=True)
+    sync_doc = json.loads(SYNC_MAP_PATH.read_text(encoding="utf-8"))
+    words_by_file = load_words_timings() if use_narration else {}
+
+    # Pre-check if any beat must be lengthened (in 16-frame blocks) to hold its narration clips + tails
+    clips_by_beat: dict[str, list[dict]] = {}
+    for cspec in sync_doc.get("clips", []):
+        clips_by_beat.setdefault(cspec["beat"], []).append(cspec)
+
     items: list[dict] = []
+    beats_timeline: list[dict] = []
+    recorded_cues: list[dict] = []
     all_srt: list[tuple[float, float, str]] = []
-    cursor = 0.0
+    abs_frame = 0
 
     for idx, beat in enumerate(beats, start=1):
         sid = beat["id"]
-        narr_clips = resolve_beat_narration(sid, beat["target"], beat.get("answerAt")) if use_narration else []
-        need = 0.0
-        for nc in narr_clips:
-            ndur = probe_seconds(Path(nc["file"]))
-            need = max(need, float(nc["offset"]) + ndur + SHORT_TAIL)
-        seconds = frames_for(max(beat["target"], need)) / FPS
-        # Keep the last narration clip's window aligned to the final beat length
-        if narr_clips:
-            narr_clips[-1]["window_end"] = seconds
+        need = beat["target"]
+        if use_narration:
+            for cspec in clips_by_beat.get(sid, []):
+                mp3 = NARR_DIR / cspec["file"]
+                if not mp3.exists():
+                    continue
+                cdur = probe_seconds(mp3)
+                # Earliest local cue start for this clip's slideCue(s)
+                cues_b = beat.get("cues") or []
+                c_at = {c["id"]: float(c["at"]) for c in cues_b if "id" in c}
+                s_ids = cspec.get("slideCues") or ([cspec["slideCue"]] if cspec.get("slideCue") else [])
+                local_appear = min((c_at.get(i, 0.0) for i in s_ids), default=0.0)
+                local_lead = float(cspec.get("lead", sync_doc.get("defaults", {}).get("lead", SHORT_LEAD)))
+                local_tail = float(cspec.get("minTail", SHORT_TAIL))
+                need = max(need, local_appear + local_lead + cdur + local_tail)
+
+        seconds = frames_for(need) / FPS
         total_frames = round(seconds * FPS)
+        beat_start_frame = abs_frame
+        beat_start_s = beat_start_frame / FPS
 
         stem = f"{sid}-{beat['slug']}"
         clip_path = SCENES_DIR / f"{stem}.mp4"
         if beat.get("caption"):
             write_srt(SCENES_DIR / f"{stem}.srt", [(0.0, seconds, beat["caption"])])
-            all_srt.append((cursor, cursor + seconds, beat["caption"]))
+            all_srt.append((beat_start_s, beat_start_s + seconds, beat["caption"]))
 
         enc = start_encoder(clip_path, seconds, crf=12)
         contact_i = int(total_frames * (0.80 if sid in ("S5", "S6") else 0.65))
         contact = None
+
+        # Record exact rendered frame spans for every visual cue as frames are actually produced
+        cue_spans: dict[str, dict] = {}
+        cue_order: list[str] = []
         for fi in range(total_frames):
             t = fi / FPS
+            cue_id, cue_kind, cue_label = renderer.active_cue_meta(beat, t)
+            cur_abs = beat_start_frame + fi
+            if cue_id not in cue_spans:
+                cue_order.append(cue_id)
+                cue_spans[cue_id] = {
+                    "id": cue_id,
+                    "beat": sid,
+                    "kind": cue_kind,
+                    "label": cue_label,
+                    "appearFrame": cur_abs,
+                    "disappearFrame": cur_abs + 1,
+                }
+            else:
+                cue_spans[cue_id]["disappearFrame"] = cur_abs + 1
+
             frame = renderer.render_frame(beat, t, idx)
             if fi == contact_i:
                 contact = frame.copy()
@@ -1508,16 +1691,29 @@ def render_full_short(renderer: ShortRenderer, beats: list[dict], use_narration:
         if contact is not None:
             Image.fromarray(contact).save(CONTACT_DIR / f"short-{sid}.png")
 
-        items.append({
+        for cid in cue_order:
+            sp = cue_spans[cid]
+            recorded_cues.append({
+                "id": sp["id"],
+                "beat": sp["beat"],
+                "kind": sp["kind"],
+                "label": sp["label"],
+                "appear": round(sp["appearFrame"] / FPS, 4),
+                "disappear": round(sp["disappearFrame"] / FPS, 4),
+                "appearFrame": sp["appearFrame"],
+                "disappearFrame": sp["disappearFrame"],
+            })
+
+        beats_timeline.append({
             "id": sid,
-            "stem": stem,
-            "seconds": round(seconds, 6),
-            "answerAt": beat.get("answerAt"),
-            "narrationClips": narr_clips,
+            "start": round(beat_start_frame / FPS, 4),
+            "end": round((beat_start_frame + total_frames) / FPS, 4),
+            "startFrame": beat_start_frame,
+            "endFrame": beat_start_frame + total_frames,
         })
-        cursor += seconds
-        narr_sum = sum(probe_seconds(Path(nc["file"])) for nc in narr_clips)
-        log(f"rendered {stem}.mp4 {seconds:.2f} s (narr={narr_sum:.2f} s, clips={len(narr_clips)})")
+        items.append({"id": sid, "stem": stem, "seconds": round(seconds, 6)})
+        abs_frame += total_frames
+        log(f"rendered {stem}.mp4 {seconds:.2f} s ({total_frames} f, cues={cue_order})")
 
     # Write combined SRT and concat order
     write_srt(OUT / "hud-desk-reader-short.srt", all_srt)
@@ -1532,19 +1728,54 @@ def render_full_short(renderer: ShortRenderer, beats: list[dict], use_narration:
         check=True,
     )
     dur = probe_seconds(silent_mp4)
-    log(f"joined {silent_mp4.name}: {dur:.2f} s")
+    log(f"joined {silent_mp4.name}: {dur:.2f} s ({abs_frame} frames)")
     if dur > SHORT_MAX_SECONDS:
         raise RuntimeError(f"Short duration {dur:.2f} s exceeds YouTube Short cap ({SHORT_MAX_SECONDS} s)")
 
+    # Solve exact narration placements from the ACTUAL rendered cues + sync map + words.json
+    placed_clips = (
+        solve_clip_placements(beats, recorded_cues, beats_timeline, sync_doc, words_by_file)
+        if use_narration else []
+    )
+
+    # Emit cues.json from the rendered timeline (never from a plan estimate)
+    cues_doc = {
+        "fps": FPS,
+        "totalFrames": abs_frame,
+        "duration": round(dur, 4),
+        "video": "hud-desk-reader-short-narrated.mp4" if use_narration else "hud-desk-reader-short-music.mp4",
+        "beats": beats_timeline,
+        "cues": recorded_cues,
+        "clips": [
+            {
+                "id": p["id"],
+                "file": p["file"],
+                "beat": p["beat"],
+                "start": p["start"],
+                "end": p["end"],
+                "duration": p["duration"],
+            }
+            for p in placed_clips
+        ],
+    }
+    cues_path = OUT / "cues.json"
+    cues_path.write_text(json.dumps(cues_doc, indent=2), encoding="utf-8")
+    log(f"wrote {cues_path} ({len(recorded_cues)} visual cues, {len(placed_clips)} placed clips)")
+
+    # Refuse to deliver if sync check fails!
+    if use_narration:
+        run_sync_check_gate(cues_path)
+
     build_contact_sheet(beats)
     (OUT / "clips-meta.json").write_text(json.dumps(items, indent=2), encoding="utf-8")
-    audio_report = mix_masters(silent_mp4, items, music_path)
+    audio_report = mix_masters_from_placements(silent_mp4, placed_clips, music_path)
     report = {
         "resolution": f"{W}x{H}",
         "fps": FPS,
         "duration_seconds": round(dur, 3),
         "palette": "bloomberg-terminal (Terminal Amber)",
         "glasses_treatment": "B-Normal (smooth Lanczos upscale, zero blur, zero bloom, peak <= 0.92, true black, screen blend)",
+        "cues_file": str(cues_path),
         "clips": items,
         "audio": audio_report,
     }
@@ -1556,11 +1787,16 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Compose HUD Desk Reader 9:16 Short")
     parser.add_argument("--phase-a", action="store_true", help="Render 3 Phase A style frames (S1, S5, S6)")
     parser.add_argument("--music-only", action="store_true", help="Render S1-S8, contact sheet, and music-only master")
-    parser.add_argument("--narrated", action="store_true", help="Render S1-S8 with narration clips + both masters")
-    parser.add_argument("--mix-only", action="store_true", help="Re-mix music + narrated masters from existing silent cut")
+    parser.add_argument("--narrated", action="store_true", help="Render S1-S8 with sync-solved narration + check gate")
+    parser.add_argument("--mix-only", action="store_true", help="Re-solve & re-mix masters from existing silent cut + cues.json")
+    parser.add_argument("--verify-eyes", type=str, default="", help="Run sync check gate against an Eyes index ID")
     args = parser.parse_args()
 
     OUT.mkdir(parents=True, exist_ok=True)
+    if args.verify_eyes:
+        run_sync_check_gate(OUT / "cues.json", eyes_id=args.verify_eyes)
+        return
+
     cap_dir = find_reader_captures()
     bg_path = find_asset_file("background/conference-room-level.mp4")
     music_path = find_asset_file("music/orvien-electronic-corporate-612068.mp3")
@@ -1568,10 +1804,18 @@ def main() -> None:
 
     if args.mix_only:
         silent_mp4 = OUT / "hud-desk-reader-short-silent.mp4"
-        items = json.loads((OUT / "clips-meta.json").read_text(encoding="utf-8"))
-        for it in items:
-            it["narrationClips"] = resolve_beat_narration(it["id"], it["seconds"], it.get("answerAt"))
-        audio_report = mix_masters(silent_mp4, items, music_path)
+        cues_path = OUT / "cues.json"
+        cues_doc = json.loads(cues_path.read_text(encoding="utf-8"))
+        sync_doc = json.loads(SYNC_MAP_PATH.read_text(encoding="utf-8"))
+        words_by_file = load_words_timings()
+        placed = solve_clip_placements(beats, cues_doc["cues"], cues_doc["beats"], sync_doc, words_by_file)
+        cues_doc["clips"] = [
+            {"id": p["id"], "file": p["file"], "beat": p["beat"], "start": p["start"], "end": p["end"], "duration": p["duration"]}
+            for p in placed
+        ]
+        cues_path.write_text(json.dumps(cues_doc, indent=2), encoding="utf-8")
+        run_sync_check_gate(cues_path)
+        audio_report = mix_masters_from_placements(silent_mp4, placed, music_path)
         rep_path = OUT / "master-report.json"
         rep = json.loads(rep_path.read_text(encoding="utf-8")) if rep_path.exists() else {}
         rep["audio"] = audio_report

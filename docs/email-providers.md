@@ -132,7 +132,7 @@ The command checks the signed-in mailbox, stores its refresh token in
 hostname. For a manual install, make sure `privateHosts` contains your private
 bridge hostname. Start the bridge, or restart it if already running, to load
 the account. Use a different local account name to add another mailbox.
-[HUD Desk privacy policy](https://eugene8080.github.io/hud-desk/privacy.html)
+[HUD Desk privacy policy](https://huddesk.ai/privacy.html)
 
 On first use, the command downloads the shared OAuth client JSON from a
 [HUD Desk GitHub release](https://github.com/eugene8080/hud-desk/releases/tag/google-client)
