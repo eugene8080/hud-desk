@@ -39,7 +39,7 @@ export function choiceNumber(text: string): string | null {
 }
 
 type MenuText = { question: string; options: { value: string; label: string; description?: string; freeText?: boolean; checked?: boolean; submit?: boolean }[];
-  kind?: 'ask'; highlighted?: string | null; header?: string; tabs?: string };
+  kind?: 'ask' | 'text'; highlighted?: string | null; header?: string; tabs?: string };
 
 // One option row of a Claude Code question dialog (kind 'ask'): '>' marks the PC's cursor, '[x]'/'[ ]' a
 // multiSelect tick; the 'Type something' row reads freeTextLabel; the Submit/Next row has no number.
@@ -52,7 +52,9 @@ export function askOptionRow(o: MenuText['options'][number], highlighted: string
 
 // The reader text below a conversation while a choice menu is open. A Claude Code question dialog (kind 'ask')
 // shows its tab bar, header chip, question, every option with its description (indented) and the PC's cursor.
-export function readerContent(text: string, menu?: MenuText | null, progress = '', working = false, freeTextLabel = 'Type something…'): string {
+export function readerContent(text: string, menu?: MenuText | null, progress = '', working = false, freeTextLabel = 'Type something…', textChoiceHint = ''): string {
+  // The conversation already contains the list. Append only the interaction hint.
+  if (menu?.kind === 'text') return [text.trim(), textChoiceHint].filter(Boolean).join('\n');
   if (menu?.kind === 'ask') {
     const rows = menu.options.flatMap(o => [askOptionRow(o, menu.highlighted, freeTextLabel), ...(o.description ? [`    ${o.description}`] : [])]);
     return [text.trim(), menu.tabs ?? '', menu.header ? `[${menu.header}]` : '', menu.question, ...rows, 'Click for choices.'].filter(Boolean).join('\n');

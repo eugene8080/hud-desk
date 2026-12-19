@@ -14,6 +14,7 @@ vm.runInNewContext(ts.transpileModule(readFileSync(new URL('../app/src/colour-th
   { compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 } }).outputText, { exports: mod });
 
 const expectedThemes = [
+  ['hud-desk-classic', 'HUD Desk Classic'],
   ['bloomberg-terminal', 'Terminal Amber'],
   ['bloomberg-launchpad', 'Terminal Navy'],
   ['tokyo-night', 'Tokyo Night'],
@@ -61,6 +62,7 @@ test('nothing saved, or an unknown id, starts on the default theme', async () =>
     const p = page(APP_THEMES.length);
     await mod.createColourTheme({ doc: p.doc, win: p.win, load: async () => stored, save: async () => {} }).start();
     assert.equal(p.attrs['data-palette'], DEFAULT_THEME, String(stored));
+    assert.equal(p.select.value, 'hud-desk-classic');
     assert.equal(p.select.filled, null, 'the markup already lists every theme');
   }
 });

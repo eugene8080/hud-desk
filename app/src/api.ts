@@ -205,7 +205,7 @@ const aiPath = (id: string) => '/api/ai/chats/' + encodeURIComponent(id);
 // 'Type something' row (a click opens the reply flow, POST /api/choice with the reviewed text); value 'submit' =
 // the multiSelect Submit/Next row. Bridges before 1.0.268 send no kind.
 export type ChoiceOption = { value: string; label: string; description?: string; freeText?: boolean; checked?: boolean; submit?: boolean };
-export type ChoiceMenu = { id: string; question: string; options: ChoiceOption[]; kind?: 'ask'; highlighted?: string | null;
+export type ChoiceMenu = { id: string; question: string; options: ChoiceOption[]; kind?: 'ask' | 'text'; highlighted?: string | null;
   multiSelect?: boolean; header?: string; tabs?: string; review?: boolean };
 export type Provider = { id: string; models: string[]; ok: boolean; note: string };
 export type Workspace = { id: string; name: string; lastActivityAt?: number; hermes?: 'bot' | 'session' | 'job' };

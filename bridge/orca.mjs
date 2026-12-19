@@ -6,7 +6,7 @@ import { createConnection } from 'node:net';
 import { join } from 'node:path';
 import { promisify } from 'node:util';
 import { orcaExecutable, orcaUserDataDir } from './platform.mjs';
-import { parseChoices, validateChoice, askDialogOnScreen, askMoveKeys, askFreeText, askShowsText, KEY_ENTER } from './choices.mjs';
+import { parseChoices, parseTextChoices, validateChoice, askDialogOnScreen, askMoveKeys, askFreeText, askShowsText, KEY_ENTER } from './choices.mjs';
 import { sessionTitles, sessionTitle } from './session-titles.mjs';
 import { activityState, agentAttention, orcaReadState, reportedElapsed } from './activity.mjs';
 import { codingConversation, formatMessages, screenSpan, terminalModel } from './reader-text.mjs';
@@ -373,12 +373,47 @@ async function narrowText(live) {
   return orcaPaneText(live).catch(() => '');
 }
 
+// A waiting hook can outlive the editor. Require an empty prompt in the current
+// screen too, so a number never joins a draft or lands in the shell.
+function textChoiceComposer(lines, provider) {
+  const bottom = lines.filter(line => line.trim()).slice(-12);
+  if (bottom.slice(-4).some(looksLikeShellPrompt)) return false;
+  if (isAntigravity(provider)) return antigravityFrame(lines).inputReady;
+  const marker = { claude: '❯', codex: '›', cursor: '→' }[provider];
+  if (!marker) return false;
+  const index = bottom.findLastIndex(line => line.trim().startsWith(marker));
+  if (index < 0 || bottom.slice(index + 1).some(line => /^\s*[●⏺•]/.test(line))) return false;
+  const prompt = bottom[index].trim();
+  if (provider === 'claude') return prompt === '❯' && bottom.slice(index + 1).some(line =>
+    /^\s*(?:─{3,}|\? for shortcuts\b|[⏵▶►]|(?:accept edits|bypass permissions) on\b)/i.test(line));
+  if (provider === 'cursor') return prompt === '→ Add a follow-up';
+  return prompt === '›' || prompt === '› Ask Codex to do anything';
+}
+
+async function textChoiceStatus(terminal) {
+  const { worktrees } = await readOrca('worktree.ps', {}, ['worktree', 'ps'], r => Array.isArray(r.worktrees))
+    .catch(() => ({ worktrees: [] }));
+  const workspace = worktrees.find(row => row.worktreeId === terminal.worktreeId);
+  return workspace?.agents?.find(row => row.paneKey === `${terminal.tabId}:${terminal.leafId}`);
+}
+
+export async function textChoiceMenu(lines, terminal, conversation, readStatus = textChoiceStatus) {
+  if (!terminal.incarnationId || terminal.writable === false || !textChoiceComposer(lines, terminal.agentIdentity)) return null;
+  // A normal reply does not need a second Orca lookup just to check for choices.
+  const menu = parseTextChoices(conversation, [terminal.incarnationId, terminal.lastOutputAt]);
+  if (!menu) return null;
+  const status = await readStatus(terminal);
+  if (activityState(status) !== 'waiting' || status.restoredUnconfirmed || status.interrupted ||
+      ['cancellation', 'superseded'].includes(status.mainAgent?.outcome)) return null;
+  return { ...menu, id: createHash('sha256').update(JSON.stringify([menu.id, status.stateStartedAt])).digest('hex') };
+}
+
 export async function readThread(handle) {
   if (isHermes(handle)) return hermes.read(handle);
   if (isChat(handle)) { const { text } = await readChat(handle); return { text, menu: null, progress: '' }; }
   const [live, { terminal }] = await Promise.all([requireLiveTerminal(handle), terminalScreen(handle)]);
   const lines = terminal.tail || [];
-  const menu = parseChoices(lines, terminal.columns ?? terminal.cols ?? live.columns ?? live.cols);
+  let menu = parseChoices(lines, terminal.columns ?? terminal.cols ?? live.columns ?? live.cols);
   // A Claude Code question dialog the parser could not read (too narrow): no menu, but typed text must
   // still be refused (bridge/server.mjs requireNoMenu).
   const dialog = !menu && askDialogOnScreen(lines);
@@ -397,6 +432,7 @@ export async function readThread(handle) {
     ? bottom.some(l => /^\s*›(?:\s|$)/.test(l)) && !bottom.slice(-4).some(looksLikeShellPrompt)
     : !lines.filter(line => line.trim()).slice(-4).some(looksLikeShellPrompt) &&
       (isAntigravity(agent) ? antigravityFrame(lines).inputReady : codingInputReady(lines, agent));
+  if (!menu && !dialog && answer) menu = await textChoiceMenu(lines, live, answer);
   // The selected ❯ 1. row is a menu cursor, not a new user message. Deliver
   // the prompt structurally and retain saved/previous chat in the reader.
   return { text: answer, menu, progress: menu ? '' : progressSummary(lines, agent), inputReady: inputReady && !dialog,
@@ -518,7 +554,11 @@ export async function choose(handle, id, value, text, io = {}) {
   const digit = validateChoice(snapshot.menu, id, value);
   // Recheck immediately before input. Orca has no atomic compare-and-send API;
   // a terminal transition in the remaining interval cannot be ruled out.
-  await sendToThread(handle, digit, false);
+  const isText = snapshot.menu.kind === 'text';
+  const receipt = await (io.sendToThread ?? sendToThread)(handle, digit, isText);
+  if (isText && (receipt?.accepted === false || receipt?.receipt?.accepted === false)) {
+    throw Object.assign(new Error('The terminal did not accept the reply.'), { code: 'send-uncertain' });
+  }
   return { sent: snapshot.menu.options.find(o => o.value === digit).label };
 }
 

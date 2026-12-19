@@ -1,5 +1,27 @@
 # Session reader
 
+## Text choices in Coding
+
+When an Orca terminal running Claude Code, Codex, Cursor or Antigravity is
+waiting at an empty composer, Coding can turn the final numbered list in the
+latest assistant reply into **Text choices**. The list needs two to nine
+consecutive items starting at 1, with markers such as `1.`, `1)` or `(1)`.
+Lists starting at `a` or `A` are also numbered in the picker. A lead-in and a
+short closing request such as “Please pick a number” are allowed. The detector
+skips lists in code and tables, lists followed by further reply sections, and
+lists that read as completed work. A live interactive menu or question dialog
+takes priority.
+
+- **Glasses.** Tap the session reply to open **Text choices**. Swipe and tap a
+  row or press its digit. The row keeps its number when its label is shortened
+  to fit. From the reply, hold to dictate the option number, then tap to send
+  after reviewing it.
+- **Phone.** Open the session from Coding. Tap a button under the reply preview.
+- **Delivery.** The bridge checks that the same choice list is still current and
+  submits only the selected digit followed by Enter, using the typed-reply path.
+  Opening or backing out of the list sends nothing. The reply box remains
+  available for a custom answer.
+
 ## Switching the agent in an Orca chat (2026-12-15 UTC)
 
 Orca 1.4.310 supports switching from the native chat composer's agent picker. The

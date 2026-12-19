@@ -37,7 +37,7 @@ export type PairingStore = {
 export const HUD_LICENCE_KEY = 'hud-licence';
 export const HUD_LICENCE_PICKS_KEY = 'hud-licence-picks';
 export const SHARED_PREF_KEYS: readonly string[] = [
-  'phone-theme', 'phone-colour-theme', 'phone-key-awake', 'phone-key-warn', 'reader-tab', HUD_LICENCE_KEY, HUD_LICENCE_PICKS_KEY,
+  'phone-theme', 'phone-colour-theme', 'phone-key-awake', 'reader-tab', HUD_LICENCE_KEY, HUD_LICENCE_PICKS_KEY,
 ];
 
 // Bind a store to one mode so delayed writes still land in the namespace that started them.

@@ -12,7 +12,6 @@ import { readFileSync } from 'node:fs';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { loadI18n } from './load-i18n.mjs';
 import { hdMonoChars, monoWidth } from './hd-mono-font.mjs';
-import { DEFAULT_THEME, PALETTES } from '../app/src/design/tokens.mjs';
 
 const html = readFileSync(new URL('../app/index.html', import.meta.url), 'utf8');
 const css = html.slice(html.indexOf('<style>'), html.indexOf('</style>'));
@@ -71,50 +70,23 @@ test('the header row: the title, then Black screen and the keyboard button; no H
   assert.equal(html.match(/id="key-focus"/g).length, 1, 'one keyboard button');
   // Its word is a dictionary text; the full state text is its aria-label and title.
   assert.match(header, /<span class="key-word" data-i18n="keyFocusShort">/);
-  assert.match(header, /id="key-focus"[^>]*aria-label="Enable BT keyboard"[^>]*title="Enable BT keyboard"/);
+  assert.match(header, /id="key-focus"[^>]*aria-label="Keyboard off: tap to connect"[^>]*title="Keyboard off: tap to connect"/);
   assert.match(header, /<span class="black-word" data-i18n="blackScreen">Black screen<\/span>/);
-  assert.match(header, /<p id="key-hint" class="key-hint" role="status" hidden><\/p>/);
+  assert.match(header, /<p id="key-hint" class="key-hint" role="status">Keyboard off: tap to connect<\/p>/);
 });
 
-test('the keyboard button: quiet, red warning, dashed wait, accent working; no orange; Black screen always quiet', () => {
-  assert.match(rule('.tab.key, .tab.tool'), /background: var\(--surface\);/);
-  assert.match(rule('.tab.key.on'), /background: var\(--accent\);/);
-  assert.match(rule('.tab.key.on'), /color: var\(--accent-ink\);/);
-  assert.match(rule('.tab.key.warn'), /background: var\(--key-warn\);/);
-  assert.match(rule('.tab.key.warn'), /color: var\(--key-warn-ink\);/);
-  assert.match(rule('.tab.key.warn'), /font-weight: 700;/);
-  assert.match(rule('.tab.key.wait'), /border-style: dashed;/);
-  assert.match(rule('.tab.key.wait'), /border-color: var\(--accent\);/);
-  assert.match(rule('.tab.key.wait'), /background: transparent;/);
-  assert.match(header, /id="key-focus" class="tab key"/, 'it starts as a quiet tab');
+test('the keyboard button uses only the solid red and green outline states', () => {
+  assert.match(rule('.tab.key, .tab.tool'), /color: var\(--text\);/);
+  assert.match(rule('.tab.key:focus-visible'), /outline-color: var\(--text\);/);
+  assert.match(rule('.tab.key.on'), /background: transparent; border-color: var\(--fixed-keyboard-green-dark\);/);
+  assert.match(rule('.tab.key.warn'), /background: var\(--fixed-keyboard-red\); border-color: var\(--fixed-keyboard-red-edge\); color: var\(--fixed-light\);/);
+  assert.match(rule('html[data-theme="light"] .tab.key.on'), /border-color: var\(--fixed-keyboard-green-light\);/);
+  assert.match(rule('html[data-theme="light"] .tab.key.warn'), /border-color: var\(--fixed-keyboard-red\);/);
+  assert.doesNotMatch(css, /\.tab\.key\.wait/);
+  assert.match(header, /id="key-focus" class="tab key warn"/, 'red before JavaScript runs');
   assert.match(header, /id="black-screen" class="tab tool"/);
-  assert.doesNotMatch(css, /#key-focus[^{]*\{[^}]*background/, 'no background of its own');
-  assert.doesNotMatch(css, /data-state/, 'colours do not follow data-state');
-  assert.doesNotMatch(html, /#b7791f|#2f7d5b/i, 'the amber and the old armed green are gone');
-  assert.doesNotMatch(rule('.tab.key.warn') + rule('.tab.key.wait') + rule('.tab.key.on'), /--warn|#ffb000|#b7791f/i, 'no orange or amber on the button');
-  // Theme tokens: dark uses --bad with the accent's ink; light uses the darker error text with the accent's ink
-  // (the default colour theme's values, app/src/design/tokens.mjs).
-  const dark = css.slice(css.indexOf(':root {'), css.indexOf('html[data-theme="light"]'));
-  // Up to the colour themes' own blocks (html[data-palette], 2026-12-18): this checks the default theme.
-  const light = css.slice(css.indexOf('html[data-theme="light"]'), css.indexOf('html[data-palette='));
-  // The tokens are generated (app/src/design/tokens.mjs): each may point at another, so resolve before comparing.
-  const tokensOf = text => Object.fromEntries([...text.matchAll(/(--[a-z0-9-]+):\s*([^;]+);/g)].map(m => [m[1], m[2].trim()]));
-  const darkTokens = tokensOf(dark), lightTokens = { ...darkTokens, ...tokensOf(light) };
-  const resolve = (tokens, name) => { const ref = /^var\((--[a-z0-9-]+)\)$/.exec(tokens[name]); return ref ? resolve(tokens, ref[1]) : tokens[name]; };
-  assert.equal(darkTokens['--key-warn'], 'var(--bad)');
-  const theme = PALETTES[DEFAULT_THEME];
-  assert.equal(resolve(darkTokens, '--key-warn'), theme.dark.negative);
-  assert.equal(resolve(darkTokens, '--key-warn-ink'), theme.dark.accentInk);
-  assert.equal(resolve(lightTokens, '--key-warn'), theme.light.negativeText);
-  assert.equal(resolve(lightTokens, '--key-warn-ink'), theme.light.accentInk);
-  assert.equal(phoneHeader.keyButtonClass('off', true), 'tab key warn');
-  assert.equal(phoneHeader.keyButtonClass('off', false), 'tab key');
-  assert.equal(phoneHeader.keyButtonClass('armed', true), 'tab key wait');
-  assert.equal(phoneHeader.keyButtonClass('armed', false), 'tab key wait');
-  assert.equal(phoneHeader.keyButtonClass('working', true), 'tab key on');
-  assert.equal(phoneHeader.keyButtonClass('working', false), 'tab key on');
-  assert.equal(phoneHeader.KEYS_SEEN_KEY, undefined, 'no first-key condition any more');
-  assert.equal(phoneHeader.keyWarns, undefined);
+  assert.equal(phoneHeader.keyButtonClass('off'), 'tab key warn');
+  assert.equal(phoneHeader.keyButtonClass('working'), 'tab key on');
 });
 
 test('the CSS draws the sizes the width model counts, and the markup starts on step 0', () => {
@@ -139,7 +111,7 @@ test('the CSS draws the sizes the width model counts, and the markup starts on s
   assert.match(rule('.tab.key, .tab.tool'), new RegExp(`border: ${phoneHeader.TOOL_BORDER_PX}px solid var\\(--line\\);`));
   assert.match(rule('.tab.key'), new RegExp(`border-width: ${phoneHeader.KEY_BORDER_PX}px;`));
   // Every keyboard look keeps the same 2px border, so the header row does not move when the state changes.
-  for (const selector of ['.tab.key.on', '.tab.key.warn', '.tab.key.wait']) {
+  for (const selector of ['.tab.key.on', '.tab.key.warn']) {
     assert.doesNotMatch(rule(selector), /border-width:/, `${selector} keeps the 2px border`);
   }
   assert.match(rule('#key-focus svg'), new RegExp(`width: ${phoneHeader.KEY_ICON_PX}px;`));

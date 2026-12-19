@@ -1,8 +1,77 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { parseChoices, validateChoice } from '../bridge/choices.mjs';
+import { parseChoices, parseTextChoices, validateChoice } from '../bridge/choices.mjs';
+import { formatMessages } from '../bridge/reader-text.mjs';
+import { choose, textChoiceMenu } from '../bridge/orca.mjs';
 
 const screen = ['Choose a colour for the test:', '› 1. Red', '  2. Green', '  3. Blue', '  4. Cancel'];
+const reply = (text, role = 'assistant') => formatMessages([{ role, text }], { preserveIndent: true });
+const optionsReply = reply('Reply with one of:\n\n1. Red\n2) Green\n(3) Blue\n\nPlease pick a number.');
+
+test('a final text list has consecutive numbers, an optional lead-in and one short reply cue', () => {
+  assert.deepEqual(parseTextChoices(optionsReply).options, [
+    { value: '1', label: 'Red' }, { value: '2', label: 'Green' }, { value: '3', label: 'Blue' },
+  ]);
+  const letters = parseTextChoices(reply('a. Red\n\nB) Green\n   with a sample'));
+  assert.deepEqual(letters.options, [{ value: '1', label: 'Red' }, { value: '2', label: 'Green with a sample' }]);
+  assert.equal(parseTextChoices(reply(Array.from({ length: 9 }, (_, i) => `${i + 1}. Color ${i}`).join('\n'))).options.length, 9);
+});
+
+test('ignore mid-reply, quoted, fenced, indented-code, table, completed and invalid lists', () => {
+  for (const text of [
+    '1. Red\n2. Green\n\nThe sample uses warm colors.\nIt also uses dark borders.',
+    'Example:\n\n```text\n1. Red\n2. Green\n```',
+    'Example:\n~~~\n1. Red\n2. Green',
+    'Example:\n\n    1. Red\n    2. Green',
+    '| Choice | Color |\n| --- | --- |\n| 1. | Red |\n| 2. | Green |',
+    '1. Red | warm\n2. Blue | cold',
+    'What I changed:\n1. Color presets\n2. Contrast',
+    '1. Added a palette.\n2. Checked the contrast.',
+    '> 1. Red\n> 2. Green',
+    '1. Red\n3. Green',
+    '1. Red\n2. Green\n1. Blue\n2. Yellow',
+    Array.from({ length: 10 }, (_, i) => `${i + 1}. Color ${i}`).join('\n'),
+  ]) assert.equal(parseTextChoices(reply(text)), null, text);
+  assert.equal(parseTextChoices(reply('1. Red\n2. Green', 'user')), null);
+  assert.equal(parseTextChoices(`${optionsReply}\n${reply('I choose red.', 'user')}`), null);
+});
+
+test('text options require a waiting session and a current empty composer for each supported provider', async () => {
+  const rule = '────────────────────';
+  const composers = {
+    claude: [rule, '❯', rule, '? for shortcuts'],
+    codex: ['› Ask Codex to do anything', '  Model: Example'],
+    cursor: ['→ Add a follow-up', '  Example'],
+    antigravity: [rule, '>', rule, '  Gemini Fixture · low'],
+  };
+  for (const [agentIdentity, lines] of Object.entries(composers)) {
+    const live = { agentIdentity, incarnationId: 'fixture' };
+    const menu = (status, rows = lines) => textChoiceMenu(rows, live, optionsReply, async () => status);
+    assert.ok(await menu({ state: 'waiting' }), agentIdentity);
+    for (const status of [undefined, { state: 'working' }, { state: 'blocked' }, { state: 'waiting', restoredUnconfirmed: true },
+      { state: 'done', mainAgent: { outcome: 'cancellation' } }]) {
+      assert.equal(await menu(status), null, agentIdentity);
+    }
+    assert.equal(await menu({ state: 'waiting' }, lines.map(line => /^\s*[❯›→>]/.test(line) ? line[0] + ' draft' : line)), null, agentIdentity);
+    assert.equal(await menu({ state: 'waiting' }, [...lines, 'PS C:\\example>']), null, agentIdentity);
+  }
+});
+
+test('only an explicit current text choice sends its number with Enter, while interactive choices send a digit alone', async () => {
+  const sent = [];
+  let menu = parseTextChoices(optionsReply, 'turn-1');
+  const io = { readThread: async () => ({ menu }), sendToThread: async (...args) => { sent.push(args); } };
+  const original = menu.id;
+  await assert.rejects(choose('fixture', original, '4', undefined, io), /Unknown choice/);
+  await assert.rejects(choose('fixture', original, '2', 'extra', io), /no typed answer/);
+  menu = parseTextChoices(optionsReply, 'turn-2');
+  await assert.rejects(choose('fixture', original, '2', undefined, io), /Question changed/);
+  assert.deepEqual(sent, []);
+  assert.deepEqual(await choose('fixture', menu.id, '2', undefined, io), { sent: 'Green' });
+  menu = parseChoices(screen);
+  await choose('fixture', menu.id, '3', undefined, io);
+  assert.deepEqual(sent, [['fixture', '2', true], ['fixture', '3', false]]);
+});
 test('Codex four-option menu retains real labels and option four', () => {
   const menu = parseChoices(screen);
   assert.equal(menu.options.length, 4);

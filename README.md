@@ -8,7 +8,7 @@ This is Eugene's Windows/Android fork of [2ero20ne's Orca Glass](https://github.
 
 ## Availability
 
-As of 2026-12-15 the Even Hub **public build is 1.0.300** ( install it from [Even Hub](https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass)) and the **beta is 1.0.440**. Each public version is also on [GitHub Releases](https://github.com/eugene8080/hud-desk/releases) with its notes and the exact package Even Hub serves.
+As of 2026-12-15 the Even Hub **public build is 1.0.300** ( install it from [Even Hub](https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass)) and the **beta is 1.0.443**. Each public version is also on [GitHub Releases](https://github.com/eugene8080/hud-desk/releases) with its notes and the exact package Even Hub serves.
 
 **Newer builds:** betas come out often and go to Even Hub's Testing group. To join, email quietsignal.apps@gmail.com with the email address of your Even Realities account; the beta then appears in the Even app under Me > Beta tester. Even Hub's "Upload a build" adds versions to an app in your own developer account, so to run your own copy, build it from source under your own package ID.
 
@@ -19,17 +19,17 @@ See [current work](TODOS.md), [beta setup and release history](docs/beta-install
 ## What's new
 
 <!-- changelog:start -->
-### 1.0.440 (2026-12-18)
+### 1.0.443 (2026-12-19)
 
-- AI Chat: one Claude and one Codex, with switches for files, running code and web search. A chat is only created when you ask something. Ask AI is now in the Messaging, Email, Reader and Coding menus, on the HUD home and on a Markets company page. Ctrl+I opens Ask AI.
+- Keyboard button: just two states. Red means keyboard off, tap to connect; a green outline means keyboard on. It turns green as soon as you tap it, and typing in a reply now counts as the keyboard working.
 
-### 1.0.439 (2026-12-18)
+### 1.0.442 (2026-12-19)
 
-- Fixes: the Jarvis status no longer cuts off in larger fonts, Coding status lines shorten cleanly, number keys pick Claude's questions, and Coding replies no longer show Markdown symbols.
+- Keyboard button: solid red when the keys are not reaching the app, a green outline when they are, in every colour theme. Typing no longer turns it red. The old default colour theme is back as HUD Desk Classic.
 
-### 1.0.438 (2026-12-18)
+### 1.0.441 (2026-12-19)
 
-- Usage now includes Cursor and Gemini (Antigravity), on the Coding Usage page and in Hey Jarvis.
+- Coding: when a session's reply ends with a numbered list of options, you can pick one with the ring, a number key or by saying the number, on the glasses and the phone.
 
 Every version: [CHANGELOG.md](CHANGELOG.md) and the [changelog on the website](https://eugene8080.github.io/hud-desk/changelog.html).
 <!-- changelog:end -->
@@ -77,6 +77,7 @@ On the bridge PC, run `npm run watch:key -- new` from the folder that runs HUD D
 - The 'On your glasses' preview on the phone page is a ring you can see: tap = click, double-tap = back, swipe up or down = the ring's swipes, swipe left or right = whole pages. A tap on a list row moves the cursor to that row, then opens it; a tap on the top row opens the module strip. Hold = the long-press menu: an app cannot open the glasses' own long-press popup, so the phone shows the same actions as a list on the glasses (as `Ctrl+,`). Where a hold talks (a Coding, Messaging or AI Chat conversation, the Email label search) a hold on the preview talks, until you lift your finger. A double-tap on a module list does nothing: the phone never closes the app.
 
 **Keyboard**
+- Tap **Keyboard** in the phone header to give HUD Desk keyboard focus. It shows a green outline as soon as you tap it or a key reaches the app. It returns to solid red when the phone locks, the page goes to the background, or the WebView loses focus. Android manages physical Bluetooth pairing. Keep the screen on during keyboard use in **Settings > Bluetooth keyboard**.
 - Gmail-style keys everywhere; VS Code-style `Ctrl+P`, `Ctrl+Shift+P`, `Ctrl+Shift+F` (the font page of the screen in front, as Word and Excel open Font), `Ctrl+Tab`, `Ctrl+F`, `Ctrl+,`, `Ctrl+I` (Ask AI for the screen in front); `Ctrl+1` to `Ctrl+5` choose the modules; `Tab` / `Shift+Tab` switch to the next / previous module on a list or move the ball on the HUD (`Enter` opens); `Enter` on the top row opens the module strip (`Left` / `Right` move, `Enter` picks, `Esc` closes); `Ctrl+6` shows the phone's Settings page (again: the module page); `?` shows every key on the glasses.
 - On every module list `Ctrl+F` finds rows as you type (`F3` / `Shift+F3` next and previous), and `Enter` searches the content: Gmail's own search, Beeper's message search, the Reader's documents, the AI chats and the Coding transcripts ([how it works](docs/search.md)).
 

@@ -430,6 +430,8 @@ export const en = {
   voiceReturn: 'Tap or double tap to return',
   finishingTranscription: 'Finishing transcription…',
   sayOptionNumber: 'Say one of the displayed option numbers. Nothing sent.',
+  textChoices: 'Text choices',
+  textChoiceHint: 'Tap for text choices',
   askTypeSomething: 'Type something…',
   askTypeTitle: 'Your answer',
   askTypeHint: 'Hold to dictate your answer, or type it in the phone\'s reply box. You review it first; nothing is typed on the PC before you send.',
@@ -526,11 +528,9 @@ export const en = {
   keysTitle: 'Keyboard',
   loadingShort: 'Loading…',
   // The phone page's keyboard button (1.0.84): its label follows the keys that actually arrive.
-  keyFocusEnable: 'Enable BT keyboard',
-  keyFocusArmed: 'BT keyboard on: press any key',
-  keyFocusWorking: 'BT keyboard working ✓ (tap again if keys stop)',
+  keyFocusWorking: 'Keyboard on',
   // Title and aria-label when the button is red: keys are not arriving (2026-12-07).
-  keyFocusWarn: 'BT keyboard not connected: tap',
+  keyFocusWarn: 'Keyboard off: tap to connect',
   // The word beside the keyboard icon in the phone header (2026-11-30), where the row has room.
   keyFocusShort: 'Keyboard',
   finderNoMatch: 'No match',
@@ -1121,7 +1121,6 @@ export const en = {
   // Settings > Bluetooth keyboard, the keyboard hint's second line, the header's Black screen button.
   keyboardTitle: 'Bluetooth keyboard',
   keyAwakeLabel: 'Keep the phone awake for the keyboard',
-  keyWarnLabel: 'Red keyboard button when keys stop',
   hudHomeTitle: 'HUD home',
   hudStartLabel: 'Start on the HUD',
   hudStartOn: 'On',

@@ -1,7 +1,7 @@
 # HUD Desk Design System
 
-Updated: 2026-12-18 UTC (built: Option 1 and eight colour themes, see 18). Status: the app ships Option 1's system and
-eight user-selectable colour themes (Settings > Appearance > Colour theme), default Terminal Amber; the analyst chart is
+Updated: 2026-12-19 UTC. The app ships Option 1's system and
+nine user-selectable colour themes (Settings > Appearance > Colour theme), default HUD Desk Classic. The analyst chart is
 always in Bloomberg's colours. Not yet released (the coordinator uploads the beta).
 
 Eugene, 2026-12-18: "the point of the design system is to unify the design ... there should be a unified set of colors;
@@ -676,10 +676,12 @@ rule ink). No LTM bar, no divider.
   bars at 90 % of their slot, 0.5 px gridlines. Added to his export: the analyst chart is `bloomberg`, the estimate
   outline 1.5 px (the token did not exist when he exported), value chips follow the theme, shares print light.
   1.0.406's system is `LEGACY_SYSTEM`.
-- **Colour themes**: eight `PALETTES` entries marked `app: true`, in Settings order (`APP_THEMES`). The user chooses one in
+- **Colour themes**: nine `PALETTES` entries marked `app: true`, in Settings order (`APP_THEMES`). The user chooses one in
   Settings > Appearance > Colour theme (one compact row, saved like Appearance, shared with Demo mode); Light / Dark /
-  System still picks the half. The default is Terminal Amber. See [third-party theme credits](third-party-themes.md).
-- **Where the colours come from**: each theme's editor colours (`scripts/playground/colour-themes.mjs`), derived to the
+  System still picks the half. The first-run default is HUD Desk Classic, the original D Lens dark and light colours
+  from `449d43cb`, the parent of the theme rollout. The original gain text in light mode and some chart series have
+  lower contrast than the generated themes. See [third-party theme credits](third-party-themes.md).
+- **Where the generated colours come from**: the editor colours (`scripts/playground/colour-themes.mjs`), derived to the
   22 tokens with every text 4.5:1 and every mark 3:1, then tuned by `scripts/design-themes.mjs`, which writes the
   literal values into `tokens.mjs` (`node scripts/design-themes.mjs --check` and the tests hold them in step).
   Only derived semantic colours are tuned, never the editors' base colours: gains and losses (moved in lightness, then

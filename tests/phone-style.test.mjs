@@ -11,6 +11,7 @@ import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { loadI18n } from './load-i18n.mjs';
 import { hdMonoBytes, hdMonoChars, hdMonoNames, monoWidth } from './hd-mono-font.mjs';
 import { APP_THEMES, CSS_VARS, DEFAULT_THEME, FONTS, PALETTES, SYSTEM } from '../app/src/design/tokens.mjs';
+import { deltaE } from '../scripts/design-options.mjs';
 
 const html = readFileSync(new URL('../app/index.html', import.meta.url), 'utf8');
 const css = html.slice(html.indexOf('<style>'), html.indexOf('</style>'));
@@ -90,8 +91,6 @@ test('text passes WCAG AA in every colour theme, dark and light; controls and fo
       ['error text on card', 'bad-text', 'surface', 4.5], ['warning text on card', 'warn-text', 'surface', 4.5],
       ['field border on card', 'ctl-line', 'surface', 3], ['focus ring on page', 'accent', 'bg', 3], ['focus ring on card', 'accent', 'surface', 3],
       ['switch or check on card', 'accent', 'surface', 3],
-      // The keyboard button's warning (phone-header.ts): its words on the warning colour, in every theme.
-      ['keyboard warning label', 'key-warn-ink', 'key-warn', 4.5],
     ];
     for (const [label, fg, bg, need] of pairs) {
       const r = ratio(c(`--${fg}`), c(`--${bg}`));
@@ -107,6 +106,26 @@ test('text passes WCAG AA in every colour theme, dark and light; controls and fo
   // The state fills are used for dots only, never as text colour.
   assert.doesNotMatch(css, /(?<!background(?:-color)?: )(?<![-a-z])color: var\(--(bad|warn)\)/);
   console.log(rows.join('\n'));
+});
+
+test('the keyboard button has readable states distinct from each theme accent', () => {
+  const hex = c => '#' + c.map(v => v.toString(16).padStart(2, '0')).join('');
+  for (const [id, modes] of Object.entries(themes)) {
+    for (const [mode, tokens] of Object.entries(modes)) {
+      const c = n => colour(tokens, `--${n}`);
+      const fill = c('fixed-keyboard-red');
+      const redEdge = mode === 'dark' ? c('fixed-keyboard-red-edge') : fill;
+      const greenEdge = c(`fixed-keyboard-green-${mode}`);
+      const label = `${id}/${mode}`;
+      assert.ok(ratio(c('fixed-light'), fill) >= 4.5, `${label} white on red`);
+      assert.ok(ratio(redEdge, c('bg')) >= 3, `${label} red boundary`);
+      assert.ok(ratio(greenEdge, c('bg')) >= 3, `${label} green boundary`);
+      assert.ok(ratio(c('text'), c('bg')) >= 4.5, `${label} working label`);
+      assert.ok(deltaE(hex(fill), hex(c('accent'))) >= 8.5, `${label} red vs. accent`);
+      assert.ok(fill[0] > fill[1] && fill[1] === fill[2], `${label} true red hue`);
+      assert.ok(greenEdge[1] > Math.max(greenEdge[0], greenEdge[2]), `${label} green hue`);
+    }
+  }
 });
 
 test('four text sizes only: every font-size is a type-scale step', () => {

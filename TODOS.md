@@ -73,6 +73,11 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   new Settings strings (agent translations); (4) false wakes on varied audio are about ten times hey_jarvis's: a second
   training round needs more licence-clean negative audio (FSD50K CC0/CC BY clips, Free Music Archive CC BY/CC0 tracks,
   People's Speech CC BY), waiting on Eugene's yes for the downloads (asked 2026-12-19, no answer).
+- [ ] **Website revamp (Eugene, 2026-12-19, later).** "our website was copied from ocuclaw's website when this was
+  still a pet project ... The website needs a revamp so it doesn't look copied". Rebuild site/ from the phone app's own
+  look (HUD Desk Classic theme, phone UI), not OcuClaw's layout. Do it with the move to huddesk.ai (registered
+  2026-12-19 at Cloudflare, 2 years): point the domain at the site and keep the github.io short links (FMP affiliate
+  redirect site/fmp) working. Videos and store art must not borrow from the current site meanwhile.
 - [ ] **App name "HUD Desk" (2026-12-18).** huddesk.com (Pleasant Products LLC, Denver) sells a "HUD Desk"
   subscription indexing US Department of Housing and Urban Development records for multifamily lenders. No (R) or TM
   seen on its pages (checked 2026-12-18). Dates checked 2026-12-18: huddesk.com registered 2026-12-15 05:37 UTC

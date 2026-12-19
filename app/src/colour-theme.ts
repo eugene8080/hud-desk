@@ -14,6 +14,7 @@
 
 /** The app's themes in Settings order: [id, name]. Names are the themes' own names, the same in every language. */
 export const COLOUR_THEMES = [
+  ['hud-desk-classic', 'HUD Desk Classic'],
   ['bloomberg-terminal', 'Terminal Amber'],
   ['bloomberg-launchpad', 'Terminal Navy'],
   ['tokyo-night', 'Tokyo Night'],
@@ -25,7 +26,7 @@ export const COLOUR_THEMES = [
 ] as const;
 export type ColourTheme = typeof COLOUR_THEMES[number][0];
 /** The first-run theme: tokens.mjs DEFAULT_THEME (tests/design-tokens.test.mjs keeps the two equal). */
-export const DEFAULT_COLOUR_THEME: ColourTheme = 'bloomberg-terminal';
+export const DEFAULT_COLOUR_THEME: ColourTheme = 'hud-desk-classic';
 export const COLOUR_THEME_KEY = 'phone-colour-theme';
 export const COLOUR_THEME_CACHE_KEY = 'hd-palette';
 
