@@ -177,7 +177,7 @@ The layers, in the order a command goes through them:
      masseging" opens Messaging; "ai chuck" matches nothing and falls through.
    * The funnel runs only the module commands, home, menu, recent, commands, next / previous module and refresh. It never
      runs stop, back, next, previous, page, percent or the power level commands, and only a command valid on the mounted
-     screen. A sure match runs like a grammar match (`Hey Jarvis funnel alias -> ai` in the bridge's timing log). In the
+     screen. A sure match runs like a grammar match (`Wake word funnel alias -> ai` in the bridge's timing log). In the
      follow-up window, where chatter is likely, a funnel match is context only, never a run.
 4. **Understanding.** When the funnel found a candidate but did not run it, Understanding gets the original words plus
    the candidate: `open AI chet (likely: open ai chat)`. Page numbers and the page / percent unit are still read from the
@@ -210,9 +210,9 @@ Left over: "go to chad" (Messaging or AI Chat is not knowable from "chat" alone)
 produce no funnel run. Not measured with a provider: Understanding still decides the other rows, and its numbers in
 "Classifier measurement" are unchanged.
 
-To check on the glasses: say "Hey Jarvis" and then "AI chat" a few times, "open messaging", "open email" and "check my
+To check on the glasses: say "Okay Krakora" and then "AI chat" a few times, "open messaging", "open email" and "check my
 mail" (it must stay **Not a navigation command**). Mishearings of AI chat as "chet" or "check" should now open AI Chat;
-the bridge timing log shows `Hey Jarvis funnel alias -> ai` for them.
+the bridge timing log shows `Wake word funnel alias -> ai` for them.
 
 ## Personal answers (2026-12-18)
 
@@ -270,7 +270,7 @@ than replacing it. Code: `app/src/jarvis-ask-ai.ts` (grammar), `runAskAiByVoice`
 - **"ask AI &lt;words&gt;"**, **"ask AI to &lt;words&gt;"**, "ask AI: &lt;words&gt;": one voice prompt. A Krakora page shows the words
   (`JARVIS · Ask AI`, the prompt in quotes, `Sends in 3 s · double tap cancels`, **Send now**, **Cancel**). After 3 s the
   words go to a new Ask AI chat about the page, with the default model, as typed text. **Send now** sends at once;
-  **Cancel**, a double tap or "Hey Jarvis, cancel" return to the page and send nothing. Decision: a cancel window
+  **Cancel**, a double tap or "Okay Krakora, cancel" return to the page and send nothing. Decision: a cancel window
   rather than a confirm tap, because the words follow a fixed prefix said on purpose; the window covers a mishearing.
   The prompt keeps the words as heard (case and punctuation), at most 500 characters.
 - **The prefix must match exactly**: "ask AI", "ask the AI", and Whisper's spellings of it ("Ask A.I.", "ask a eye",
@@ -348,11 +348,11 @@ Commands are one to three words, so capture is short (`bridge/wake-word.mjs` cre
   1.52 s with no speech at all (peak 480-618 against a floor of 320-438). Without `wakeWait` (an older bridge) the
   1.5 s from the wake still applies.
 - **Follow-up window:** unchanged: it waits for its own countdown, and a reply is capped 2.5 s after its onset.
-- **Repeated wake word:** a transcript that is only the wake word ("Hey Jarvis.", "Jarvis?", "OK Jarvis", "Okay Krakora,
-  hey Krakora", Whisper's near spellings) is command `ack`: a random acknowledgement (`wakeAcks`: "Yes?", "I'm here",
+- **Repeated wake word:** a transcript that is only the wake word ("Okay Krakora.", "Krakora?", "OK Krakora", "Okay Krakora,
+  okay Krakora", Whisper's near spellings; the old "Hey Jarvis." too, as a migration aid) is command `ack`: a random acknowledgement (`wakeAcks`: "Yes?", "I'm here",
   "Ready and waiting", "At your service", "More work, master?", "Still here", "Go ahead", "All ears", "Listening, sir",
   "Standing by"; never the same twice in a row) and a fresh command window with the follow-up countdown, 8 s when the
-  follow-up window is Off. No Understanding call. "Hey Jarvis, coding" runs coding (the wake word is removed first).
+  follow-up window is Off. No Understanding call. "Okay Krakora, coding" runs coding (the wake word is removed first).
 
 **Capture levels.** The bridge logs one line per command capture and per follow-up window: levels only, never audio
 or words (frame RMS of 16-bit PCM, full scale 32767):
@@ -431,7 +431,7 @@ back now waits for the list to load (it answered "Could not run command" while t
 handler that loads its page after returning gets up to 3 s. `scripts/check-voice-exit-simulator.mjs` checks exit,
 close and go back from page 2 on the G2 simulator.
 
-**Timing line.** Every spoken command writes one line to the bridge log (`[app] Hey Jarvis …`) and to the phone's
+**Timing line.** Every spoken command writes one line to the bridge log (`[app] Wake …`) and to the phone's
 diagnostics (`wakeTimingLine`). The phone's copy ends with the transcript; the bridge log's copy ends with the word count
 (`words=6`), as the bridge does not log transcripts (store/privacy-and-terms.md):
 

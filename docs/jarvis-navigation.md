@@ -52,9 +52,9 @@ moving between screens; open AI Chat and start a chat there).
 
 A command that does not apply on the current screen answers **Could not run command** and changes nothing.
 
-Repeated wake word (Eugene, 2026-12-16): "Hey Jarvis" said again while Krakora listens is not a command and never
+Repeated wake word (Eugene, 2026-12-16): "Okay Krakora" said again while Krakora listens is not a command and never
 "Not a navigation command": Krakora answers with a random acknowledgement ("Yes?", "I'm here", "More work, master?" ...,
-`wakeAcks`, never the same twice in a row) and opens a fresh command window. "Hey Jarvis, coding" runs coding.
+`wakeAcks`, never the same twice in a row) and opens a fresh command window. "Okay Krakora, coding" runs coding.
 A wake followed by no speech goes back to standby with nothing shown.
 
 ## Recognition path
@@ -91,7 +91,7 @@ A wake followed by no speech goes back to standby with nothing shown.
 - Labels (Eugene, 2026-12-16: an idle label that read like "Jarvis listening" made people say a navigation word
   without the wake word), on every surface and the phone's wake indicator, nine languages:
   - Idle (wake detector running): **Standby · say Okay Krakora** (`wakeStandby`); where it does not fit,
-    **Krakora standby** (`wakeStandbyShort`); never "[Hey Jarvis]" or "Jarvis" alone (`standbyForRoom` in
+    **Krakora standby** (`wakeStandbyShort`); never "[Okay Krakora]" or "Krakora" alone (`standbyForRoom` in
     `app/src/wake-targets.ts`, the HUD panels, Prism and the band renderer).
   - Awake, waiting for the command: **Krakora: say a command** (`wakeAwake`; HUD panels keep their own JARVIS prefix).
   - Follow-up window (no wake word needed): **Next command? 8s** (`wakeFollowNext`). "Listening" (`wakeListening`)

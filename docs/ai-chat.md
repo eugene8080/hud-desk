@@ -355,7 +355,7 @@ sessions and get only the turns those sessions have not seen. The bridge reads s
 
 ### Ask AI entry: openAskAi
 
-One entry (2026-12-18) for every way into Ask AI: the long-press menus, **Ctrl+I** and "Hey Jarvis, ask AI"
+One entry (2026-12-18) for every way into Ask AI: the long-press menus, **Ctrl+I** and "Okay Krakora, ask AI"
 (`app/src/jarvis-ask-ai.ts`). In `app/src/main.ts`:
 
 ```

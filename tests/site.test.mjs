@@ -188,10 +188,10 @@ function publishedPolicy(markdown, page) {
   const mail = page.includes('<strong>Mail and messages in AI Chat') ? news : news.replace(MAIL_DISCLOSURE + gap, '');
   const code = page.includes('<strong>Claude (workspace) runs code') ? mail : mail.replace(gap + WORKSPACE_CODE_DISCLOSURE, '');
   const reddit = page.includes('<strong>Reddit in Reader.</strong>') ? code : code.replace(REDDIT_DISCLOSURE + gap, '');
-  const jarvis = page.includes('<strong>Hey Jarvis.</strong>') ? reddit
-    : reddit.replace(/^\*\*Hey Jarvis\.\*\*[^\r\n]+(?:\r?\n){2}/m, '');
-  const jev = page.includes('<strong>TypeSafe Jev in Hey Jarvis') ? jarvis
-    : jarvis.replace(/^\*\*TypeSafe Jev in Hey Jarvis \(draft, [^\r\n]+(?:\r?\n){2}/m, '');
+  const jarvis = page.includes('<strong>Okay Krakora.</strong>') ? reddit
+    : reddit.replace(/^\*\*Okay Krakora\.\*\*[^\r\n]+(?:\r?\n){2}/m, '');
+  const jev = page.includes('<strong>TypeSafe Jev in Okay Krakora') ? jarvis
+    : jarvis.replace(/^\*\*TypeSafe Jev in Okay Krakora \(draft, [^\r\n]+(?:\r?\n){2}/m, '');
   const chesly = page.includes('<strong>Chesly in Messaging and Email') ? jev
     : jev.replace(/^\*\*Chesly in Messaging and Email \(draft, [^\r\n]+(?:\r?\n){2}/m, '');
   return page.includes('Premium HUD styles') ? chesly : chesly.replace(gap + PREMIUM_DRAFT_DISCLOSURE, '');
