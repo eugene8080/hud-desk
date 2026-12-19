@@ -128,6 +128,13 @@ the bridge in the future"): after a release whose bridge part should go live, ru
 (it checks ownership and health), check `/api/capabilities` bridgeVersion, and report it. Simulator or
 render previews are still useful evidence: share them with the release report.
 
+## Videos
+
+HUD Desk videos (Eugene, 2026-12-19): the on-screen text says "HUD Desk by Quiet Signal" (title or end card, with
+huddesk.ai) and the closing narration names it ("Find HUD Desk by Quiet Signal on Even Hub"). Narration is synced
+with the `video-narration-image-sync` skill (eugene8080-skills, video plugin): a cue sheet from the render, word
+anchors in `docs/video/sync-<cut>.json`, and `scripts/video-sync-check.mjs` at 0 violations before delivery.
+
 ## Browser policy
 
 User requires his dedicated agent browser for GitHub/Discord work, not restricted
