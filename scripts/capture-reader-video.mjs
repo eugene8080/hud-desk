@@ -76,6 +76,21 @@ const scenes = [
     },
   },
   {
+    id: 'R02', slug: 'phone-add-link', chapter: 'Clipping', phone: true,
+    setup: async h => {
+      await h.load({ 'reader-tab': 'saved' });
+      await h.module(4);
+      await h.openPhoneModule('reader');
+      await h.expandAddLink('https://example.org/harbour/ferry-timetable');
+      await wait(450);
+    },
+    run: async h => {
+      await h.step('', 'Any phone: paste the link', async () => {
+        await wait(600);
+      }, 400);
+    },
+  },
+  {
     id: 'R04', slug: 'clipped', chapter: 'Clipping',
     setup: async h => {
       await h.load();
@@ -329,32 +344,35 @@ const scenes = [
         await h.pickDocMenu('Keep on phone');
         await h.settle(800);
       }, 2200);
-      await wait(5000); // let offlineSync cache Terminal Front Page ready articles for R13
+      await wait(8000); // let offlineSync genuinely cache all 12 ahead newspapers (80 ready articles) into IndexedDB for R13
     },
   },
   {
     id: 'R13', slug: 'airplane', chapter: 'Offline', phone: true,
     setup: async h => {
-      await h.load({ 'reader-tab': 'saved' }, { code: SYNTH_CODE, query: 'offline=1' });
+      // Open directly on the OFFLINE Feed tab (full-screen Blex Mono list of all 12 saved newspapers!)
+      await h.load({ 'reader-tab': 'news' }, { code: SYNTH_CODE, query: 'offline=1' });
       await h.key('4', { ctrl: true });
       await wait(1600);
       await h.openPhoneModule('reader');
-      await wait(500);
+      await h.expandPhoneSection('Feed');
+      await wait(600);
       await h.settle(800);
     },
     run: async h => {
-      await h.step('', 'No internet, no PC: Read from the phone', async () => {
-        await wait(1500);
-      }, 600);
-      await h.step('tap', 'Saved papers on the phone', async () => {
-        await h.input('down', 350);  // row 0 -> row 1 tab row (Feed {N} [Clipped])
-        await h.input('click', 750); // cycles Clipped -> Feed (offline saved papers)
+      await h.step('', 'No internet, no PC: saved papers on the phone', async () => {
+        await wait(1600);
+        await h.input('down', 350); // row 0 -> row 1 tab row
+        await h.input('down', 450); // row 2 -> Terminal Front Page [10]
+        await h.input('down', 450); // row 3 -> Terminal Opinion [8]
+        await h.settle(550);
+      }, 1400);
+      await h.step('tap', 'And your kept PDFs (On phone)', async () => {
+        await h.input('up', 350);   // back to Terminal Front Page
+        await h.input('up', 350);   // back to row 1 tab row ([Feed {N}] Clipped)
+        await h.input('click', 750); // cycles Feed -> Clipped (Monetary Policy Report [PDF|On phone])
         await h.settle(650);
-      }, 1800);
-      await h.step('tap', 'Back to kept documents', async () => {
-        await h.input('click', 750); // cycles back to Clipped (On phone)
-        await h.settle(650);
-      }, 1200);
+      }, 1600);
     },
   },
   {
@@ -606,6 +624,22 @@ async function recordScene(scene, page) {
           }
         }
         return false;
+      })()`);
+      await wait(350);
+    },
+    async expandAddLink(url) {
+      await evaluate(`(() => {
+        const toggle = document.querySelector('#docs-add-toggle');
+        if (toggle && toggle.getAttribute('aria-expanded') === 'false') toggle.click();
+        const card = document.querySelector('#docs-add-card');
+        if (card) card.scrollIntoView({ behavior: 'instant', block: 'center' });
+        const input = document.querySelector('#docs-input');
+        if (input) {
+          input.value = ${JSON.stringify(url)};
+          input.dispatchEvent(new Event('input', { bubbles: true }));
+          input.focus();
+        }
+        return !!input;
       })()`);
       await wait(350);
     },
