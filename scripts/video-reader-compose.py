@@ -353,15 +353,15 @@ TOUR_SCENES = [
      ],
      "captions": ["Android: Share", "Android: Pick HUD Desk", "Android: Sent to HUD Desk", "Any phone: paste the link"],
      "note": "Invented demo page (public domain, 1897)."},
-    {"id": "R03", "chapter": "Clipping", "target": 6.0, "kind": "chrome",
-     "stills": ["store/screenshots/53-share-chrome-button.png", "store/screenshots/55-share-chrome-bookmark.png"],
-     "captions": ["On the desktop: one click in Chrome", "Sent to HUD Desk"], "note": "Demo page (public domain, 1897)."},
+    {"id": "R03", "chapter": "Clipping", "target": 6.0, "kind": "chrome_click",
+     "stills": ["store/screenshots/53-share-chrome-button.png", "store/screenshots/54-share-chrome-menu.png"],
+     "captions": ["On the desktop: one click on the Chrome extension"], "note": "Demo page (public domain, 1897)."},
     {"id": "R04", "chapter": "Clipping", "target": 5.0, "kind": "live", "cap": "R04",
      "captions": ["Ctrl+4 · It arrives in Clipped"], "note": ""},
     {"id": "R05", "chapter": "Newspapers", "target": 7.0, "kind": "live", "cap": "R05", "phone": True,
      "captions": ["Tap the tab row", "Feed: your papers, paid or free"], "note": "Invented papers."},
-    {"id": "R06", "chapter": "Newspapers", "target": 7.0, "kind": "live", "cap": "R06",
-     "captions": ["A paper's headlines: / ready, - read", "Full articles fetched ahead"], "note": "Invented papers."},
+    {"id": "R06", "chapter": "Newspapers", "target": 8.5, "kind": "live", "cap": "R06",
+     "captions": ["Your PC's Chrome fetches them in the background", "A paper's headlines: / ready, - read"], "note": "Invented papers. Feeds refresh every 30 min, one article at a time."},
     {"id": "R07", "chapter": "Newspapers", "target": 9.0, "kind": "live", "cap": "R07",
      "captions": ["The full article, fetched ahead", "Swipe: page by page", "Swipe: page by page"], "note": "Invented paper."},
     {"id": "R08", "chapter": "Newspapers", "target": 8.0, "kind": "live", "cap": "R08",
@@ -515,6 +515,34 @@ def encode_scene_clip(sc: dict, idx: int, bg: DarkRoomBackground, width: int = 3
         cap_imgs = [pill_box(c, f_cap, int(1520 * u), pad=(int(34 * u), int(16 * u))) for c in caps]
 
     still_imgs = []
+    chrome_pre = None
+    chrome_post = None
+    if kind == "chrome_click":
+        caps = sc["captions"]
+        cap_imgs = [pill_box(c, f_cap, int(1520 * u), pad=(int(34 * u), int(16 * u))) for c in caps]
+        chrome_post = Image.open(ROOT / sc["stills"][0]).convert("RGB")  # 1130x625 real post-click (OK badge + Sent toast)
+        src54 = Image.open(ROOT / sc["stills"][1]).convert("RGB")
+        # Build real pre-click state on the exact 1130x625 capture: un-badged [>_] icon from 54 + clean page top margin
+        chrome_pre = chrome_post.copy()
+        # Locate un-badged [>_] icon in 54 (around x=890..918, y=13..41) and align cleanly onto 53's icon slot (900..926, 13..39)
+        a54 = np.asarray(src54)
+        bg54 = a54[10, 750].astype(int)
+        sub54 = a54[10:42, 880:930]
+        ys54, xs54 = np.where(np.abs(sub54.astype(int) - bg54).max(axis=2) > 40)
+        ic_x0 = 880 + int(xs54.min()) - 2
+        ic_y0 = 10 + int(ys54.min()) - 2
+        ic_x1 = 880 + int(xs54.max()) + 3
+        ic_y1 = 10 + int(ys54.max()) + 3
+        icon_clean = src54.crop((ic_x0, ic_y0, ic_x1, ic_y1))
+        # Paint toolbar background over 53's badged icon slot (900..928, 12..40), then paste the un-badged real icon
+        tb_bg = tuple(int(v) for v in np.asarray(chrome_post)[10, 750])
+        ImageDraw.Draw(chrome_pre).rectangle([898, 12, 928, 40], fill=tb_bg)
+        chrome_pre.paste(icon_clean, (912 - icon_clean.width // 2, 25 - icon_clean.height // 2))
+        # Clear post-click toast area (pure black page margin before click)
+        ImageDraw.Draw(chrome_pre).rectangle([0, 48, chrome_pre.width, 138], fill=(0, 0, 0))
+        # Sync clean click SFX right on the narrated word "click" (1.44-1.68 s in clip + 0.25 s lead = 1.69-1.93 s)
+        sfx_marks.append((1.72, "click_loud"))
+
     if kind in ("android", "chrome"):
         caps = sc["captions"]
         cap_imgs = [pill_box(c, f_cap, int(1520 * u), pad=(int(34 * u), int(16 * u))) for c in caps]
@@ -609,6 +637,118 @@ def encode_scene_clip(sc: dict, idx: int, bg: DarkRoomBackground, width: int = 3
                 dy = int((1.0 - ease_out_cubic(min(1.0, t / 0.35))) * 30 * u)
                 alpha_paste(frame, title_card, (width - title_card.width) // 2, (height - title_card.height) // 2 + dy, ta)
 
+        elif kind == "chrome_click":
+            # Desktop Chrome extension punch-in + animated cursor + Terminal Amber (#FFA028) click pulse + Sent reveal.
+            # Narration: "On your computer, one [click @ 1.69-1.93s] on the Chrome [extension @ 2.69-2.97s] sends the page."
+            click_t = 1.72
+            post_t = 1.80
+            # Zoom envelope: 1.0x -> 2.45x (0.30..1.30s), hold zoomed (1.30..3.15s), ease back to 1.0x (3.15..4.10s)
+            if t < 0.30:
+                zp = 0.0
+            elif t < 1.30:
+                zp = ease_out_cubic((t - 0.30) / 1.00)
+            elif t < 3.15:
+                zp = 1.0
+            elif t < 4.10:
+                zp = 1.0 - ease_out_cubic((t - 3.15) / 0.95)
+            else:
+                zp = 0.0
+            zoom = 1.0 + 1.45 * zp
+            src_im = chrome_post if t >= post_t else chrome_pre
+            sw, sh = src_im.size  # 1130x625
+            # Focus point in source coords: Chrome extension icon at (912, 25), framed comfortably with toolbar + URL bar
+            cw = sw / zoom
+            ch = sh / zoom
+            # Anchor top-right cleanly while keeping icon prominent in upper-right-center of crop
+            target_cx = 865.0
+            target_cy = 108.0
+            cx = (sw / 2.0) * (1.0 - zp) + target_cx * zp
+            cy = (sh / 2.0) * (1.0 - zp) + target_cy * zp
+            x0 = max(0.0, min(sw - cw, cx - cw / 2.0))
+            y0 = max(0.0, min(sh - ch, cy - ch / 2.0))
+            crop = src_im.crop((x0, y0, x0 + cw, y0 + ch))
+
+            # Fit cleanly inside 1520*u x 840*u bezel card
+            card_w, card_h = int(1520 * u), int(840 * u)
+            sc_f = min(card_w / cw, card_h / ch)
+            nw, nh = int(round(cw * sc_f)), int(round(ch * sc_f))
+            resized = crop.resize((nw, nh), Image.Resampling.LANCZOS).convert("RGBA")
+
+            # Helper: source coords -> resized card pixel coords
+            def s2c(sx: float, sy: float) -> tuple[float, float]:
+                return ((sx - x0) * sc_f, (sy - y0) * sc_f)
+
+            ix, iy = s2c(912.0, 25.0)
+            ov_c = Image.new("RGBA", (nw, nh), (0, 0, 0, 0))
+            dc = ImageDraw.Draw(ov_c)
+
+            # Subtle Terminal Amber (#FFA028) hover ring around extension icon before/during click
+            if 1.10 <= t <= 3.30:
+                ha = ease_out_cubic(min(1.0, (t - 1.10) / 0.25)) * (1.0 - max(0.0, (t - 2.95) / 0.35))
+                rr = int(round(20.0 * sc_f))
+                dc.rounded_rectangle(
+                    [int(ix - rr), int(iy - rr), int(ix + rr), int(iy + rr)],
+                    radius=max(6, int(8 * u)),
+                    outline=(255, 160, 40, int(235 * ha)),
+                    width=max(3, int(4 * u)),
+                )
+
+            # Terminal Amber (#FFA028) click pulse rings radiating cleanly at click_t (1.72s..2.40s)
+            if click_t <= t <= click_t + 0.68:
+                cp = (t - click_t) / 0.68
+                for ring_i, delay in enumerate((0.0, 0.14)):
+                    rp = max(0.0, min(1.0, (cp - delay) / (1.0 - delay)))
+                    if rp <= 0.0:
+                        continue
+                    rad = (14.0 + 46.0 * ease_out_cubic(rp)) * sc_f
+                    alpha = int(255 * (1.0 - rp) ** 1.35 * (0.95 if ring_i == 0 else 0.65))
+                    dc.ellipse(
+                        [ix - rad, iy - rad, ix + rad, iy + rad],
+                        outline=(255, 160, 40, alpha),
+                        width=max(3, int((5.5 - 2.5 * rp) * u)),
+                    )
+
+            # Subtle Terminal Amber highlight frame around "Sent to HUD Desk." toast after zoom-out (3.85..5.40s)
+            if 3.85 <= t <= 5.45:
+                ta = ease_out_cubic(min(1.0, (t - 3.85) / 0.22)) * (1.0 - max(0.0, (t - 4.95) / 0.50))
+                tx0, ty0 = s2c(6.0, 50.0)
+                tx1, ty1 = s2c(1122.0, 126.0)
+                dc.rounded_rectangle(
+                    [tx0, ty0, tx1, ty1],
+                    radius=max(8, int(12 * u)),
+                    outline=(255, 160, 40, int(210 * ta)),
+                    width=max(3, int(3.5 * u)),
+                )
+
+            # Animated crisp desktop pointer cursor gliding to (912, 25), pressing at click_t, fading out by 2.95s
+            if 0.55 <= t <= 2.95:
+                if t < 1.62:
+                    mp = ease_out_cubic((t - 0.55) / 1.07)
+                    cur_sx = 740.0 + (912.0 - 740.0) * mp
+                    cur_sy = 175.0 + (25.0 - 175.0) * mp
+                else:
+                    cur_sx, cur_sy = 912.0, 25.0
+                cx_p, cy_p = s2c(cur_sx, cur_sy)
+                press = 1.0 - 0.14 * math.sin(math.pi * min(1.0, max(0.0, (t - click_t) / 0.16))) if click_t <= t <= click_t + 0.16 else 1.0
+                ca = ease_out_cubic(min(1.0, (t - 0.55) / 0.18)) * (1.0 - max(0.0, (t - 2.60) / 0.35))
+                cs = 2.6 * u * press
+                # Classic sharp arrow polygon anchored at tip (0, 0)
+                pts_local = [(0, 0), (0, 24), (6.5, 18.5), (11.5, 29), (15.5, 27), (10.5, 16.5), (18, 16.5)]
+                pts_sh = [(cx_p + px_l * cs + 2.5 * u, cy_p + py_l * cs + 3.0 * u) for px_l, py_l in pts_local]
+                pts = [(cx_p + px_l * cs, cy_p + py_l * cs) for px_l, py_l in pts_local]
+                dc.polygon(pts_sh, fill=(0, 0, 0, int(145 * ca)))
+                dc.polygon(pts, fill=(255, 255, 255, int(255 * ca)), outline=(16, 18, 22, int(255 * ca)))
+
+            resized.alpha_composite(ov_c)
+            pad = int(10 * u)
+            card = Image.new("RGBA", (nw + 2 * pad, nh + 2 * pad), (0, 0, 0, 0))
+            d_card = ImageDraw.Draw(card)
+            d_card.rounded_rectangle([0, 0, card.width - 1, card.height - 1], radius=int(22 * u),
+                                     fill=(18, 22, 26, 255), outline=(66, 74, 86, 255), width=4)
+            card.paste(resized.convert("RGB"), (pad, pad))
+            alpha_paste(frame, card, (width - card.width) // 2, (height - card.height) // 2 - int(22 * u),
+                        ease_out_cubic(min(1.0, t / 0.18)))
+
         elif kind in ("android", "chrome"):
             si = min(len(still_imgs) - 1, int(p * len(still_imgs)))
             seg_t = (t - si * (dur / len(still_imgs)))
@@ -664,7 +804,7 @@ def encode_scene_clip(sc: dict, idx: int, bg: DarkRoomBackground, width: int = 3
         if sc["id"] == "R17" and t > dur - 0.55:
             frame = (frame.astype(np.float32) * max(0.0, (dur - t) / 0.55)).astype(np.uint8)
 
-        if fi == int(nframes * (0.75 if sc.get("answer_at") else 0.65)):
+        if fi == int(nframes * (0.31 if kind == "chrome_click" else (0.75 if sc.get("answer_at") else 0.65))):
             mid_frame_saved = frame.copy()
         proc.stdin.write(frame.tobytes())
 
@@ -772,7 +912,7 @@ def master_cut(silent_mp4: Path, out_prefix: str, total_dur: float, sfx_marks: l
 
     # Build subtle tactile SFX stem
     sfx_stem = np.zeros((n, 2), dtype=np.float64)
-    sfx_lib = {"click": sfx_click(), "whoosh": sfx_whoosh(), "chime": sfx_chime()}
+    sfx_lib = {"click": sfx_click(), "click_loud": sfx_click(amp=0.28), "whoosh": sfx_whoosh(), "chime": sfx_chime()}
     for at_s, kind in sfx_marks:
         if kind in sfx_lib:
             place_sfx(sfx_stem, sfx_lib[kind], at_s)

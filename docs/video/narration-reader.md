@@ -16,24 +16,24 @@ quote spoken comes from the real answers in the storyboard's 'AI output'.
 |-----|-------|-------:|------:|-----------|
 | R01 | 0:00  | 6 s    | 11    | This is the Reader in HUD Desk, on G two glasses. |
 | R02 | 0:06  | 8 s    | 19    | Found an article on your phone? Share it to HUD Desk on Android, or paste the link on any phone. |
-| R03 | 0:14  | 6 s    | 10    | On your computer, one click in Chrome sends the page. |
+| R03 | 0:14  | 6 s    | 12    | On your computer, one click on the Chrome extension sends the page. |
 | R04 | 0:20  | 5 s    | 6     | It arrives in the Clipped list. |
 | R05 | 0:25  | 7 s    | 11    | The Feed tab holds the papers you follow, paid or free. |
-| R06 | 0:32  | 7 s    | 14    | Your computer fetches the full articles ahead of time, so they open at once. |
-| R07 | 0:39  | 9 s    | 14    | Each one is the whole article, not a preview. Swipe to turn the page. |
-| R08 | 0:48  | 8 s    | 14    | Double tap for the headlines, and read the paper through, one story after another. |
-| R09 | 0:56  | 10 s   | 20    | Books open with their contents. This is Adam Smith's Wealth of Nations, from seventeen seventy-six, open at the pin factory. |
-| R10 | 1:06  | 14 s   | 26    | Hold for the menu and ask what Smith says about joint-stock companies. The model on your computer, or your cloud subscription, finds the passages that matter. |
-| R11a | 1:20  | 10 s   | 20    | It reads P D Fs too. For example, here's the Fed's July twenty twenty-six Monetary Policy Report. Ask how high inflation is. |
-| R11b | 1:30  | 8 s    | 17    | The model looks up the answer: four point one percent, core three point four, and reports the page. |
-| R12 | 1:38  | 6 s    | 9     | Keep on phone saves a copy on your phone. |
-| R13 | 1:44  | 12 s   | 26    | On a plane, with no internet and no computer, the Reader still opens. The documents you opened, and the papers' ready articles, are on the phone. |
-| R14 | 1:56  | 7 s    | 12    | Pages, contents and bookmarks still work. Ask AI waits for your computer. |
-| R15 | 2:03  | 11 s   | 16    | Back online, send the report to a friend's chat. You see the message before it goes. |
-| R16 | 2:14  | 10 s   | 18    | Then add a comment. Hold to talk, and Whisper turns your voice into text on your own computer. |
-| R17 | 2:24  | 5 s    | 6     | Find HUD Desk on Even Hub. |
+| R06 | 0:32  | 9 s    | 19    | In the background, your computer's Chrome opens new articles with your own subscriptions, so they're ready before you are. |
+| R07 | 0:41  | 9 s    | 14    | Each one is the whole article, not a preview. Swipe to turn the page. |
+| R08 | 0:50  | 8 s    | 14    | Double tap for the headlines, and read the paper through, one story after another. |
+| R09 | 0:58  | 10 s   | 20    | Books open with their contents. This is Adam Smith's Wealth of Nations, from seventeen seventy-six, open at the pin factory. |
+| R10 | 1:08  | 14 s   | 26    | Hold for the menu and ask what Smith says about joint-stock companies. The model on your computer, or your cloud subscription, finds the passages that matter. |
+| R11a | 1:22  | 10 s   | 20    | It reads P D Fs too. For example, here's the Fed's July twenty twenty-six Monetary Policy Report. Ask how high inflation is. |
+| R11b | 1:32  | 8 s    | 17    | The model looks up the answer: four point one percent, core three point four, and reports the page. |
+| R12 | 1:40  | 6 s    | 9     | Keep on phone saves a copy on your phone. |
+| R13 | 1:46  | 12 s   | 26    | On a plane, with no internet and no computer, the Reader still opens. The documents you opened, and the papers' ready articles, are on the phone. |
+| R14 | 1:58  | 7 s    | 12    | Pages, contents and bookmarks still work. Ask AI waits for your computer. |
+| R15 | 2:05  | 11 s   | 16    | Back online, send the report to a friend's chat. You see the message before it goes. |
+| R16 | 2:16  | 10 s   | 18    | Then add a comment. Hold to talk, and Whisper turns your voice into text on your own computer. |
+| R17 | 2:26  | 5 s    | 6     | Find HUD Desk on Even Hub. |
 
-Total 149 s (2:29). Highest rate: R13, 2.2 words a second (26 words in 12 s); R11b 2.1, R09 2.0, R11a 2.0, R10 1.9.
+Total 151 s (2:31). Highest rate: R13, 2.2 words a second (26 words in 12 s); R06 2.1, R11b 2.1, R09 2.0, R11a 2.0, R10 1.9.
 
 ## What each line rests on
 
@@ -62,10 +62,10 @@ Short captions, one per step, as in the 1.0.233 tour. The note line carries cred
 |-----|-------------------|-----------|
 | R01 | The Reader | |
 | R02 | Android: Share / Any phone: paste the link | Invented page. |
-| R03 | On the desktop: one click in Chrome | |
+| R03 | On the desktop: one click on the Chrome extension | |
 | R04 | It arrives in Clipped | |
 | R05 | Tap the tab row / Feed: your papers, paid or free | Invented papers. |
-| R06 | A paper's headlines: / ready, - read | |
+| R06 | Your PC's Chrome fetches them in the background / A paper's headlines: / ready, - read | |
 | R07 | The full article, fetched ahead / Swipe: page by page | |
 | R08 | Double tap: back to the headlines / The next story / Or J on a keyboard | |
 | R09 | PC Library / Hold, then Contents / Chapter I: the pin factory | Public-domain book: Adam Smith, 1776. |
