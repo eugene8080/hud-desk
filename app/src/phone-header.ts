@@ -6,8 +6,8 @@
 // Coding/email/messaging/reader/ai chat/settings buttons at the bottom"; 2026-12-07: red fill whenever keys
 // are not arriving, from the first start). One row: the title left ('HUD
 // Desk', the version under it in small text); right, the Black screen button (only while the keyboard is
-// in use) and then the Bluetooth-keyboard button. The button is solid red until a key reaches
-// the page, then outlined green. Black screen is 'tab tool', always quiet.
+// in use) and then the Bluetooth-keyboard button. Solid red means capture is off. A tap to
+// connect or a key reaching the page turns the outline green. Black screen is 'tab tool', always quiet.
 //
 // Room: the page font is HD Mono (IBM Plex Mono, every character 0.6 em wide). At a 360 px CSS viewport
 // (336 px inside the body's 12 px padding) the title and the keyboard button with its word fit in every
@@ -45,7 +45,7 @@ export const BLACK_ICON_PX = 12;    // the Black screen icon's width
 export const WORD_GAP_PX = 6;       // between an icon and its word
 export const TAP_PX = 44;           // the least width and height of every button
 
-export type KeyState = 'off' | 'armed' | 'working';
+export type KeyState = 'off' | 'working';
 
 export const keyButtonClass = (state: KeyState): string => state === 'working' ? 'tab key on' : 'tab key warn';
 

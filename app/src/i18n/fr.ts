@@ -519,9 +519,8 @@ export const fr: Record<Key, string> = {
   keysTitle: 'Clavier',
   loadingShort: 'Chargement…',
   // The phone page's keyboard button: its label follows the keys that actually arrive.
-  keyFocusArmed: 'Clavier BT actif : appuyez sur une touche',
-  keyFocusWorking: 'Clavier BT opérationnel ✓ (touchez à nouveau si les touches s\'arrêtent)',
-  keyFocusWarn: 'Clavier BT non connecté : touchez',
+  keyFocusWorking: 'Clavier actif',
+  keyFocusWarn: 'Clavier inactif : touchez pour le connecter',
   keyFocusShort: 'Clavier',
   finderNoMatch: 'Aucun résultat',
   commandGoTo: 'Aller à {0}',

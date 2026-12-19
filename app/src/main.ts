@@ -14527,18 +14527,14 @@ function confirm(w: Workspace, p: Provider, model: string, prompt: number, label
 // do for itself. The phone page's top button (1.0.84; Eugene: "one press wakes the keyboard ...
 // better than toggling back and forth") is that tap. Its state follows what is seen, not
 // document.hasFocus() (1.0.83's banner hid on hasFocus() and did not help on G2):
-// off at start, armed after a press, working once a key event arrives. Off and armed share the solid
-// red button. Working has a green outline until the WebView loses focus or the page is hidden.
-// Its full state text is its aria-label and title. The header status stays visible while armed
-// and briefly reports when keys start or stop arriving.
+// off at start, working after a tap that gives the WebView focus or after a key reaches it.
+// The button and its hint return to off when the WebView loses focus or the page is hidden.
 let keyState: KeyState = 'off';
-const KEY_HINT_MS = 4000;
 const KEY_BLUR_GRACE_MS = 200;
-let keyHintTimer: ReturnType<typeof setTimeout> | undefined;
 let keyBlurTimer: ReturnType<typeof setTimeout> | undefined;
 // Keeping the screen on while the keyboard is in use (Eugene, 2026-12-02: the keys stopped the moment the
 // phone's screen went off; app/src/key-awake.ts says why only a screen kept on helps). Every key and the
-// keyboard button's press hold the screen; the hint's second line and Settings > Bluetooth keyboard show how
+// keyboard button's press hold the screen; Settings > Bluetooth keyboard shows how
 // (wake lock, video, or not available). The black cover (app/src/black-cover.ts) is opened by the header's
 // Black screen button, shown while the keyboard is in use (Settings had a second one until 2026-12-03).
 let awakeStatus: AwakeStatus = 'idle';
@@ -14547,7 +14543,7 @@ let awakeStatus: AwakeStatus = 'idle';
 // longer the Even app's WebView, and the page's own focus() (ensureKeyFocus) only asks; a touch on the WebView
 // gives it the focus back (Android focuses a touched view that can take focus in touch mode; the keyboard
 // button's press works only because it is such a touch: its handler calls nothing native). So when keys were
-// in use (the button armed or green) as the page lost them (window blur, or the page hidden), the page shows
+// in use as the page lost them (window blur, or the page hidden), the page shows
 // 'Tap anywhere to reconnect the keyboard' when it is visible again, and the first tap anywhere does what the
 // keyboard button does (reconnectTap); a tap on a control still does that control's job too.
 let keysLost = false;
@@ -14562,13 +14558,13 @@ const awake = createKeyAwake({
   video: () => createAwakeVideo(typeof document === 'undefined' ? undefined : document),
   visible: () => typeof document === 'undefined' || document.visibilityState !== 'hidden',
   timers: pageTimers,
-  changed: status => { awakeStatus = status; showKeyFocus(); showKeyAwake(); },
+  changed: status => { awakeStatus = status; showKeyAwake(); },
   log: line => diag(line),
 });
 let cover: ReturnType<typeof createBlackCover> | undefined;
-// A key arrived: the button turns green and the screen is held (again) for KEY_AWAKE_IDLE_MS. Keys arrive, so
-// no reconnect is needed (the Even app may give the focus back by itself).
-function keyArrived() {
+// A tap gave the WebView focus, or a key reached it. Hold the screen for KEY_AWAKE_IDLE_MS.
+function confirmKeyCapture() {
+  if (document.visibilityState === 'hidden') return;
   cancelKeyBlur();
   keysBack();
   setKeyState('working');
@@ -14599,7 +14595,7 @@ function showReconnect(on: boolean) {
 // The first tap anywhere while the banner shows (a capture listener on the document, so it runs before the
 // tapped control's own click): what the keyboard button does. The tap itself gave the WebView the keys back;
 // here the DOM focus leaves a tapped button (Enter and Space then reach the glasses, as after the keyboard
-// button), a tapped text box keeps it (ensureKeyFocus leaves text boxes alone), the button turns armed and the
+// button), a tapped text box keeps it (ensureKeyFocus leaves text boxes alone), the button turns green and the
 // screen is held. The control's own click still follows.
 function reconnectTap(ev: Event) {
   if (!reconnecting) return;
@@ -14608,9 +14604,7 @@ function reconnectTap(ev: Event) {
   const active = document.activeElement as HTMLElement | null;
   if (active?.tagName === 'BUTTON') active.blur?.();
   ensureKeyFocus();
-  keysBack();
-  setKeyState('armed');
-  awake.keyUsed();
+  confirmKeyCapture();
 }
 // Settings > Bluetooth keyboard: the switch and the method in use now.
 function showKeyAwake() {
@@ -14632,16 +14626,12 @@ function coverKeepsFocus() {
 function setKeyState(next: KeyState) {
   if (next === keyState) return;
   keyState = next;
-  if (keyHintTimer !== undefined) { clearTimeout(keyHintTimer); keyHintTimer = undefined; }
-  if (next !== 'armed') {
-    keyHintTimer = setTimeout(() => { keyHintTimer = undefined; showKeyFocus(); }, KEY_HINT_MS);
-  }
   showKeyFocus();
 }
 function showKeyFocus() {
   const button = document.getElementById('key-focus');
   if (!button) return;
-  const text = tr(keyState === 'working' ? 'keyFocusWorking' : keyState === 'armed' ? 'keyFocusArmed' : 'keyFocusWarn');
+  const text = tr(keyState === 'working' ? 'keyFocusWorking' : 'keyFocusWarn');
   button.className = keyButtonClass(keyState);
   button.setAttribute?.('data-state', keyState);
   button.setAttribute?.('aria-label', text); // the visible label is an icon (and a word where it fits)
@@ -14654,13 +14644,7 @@ function showKeyFocus() {
     if (black.hidden !== hidden) { black.hidden = hidden; layoutHeader(); }
   }
   const hint = document.getElementById('key-hint');
-  if (!hint) return;
-  const shown = keyState === 'armed' || keyHintTimer !== undefined;
-  // Second line: how the screen is held once a key or the press has tried (wake lock, video, not available),
-  // so a phone test shows which one the Even app's WebView allows.
-  const held = keyState !== 'off' && (awakeStatus === 'wakeLock' || awakeStatus === 'video' || awakeStatus === 'none');
-  hint.textContent = shown ? (held ? `${text}\n${tr(AWAKE_TEXT[awakeStatus])}` : text) : '';
-  hint.hidden = !shown;
+  if (hint && hint.textContent !== text) hint.textContent = text;
 }
 // The header row: the language sets the tab names and the button's word, the viewport the room.
 function layoutHeader() {
@@ -14672,10 +14656,7 @@ function pressKeyButton() {
   (document.activeElement as HTMLElement | null)?.blur?.();
   ensureKeyFocus();
   diag('Keyboard: button pressed');
-  keysBack();
-  // Enter and Space can activate the focused button. A tap or activation cannot undo a received key.
-  if (keyState === 'off') setKeyState('armed');
-  awake.keyUsed();
+  confirmKeyCapture();
 }
 
 function ensureKeyFocus() {
@@ -16974,7 +16955,7 @@ async function main() {
   const arrowsDown = new Set<string>();
   const wakeKeys = new Set<string>();
   const wakeOnKey = (ev: KeyboardEvent) => {
-    keyArrived(); // Observe delivery before a phone control, dialog or the glasses wake handler consumes it.
+    confirmKeyCapture(); // Observe delivery before a phone control, dialog or the glasses wake handler consumes it.
     const key = ev.code || keyName(ev);
     const swallowed = ev.type === 'keyup' ? wakeKeys.delete(key) : wakeKeys.has(key);
     if (!swallowed && !screenTimeout.consumeInput()) return;
@@ -16985,6 +16966,13 @@ async function main() {
   // Capture the wake key ahead of both the glasses shortcuts and the phone's own controls.
   window.addEventListener('keydown', wakeOnKey, true);
   window.addEventListener('keyup', wakeOnKey, true);
+  window.addEventListener('input', ev => {
+    // Android's input connection can commit an edit to the composer without a DOM key event. Count native
+    // typing and deletion, excluding programmatic draft redraws, clipboard actions, and non-text controls.
+    if (ev.isTrusted && /^(?:insert(?:Text|CompositionText|FromComposition|ReplacementText|LineBreak|Paragraph)|delete\w*(?:Backward|Forward))$/.test((ev as InputEvent).inputType)) {
+      confirmKeyCapture();
+    }
+  }, true);
   // Leave Escape, Tab, and button activation to the phone dialogs while they have focus.
   const inHelpDialog = (ev: KeyboardEvent) =>
     (ev.target as Element | null)?.closest?.('#full-changelog[open], .external-url-sheet[open]');
@@ -17260,6 +17248,7 @@ async function main() {
   });
   window.addEventListener('online', () => { chesly.resumeStream(); });
   window.addEventListener('pagehide', () => {
+    loseKeys();
     powerLevelSound.stop('phone page hidden');
     bootPhoneEvents?.add('pagehide');
     setWakePageActive(false, 'pagehide');
@@ -17268,6 +17257,7 @@ async function main() {
   });
   window.addEventListener('pageshow', () => {
     reconcileWakeWord('pageshow', true);
+    if (keysLost) showReconnect(true);
   });
   // Settings > Bluetooth keyboard: keep the screen on (saved on the phone, on unless switched off). Read after
   // the listeners above, so no key waits for the phone's storage.
