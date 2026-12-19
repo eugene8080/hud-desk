@@ -115,7 +115,10 @@ import { mirrorRows, mirrorTabs, type MirrorHeadline, type MirrorPaper, type Pap
 import { DEFAULT_NEWS_VIEW, NEWS_VIEW_FIELDS, NEWS_VIEW_KEY, NEWS_VIEW_OPTIONS, headlineView, parseNewsView, visibleFeeds, visibleHeadlines, type NewsViewField } from './news-view';
 import { buildReaderTabRow, isNewsTab, markHead, markRow, NO_PHONE_ONLY, parsePhoneOnly, parseReaderTab, PHONE_ONLY_KEY, readerAvailableTabs, READER_TAB_KEY, selectedReaderTab, serializePhoneOnly, type NewsTab, type PhoneOnly, type ReaderTab, type TabRowCounts } from './reader-tabs';
 import { OfflineStore, findInText, infoToItem, isUnreachable, selectBackend, type OfflineDocInfo, type OfflineFeed, type OfflineFeedDetails } from './offline-store';
-import { syncOffline } from './offline-sync';
+import { syncOffline, uploadPhoneCopies, type SyncApi } from './offline-sync';
+import { isPhoneCopyId, pasteIntoStore, phoneSaveOffered, type PasteResult } from './reader-paste';
+import { openFileIntoStore, type FileResult, type PhoneFile } from './reader-file-phone';
+import { loadPdfJs } from './reader-pdf-load';
 import { currentSection, goToOffset, ReaderNavigation, sourcePage } from './reader-navigate';
 import { detailLines, displaySymbol, marketChoiceLabel, marketSourceChoices, intradayMissingLine, sourceLine, marketColumns, marketReadError, marketsErrorText, marketsHead, twelveDataListNote, type MarketQuote, type MarketSecurity, type MarketWatchlist, type MarketsSettings, type MarketsSource } from './markets';
 import { createMarketPrefetcher, formatMarketTiming, MarketsCache, selectMarketsCacheBackend } from './markets-cache';
@@ -873,7 +876,7 @@ let chatSortBridge = false;
 let searchModules = new Set<GlassModule>();
 // The '/' picker (2026-12-03; capabilities.slashCommands): the agents whose slash commands the bridge lists.
 let slashAgentsOffered: SlashAgent[] = [];
-function applyCapabilities(capabilities: { bridgeVersion?: unknown; ai?: AiEngineId[]; aiCalendar?: boolean; aiMail?: boolean; aiChatEngine?: boolean; aiPage?: boolean; aiTools?: boolean; chatFeatures?: ChatFeatures; chatTranslateTargets?: unknown; readerEngines?: unknown; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: unknown; readerExport?: boolean; readerLibrary?: boolean; readerNews?: unknown; chatShare?: boolean; chatSort?: unknown; codingSort?: unknown; codingBoard?: boolean; slashCommands?: unknown; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; search?: unknown; localCloudAi?: boolean; evenAgent?: boolean } | null) {
+function applyCapabilities(capabilities: { bridgeVersion?: unknown; ai?: AiEngineId[]; aiCalendar?: boolean; aiMail?: boolean; aiChatEngine?: boolean; aiPage?: boolean; aiTools?: boolean; chatFeatures?: ChatFeatures; chatTranslateTargets?: unknown; readerEngines?: unknown; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: unknown; readerExport?: boolean; readerLibrary?: boolean; readerNews?: unknown; readerPhoneCopy?: boolean; chatShare?: boolean; chatSort?: unknown; codingSort?: unknown; codingBoard?: boolean; slashCommands?: unknown; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; search?: unknown; localCloudAi?: boolean; evenAgent?: boolean } | null) {
 
   bridgeVersionSeen = capabilities && typeof capabilities.bridgeVersion === 'string' && !demoConnection ? capabilities.bridgeVersion : '';
   phone?.setBridgeUpdate(bridgeUpdateAvailable(capabilities, demoConnection));
@@ -943,6 +946,8 @@ function applyCapabilities(capabilities: { bridgeVersion?: unknown; ai?: AiEngin
     if (readerDocs.setFiles(capabilities.readerFiles)) phone?.render();
     // 'Send to HUD Desk' (2026-11-30): the phone's Reader card shows the bookmark section when offered.
     if (readerDocs.setPages(capabilities.readerPage)) phone?.render();
+    // Save from Chrome without the PC (2026-12-19): this bridge takes the phone-only copies (POST /api/reader/phone-copy).
+    readerPhoneCopyOffered = capabilities.readerPhoneCopy === true;
     // The 'PDF conversion' setting (2026-11-30): offered with readerPdfEngines; the setting itself is read
     // from the bridge once it is (the phone's Settings tab and the Reader list's menu show it).
     if (readerDocs.setPdfOptions(capabilities.readerPdfEngines)) {
@@ -3864,6 +3869,8 @@ let offlineStore: OfflineStore | null = null;
 let offlineOpening: Promise<OfflineStore | null> | null = null;
 // Why IndexedDB was not used (or the storage failed), for Settings.
 let offlineWhy = '';
+// The bridge takes phone-only copies (capabilities.readerPhoneCopy, 2026-12-19; reader-paste.ts).
+let readerPhoneCopyOffered = false;
 // The bridge is known to be unreachable: the Reader reads from the phone and makes no call to it.
 let bridgeAway = false;
 let offlineSyncing = false;
@@ -3928,7 +3935,8 @@ async function offlineHasNews() {
 
 // What DocReader uses (reader-module.ts OfflineLink).
 const offlineLink: OfflineLink = {
-  offline: () => bridgeAway,
+  // A phone-only copy (pasted with no PC, 'phone-' id) is read from the phone even while the bridge is there.
+  offline: id => bridgeAway || isPhoneCopyId(id),
   unreachable: isUnreachable,
   read: async id => {
     const store = await openOffline();
@@ -3993,7 +4001,7 @@ const needsPcNotice = (screen: TextScreen, title: string, up?: Up) => navigation
 
 // Bookmarks: the bridge's, or the phone's while the bridge is away (the changes are queued and sent later).
 async function readBookmarks(id: string) {
-  const store = bridgeAway ? await openOffline() : null;
+  const store = bridgeAway || isPhoneCopyId(id) ? await openOffline() : null;
   if (store) return { items: await store.bookmarks(id) };
   try {
     const result = await api.reader.bookmarks(id);
@@ -4007,7 +4015,7 @@ async function readBookmarks(id: string) {
 }
 async function changeBookmarks(id: string, change: Parameters<typeof api.reader.changeBookmark>[1]) {
   const local = async () => { const store = await openOffline(); if (!store) throw new Error(tr('offlineNotOnPhone')); await store.changeBookmark(id, change); };
-  if (bridgeAway) return local();
+  if (bridgeAway || isPhoneCopyId(id)) return local();
   try {
     const result = await api.reader.changeBookmark(id, change);
     void openOffline().then(s => s?.has(id) ? s.setBookmarks(id, result.items) : undefined).catch(() => {});
@@ -4308,12 +4316,53 @@ async function runOfflineSync(): Promise<void> {
   const revision = connectionRevision;
   const newsRevision = readerNewsRevision;
   try {
-    const result = await syncOffline(store, api.reader, { news: readerNewsApi,
+    const result = await syncOffline(store, offlineSyncApi(), { news: readerNewsApi,
       cancelled: () => revision !== connectionRevision || newsRevision !== readerNewsRevision });
     if (result.error) diag(result.error);
+    // Phone-only copies went up and changed their ids: the lists show the PC's documents now.
+    if (result.uploaded > 0) { readerChanged(true); phone?.refreshDocs(); }
   } catch (e) { diag((e as Error).message); }
   finally { offlineSyncing = false; phone?.refreshOffline?.(); }
 }
+// Save from Chrome without the PC (2026-12-19, worker reader-paste; app/src/reader-paste.ts): the phone card's Paste article.
+// The page or text is cleaned and saved on the phone at once, with no call. With the PC there (and a bridge that takes
+// phone copies) it goes up to the PC library right away, so the online Clipped list shows it; else the sync sends it
+// when the bridge is back. The glasses' Reader list is drawn again when it is on screen.
+const phoneSaveOn = () => !demoConnection && phoneSaveOffered(PLUS_BUILD);
+async function pastePage(raw: string): Promise<PasteResult> {
+  if (!phoneSaveOn()) return { ok: false, reason: 'no-store' };
+  const store = await openOffline();
+  const outcome = await pasteIntoStore(raw, store);
+  if (!outcome.ok) return outcome;
+  let uploaded = false;
+  if (store && !bridgeAway && readerPhoneCopyOffered && api.reader) {
+    const up = await uploadPhoneCopies(store, offlineSyncApi()).catch(() => null);
+    uploaded = !!up && !store.has(outcome.id);
+    if (up?.unreachable) markReaderBridgeAway(new Error('Bridge is not connected'));
+  }
+  readerChanged(true);
+  phone?.refreshOffline?.();
+  return { ...outcome, uploaded };
+}
+// Open a file without the PC (2026-12-19; reader-file-phone.ts): a PDF with a text layer, text, Markdown or HTML, read and
+// saved on the phone like Paste article; pdf.js loads only now (reader-pdf-load.ts). Sent to the PC as Paste article is.
+async function openPhoneFile(file: PhoneFile, progress?: (done: number, total: number) => void): Promise<FileResult> {
+  if (!phoneSaveOn()) return { ok: false, reason: 'no-store' };
+  const store = await openOffline();
+  const outcome = await openFileIntoStore(file, store, loadPdfJs, { progress });
+  if (!outcome.ok) return outcome;
+  if (store && !bridgeAway && readerPhoneCopyOffered && api.reader) {
+    const up = await uploadPhoneCopies(store, offlineSyncApi()).catch(() => null);
+    if (up?.unreachable) markReaderBridgeAway(new Error('Bridge is not connected'));
+  }
+  readerChanged(true);
+  phone?.refreshOffline?.();
+  return outcome;
+}
+// What the sync calls: the upload only for a bridge that takes phone copies.
+const offlineSyncApi = (): SyncApi => readerPhoneCopyOffered
+  ? { ...api.reader, upload: readerDocs.files ? api.reader.upload : undefined } : { ...api.reader, phoneCopy: undefined, upload: undefined };
+
 function scheduleOfflineSync(delay = OFFLINE_SYNC_MS) {
   clearTimeout(offlineSyncTimer);
   offlineSyncTimer = setTimeout(() => { void runOfflineSync().finally(() => { if (!bridgeAway && !demoConnection) scheduleOfflineSync(); }); }, delay);
@@ -16729,6 +16778,9 @@ async function main() {
     readerChoices: item => readerDocs.choices(item),
     // Reading without the PC (2026-12-07; app/src/phone-offline.ts): Settings > Reader > Offline reading, and the Keep button.
     copyAvailable: () => !demoConnection,
+    pasteOffered: phoneSaveOn,
+    pastePage: raw => pastePage(raw),
+    openPhoneFile: (file, progress) => openPhoneFile(file, progress),
     copyStatus: () => offlineStore?.status() ?? null,
     copyWhy: () => offlineWhy,
     copySyncing: () => offlineSyncing,

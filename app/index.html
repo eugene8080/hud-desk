@@ -2097,6 +2097,43 @@
           <p class="note" id="docs-upload-box" data-i18n="readerUploadNote" hidden>PDF, text, Markdown or EPUB, up to 50 MB.</p>
         </div>
       </section>
+      <!-- Save from Chrome without the PC (2026-12-19, app/src/phone-paste.ts, reader-paste.ts): Paste article reads what the
+           'Save to HUD Desk' bookmark put on the clipboard and saves it on this phone; no PC, no pairing, nothing sent. -->
+      <section class="card" id="paste-card" aria-labelledby="paste-title" hidden>
+        <h4 class="card-t"><button type="button" class="card-toggle" id="paste-toggle" aria-expanded="false" aria-controls="paste-fold"><span class="card-tt" id="paste-title" data-i18n="pasteTitle">Save from Chrome</span><span class="chev" aria-hidden="true"></span></button></h4>
+        <div id="paste-fold" hidden>
+          <p class="note" data-i18n="pasteNote">Save an article with no PC, using the Save to HUD Desk bookmark (set it up once, below):</p>
+          <ol class="note" id="paste-use">
+            <li data-i18n="pasteUse1">In Chrome, open the article.</li>
+            <li data-i18n="pasteUse2">Type Save to HUD Desk in the address bar and pick the bookmark. It copies the whole article: the text, not the link.</li>
+            <li data-i18n="pasteUse3">Come back here and tap Paste article.</li>
+          </ol>
+          <div class="btns"><button type="button" id="paste-read" data-i18n="pasteButton">Paste article</button>
+            <!-- Open a file (2026-12-19, reader-file-phone.ts): a PDF with text, text, Markdown or HTML, read on the phone. -->
+            <button type="button" id="paste-file" class="sec" data-i18n="fileButton">Open a file</button></div>
+          <input type="file" id="paste-file-input" hidden>
+          <p class="note" data-i18n="fileNote">Open a file: a PDF with text (in Chrome: Share, Print, Save as PDF), or a text, Markdown or HTML file, up to 20 MB. If nothing opens, this phone cannot pick files here.</p>
+          <div id="paste-box" hidden>
+            <label for="paste-input" data-i18n="pasteBoxLabel">Long-press here, tap Paste, then Save.</label>
+            <textarea id="paste-input" rows="3" autocomplete="off" autocapitalize="off" spellcheck="false"></textarea>
+            <div class="btns"><button type="button" id="paste-save" data-i18n="pasteSave">Save</button></div>
+          </div>
+          <p id="paste-status" class="muted" role="status"></p>
+          <p class="note" data-i18n="pasteWhy">Why not just the link? A link cannot be opened without your PC. The bookmark copies the text your Chrome already shows, subscriber articles included.</p>
+          <p class="note" data-i18n="pastePrivacy">Nothing leaves this phone. Your keyboard's clipboard history may keep the copied text.</p>
+          <details id="paste-setup">
+            <summary data-i18n="pasteSetupTitle">Add the Save to HUD Desk bookmark to Chrome (once)</summary>
+            <ol class="note" id="paste-steps">
+              <li data-i18n="pasteStep1">Tap Copy code below.</li>
+              <li data-i18n="pasteStep2">In Chrome, add a bookmark (any page), then edit it: paste the code as its address (URL).</li>
+              <li data-i18n="pasteStep3">Name the bookmark Save to HUD Desk and save it.</li>
+            </ol>
+            <textarea id="paste-code" rows="3" readonly spellcheck="false" aria-label="Save to HUD Desk bookmark code" data-i18n-aria="pasteCodeLabel"></textarea>
+            <div class="doc-actions"><button type="button" id="paste-copy" data-i18n="readerSendCopy">Copy code</button></div>
+            <p id="paste-code-status" class="muted" role="status"></p>
+          </details>
+        </div>
+      </section>
       <!-- AI Chat (style lab 'Recent chats'): the newest chats; a tap opens one on the glasses, a swipe left deletes
            it with Undo (2026-12-03). -->
       <section class="card" id="ai-recent-card" aria-labelledby="ai-recent-title" hidden>

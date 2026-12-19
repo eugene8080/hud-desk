@@ -9,6 +9,7 @@ import { parseCompanyAnswer } from './markets-company';
 import { parseIntradayAnswer } from './markets-intraday';
 import type { WakeAction, WakePacket } from './wake-word';
 import { marketSearchTerm } from './markets-lookup';
+import type { PhoneCopyAnswer, PhoneCopyUpload } from './offline-sync';
 import type { IntentRequest } from './voice-intent';
 import type { CompanyShareOptions, CompanyShareRequest } from './company-share';
 let token = '';
@@ -471,7 +472,7 @@ export const api = {
   // A page the glasses rejected: one line of sizes, no text (bridge logs '[app] page rejected ...'). Older bridges answer 404.
   diagPage: (line: string) => call<{ ok: boolean }>('POST', '/api/diag/page', { line }, 5000),
   // search: the modules this bridge searches (capabilities.search); an older bridge omits it.
-  capabilities: () => call<{ voice: boolean; wakeWord?: boolean; wakeFollowUp?: boolean; wakeWait?: boolean; wakeIntent?: boolean; wakeJev?: boolean; hudAgenda?: boolean; hudCodingMessages?: boolean; hudChanges?: boolean; bridgeVersion?: string; modules?: string[]; search?: string[]; ai?: AiEngineId[]; aiCalendar?: boolean; aiChatEngine?: boolean; aiPage?: boolean; aiTools?: boolean; chatFeatures?: ChatFeatures; chatTranslateTargets?: string[]; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: ReaderPdfSetting[]; readerCloudProxy?: ReaderCloudProxy; readerExport?: boolean; readerLibrary?: boolean; readerNews?: number; chatShare?: boolean; chatSort?: string[]; codingSort?: string[]; codingBoard?: boolean; slashCommands?: string[]; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }>; widget?: boolean; localCloudAi?: boolean; markets?: { providers: MarketsProviderInfo[] } }>('GET', '/api/capabilities'),
+  capabilities: () => call<{ voice: boolean; wakeWord?: boolean; wakeFollowUp?: boolean; wakeWait?: boolean; wakeIntent?: boolean; wakeJev?: boolean; hudAgenda?: boolean; hudCodingMessages?: boolean; hudChanges?: boolean; bridgeVersion?: string; modules?: string[]; search?: string[]; ai?: AiEngineId[]; aiCalendar?: boolean; aiChatEngine?: boolean; aiPage?: boolean; aiTools?: boolean; chatFeatures?: ChatFeatures; chatTranslateTargets?: string[]; readerEngines?: ReaderEngines; readerArchive?: boolean; readerPage?: boolean; readerDelete?: boolean; readerFiles?: boolean; readerPdfEngines?: ReaderPdfSetting[]; readerCloudProxy?: ReaderCloudProxy; readerExport?: boolean; readerLibrary?: boolean; readerNews?: number; readerPhoneCopy?: boolean; chatShare?: boolean; chatSort?: string[]; codingSort?: string[]; codingBoard?: boolean; slashCommands?: string[]; imageRead?: boolean; imageLabels?: boolean; orca?: boolean; localAgents?: Record<string, { resume: boolean }>; widget?: boolean; localCloudAi?: boolean; markets?: { providers: MarketsProviderInfo[] } }>('GET', '/api/capabilities'),
   // Markets (2026-12-10; capabilities.markets, bridge/markets.mjs, docs/markets.md): the bridge's MarketsSource. A failure's
   // message is the bridge's code ('terminal-offline', 'bad symbol', ...): app/src/markets.ts marketsErrorText names it.
   analysisShare: {
@@ -573,6 +574,8 @@ export const api = {
     changeBookmark: (id: string, change: { action: 'add'; offset: number } | { action: 'delete'; bookmark: string }) =>
       call<{ ok: boolean; items: ReaderBookmark[] }>('POST', '/api/reader/bookmarks', { id, ...change }),
     add: (input: ReaderAdd) => call<{ ok: boolean; id: string }>('POST', '/api/reader/add', input, 30000),
+    // A copy saved on the phone with no PC (2026-12-19; capabilities.readerPhoneCopy; offline-sync.ts uploadPhoneCopies).
+    phoneCopy: (input: PhoneCopyUpload) => call<PhoneCopyAnswer>('POST', '/api/reader/phone-copy', input, 60000),
     // Also marks the document opened. length (2026-12-05): the length of the text the position was read in; a bridge
     // with readerLibrary moves it in proportion when the document's text was replaced meanwhile (older ones ignore it).
     position: (id: string, position: number, length?: number) =>

@@ -760,6 +760,9 @@ export function createBridge({
       // POST /api/reader/open, GET /api/reader/recent, and `length` in POST /api/reader/position (bridge/reader-library.mjs).
       ...(reader && { readerEngines: reader.engines(), readerArchive: true, readerPage: true, readerLink: true, readerDelete: true, readerFiles: true,
         readerPdfEngines: reader.pdfOptions(), readerCloudProxy, readerExport: true, readerLibrary: true,
+        // readerPhoneCopy (2026-12-19): POST /api/reader/phone-copy takes a copy saved on the phone with no PC
+        // (app/src/reader-paste.ts); the app's sync uploads its phone-only copies only to a bridge that says so.
+        readerPhoneCopy: true,
         // readerNews (2026-12-07): News feeds: the number of feeds set (0: no News row); GET /api/reader/news and the rest
         // of bridge/reader-news.mjs. Bridges before it omit the field.
         readerNews }) };

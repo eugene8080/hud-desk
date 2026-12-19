@@ -222,6 +222,16 @@ Rule for every agent: each beta release updates this file in the release commit:
 
 ### Reader (documents; on unless bridge/config.local.json has reader.enabled false)
 
+<!-- DRAFT (worker reader-paste, 2026-12-19; not in a beta yet: the release that ships it turns this into a bullet):
+- Save from Chrome without the PC: in the phone's Chrome, the 'Save to HUD Desk' bookmark copies the article; 'Paste
+  page' in the Reader card cleans it on the phone and saves it there, readable on the glasses even offline. Nothing
+  leaves the phone. When the PC bridge is back, the article joins the PC library once (same address or same text: no
+  double copies; your place and bookmarks come along).
+- Open a file without the PC: a PDF with text (Chrome > Share > Print > Save as PDF), text, Markdown or HTML, read on
+  the phone with pages and contents; scanned PDFs still need the PC for OCR.
+Public wording that is true once it ships: "Save articles from your phone's Chrome without a PC and read them on your G2,
+even offline. Your PC adds daily fetches of your papers, subscriber papers, PDFs and your library."
+-->
 - Add documents by pasting a link or text on the phone page (Add to Reader, below Documents), or by dropping PDF, .txt
   and .md files in the PC folder the bridge watches (default Documents\HUD Desk Reader; reader.folder
   overrides). The bridge never writes there; Delete moves a folder file to the Recycle Bin (1.0.127).

@@ -17,6 +17,12 @@ import * as pure from '../app/src/hud-home/hud-pure.mjs';
 import * as textMatch from '../app/src/text-match.mjs';
 import * as chatArticle from '../app/src/chat-article.mjs';
 import * as chatLang from '../app/src/chat-lang.mjs';
+// Save from Chrome / Open a file (2026-12-19): the converters shared with the bridge, and Readability (CommonJS).
+import * as markdownCore from '../app/src/reader-markdown-core.mjs';
+import * as structureCore from '../app/src/reader-structure-core.mjs';
+import * as pdfCore from '../app/src/reader-pdf-core.mjs';
+import { createRequire } from 'node:module';
+const { Readability } = createRequire(import.meta.url)('@mozilla/readability');
 
 // Renderer tests can exercise the complete registry independently of the store's offered list.
 export function registeredHudStyleIds(load) {
@@ -32,6 +38,8 @@ export function appLoader({ stubs = {}, globals = {} } = {}) {
     ['assistant-name.ts', assistant],
     ['hud-home/hud-pure.mjs', pure], ['text-match.mjs', textMatch], ['chat-article.mjs', chatArticle], ['chat-lang.mjs', chatLang],
     ['i18n.ts', i18n],
+    ['reader-markdown-core.mjs', markdownCore], ['reader-structure-core.mjs', structureCore], ['reader-pdf-core.mjs', pdfCore],
+    ['@mozilla/readability.ts', { Readability }],
   ]);
   for (const [key, value] of Object.entries(stubs)) modules.set(key.endsWith('.ts') || key.endsWith('.mjs') ? key : `${key}.ts`, value);
   function resolve(from, name) {

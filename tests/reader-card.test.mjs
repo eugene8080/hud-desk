@@ -10,6 +10,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { loadI18n } from './load-i18n.mjs';
+import { pasteModules } from './load-paste.mjs';
 import { appLoader } from './app-loader.mjs';
 import * as chatLang from '../app/src/chat-lang.mjs';
 
@@ -67,6 +68,8 @@ function phoneModule(document, timers, fakeApi = {}, navigator = {}) {
   modules['./offline-store'] = load('offline-store.ts', { TextEncoder, URL, Intl, require: () => ({}) });
   modules['./ai-phone'] = load('ai-phone.ts', { require: name => modules[name] });
   modules['./phone-offline'] = load('phone-offline.ts', { document, Intl, require: name => ({ './i18n': i18n, './offline-store': modules['./offline-store'] })[name] });
+  // Save from Chrome (2026-12-19): app/src/phone-paste.ts and what it reads (tests/load-paste.mjs).
+  Object.assign(modules, pasteModules(i18n));
   modules['./coding-board'] = load('coding-board.ts', { require: () => i18n });
   modules['./phone-coding-board'] = load('phone-coding-board.ts', { document, require: name => modules[name] });
   // Settings > Calendars and Add to calendar (2026-12-02): app/src/phone-calendar.ts.

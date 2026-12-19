@@ -10,6 +10,7 @@ import { parseHTML } from 'linkedom';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { DeviceConnectType, DeviceModel, DeviceStatus, formatEvenHubPageContainerValidationError, validateEvenHubPageContainer } from '../app/node_modules/@evenrealities/even_hub_sdk/dist/index.js';
 import { loadI18n } from './load-i18n.mjs';
+import { pasteModules } from './load-paste.mjs';
 import { hudHomeModules } from './hud-home-modules.mjs';
 import { appLoader } from './app-loader.mjs';
 import { largeCompany } from './fixtures/markets-large-company.mjs';
@@ -499,6 +500,9 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     './news-view': newsViewExports,
     './offline-store': offlineStoreExports,
     './offline-sync': offlineSyncExports,
+    // Save from Chrome / Open a file (2026-12-19): the real modules; pdf.js is never loaded by the glasses tests.
+    ...pasteModules(i18nExports),
+    './reader-pdf-load': { loadPdfJs: async () => { throw new Error('pdf.js is not loaded in the glasses tests'); } },
     './slash': slashExports,
     './phone-header': phoneHeaderExports,
     './theme': themeExports,

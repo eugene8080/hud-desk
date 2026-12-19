@@ -11,6 +11,7 @@ import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import ts from '../app/node_modules/typescript/lib/typescript.js';
 import { loadI18n } from './load-i18n.mjs';
+import { pasteModules } from './load-paste.mjs';
 import { BRIDGE_VERSION } from '../bridge/version.mjs';
 import * as chatLang from '../app/src/chat-lang.mjs';
 
@@ -83,6 +84,8 @@ function phoneModule(document, usage) {
   // Offline reading (2026-12-07): app/src/phone-offline.ts and the store it reads its constants from.
   modules['./offline-store'] = load('offline-store.ts', { TextEncoder, URL, Intl, require: () => ({}) });
   modules['./phone-offline'] = load('phone-offline.ts', { document, Intl, require: name => ({ './i18n': i18n, './offline-store': modules['./offline-store'] })[name] });
+  // Save from Chrome (2026-12-19): app/src/phone-paste.ts and what it reads (tests/load-paste.mjs).
+  Object.assign(modules, pasteModules(i18n));
 
   modules['./swipe-delete'] = load('swipe-delete.ts', {});
   return load('phone.ts', { document, navigator: {}, window: document.defaultView, TextEncoder,

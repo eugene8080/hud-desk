@@ -1659,6 +1659,92 @@ export function createReader(input, options = {}) {
     return { ok: true, id: record.id, title: record.title };
   }
 
+  // ---- Copies saved on the phone with no PC (2026-12-19, worker reader-paste) -----------------------
+  // Eugene, 2026-12-19: "when the bridge is reachable again, upload phone-only saves into the PC library (dedupe by
+  // URL/content hash, keep reading position/bookmarks, no double copies; the phone copy stays)". The phone pasted a page
+  // from its Chrome ('Save to HUD Desk') and cleaned it itself (app/src/reader-paste.ts, the same converter as here),
+  // so this takes the finished text: { phoneId, kind: 'article' | 'text', title, text, url? (article), addedAt,
+  // position, opened, bookmarks: [{ offset }] } with the bridge token (POST /api/reader/phone-copy).
+  // Which document it becomes, in this order:
+  //  1. the one made from the same phoneId (a retry after a lost answer: idempotent);
+  //  2. a link with the same address (or the address a short link landed on);
+  //  3. one made from a phone copy with the same text (SHA-256 of the normalised text).
+  // Found: its text stays, unless it has none (a failed or paywall-teaser fetch), which the phone's text then fills. The
+  // phone's place is taken when the PC's copy was never opened, and its bookmarks are added (same offsets skipped; offsets
+  // moved in proportion when the two texts differ in length). Not found: a new ready document, engine 'browser' for a
+  // page (the phone's Chrome sent it: '[Web|Chrome]') and 'plain' for text.
+  // Answer: { ok, id, title, existing, position, bookmarks, length }. Logs: id, host and size; never the address or text.
+  const PHONE_ID = /^phone-[0-9a-f]{16}$/;
+  async function addPhoneCopy(input) {
+    await load();
+    if (!input || typeof input !== 'object') throw bad('bad request');
+    if (typeof input.phoneId !== 'string' || !PHONE_ID.test(input.phoneId)) throw bad('bad phone copy');
+    if (input.kind !== 'article' && input.kind !== 'text') throw bad('bad kind');
+    if (typeof input.text !== 'string') throw bad('bad text');
+    if (Buffer.byteLength(input.text, 'utf8') > MAX_TEXT_BYTES) throw bad('text over 2 MB');
+    const text = normalizeText(input.text);
+    if (!text.trim()) throw bad('empty text');
+    let url = null;
+    if (input.kind === 'article') {
+      let page;
+      try { page = new URL(String(input.url ?? '')); } catch { throw bad('not a URL'); }
+      if (page.protocol !== 'https:' || page.username || page.password || String(input.url).length > 4096) throw bad('https pages only');
+      url = stripHash(page.href);
+    } else if (input.url !== undefined) throw bad('bad request');
+    if (input.title !== undefined && typeof input.title !== 'string') throw bad('bad title');
+    const title = single(input.title ?? '').slice(0, 200) || (url ? hostOf(url) : '') || titleFromText(text);
+    const position = Number.isSafeInteger(input.position) && input.position >= 0 ? Math.min(input.position, text.length) : 0;
+    const opened = input.opened === true;
+    if (input.bookmarks !== undefined && !Array.isArray(input.bookmarks)) throw bad('bad bookmark');
+    const marks = (input.bookmarks ?? []).slice(0, 100).map(mark => mark?.offset)
+      .filter(offset => Number.isSafeInteger(offset) && offset >= 0 && offset <= text.length);
+    const hash = createHash('sha256').update(text).digest('hex').slice(0, 32);
+    const live = records.filter(record => !record.removed);
+    let record = live.find(record => record.phoneCopy === input.phoneId)
+      ?? (url ? live.find(record => record.source === 'link' && (record.url === url || record.landed === url)) : undefined)
+      ?? live.find(record => record.phoneHash === hash);
+    const existing = !!record;
+    if (record && (jobs.has(record.id) || starting.has(record.id) || record.status === 'converting')) throw new ReaderError('converting', 409);
+    if (record) {
+      // A document with no text of its own (a failed fetch, a paywall teaser) takes the phone's full copy.
+      if (record.status === 'failed' || record.partial || !record.length) {
+        await writeText(record.id, text);
+        Object.assign(record, { status: 'ready', engine: url ? 'browser' : 'plain', length: text.length, title: record.title && record.title !== 'Link' ? record.title : title, updatedAt: now() });
+        delete record.error;
+        delete record.partial;
+        delete record.chromeTeaser;
+        delete record.chromeRetry;
+      }
+    } else {
+      const addedAt = Number.isSafeInteger(input.addedAt) && input.addedAt > 0 && input.addedAt <= now() ? input.addedAt : now();
+      record = newRecord({ source: url ? 'link' : 'text', kind: input.kind, ...(url && { url }), title, status: 'ready',
+        engine: url ? 'browser' : 'plain', length: text.length, addedAt });
+      await writeText(record.id, text);
+    }
+    record.phoneCopy = input.phoneId;
+    record.phoneHash ??= hash;
+    // The phone's place and bookmarks, moved in proportion when the PC's text is a different length.
+    const scale = offset => record.length && record.length !== text.length ? Math.min(record.length, Math.round(offset * record.length / text.length)) : offset;
+    if (opened && (!record.opened || !record.position)) {
+      record.position = scale(position);
+      record.opened = true;
+    }
+    if (marks.length) {
+      const saved = await readText(record.id);
+      const bookmarks = record.bookmarks ?? [];
+      for (const offset of marks.map(scale)) {
+        if (bookmarks.length >= 100) break;
+        if (bookmarks.some(item => item.offset === offset)) continue;
+        bookmarks.push({ id: randomBytes(8).toString('hex'), offset, label: bookmarkLabel(saved, offset), anchor: saved.slice(offset, offset + 72) });
+      }
+      record.bookmarks = bookmarks.sort((a, b) => a.offset - b.offset);
+    }
+    save();
+    if (!await flush()) throw new ReaderError('not saved', 500);
+    log(`phone copy id=${record.id} ${existing ? 'existing' : 'new'} host=${url ? hostOf(url) || '-' : '-'} ${text.length} chars`);
+    return { ok: true, id: record.id, title: record.title, existing, position: record.position, bookmarks: bookmarksOf(record), length: record.length };
+  }
+
   // ---- Files from Chat, Email and the phone (2026-11-30) -------------------------------------------
   // Eugene: 'if I have a pdf from WhatsApp, can that be shared to the even hud desk some how?' A PDF
   // attachment of a Chat message or an Email, or a file uploaded from the phone's Reader card, is kept
@@ -2320,6 +2406,7 @@ export function createReader(input, options = {}) {
       if (!await flush()) throw new ReaderError('bookmark not saved', 500);
       return { ok: true, items: bookmarksOf(record) };
     },
+    'POST /api/reader/phone-copy': (_q, body) => addPhoneCopy(body),
     'POST /api/reader/add': async (_q, body) => {
       await load();
       if (!body || typeof body !== 'object') throw bad('bad request');
@@ -2489,6 +2576,7 @@ export function createReader(input, options = {}) {
     pageKey: { check: candidate => pageKey.check(candidate) },
     attachBrowserWake: browserWake.attach,
     addPage,
+    addPhoneCopy,
     // POST /api/reader/link (2026-12-04): a link from the Android share target or the desktop extension.
     addLink,
     browserRequest,
