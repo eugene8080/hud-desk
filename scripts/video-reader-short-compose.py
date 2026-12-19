@@ -1000,7 +1000,7 @@ class ShortRenderer:
         self.title_face = load_font(BOLD_FONTS, 106)
         self.brand_face = load_font(BOLD_FONTS, 44)
         self.sub_face = load_font(BOLD_FONTS, 44)
-        self.url_face = load_font(MONO_FONTS, 32)
+        self.url_face = load_font(MONO_FONTS, 38)
 
         self.glass_mask = dark_mask_small((GLASS_X, GLASS_Y, GLASS_X + GLASS_W, GLASS_Y + GLASS_H))
         self.plain_mask = dark_mask_small(None)
@@ -1079,7 +1079,7 @@ class ShortRenderer:
                 (self.title_face, "HUD Desk", 765, TA_ACCENT),
                 (self.brand_face, "by Quiet Signal", 902, TA_MUTED),
                 (self.sub_face, "Free on Even Hub", 996, TA_TEXT),
-                (self.url_face, "eugene8080.github.io/hud-desk", 1084, TA_MUTED),
+                (self.url_face, "huddesk.ai", 1084, TA_MUTED),
             ]
             for face, txt, y, col in lines:
                 draw.text((SAFE_CX - face.getlength(txt) / 2, y), txt, font=face, fill=(*col, 255))
@@ -1610,7 +1610,13 @@ def build_contact_sheet(beats: list[dict]) -> Path:
     return dst
 
 
-def render_full_short(renderer: ShortRenderer, beats: list[dict], use_narration: bool, music_path: Path) -> None:
+def render_full_short(
+    renderer: ShortRenderer,
+    beats: list[dict],
+    use_narration: bool,
+    music_path: Path,
+    only_ids: set[str] | None = None,
+) -> None:
     SCENES_DIR.mkdir(parents=True, exist_ok=True)
     CONTACT_DIR.mkdir(parents=True, exist_ok=True)
     sync_doc = json.loads(SYNC_MAP_PATH.read_text(encoding="utf-8"))
@@ -1656,11 +1662,7 @@ def render_full_short(renderer: ShortRenderer, beats: list[dict], use_narration:
             write_srt(SCENES_DIR / f"{stem}.srt", [(0.0, seconds, beat["caption"])])
             all_srt.append((beat_start_s, beat_start_s + seconds, beat["caption"]))
 
-        enc = start_encoder(clip_path, seconds, crf=12)
-        contact_i = int(total_frames * (0.80 if sid in ("S5", "S6") else 0.65))
-        contact = None
-
-        # Record exact rendered frame spans for every visual cue as frames are actually produced
+        # Record exact frame spans for every visual cue (always computed from the beat timeline)
         cue_spans: dict[str, dict] = {}
         cue_order: list[str] = []
         for fi in range(total_frames):
@@ -1680,16 +1682,25 @@ def render_full_short(renderer: ShortRenderer, beats: list[dict], use_narration:
             else:
                 cue_spans[cue_id]["disappearFrame"] = cur_abs + 1
 
-            frame = renderer.render_frame(beat, t, idx)
-            if fi == contact_i:
-                contact = frame.copy()
-            enc.stdin.write(frame.tobytes())
-        enc.stdin.close()
-        if enc.wait() != 0:
-            raise RuntimeError(f"ffmpeg failed on {stem}")
-
-        if contact is not None:
-            Image.fromarray(contact).save(CONTACT_DIR / f"short-{sid}.png")
+        should_render = (only_ids is None) or (sid in only_ids) or (not clip_path.exists())
+        if should_render:
+            enc = start_encoder(clip_path, seconds, crf=12)
+            contact_i = int(total_frames * (0.80 if sid in ("S5", "S6") else 0.65))
+            contact = None
+            for fi in range(total_frames):
+                t = fi / FPS
+                frame = renderer.render_frame(beat, t, idx)
+                if fi == contact_i:
+                    contact = frame.copy()
+                enc.stdin.write(frame.tobytes())
+            enc.stdin.close()
+            if enc.wait() != 0:
+                raise RuntimeError(f"ffmpeg failed on {stem}")
+            if contact is not None:
+                Image.fromarray(contact).save(CONTACT_DIR / f"short-{sid}.png")
+            log(f"rendered {stem}.mp4 {seconds:.2f} s ({total_frames} f, cues={cue_order})")
+        else:
+            log(f"reused {stem}.mp4 {seconds:.2f} s ({total_frames} f, cues={cue_order})")
 
         for cid in cue_order:
             sp = cue_spans[cid]
@@ -1713,7 +1724,6 @@ def render_full_short(renderer: ShortRenderer, beats: list[dict], use_narration:
         })
         items.append({"id": sid, "stem": stem, "seconds": round(seconds, 6)})
         abs_frame += total_frames
-        log(f"rendered {stem}.mp4 {seconds:.2f} s ({total_frames} f, cues={cue_order})")
 
     # Write combined SRT and concat order
     write_srt(OUT / "hud-desk-reader-short.srt", all_srt)
@@ -1789,6 +1799,7 @@ def main() -> None:
     parser.add_argument("--music-only", action="store_true", help="Render S1-S8, contact sheet, and music-only master")
     parser.add_argument("--narrated", action="store_true", help="Render S1-S8 with sync-solved narration + check gate")
     parser.add_argument("--mix-only", action="store_true", help="Re-solve & re-mix masters from existing silent cut + cues.json")
+    parser.add_argument("--only", type=str, default="", help="Comma-separated beat IDs to re-render (reuse existing clips for others)")
     parser.add_argument("--verify-eyes", type=str, default="", help="Run sync check gate against an Eyes index ID")
     args = parser.parse_args()
 
@@ -1822,13 +1833,14 @@ def main() -> None:
         rep_path.write_text(json.dumps(rep, indent=2), encoding="utf-8")
         return
 
+    only_ids = {s.strip() for s in args.only.split(",") if s.strip()} if args.only else None
     renderer = ShortRenderer(bg_path)
     if args.phase_a:
         render_phase_a(renderer, beats)
     elif args.narrated:
-        render_full_short(renderer, beats, use_narration=True, music_path=music_path)
+        render_full_short(renderer, beats, use_narration=True, music_path=music_path, only_ids=only_ids)
     else:
-        render_full_short(renderer, beats, use_narration=False, music_path=music_path)
+        render_full_short(renderer, beats, use_narration=False, music_path=music_path, only_ids=only_ids)
 
 
 if __name__ == "__main__":
