@@ -350,4 +350,5 @@ Earlier post: <link to the first post>
   Reader tour (2:35)", flair EvenHub/AppDev, video uploaded natively plus the YouTube link (`?ref=reddit`). Claude in
   Chrome cannot open reddit.com (enforced extension block, checked 2026-12-19), so Reddit posts stay manual.
 - Discord: a second reply with the 1.0.300 video (https://youtu.be/UrxNhBCVZ6w), missing from the thread until now,
-  typed for Eugene 2026-12-19.
+  and a third with the 4-minute 1.0.233 tour (https://youtu.be/HtZRN_1xOh0); both posted by Eugene 2026-12-19. The
+  thread now has all four videos.
