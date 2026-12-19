@@ -422,6 +422,8 @@ export const ko: Record<Key, string> = {
   voiceReturn: '탭하거나 두 번 탭하면 돌아갑니다',
   finishingTranscription: '받아쓰기를 마무리하는 중…',
   sayOptionNumber: '표시된 선택지 번호 중 하나를 말하세요. 아무것도 보내지 않았습니다.',
+  textChoices: '본문 선택지',
+  textChoiceHint: '탭하여 선택지 보기',
   askTypeSomething: '직접 입력…',
   askTypeTitle: '답변',
   askTypeHint: '길게 눌러 답변을 받아쓰거나 휴대폰 답장 칸에 입력하세요. 먼저 확인하며, 보내기 전에는 PC에 아무것도 입력되지 않습니다.',

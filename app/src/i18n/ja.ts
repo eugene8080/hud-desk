@@ -418,6 +418,8 @@ export const ja: Record<Key, string> = {
   voiceReturn: 'タップかダブルタップで戻る',
   finishingTranscription: '文字起こしの仕上げ中…',
   sayOptionNumber: '表示中の選択肢の番号を言ってください。送信していません。',
+  textChoices: '文中の選択肢',
+  textChoiceHint: 'タップで選択肢を表示',
   askTypeSomething: '自由入力…',
   askTypeTitle: '回答',
   askTypeHint: '長押しで回答を音声入力するか、スマホの返信欄に入力してください。送信前に確認でき、送信するまで PC には何も入力されません。',

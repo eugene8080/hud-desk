@@ -29,7 +29,7 @@ export function createNativeRouter(io) {
   }
 
   function output(snapshot) {
-    return snapshot.menu
+    return snapshot.menu && snapshot.menu.kind !== 'text'
       ? `Codex is asking: ${snapshot.menu.question}\n${snapshot.menu.options.map(o => `${o.value}: ${o.label}`).join('\n')}\nUse HUD Desk or the desktop to choose.`
       : snapshot.text;
   }
@@ -71,7 +71,7 @@ export function createNativeRouter(io) {
       for (const [k, value] of recent) if (now() - value.at > 30000) recent.delete(k);
       if (recent.has(key)) return recent.get(key).reply;
       const before = await io.readThread(selected.handle);
-      if (before.menu) return display(output(before));
+      if (before.menu && before.menu.kind !== 'text') return display(output(before));
       if (before.inputReady !== true) return 'No current Codex input prompt is visible. Nothing sent. Check the desktop or select another session.';
       const entry = { at: now(), reply: 'Delivery is uncertain. Check the terminal or say read latest before trying again.' };
       recent.set(key, entry);
@@ -85,7 +85,7 @@ export function createNativeRouter(io) {
       while (now() < deadline) {
         await sleep(1000);
         const snapshot = await io.readThread(selected.handle).catch(() => null);
-        if (snapshot && (snapshot.menu || (snapshot.text && snapshot.text !== before.text))) {
+        if (snapshot && ((snapshot.menu && snapshot.menu.kind !== 'text') || (snapshot.text && snapshot.text !== before.text))) {
           entry.reply = display(`Latest from ${selected.title}:\n${output(snapshot)}`);
           break;
         }

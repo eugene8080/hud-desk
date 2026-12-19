@@ -247,7 +247,7 @@ function codingRoutes(agents, orca, orcaSnapshotMs = 3_000) {
     // A Claude Code question dialog too narrow to read (dialog: true) refuses typed text as well: its free-text
     // row takes a reply only through POST /api/choice with the reviewed text (worker coding-ask-dialog).
     const snapshot = isLocalAgent(handle) ? null : await readThread(handle);
-    if (snapshot && (snapshot.menu || snapshot.dialog)) {
+    if (snapshot && ((snapshot.menu && snapshot.menu.kind !== 'text') || snapshot.dialog)) {
       throw Object.assign(new Error('Use the current question choices, not a text reply'), { code: 'menu-open' });
     }
   }

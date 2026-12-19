@@ -675,17 +675,55 @@ const providerName = agentLabel;
 type ReplyTarget = { key: string; label: string; readOnly?: boolean; thread?: Thread; send: (text: string) => Promise<void> };
 let replyTarget: ReplyTarget | null = null;
 function setReplyTarget(target: ReplyTarget | null) {
-  if (replyTarget?.key !== target?.key) {
+  const changed = replyTarget?.key !== target?.key;
+  if (changed) {
     (document.getElementById('reply-text') as HTMLTextAreaElement).value = '';
     document.getElementById('send-reply')!.hidden = true;
     document.getElementById('reply-status')!.textContent = '';
   }
+  if (changed || target?.readOnly || target?.thread?.panelReplyBlocked) syncPhoneTextChoices();
   replyTarget = target;
   document.getElementById('composer')!.hidden = !target || !!target.readOnly;
   document.getElementById('coding-panel-reply-note')!.hidden = !target?.thread?.panelReplyBlocked;
   document.getElementById('reply-target')!.textContent = target?.label ?? '';
   // Add to calendar (2026-12-02) shows only with its AI chat open on the glasses.
   if (aiCalendarOffered) syncPhoneEvent();
+}
+
+let phoneChoiceId: string | undefined;
+function syncPhoneTextChoices(t?: Thread, menu?: ChoiceMenu | null, refresh?: () => unknown) {
+  const panel = document.getElementById('coding-text-choices')!;
+  const live = menu?.kind === 'text' && t && !t.readOnly && !t.panelReplyBlocked && replyTarget?.key === t.handle;
+  panel.hidden = !live;
+  if (!live) { phoneChoiceId = undefined; return; }
+  if (phoneChoiceId === menu.id) return;
+  phoneChoiceId = menu.id;
+  const question = document.getElementById('coding-text-choices-question')!;
+  const status = document.getElementById('coding-text-choices-status')!;
+  question.textContent = plainMarkdown(menu.question);
+  question.hidden = !menu.question;
+  status.textContent = '';
+  const buttons = menu.options.map(option => {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.className = 'glist-row';
+    button.textContent = textChoiceRow(option);
+    button.addEventListener('click', async () => {
+      if (sending || phoneChoiceId !== menu.id || replyTarget?.key !== t.handle) return;
+      sending = true;
+      buttons.forEach(row => { row.disabled = true; });
+      status.textContent = tr('sending');
+      try {
+        await api.choice(t.handle, menu.id, option.value);
+        if (phoneChoiceId === menu.id) syncPhoneTextChoices();
+      } catch (e) {
+        if (phoneChoiceId === menu.id) status.textContent = (e as Error).message;
+      } finally { sending = false; buttons.forEach(row => { row.disabled = false; }); }
+      await refresh?.();
+    });
+    return button;
+  });
+  document.getElementById('coding-text-choices-rows')!.replaceChildren(...buttons);
 }
 
 // Coding read marks: handle -> PC-clock stamp of the activity last seen on the glasses
@@ -1084,12 +1122,12 @@ function statusLeft(label: string, model?: string) {
   const prefix = model ? `${model} ` : '';
   return label[0] !== '/' && label.length > 2 ? `${prefix}    ${label.slice(2)}` : prefix + label;
 }
-function clipToWidth(text: string, maxWidth: number, measure: (value: string) => number): string {
+function clipToWidth(text: string, maxWidth: number, measure: (value: string) => number, mark = '…'): string {
   if (measure(text) <= maxWidth) return text;
-  if (measure('…') > maxWidth) return '';
+  if (measure(mark) > maxWidth) return '';
   const chars = Array.from(text.trimEnd());
-  while (chars.length && measure(chars.join('') + '…') > maxWidth) chars.pop();
-  return chars.join('').trimEnd() + '…';
+  while (chars.length && measure(chars.join('') + mark) > maxWidth) chars.pop();
+  return chars.join('').trimEnd() + mark;
 }
 
 // The left status of a Coding page where the Jarvis standby slot leaves little room (ui-guards, 2026-12-18): shorter
@@ -1947,16 +1985,16 @@ function textPickerRows(useListFont: boolean) {
   if (useListFont && listText !== 'native') return fineListLayout(listText).rows;
   return wakeHomeOn() ? 9 : TEXT_PICKER_ROWS;
 }
-function showTextPicker(reader: Screen, labels: string[], selected: number, onPick: (i: number) => unknown, up?: Up, heading?: string, onHold?: () => void, useListFont = false) {
+function showTextPicker(reader: Screen, labels: string[], selected: number, onPick: (i: number) => unknown, up?: Up, heading?: string, onHold?: () => void, useListFont = false, onDigit?: (digit: number) => boolean) {
   const headerRows = heading ? 1 : 0;
   const rows = textPickerRows(useListFont) - headerRows;
   const pageCount = Math.max(1, Math.ceil(labels.length / rows));
-  const open = (page: number, cursor: number): Promise<void> => {
+  const open = async (page: number, cursor: number): Promise<void> => {
     const start = page * rows;
     const items = labels.slice(start, start + rows);
     if (heading) items.unshift(heading);
     const at = cursor < 0 ? items.length - 1 : Math.max(headerRows, Math.min(cursor + headerRows, items.length - 1));
-    return show({
+    const screen: SessionMenuScreen = {
       kind: 'list', textPicker: true, useListFont, title: ' ', items, selected: at, paintedSelection: at,
       ...(heading && { headings: [0] }),
       onPreviousPage: page > 0 ? () => open(page - 1, -1) : undefined,
@@ -1964,7 +2002,9 @@ function showTextPicker(reader: Screen, labels: string[], selected: number, onPi
       onPick: i => { if (i >= headerRows && i < items.length) return onPick(start + i - headerRows); },
       onBack: () => up ? up() : show(reader),
       ...(onHold && { onHold }),
-    });
+    };
+    await show(screen);
+    if (onDigit && current === screen) choiceDigits = { owner: screen, pick: onDigit };
   };
   const at = Math.max(0, Math.min(selected, labels.length - 1));
   return open(Math.floor(at / rows), at % rows);
@@ -9165,7 +9205,7 @@ function thread(t: Thread, note = '', back: () => unknown = home) {
       return { state: 'unknown', elapsedSeconds: null };
     });
     // dialog: a Claude Code question dialog the bridge could not read (a pane too narrow): say so, never offer typing.
-    const text = [readerContent(conversationText, snapshot.menu, snapshot.progress, state.state === 'working' && codingShowsProgress(t, snapshot.progress), tr('askTypeSomething')),
+    const text = [readerContent(conversationText, snapshot.menu, snapshot.progress, state.state === 'working' && codingShowsProgress(t, snapshot.progress), tr('askTypeSomething'), tr('textChoiceHint')),
       snapshot.dialog ? tr('askDialogUnreadable') : ''].filter(Boolean).join('\n');
     if ('readOnly' in state && typeof state.readOnly === 'boolean') t.readOnly = state.readOnly;
     if ('panelReplyBlocked' in state && typeof state.panelReplyBlocked === 'boolean') t.panelReplyBlocked = state.panelReplyBlocked;
@@ -9183,10 +9223,14 @@ function thread(t: Thread, note = '', back: () => unknown = home) {
     image: (n: number, request?: ImageRequest) => api.historyImage(t.handle, n, request) };
   return guard(t.title, async () => {
     const screen = await openReader(source, () => { void back(); }, () => {
-      if (current?.kind === 'text' && current.choiceMenu) void replies(t);
+      if (current?.kind === 'text' && current.choiceMenu) void replies(t, current);
       else openPageImage(current);
     });
-    if (screen && current === screen) { selectThread(t); setCodingSeen(markSeen(t, codingSeen)); }
+    if (screen && current === screen) {
+      selectThread(t);
+      syncPhoneTextChoices(t, screen.choiceMenu, () => refreshReader(screen));
+      setCodingSeen(markSeen(t, codingSeen));
+    }
   }, () => { void back(); });
 }
 
@@ -11533,6 +11577,7 @@ function startReaderUpdates(screen: Screen | null): (() => Promise<void>) | unde
     // when history is selected, without rebuilding or moving a paused reader.
     const snapshot = await api.thread(t.handle).catch(() => null);
     if (current !== screen) { reading = false; return; }
+    syncPhoneTextChoices(t, snapshot?.menu, () => refreshReader(screen));
     if (snapshot && screen.choiceMenu?.id !== snapshot.menu?.id) {
       screen.choiceMenu = snapshot.menu;
       await inputHint().catch(e => diag((e as Error).message));
@@ -11566,7 +11611,7 @@ function startReaderUpdates(screen: Screen | null): (() => Promise<void>) | unde
       const codingReplyPending = working && start >= 0 && (changed || !!screen.codingReplyPending);
       const showReply = start >= 0 && !screen.choiceMenu && !snapshot?.dialog &&
         (newReply || (!working && (changed || screen.codingReplyPending)));
-      const text = [readerContent(conversationText, screen.choiceMenu, snapshot?.progress, working && codingShowsProgress(t, snapshot?.progress), tr('askTypeSomething')),
+      const text = [readerContent(conversationText, screen.choiceMenu, snapshot?.progress, working && codingShowsProgress(t, snapshot?.progress), tr('askTypeSomething'), tr('textChoiceHint')),
         snapshot?.dialog ? tr('askDialogUnreadable') : ''].filter(Boolean).join('\n');
       if (text && (text !== screen.text || changed || showReply)) {
         try { await updateText(screen.title, text, undefined, showReply ? 'response' : 'live', { conversationText, codingReplyPending }); }
@@ -11594,9 +11639,37 @@ function history(t: Thread) {
 
 // The keyboard digits of the list on screen that numbers its rows (replies() below); valid only while `owner` is shown.
 let choiceDigits: { owner: Screen | null; pick: (digit: number) => boolean } | null = null;
-function replies(t: Thread) {
+const textChoiceRow = (option: ChoiceOption) => `${option.value}. ${plainMarkdown(option.label)}`;
+function replies(t: Thread, reader?: TextScreen) {
   return guard(t.title, async () => {
     const { menu } = await api.thread(t.handle);
+    if (menu?.kind === 'text') {
+      if (!reader || current !== reader) return;
+      // A tap opens the list the user saw, even if a polling read races it.
+      // Refresh the session first if the list now refers to a different reply.
+      if (reader.choiceMenu?.id !== menu.id || t.readOnly || t.panelReplyBlocked) return thread(t, '', reader.onBack);
+      const pick = (index: number) => guard(t.title, async () => {
+        if (sending) return;
+        sending = true;
+        try {
+          await show({ kind: 'text', title: t.title, text: tr('sending') });
+          const result = await api.choice(t.handle, menu.id, menu.options[index].value);
+          syncPhoneTextChoices();
+          await thread(t, tr('inputSent', result.sent), reader.onBack);
+        } finally { sending = false; }
+      }, () => { void thread(t, '', reader.onBack); });
+      const layout = listText === 'native' ? null : fineListLayout(listText);
+      const measure = listText === 'native'
+        ? (line: string) => new TextEncoder().encode(line).length <= 48 ? glassWidth(line) : Infinity
+        : fineMeasure(listText);
+      const width = layout ? layout.right - layout.itemX : BODY.width - glassWidth('> ') - 12;
+      const rows = menu.options.map(o => clipToWidth(textChoiceRow(o), width, measure, '...'));
+      return showTextPicker(reader, rows, 0, pick, undefined, tr('textChoices'), undefined, true, digit => {
+        if (!menu.options[digit - 1]) return false;
+        void pick(digit - 1);
+        return true;
+      });
+    }
     if (menu) {
       // Claude Code's question dialog (kind 'ask'): '>' marks the PC's cursor, ticks for multiSelect, the
       // 'Type something' row opens the reply flow (askFreeText); the list opens on the PC's cursor.
@@ -11639,7 +11712,7 @@ function replies(t: Thread) {
       } };
       return;
     }
-    await thread(t);
+    await thread(t, '', reader?.onBack);
   }, () => thread(t));
 }
 
@@ -14130,6 +14203,9 @@ async function recordVoice(target: VoiceTarget, hold: boolean) {
   await (background.kind === 'text' ? readerWrites : sessionCursorWrites);
   if (current !== background || revision !== holdRevision || (hold && !holding)) return;
   const choiceMenu = background.kind === 'text' ? background.choiceMenu : undefined;
+  const spokenChoice = (text: string) => choiceMenu?.kind === 'text'
+    ? parseChoiceNumber(text)?.toString() ?? null
+    : choiceNumber(text);
   const priorReading = background.kind === 'text' ? background.reading : undefined;
   // Hold opens a full-screen voice page that is already listening. Send or
   // cancel rebuilds the chat at its newest (bottom) page.
@@ -14212,8 +14288,8 @@ async function recordVoice(target: VoiceTarget, hold: boolean) {
       if ('reply' in target) {
         target.onResult(await target.reply(text).catch(() => false));
         if (background.kind === 'text') background.activityLabel = background.reader?.statusText?.();
-      } else if (choiceMenu) {
-        const value = choiceNumber(text);
+      } else if (choiceMenu && (choiceMenu.kind !== 'text' || spokenChoice(text))) {
+        const value = spokenChoice(text);
         if (!value || !choiceMenu.options.some(o => o.value === value)) throw new Error(tr('sayOptionNumber'));
         await api.choice(target.thread.handle, choiceMenu.id, value);
       } else await sayToThread(target.thread, text);
@@ -14255,7 +14331,7 @@ async function recordVoice(target: VoiceTarget, hold: boolean) {
         overlayActive = false;
       } else {
         cancelCapture = cancel;
-        const choice = choiceMenu?.options.find(o => o.value === choiceNumber(text));
+        const choice = choiceMenu?.options.find(o => o.value === spokenChoice(text));
         const shown = choice ? `${choice.value}. ${choice.label}` : text;
         await voiceShow(shown, voiceReview(), { onClick: () => { void sendText(text, shown); }, onBack: back });
       }

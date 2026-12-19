@@ -421,6 +421,8 @@ export const de: Record<Key, string> = {
   voiceReturn: 'Tippen oder Doppeltippen: zurück',
   finishingTranscription: 'Transkription wird abgeschlossen…',
   sayOptionNumber: 'Sag eine der angezeigten Optionsnummern. Nichts gesendet.',
+  textChoices: 'Textoptionen',
+  textChoiceHint: 'Für Textoptionen tippen',
   askTypeSomething: 'Etwas eingeben…',
   askTypeTitle: 'Deine Antwort',
   askTypeHint: 'Halte gedrückt, um deine Antwort zu diktieren, oder tippe sie ins Antwortfeld am Handy. Du prüfst sie zuerst; auf dem PC wird nichts getippt, bevor du sendest.',

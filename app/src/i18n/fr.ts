@@ -422,6 +422,8 @@ export const fr: Record<Key, string> = {
   voiceReturn: 'Appuyez une ou deux fois pour revenir',
   finishingTranscription: 'Fin de la transcription…',
   sayOptionNumber: 'Dites l\'un des numéros affichés. Rien n\'a été envoyé.',
+  textChoices: 'Choix du texte',
+  textChoiceHint: 'Touchez pour voir les choix',
   askTypeSomething: 'Saisir une réponse…',
   askTypeTitle: 'Votre réponse',
   askTypeHint: 'Maintenez pour dicter votre réponse, ou tapez-la dans la zone de réponse du téléphone. Vous la relisez d\'abord ; rien n\'est tapé sur le PC avant l\'envoi.',

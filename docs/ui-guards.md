@@ -75,5 +75,10 @@ or a double tap), not by a guard flow: the guard context has no wake-word helper
   spinner and the state word are never cut. An ellipsis remains only when nothing fits.
 - **Numbered lists take their digit.** The Claude question dialog lists `1. ...` to `4. ...`: the keyboard digit now picks
   that row (`choiceDigits` in `app/src/main.ts`), as a tap does.
+- **Coding text choices.** The `coding-text-choices` scene opens a nine-item
+  list with a long label. The registry checks all fonts for width and access to
+  row 9, exercises digits and ring input, and verifies Back returns to the reply
+  without a send. Long labels use three dots at the width limit, and the phone
+  buttons wrap the full labels.
 - **Coding replies are plain text on the glasses.** `plainMarkdown()` in `app/src/text.ts` removes `**`, `__`, `*`, `_`,
   `~~` and backtick markers and keeps the words and the line count. AI Chat answers are not changed.

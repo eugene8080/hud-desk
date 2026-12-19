@@ -1,7 +1,7 @@
 import { createHash } from 'node:crypto';
 
-// Only interactive, cursor-marked menus qualify. Ordinary numbered prose must
-// never become an approval button. Unknown layouts remain text-only.
+// Only interactive, cursor-marked menus qualify here. Plain replies have a separate
+// parser and send path with an empty-composer check.
 // Claude Code's question dialog (AskUserQuestion) has its own parser and kind 'ask' (parseAskDialog below);
 // every other numbered menu (permission prompts, Codex menus) keeps the original parser unchanged.
 export function parseChoices(lines, columns) {
@@ -64,6 +64,70 @@ export function validateChoice(menu, id, value) {
     throw Object.assign(new Error('Unknown choice'), { code: 'unknown-choice' });
   }
   return value;
+}
+
+const textItem = /^( {0,3})(?:(\d+|[a-z])[.)]|\((\d+|[a-z])\))[ \t]+(\S.*)$/i;
+const fenceLine = /^ {0,3}(`{3,}|~{3,})(.*)$/;
+const tableRow = /^\s*\||\s\|\s|\|\s*$/;
+const completedHeading = /\b(?:completed|done|finished|implemented|changes made|what (?:i|we) (?:did|changed))\b/i;
+const completedItem = /^(?:added|built|changed|checked|completed|confirmed|created|deployed|fixed|implemented|merged|passed|removed|ran|shipped|tested|updated|verified)\b/i;
+const choiceFooter = /^(?:(?:please\s+)?(?:reply|choose|pick|select|let me know|tell me|say|enter|type)\b|which\b|what (?:would|do)\b)/i;
+
+// Reader messages have a role prefix on their first line and a two-space
+// continuation prefix. Read only the final assistant message of the live turn.
+export function parseTextChoices(conversation, revision = '') {
+  const lines = conversation.split('\n');
+  const start = lines.findLastIndex(line => /^(?:> |\/ )/.test(line));
+  if (start < 0 || !lines[start].startsWith('> ')) return null;
+  const reply = lines.slice(start).map(line => line.slice(2).trimEnd());
+  while (reply.length && !reply.at(-1)) reply.pop();
+
+  // Track fenced Markdown before considering any candidate. A closing fence or
+  // table after a list also means that list is not the reply's final block.
+  const available = [];
+  let fence = '';
+  for (const line of reply) {
+    const marker = fenceLine.exec(line);
+    available.push(!fence && !marker && !tableRow.test(line));
+    if (marker && !fence) fence = marker[1];
+    else if (marker && marker[1][0] === fence[0] && marker[1].length >= fence.length && !marker[2].trim()) fence = '';
+  }
+
+  let end = reply.length;
+  const tail = reply.at(-1)?.trim() || '';
+  if (tail.length <= 96 && choiceFooter.test(tail) && /^\S/.test(reply.at(-1))) {
+    end--;
+    while (end > 0 && !reply[end - 1]) end--;
+  }
+  let first = end;
+  while (first > 0 && available[first - 1] &&
+      (!reply[first - 1] || textItem.test(reply[first - 1]) || /^ {3,}\S/.test(reply[first - 1]))) first--;
+  while (first < end && !reply[first]) first++;
+  if (first >= end || !textItem.test(reply[first])) return null;
+  const lead = reply.slice(0, first).findLast(line => line.trim())?.trim() || '';
+  if (completedHeading.test(lead) || (first > 0 && !available[first - 1] && tableRow.test(reply[first - 1]))) return null;
+
+  const options = [];
+  let letters, indent, continuationIndent;
+  for (let i = first; i < end; i++) {
+    if (!reply[i]) continue;
+    const item = textItem.exec(reply[i]);
+    if (item) {
+      const token = item[2] ?? item[3];
+      const isLetter = /^[a-z]$/i.test(token);
+      letters ??= isLetter;
+      indent ??= item[1];
+      const number = isLetter ? token.toLowerCase().charCodeAt(0) - 96 : Number(token);
+      if (letters !== isLetter || item[1] !== indent || number !== options.length + 1 || options.length === 9) return null;
+      options.push({ value: String(number), label: item[4] });
+      continuationIndent = item[0].length - item[4].length;
+    } else if (options.length && /^ +/.exec(reply[i])?.[0].length >= continuationIndent && reply[i - 1]) {
+      options.at(-1).label += ` ${reply[i].trim()}`;
+    } else return null;
+  }
+  if (options.length < 2 || options.every(option => completedItem.test(option.label))) return null;
+  const id = createHash('sha256').update(JSON.stringify(['text', revision, conversation])).digest('hex');
+  return { kind: 'text', id, question: lead.length <= 160 && /[:?]$/.test(lead) ? lead : '', options };
 }
 
 // ---------------------------------------------------------------------------------------------------------
