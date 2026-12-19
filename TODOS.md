@@ -84,6 +84,11 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   queries, including both Markets sign-up links. The canonical-link changes are ready to merge and
   deploy. Eugene still needs to verify domain ownership in his GitHub account; see `docs/website.md`.
   Videos and store art must not borrow from the current site meanwhile.
+  2026-12-19 UTC: rebuilt on branch `eugene8080/website-revamp` in Eugene's pick C (the app's colour themes, Tokyo
+  Night default, theme switcher; no terminal look), with four click-to-play videos, With or without your PC, HUD Desk+,
+  Questions, JSON-LD, robots.txt, sitemap.xml and llms.txt (`docs/website.md`). Open: coordinator merge, then the
+  Pages deploy on push to main; partner links stay off until Eugene says (hidden placeholders in `site/index.html`);
+  `store/HUD-Desk-Privacy-and-Terms.pdf` not re-rendered for the one-sentence 'This website' change.
 - [ ] **App name "HUD Desk" (2026-12-18).** huddesk.com (Pleasant Products LLC, Denver) sells a "HUD Desk"
   subscription indexing US Department of Housing and Urban Development records for multifamily lenders. No (R) or TM
   seen on its pages (checked 2026-12-18). Dates checked 2026-12-18: huddesk.com registered 2026-12-15 05:37 UTC

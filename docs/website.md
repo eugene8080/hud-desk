@@ -1,45 +1,100 @@
 # HUD Desk website
 
-Updated: 2026-12-19
+Updated: 2026-12-19 (revamp)
 
 The HUD Desk website is [huddesk.ai](https://huddesk.ai/). GitHub Pages deploys `site/` using `.github/workflows/pages.yml`.
-Nothing in it is built: plain HTML, CSS, a little JavaScript, images and one font.
+Nothing in it is built: plain HTML, CSS, a little JavaScript and images. Three pages share their chrome through
+`scripts/site-chrome.mjs`.
 
 ## Files
 
-- `site/index.html`: the page (hero with rotating G2 screens, HUD home with all seven styles, the
-  click-to-load 4-minute tour, the six modules with Markets first in the tab list, Pictures with one
-  picture in all four views, Keyboard, Display, the phone page, what leaves your PC, set up with
-  links to the issue forms, footer).
+- `site/index.html`: the home page (hero with rotating G2 screens and the theme switcher, HUD home with all seven
+  styles, Videos with the 4-minute tour and three more click-to-play videos, With or without your PC, the module tabs
+  with Markets first, Pictures, Keyboard, Display, On the phone, What leaves your PC, HUD Desk+, Questions, Get HUD Desk).
+  Hand-written; its head metadata, top bar, footer and hero switcher come from `scripts/site-chrome.mjs` (below).
 - `site/privacy.html`: generated from `store/privacy-and-terms.md` by
   `scripts/build-site-privacy.mjs`. After you change the Markdown, run `npm run site:privacy`.
   `tests/site.test.mjs` fails while the two differ.
 - `site/changelog.html`: generated from `CHANGELOG.md` by `scripts/changelog.mjs` (`npm run changelog`);
-  `tests/changelog.test.mjs` fails while it is stale. Linked from the menu and the footer. See `docs/changelog.md`.
-- `site/style.css`, `site/site.js` (rotators, module tabs, copy buttons, click-to-load tour; no
-  network calls of its own), `site/favicon.svg` (the app icon's pixels in green).
-- `site/img/video/tour-poster.jpg`: local 1280x720 poster for the tour (frame from the 1.0.233
-  tour mp4 at about 1.5 s). YouTube loads only after the visitor presses play
-  (`youtube-nocookie.com` iframe from `site.js`).
-- `site/fonts/`: Departure Mono 1.500 (Helena Zhang, SIL Open Font License 1.1, no Reserved Font
-  Name), the woff2 from the official release zip, unmodified, with its licence. Headings only;
-  sizes are multiples of 11 px so the pixels stay sharp.
+  `tests/changelog.test.mjs` fails while it is stale. See `docs/changelog.md`.
+- `site/demo/is-there-a-santa-claus.html`: the public-domain demo article for Send to HUD Desk (hand-written, shared chrome).
+- `site/style.css`, `site/site.js` (rotators, module tabs, copy buttons, theme switcher, click-to-play videos; no
+  network calls of its own), `site/favicon.svg` (the app icon's pixels in Tokyo Night orange).
+- `site/robots.txt`, `site/sitemap.xml`, `site/llms.txt`: see 'Search engines and AI crawlers'.
+- `site/img/video/`: local video thumbnails. `tour-poster.jpg` (1280x720, frame from the 1.0.233 tour mp4);
+  `reader-tour.jpg`, `huds-markets.jpg`, `lifestyle.jpg` (640x360 JPEG, from our own renders: the Reader tour
+  thumbnail used on YouTube, the 1.0.300 thumbnail '7 HUDs + Markets', the lifestyle collage). Eugene, 2026-12-19: no
+  downloads from YouTube.
+- `site/img/share-card.png`: the 1200x630 Open Graph / Twitter card, drawn by `python scripts/make-site-share-card.py`.
 - `site/img/glasses/`: copies of `store/screenshots/*.png` (opaque 576x288 captures; the test checks
   that they are byte-identical to the store files). `site/img/phone/`: three dark 360x760 phone pictures
   from the official simulator WebView (see 'Phone pictures'). `site/img/source/infographic.png`: the
-  invented fact sheet in colour (from `scripts/make-store-infographic.py`), shown before its four G2 views
-  (Eugene: "show the original colored picture before being processed"); it sits above the scanline layer.
+  invented fact sheet in colour (from `scripts/make-store-infographic.py`), shown before its four G2 views.
 
-## The tube look
+## Look and themes (revamp, 2026-12-19)
 
-Eugene, 2026-11-30: "more of a tube TV feel like my terminal watch face with the scan lines". One fixed
-layer over the page (`body::after` in `site/style.css`): every third row darker by 38 % (`--scan-pitch`
-3px, `--scan-dark` 1px, `--scan-dim` 0.38, as on his Garmin terminal face), and a light vignette at the
-outer edge. `site.js` rounds the pitch and the dark row to whole device pixels (at 2.25x: 7 and 2), so
-the lines stay sharp. Green text has a phosphor glow; the body copy has none. A faint band rolls down
-every 9 s (`body::before`); it is off for `prefers-reduced-motion`, and the whole overlay is off for
-`prefers-contrast: more`, forced colours and print. No flicker. The test checks that the body, muted and
-green text keep 4.5:1 on black even on a dimmed scanline row.
+Eugene, 2026-12-19: "Our website was copied from ocuclaw's website when this was still a pet project ... the website
+needs a revamp so it doesn't look copied." The identity now comes from the phone app, not from a terminal: its
+colour themes (`app/src/design/tokens.mjs`), cards, pill buttons, chips and segmented controls, and system-ui type.
+No scanlines, no green-on-black, no monospace chrome, no '>' prompts; green appears only inside real glasses captures.
+The previous tube look (scanlines, Departure Mono headings) and its font files were removed.
+
+Three directions were mocked up (A Night Owl cards, B light paper, C Tokyo Night with a theme switcher); Eugene picked
+C. The default is Tokyo Night; on a light system setting (no choice saved) the page uses the app's light ground with
+Tokyo Night's light accent. The footer, and the home page hero, offer Auto, Tokyo Night, Night Owl, Nord, Noir Gold and
+Light as the app's segmented control. The choice is `html[data-site-theme]`, kept in localStorage
+(`huddesk-site-theme`; no cookie, nothing sent; disclosed in the policy's 'This website' section). An inline script
+in `<head>` applies it before the first paint. Without JavaScript the switcher stays hidden and the page follows the
+system. Tests: every theme's text, muted text and links reach 4.5:1 on the page, cards and controls, button text 4.5:1
+on the accent; no theme accent is green; no scanline overlay.
+
+Colours that differ from the app tokens, for contrast on cards: Tokyo Night muted `#a3aad3` (app `#949bc5`),
+Night Owl muted `#9db4b4` (app `#829f9f`), Nord muted `#c3cee2` (app `#b2c0da`), Noir Gold muted `#bda57c`
+(app `#a68a5c`).
+
+## Shared chrome
+
+`scripts/site-chrome.mjs` holds the `<head>` metadata (title, description, canonical, Open Graph, Twitter card,
+theme boot script, stylesheet, `site.js`, the GoatCounter tag), the top bar, the footer and the theme switcher.
+The generators call it; the hand-written pages hold the same markup between `<!-- chrome:head -->`,
+`<!-- chrome:header -->`, `<!-- chrome:footer -->` and `<!-- chrome:theme -->` markers, rewritten by
+`npm run site:chrome` (`scripts/build-site-chrome.mjs`). After any change to the chrome run `npm run site:chrome`,
+`npm run site:privacy` and `npm run changelog`; the tests fail while a page differs.
+
+## Videos
+
+The Videos section (`#videos`, with the tour at `#tour`) shows the four YouTube videos of the Quiet Signal channel:
+the 4-minute tour (HtZRN_1xOh0), the Reader tour (6WYhAJ1o3lg), HUD Desk 1.0.300 HUDs and Markets (UrxNhBCVZ6w) and
+'cafe, plane, couch, store' (OzjeC5L65EA), plus a link to the 57-second short. Each is a local thumbnail linked to the
+YouTube watch page; `site.js` swaps it for a `youtube-nocookie.com` iframe only when the visitor presses play. No
+YouTube or Google request before that, and without JavaScript the thumbnail is a plain link.
+
+## Search engines and AI crawlers
+
+- Every content page: its own `<title>` and meta description, canonical `https://huddesk.ai/...`, Open Graph and
+  Twitter card with `img/share-card.png`, one `<h1` and semantic sections; all text is real text, not pictures.
+- `site/index.html` carries JSON-LD: Organization (Quiet Signal), SoftwareApplication (free offer, Even Hub download,
+  operating system, category, screenshots), one VideoObject per video (upload dates from the worklog and
+  `store/promo-posts-2026-12.md`; the 1.0.300 video's date is not recorded in the repo, so it has none) and FAQPage.
+  The FAQ's questions and answers are the visible Questions section word for word (the test compares them).
+- `site/robots.txt` allows every crawler and names the AI crawlers explicitly (GPTBot, OAI-SearchBot, ChatGPT-User,
+  ClaudeBot, Claude-User, Claude-SearchBot, PerplexityBot, Perplexity-User, Google-Extended, Applebot-Extended, CCBot).
+  Chosen 2026-12-19: the site is public product information with nothing private, and being cited by AI answers is
+  wanted. To opt out of model training later, change the Google-Extended, GPTBot, Applebot-Extended and CCBot groups to
+  `Disallow: /`.
+- `site/sitemap.xml` lists the home page, changelog, privacy policy and llms.txt. Update `<lastmod>` when a page
+  changes materially. The demo article and the two sign-up redirects are left out on purpose.
+- `site/llms.txt` (llmstxt.org format): a plain-fact summary for language models with links to the pages, docs and
+  videos. It names no version numbers, so releases do not make it stale; keep its facts in step with
+  `store/description.txt` and `docs/no-pc.md`.
+
+## Partner links (off)
+
+Eugene, 2026-12-19: no affiliate or partner links on the site yet. The places they would go are hidden HTML comments:
+in `site/index.html`, the Markets section (the FMP affiliate URL and disclosure, see 'HUD home and Markets') and the
+'With your PC' card of `#no-pc` ('Partner link placeholder': a phone-only Messaging and Email provider). Switch one on
+through a short redirect like `/fmp/` (`scripts/build-site-redirects.mjs`), whose pages stay untouched. The test
+'no partner or affiliate links yet' fails on a referral-style link and must change with that decision.
 
 ## Pictures
 
@@ -51,23 +106,20 @@ prints the store URL; hero-readable prefs and the capture script are in
 automation API. The infographic is drawn by `scripts/make-store-infographic.py` (invented data,
 gitignored output in `.local/store-assets/`).
 
-## Hero rotator size
+## Capture size
 
-Eugene, 2026-12-03: the eight top screens were unreadable when drawn below their 576 px width. The
-hero stacks under the headline and shows each capture at 2x (1152 CSS px) with `image-rendering:
-pixelated` when the viewport is at least 1226 px wide; between that and phone width it stays at 1x
-(never a fractional scale on desktop); at 640 px and below the capture uses the full content width.
+Eugene, 2026-12-03: the glasses screens were unreadable when drawn below their 576 px width. Every capture shows at
+whole-number scale: 1x (576 px, `image-rendering: pixelated`) beside the text on desktop, stacked at 1x below 1226 px,
+and the full content width only at 640 px and below.
 
 The site loads nothing from another origin except the GoatCounter visit counter: no web fonts, trackers
 or CDNs (`tests/site.test.mjs` checks every `src` and `href` the browser fetches by itself, and allows only
-the exact counter tag). The home-page tour is click-to-load: the poster and play control are local; an
-iframe to `youtube-nocookie.com` appears only after play (disclosed in the policy's 'This website'
-section).
+the exact counter tag). Videos are click-to-play (see 'Videos'; disclosed in the policy's 'This website' section).
 
 ## Visit counter
 
 Eugene, 2026-12-03: "can [I] track traffic from my reddit post". GitHub Pages has no visitor statistics,
-so both pages carry GoatCounter's tag in `<head>` (`COUNTER` in `scripts/build-site-privacy.mjs`; the
+so every content page carries GoatCounter's tag in `<head>` (`COUNTER` in `scripts/site-chrome.mjs`; the
 same line in `site/index.html`). Account `quietsignalapp` (Eugene's; dashboard
 `https://quietsignalapp.goatcounter.com`, his sign-in). No cookies, no stored IP address; disclosed in the
 policy's 'This website' section and the 'What leaves your PC' section of the index page.

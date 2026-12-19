@@ -1,6 +1,6 @@
-// HUD Desk website: rotating glasses screens, module tabs, copy buttons, and click-to-load tour
-// video. No libraries. No network calls of its own; the tour iframe is created only after the
-// visitor presses play (embed URL comes from a data attribute on the page, not from this file).
+// HUD Desk website: rotating glasses screens, module tabs, copy buttons, the colour-theme switcher and
+// click-to-load videos. No libraries. No network calls of its own; a video iframe is created only after the
+// visitor presses play on it (embed URL comes from a data attribute on the page, not from this file).
 //
 // A rotator is a [data-rotator] element holding .slide children and an empty .rotator-controls
 // box. Without this script every slide stays visible (stacked); with it one slide shows at a time
@@ -154,19 +154,40 @@
   }
 
   /**
-   * Keep the scanlines sharp: the pitch (3 CSS px) and the dark row (1 CSS px) are rounded to whole device
-   * pixels. At 2.25x a 3 px pitch is 6.75 device pixels, which the browser would smear across rows; 7 and 2
-   * device pixels draw clean lines. Runs again when the ratio changes (browser zoom, another screen).
+   * Site colours: the footer (and the home page hero) offer the app's colour themes as a segmented control.
+   * The choice is html[data-site-theme] and stays in this browser's localStorage (no cookie, nothing sent);
+   * Auto removes it, so the page follows the system (Tokyo Night dark, Light light). The inline script in <head>
+   * applies a saved choice before the first paint. Without JavaScript the control stays hidden.
    */
-  function crispScanlines() {
-    const dpr = window.devicePixelRatio || 1;
-    const pitch = Math.max(3, Math.round(3 * dpr)) / dpr;
-    const dark = Math.max(1, Math.round(dpr)) / dpr;
-    const root = document.documentElement.style;
-    root.setProperty('--scan-pitch', `${pitch}px`);
-    root.setProperty('--scan-dark', `${dark}px`);
-    // A media query on the current ratio fires once when it stops matching; listen again after that.
-    window.matchMedia(`(resolution: ${dpr}dppx)`).addEventListener('change', crispScanlines, { once: true });
+  const THEME_KEY = 'huddesk-site-theme';
+  function setupThemes() {
+    const groups = Array.from(document.querySelectorAll('[data-theme-switch]'));
+    if (groups.length === 0) return;
+    const html = document.documentElement;
+    const sync = () => {
+      const current = html.getAttribute('data-site-theme') || '';
+      document.querySelectorAll('[data-theme-choice]').forEach(btn => {
+        btn.setAttribute('aria-pressed', btn.getAttribute('data-theme-choice') === current ? 'true' : 'false');
+      });
+    };
+    const choose = id => {
+      if (id) html.setAttribute('data-site-theme', id);
+      else html.removeAttribute('data-site-theme');
+      try {
+        if (id) window.localStorage.setItem(THEME_KEY, id);
+        else window.localStorage.removeItem(THEME_KEY);
+      } catch {
+        // Storage can be off (private mode, blocked): the choice then lasts for this page only.
+      }
+      sync();
+    };
+    groups.forEach(group => {
+      group.hidden = false;
+      group.querySelectorAll('[data-theme-choice]').forEach(btn => {
+        btn.addEventListener('click', () => choose(btn.getAttribute('data-theme-choice') || ''));
+      });
+    });
+    sync();
   }
 
   // Module tabs: Markets, Reader, Coding, Email, Messaging, AI Chat and Set up, one panel at a time. The tab list is built here, so
@@ -188,7 +209,6 @@
       tab.id = `tab-${panel.id}`;
       tab.setAttribute('role', 'tab');
       tab.setAttribute('aria-controls', panel.id);
-      // The heading starts with an aria-hidden '>' prompt; the tab shows only the words.
       tab.textContent = (title ? title.textContent : panel.id).replace(/^\s*>\s*/, '').replace(/\s+/g, ' ').trim();
       panel.setAttribute('role', 'tabpanel');
       panel.setAttribute('aria-labelledby', tab.id);
@@ -256,7 +276,7 @@
         const iframe = document.createElement('iframe');
         const joiner = embedSrc.includes('?') ? '&' : '?';
         iframe.src = `${embedSrc}${joiner}autoplay=1`;
-        iframe.title = 'HUD Desk 4-minute tour';
+        iframe.title = root.dataset.title || 'HUD Desk video';
         iframe.setAttribute('allow', 'autoplay; encrypted-media; picture-in-picture; fullscreen');
         root.replaceChildren(iframe);
       };
@@ -265,7 +285,7 @@
   }
 
   function init() {
-    crispScanlines();
+    setupThemes();
     setupTabs();
     setupVideoEmbeds();
     document.querySelectorAll('[data-rotator]').forEach(el => setupRotator(/** @type {HTMLElement} */ (el)));
