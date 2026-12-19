@@ -346,4 +346,8 @@ Earlier post: <link to the first post>
   reach, not a strike; not disputed.
 - Discord, 2026-12-19: reply in the HUD Desk post in #even-hub-projects with the video link and the beta note
   (`?ref=discord`).
-- Reddit r/EvenRealities: drafted 2026-12-19, not posted yet (Eugene posts; `?ref=reddit`).
+- Reddit r/EvenRealities: posted by Eugene 2026-12-19, title "I read the news, books and PDFs on my G2 now: HUD Desk
+  Reader tour (2:35)", flair EvenHub/AppDev, video uploaded natively plus the YouTube link (`?ref=reddit`). Claude in
+  Chrome cannot open reddit.com (enforced extension block, checked 2026-12-19), so Reddit posts stay manual.
+- Discord: a second reply with the 1.0.300 video (https://youtu.be/UrxNhBCVZ6w), missing from the thread until now,
+  typed for Eugene 2026-12-19.
