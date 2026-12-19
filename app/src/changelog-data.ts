@@ -12,6 +12,15 @@ export const RECENT_CHANGELOG_COUNT = 10;
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "1.0.446",
+    "date": "2026-12-19",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "The HUD Desk website is now huddesk.ai. Links in the app (help, what's new, data sign-up links) point there; old links still work."
+    ]
+  },
+  {
     "version": "1.0.445",
     "date": "2026-12-19",
     "publicRelease": false,
