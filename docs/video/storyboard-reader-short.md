@@ -1,12 +1,13 @@
 # HUD Desk Reader Short (9:16): storyboard and visual spec
 Updated: 2026-12-19 (UTC)
 
-A 9:16 portrait YouTube Short (`1080x1920`, 30 fps, `57.07 s`, strictly under 58 s) showcasing the Reader in HUD Desk on
+A 9:16 portrait YouTube Short (`1080x1920`, 30 fps, `56.55 s`, strictly under 58 s) showcasing the Reader in HUD Desk on
 Even Realities G2 glasses. Built directly from our own earlier Shorts (`1.0.300` and `1.0.233`) so it keeps HUD Desk's
 own through-the-lens feel, adding **zoomed-in text callouts on top** in Terminal Amber so every real G2 line is legible
 on a phone screen.
 
-Narration timing sheet: `docs/video/narration-reader-short.md`.
+Narration script: `docs/video/narration-reader-short.md`.
+Sync map and method: `docs/video/sync-reader-short.json`, `docs/video/narration-sync.md`, `scripts/video-sync-check.mjs`.
 Build script: `scripts/video-reader-short-compose.py`.
 Outputs: `.local/video/reader-short/` (gitignored, never committed).
 
@@ -85,43 +86,46 @@ Vertical stack inside the safe column (`x = 44 .. 944`):
    or seamlessly in the beat while keeping the 2:1 glasses frame uncropped.)
 5. **Credit / note line** (`y = 1430 .. 1492`): compact `#121212` pill with `#d9a24a` text, safely above `y = 1536`.
 
-## Beats (S1–S8, 57.07 s total)
+## Beats (S1–S8, 56.53 s total)
 
 All lengths are exact multiples of 16 frames (`0.5333 s` = 25 AAC frames at 48 kHz) so clips join cleanly with `-c copy`.
 
 | Beat | Source | Length | Start | Chapter | Caption | Zoomed-in verbatim text on top | Credit note |
 |---|---|---:|---:|---|---|---|---|
-| **S1** | `R05` | 5.87 s (176 f) | 0:00.00 | `READER · FEED` | Your newspapers on G2 glasses | `> Terminal Front Page [Subscribed]` / `Terminal Opinion [Subscribed]` / `CMM Top Stories [Free stories]` / `BCB Top Stories [Free]` | `Invented demo papers.` |
+| **S1** | `R05` | 5.87 s (176 f) | 0:00.00 | `READER · FEED` | Your newspapers on G2 glasses | `> Terminal Front Page [Subscribed]` / `Terminal Opinion [Subscribed]` / `CMM Top Stories [Free stories]` / `BCB Top Stories [Free]` (`s1_feed`) | `Invented demo papers.` |
 | **S2** | `store/screenshots/50-52` | 4.80 s (144 f) | 0:05.87 | `CLIPPING` | Share any article from your phone | `Share...` -> `Share link -> HUD Desk` -> `Added to HUD Desk` | `Public-domain demo article (1897).` |
 | **S3** | `R07` | 5.87 s (176 f) | 0:10.67 | `READING` | Full articles, page by page | `Harbour council backs the new ferry timetable` (`Pg1/5`) -> `A second boat in February` (`Pg2/5`) -> `The cost` (`Pg3/5`) | `Invented demo paper.` |
-| **S4** | `R09` | 6.93 s (208 f) | 0:16.53 | `BOOKS` | The Wealth of Nations, with contents | `Contents` -> `> Chapter I. Of the Division of Labour` -> `To take an example, therefore, from a very trifling manufacture, / the trade of a pin-maker` | `Public-domain book: Adam Smith, 1776.` |
-| **S5** | `R10` | 10.13 s (304 f) | 0:23.47 | `ASK AI · BOOK` | Ask AI: Adam Smith on company directors | Question -> `directors are "managers rather of other people's money than of their own,"` / `"Negligence and profusion, therefore, must always prevail"` (answer (a); zoomed screen carries quotes) | `Adam Smith, 1776 · Answer from local model on PC.` |
-| **S6** | `R11` | 13.33 s (400 f) | 0:33.60 | `ASK AI · PDF` | Or ask the Fed's report about inflation | Question (`S6a`) -> `Total PCE prices rose 4.1% and core PCE 3.4% (pp. 1, 5)` / `Funds rate target range held at 3½–3¾% (pp. 3–4)` (`S6b`, starts `0.20 s` after answer appears) | `Federal Reserve Board, Monetary Policy Report, July 2026 (public domain).` |
-| **S7** | `R14` + `R13` | 6.40 s (192 f) | 0:46.93 | `OFFLINE` | No internet? It reads from the phone | `Monetary Policy Report - July 2026 [PDF\|On phone]` -> `Terminal Front Page [10]` / `Terminal Opinion [8]` / `CMM Top Stories [7]` / `BCB Top Stories [10]` | `Real offline capture — no PC bridge connected.` |
-| **S8** | End card | 3.73 s (112 f) | 0:53.33 | `HUD DESK` | *(End card)* | `[>_]` + `HUD Desk` / `Free on Even Hub` / `huddesk.ai` | *(none)* |
+| **S4** | `R09` | 5.87 s (176 f) | 0:16.53 | `BOOKS` | The Wealth of Nations, with contents | `Contents` (`> Chapter I. Of the Division of Labour`) -> `The Wealth of Nations / by Adam Smith. First published in 1776.` (`s4_book_title`) | `Public-domain book: Adam Smith, 1776.` |
+| **S5** | `R10` | 10.13 s (304 f) | 0:22.40 | `ASK AI · BOOK` | Ask AI: Adam Smith on company directors | `> Ask AI...` -> Question -> `directors are "managers rather of other people's money than of their own,"` / `"Negligence and profusion, therefore, must always prevail"` (`s5_answer`, answer (a)) | `Adam Smith, 1776 · Answer from local model on PC.` |
+| **S6** | `R11` | 13.33 s (400 f) | 0:32.53 | `ASK AI · PDF` | Or ask the Fed's report about inflation | PDF outline -> Question (`S6a`) -> `Total PCE prices rose 4.1% and core PCE 3.4% (pp. 1, 5)` / `Funds rate target range held at 3½–3¾% (pp. 3–4)` (`s6_answer`, `S6b` solved `+0.20 s` after answer appears) | `Federal Reserve Board, Monetary Policy Report, July 2026 (public domain).` |
+| **S7** | `R14` + `R13` | 6.40 s (192 f) | 0:45.87 | `OFFLINE` | No internet? It reads from the phone | `Monetary Policy Report - July 2026 [PDF\|On phone]` -> `Terminal Front Page [10]` / `Terminal Opinion [8]` / `CMM Top Stories [7]` / `BCB Top Stories [10]` | `Real offline capture — no PC bridge connected.` |
+| **S8** | End card | 4.27 s (128 f) | 0:52.27 | `HUD DESK` | *(End card)* | `[>_]` + `HUD Desk` / `by Quiet Signal` / `Free on Even Hub` / `huddesk.ai` | *(none)* |
 
-Total locked duration: **57.07 s** (1,712 frames, 107 blocks; 0.93 s headroom under the 58.0 s Short cap).
+Total locked duration: **56.53 s** (1,696 frames, 106 blocks; 1.47 s headroom under the 58.0 s Short cap).
 Book beat (S5) uses **answer (a) joint-stock companies**, never the invisible-hand alternative.
 Fed PDF beat (S6) shows only text/answer pages — never third-party charts and never the PDF page 13 footnote.
 Adam Smith is credited only to Adam Smith, 1776 (never Project Gutenberg).
 
 ## Outputs and verification (2026-12-19 UTC, gitignored under `.local/video/reader-short/`)
 
-- `hud-desk-reader-short-silent.mp4` — `1080x1920`, 30 fps, H.264 High crf 12, BT.709, `57.09 s` (1,712 video frames,
-  0 blank frames, `min_luma = 58.59`).
-- `hud-desk-reader-short-music.mp4` — music-only master (`57.09 s`, `-14.00 LUFS`, `-3.10 dBTP`, `aac_mf 320 kbps`
+- `hud-desk-reader-short-silent.mp4` — `1080x1920`, 30 fps, H.264 High crf 12, BT.709, `56.55 s` (1,696 video frames,
+  0 blank frames, `min_luma = 57.89`).
+- `hud-desk-reader-short-music.mp4` — music-only master (`56.55 s`, `-14.00 LUFS`, `-3.10 dBTP`, `aac_mf 320 kbps`
   48 kHz).
-- `hud-desk-reader-short-narrated.mp4` — narrated master (`57.09 s`, `-20.10 LUFS`, `-1.70 dBTP`, `aac_mf 320 kbps`
+- `hud-desk-reader-short-narrated.mp4` — narrated master (`56.55 s`, `-19.90 LUFS`, `-1.70 dBTP`, `aac_mf 320 kbps`
   48 kHz; Tour v2 clean voice chain: pure linear gain only, zero `tanh`, zero spectral ducking, zero limiter on voice,
   plain `-13.5 dB` broadband sidechain ducking on music).
-- `hud-desk-reader-short-narrated-tg.mp4` — Telegram preview copy (`9.66 MB`, bit-copied `320 kbps 48 kHz` AAC via
+- `hud-desk-reader-short-narrated-tg.mp4` — Telegram preview copy (`6.74 MB`, bit-copied `320 kbps 48 kHz` AAC via
   `-c:a copy`).
+- `cues.json` — exact rendered cue timeline (18 visual cues, 9 placed clips) emitted from the frame loop.
 - `hud-desk-reader-short-contact-sheet.png` — 8-tile 9:16 contact sheet (S1–S8).
 - `scenes-short/` (`S1`–`S8` `.mp4`, `.srt`, `order.txt`), `hud-desk-reader-short.srt`, and `master-report.json`.
-- **Eyes verification (`hud-desk-reader-short-narrated-fe6eb530`)**: 19 shots, 100% on-screen text OCR readable across
-  all zoomed callouts and G2 frames, all S1–S8 narration lines verified in order. `eyes compare` vs
-  `hud-desk-1.0.300-short-narrated` (`hud-desk-1-0-300-short-narrated-ffaa5aaf`): **14 match, 2 close** (duration
-  `57.09 s` vs `57.62 s`, cuts/min `18.9` vs `19.8`, hook cuts/min `24` vs `24`, speech rate `118.5` vs `118.5` wpm,
-  brightness `0.245` vs `0.20`, palette distance `20.8`). Intentional differences: vertical 9:16 orientation, top
-  captions (clear of Shorts bottom 20% UI), and `-20.1 LUFS` clean linear Tour v2 voice chain.
+- **Sync check (`scripts/video-sync-check.mjs`)**: `PASS: 0 violations` across all 9 clips and 50 word anchors verified
+  against both ElevenLabs `words.json` and Eyes Whisper word timings re-measured from the final rendered MP4
+  (`hud-desk-reader-short-narrated-855595f4`).
+- **Eyes verification (`hud-desk-reader-short-narrated-855595f4`)**: 18 shots, 100% on-screen text OCR readable across
+  all zoomed callouts, G2 frames, and the `HUD Desk by Quiet Signal` end card; all S1–S8 narration lines verified in
+  order. `eyes compare` vs `hud-desk-1.0.300-short-narrated` (`hud-desk-1-0-300-short-narrated-ffaa5aaf`): **14 match,
+  2 close** (duration `56.55 s` vs `57.62 s`, cuts/min `18.0` vs `19.8`, speech rate `118.0` vs `118.5` wpm, brightness
+  `0.245` vs `0.20`, palette distance `19.0`).
 
