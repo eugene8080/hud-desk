@@ -13,6 +13,8 @@ const FILES = ['app/app.json', 'README.md', 'bridge/version.mjs', 'app/src/bridg
   'store/features.md', 'docs/worklog.md', 'site/changelog.html', 'app/src/changelog-data.ts'];
 const OLD = JSON.parse(repo('app/app.json')).version;
 const NEW = nextPatch(OLD);
+const TODAY_NOW = new Date(`${new Date().toISOString().slice(0, 10)}T10:00:00Z`);
+const TODAY = TODAY_NOW.toISOString().slice(0, 10);
 const TAP_OK = '# tests 7\n# pass 7\n# fail 0\n';
 
 /** A scratch tree plus fake git / exec / Even Hub. `script` tweaks behaviour per test. */
@@ -30,7 +32,9 @@ function harness(t, script = {}) {
     root,
     env: { RELEASE_CO_AUTHOR: 'Test Agent <test@example.com>', RELEASE_CLAUDE_SESSION: 'https://example.org/session/1' },
     cliPath: 'cli.js',
-    now: () => new Date('2026-12-18T10:00:00Z'),
+    // Today, not a fixed date: during a real release CHANGELOG.md already carries today's entry, and the changelog
+    // check refuses an entry dated before it (a pinned 2026-12-18 broke every release from 2026-12-19 on).
+    now: () => TODAY_NOW,
     log: line => calls.log.push(line),
     readFile: path => { if (!files.has(path)) throw new Error(`ENOENT ${path}`); return files.get(path); },
     writeFile: (path, text) => { calls.writes.push(path); files.set(path, text); },
@@ -141,11 +145,11 @@ test('app-only release bumps the version, README, changelog and worklog, and lea
   assert.equal(summary.bridgeChanged, false);
   assert.match(files.get('app/app.json'), new RegExp(`"version": "${NEW.replace(/\./g, '\\.')}"`));
   assert.match(files.get('README.md'), new RegExp(`beta is ${NEW.replace(/\./g, '\\.')}`));
-  assert.match(files.get('CHANGELOG.md'), new RegExp(`## ${NEW.replace(/\./g, '\\.')} — 2026-12-18`));
+  assert.match(files.get('CHANGELOG.md'), new RegExp(`## ${NEW.replace(/\./g, '\\.')} — ${TODAY}`));
   assert.equal(files.get('bridge/version.mjs'), repo('bridge/version.mjs'));
   assert.equal(files.get('app/src/bridge-version.ts'), repo('app/src/bridge-version.ts'));
   const worklog = files.get('docs/worklog.md');
-  assert.match(worklog, new RegExp(`2026-12-18 UTC beta ${NEW.replace(/\./g, '\\.')} \\(bridge unchanged`));
+  assert.match(worklog, new RegExp(`${TODAY} UTC beta ${NEW.replace(/\./g, '\\.')} \\(bridge unchanged`));
   assert.match(worklog, /public suite 7 tests 7 pass \/ 0 fail/);
   assert.equal(calls.writes.includes('bridge/version.mjs'), false);
 });
