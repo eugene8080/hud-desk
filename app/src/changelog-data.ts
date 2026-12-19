@@ -12,6 +12,15 @@ export const RECENT_CHANGELOG_COUNT = 10;
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "1.0.445",
+    "date": "2026-12-19",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "The wake word is now just Krakora (saying Okay Krakora still works). It no longer starts the phone's own assistant."
+    ]
+  },
+  {
     "version": "1.0.444",
     "date": "2026-12-19",
     "publicRelease": false,

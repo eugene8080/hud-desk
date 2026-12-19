@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.445 — 2026-12-19
+
+- The wake word is now just Krakora (saying Okay Krakora still works). It no longer starts the phone's own assistant.
+
 ## 1.0.444 — 2026-12-19
 
 - New wake word: say Okay Krakora instead of Hey Jarvis. It runs on our own voice model. The assistant name is one setting in Settings, Voice. Advanced: load your own wake-word model file. The voice commands page is one section.

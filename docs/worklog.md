@@ -16,6 +16,8 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 ---
 
+2026-12-19 UTC beta 1.0.445 (bridge 1.0.445): merged worker krakora round 2 (Claude Opus 5.5, bd34c951): DEFAULT_WAKE_PHRASE Krakora everywhere (Eugene 2026-12-19: Okay/Hey Krakora opened Gemini on his Android phone; Krakora alone did not); model bridge/models/krakora.onnx = round-1 bytes at threshold 0.995; round 2 (FSD50K, 90 h CC0/CC BY) measured worse (5.70 vs 3.37 FP/h held-out) and not shipped; wake:test waits for the detector between takes. Eugene's G2 test 2026-12-19 (Okay Krakora, 15 s spacing): 19/20, the miss his own. Checked: tsc, public suite 2790 tests 2788 pass / 0 fail; private suite 132 tests 129 pass / 3 fail (3 known).
+
 2026-12-19 UTC worker krakora round 2 result (Claude Opus 5.5, branch eugene8080/krakora, not merged, no beta, no
 push, no version numbers). Phrase chosen by Eugene: **"Krakora"** alone ("just Krakora works best"; "Okay/Hey Krakora"
 open Gemini on Android). `DEFAULT_WAKE_PHRASE` = 'Krakora' (labels, `?` page heading, Settings placeholders, wake:test
