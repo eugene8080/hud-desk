@@ -7,11 +7,22 @@ import { fileURLToPath } from 'node:url';
 
 const SCRIPT = fileURLToPath(new URL('./wake-word.py', import.meta.url));
 const DEFAULT_MODELS_FOLDER = fileURLToPath(new URL('../.local/wake-word/', import.meta.url));
+// openWakeWord's shared feature models (Apache-2.0 code; the embedding model is Google's speech_embedding, Apache-2.0),
+// downloaded into the ignored .local/wake-word/ folder and checked by size and hash (docs/wake-word.md).
 const MODELS = [
   { name: 'melspectrogram.onnx', bytes: 1087958, sha256: 'ba2b0e0f8b7b875369a2c89cb13360ff53bac436f2895cced9f479fa65eb176f' },
   { name: 'embedding_model.onnx', bytes: 1326578, sha256: '70d164290c1d095d1d4ee149bc5e00543250a7316b59f31d056cff7bd3075c1f' },
-  { name: 'hey_jarvis_v0.1.onnx', bytes: 1271370, sha256: '94a13cfe60075b132f6a472e7e462e8123ee70861bc3fb58434a73712ee0d2cb' },
 ];
+// The built-in wake phrase "Okay Krakora": our own model, trained with openWakeWord's Apache-2.0 tools on data that
+// allows commercial use (docs/wake-word.md, "Okay Krakora model"), tracked in the repo. HUD Desk never ships or
+// downloads the CC BY-NC-SA Hey Jarvis model (2026-12-18).
+export const BUILTIN_CLASSIFIER = fileURLToPath(new URL('./models/okay_krakora.onnx', import.meta.url));
+// 0.995 (docs/wake-word.md, "Okay Krakora model", measured 2026-12-19): 3.4 false wakes/h on openWakeWord's held-out
+// set, 0.33/h on 3.1 h of real meetings, 99.5% recall on held-out synthetic positives. Eugene's npm run wake:test on
+// the G2 microphone decides whether it moves.
+export const BUILTIN_THRESHOLD = 0.995;
+// A custom model (Settings, advanced): an absolute path to an .onnx of at most this size.
+export const MAX_CUSTOM_MODEL_BYTES = 50 * 1024 * 1024;
 const IDLE_MS = 8000;
 const FRAME_BYTES = 2560;
 const VAD_FRAME_BYTES = 640; // 20 ms.
@@ -66,6 +77,20 @@ export class WakeWordError extends Error {
     super(message);
     this.status = status;
   }
+}
+
+// A custom wake-word model from the phone's start packet: { classifier, threshold } or a 400 error. The phone is the
+// paired, authenticated owner of this PC, so it may name any .onnx file on it; nothing else is read or run.
+export function customClassifier(path, thresholdText) {
+  if (typeof path !== 'string' || path.length > 400 || !isAbsolute(path) || !/\.onnx$/i.test(path) || /[\0-\x1f]/.test(path)) {
+    throw new WakeWordError(400, 'Invalid wake-word model path');
+  }
+  const threshold = thresholdText === null || thresholdText === undefined ? 0.5 : Number(thresholdText);
+  if (!Number.isFinite(threshold) || threshold < 0.3 || threshold > 0.99) throw new WakeWordError(400, 'Invalid wake-word threshold');
+  let info;
+  try { info = statSync(path); } catch { throw new WakeWordError(404, 'Wake-word model not found'); }
+  if (!info.isFile() || info.size === 0 || info.size > MAX_CUSTOM_MODEL_BYTES) throw new WakeWordError(400, 'Invalid wake-word model file');
+  return { classifier: path, threshold };
 }
 
 function hasPinnedModels(folder) {
@@ -190,6 +215,8 @@ export function createEndpoint({ followUp = false, floor = createNoiseFloor(), t
 // every new listening session and retires the process if the phone disappears.
 export function createWakeWord({
   folder = process.env.HUD_DESK_WAKE_WORD_MODELS,
+  // The built-in classifier (tests pass a stand-in file).
+  classifier = BUILTIN_CLASSIFIER,
   python = process.env.HUD_DESK_WAKE_WORD_PYTHON || 'python',
   launch = spawn,
   warmVoice = () => {},
@@ -198,6 +225,8 @@ export function createWakeWord({
   traceLevels = process.env.HUD_DESK_WAKE_LEVELS === '1',
 } = {}) {
   const modelsFolder = folder || DEFAULT_MODELS_FOLDER;
+  // Available = the feature models are there; the classifier (built-in or custom) is checked when a lease starts, so
+  // a PC without the built-in file still serves a custom model.
   const available = () => folder
     ? isAbsolute(folder) && MODELS.every(({ name }) => existsSync(join(folder, name)))
     : hasPinnedModels(modelsFolder);
@@ -256,7 +285,9 @@ export function createWakeWord({
   }
 
   // wait: only with 'capture', a byte offset in the app's command buffer (createEndpoint, WAKE_FRAMES above).
-  async function request(id, action, pcm, { wait } = {}) {
+  // model: only with 'start', a custom classifier from customClassifier(); absent = the built-in model.
+  async function request(id, action, pcm, { wait, model } = {}) {
+    if (model !== undefined && action !== 'start') throw new WakeWordError(400, 'Invalid wake-word model');
     if (wait !== undefined && (action !== 'capture' || !Number.isSafeInteger(wait) || wait < 0 || wait > MAX_WAKE_WAIT_BYTES)) {
       throw new WakeWordError(400, 'Invalid wake-word wait');
     }
@@ -278,13 +309,19 @@ export function createWakeWord({
     }
     if (action === 'start') {
       if (active) throw new WakeWordError(409, 'Wake-word detector is in use');
+      const chosen = model ?? { classifier, threshold: BUILTIN_THRESHOLD };
+      const modelKey = `${chosen.classifier}\n${chosen.threshold}`;
+      // A warm detector for another model is retired; the next lease loads the chosen one.
+      if (worker && worker.modelKey !== modelKey && !worker.reply) close('model-changed');
       const reuse = worker;
       if (!reuse) {
         if (!available()) throw new WakeWordError(503, 'Wake-word models are unavailable');
-        const child = launch(python, ['-I', '-u', SCRIPT, modelsFolder], {
+        if (!model && !existsSync(classifier)) throw new WakeWordError(503, 'Wake-word model is unavailable');
+        const child = launch(python, ['-I', '-u', SCRIPT, modelsFolder, '--classifier', chosen.classifier,
+          '--threshold', String(chosen.threshold)], {
           windowsHide: true, stdio: ['pipe', 'pipe', 'ignore'],
         });
-        const process = worker = { child };
+        const process = worker = { child, modelKey };
         const failed = () => { if (worker === process) close('detector-exit'); };
         child.once('error', failed);
         child.once('exit', failed);
@@ -294,7 +331,7 @@ export function createWakeWord({
       const process = worker;
       const session = { id, wakeSilenceMs: 0, number: ++sessionNumber, floor: createNoiseFloor() };
       active = session;
-      log(`[wake-word] start session=${session.number} warm=${Boolean(reuse)}`);
+      log(`[wake-word] start session=${session.number} warm=${Boolean(reuse)} model=${model ? 'custom' : 'built-in'}`);
       clearTimeout(process.idle);
       // An empty frame resets all speech context in the warm Python worker.
       await reply(process, ['ready'], reuse ? Buffer.alloc(0) : undefined);

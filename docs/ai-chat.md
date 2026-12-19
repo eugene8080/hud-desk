@@ -355,13 +355,13 @@ sessions and get only the turns those sessions have not seen. The bridge reads s
 
 ### Ask AI entry: openAskAi
 
-One entry (2026-12-18) for every way into Ask AI: the long-press menus, **Ctrl+I** and "Hey Jarvis, ask AI"
+One entry (2026-12-18) for every way into Ask AI: the long-press menus, **Ctrl+I** and "Okay Krakora, ask AI"
 (`app/src/jarvis-ask-ai.ts`). In `app/src/main.ts`:
 
 ```
 openAskAi({ context?, prompt?, screen?, up? }): Promise<true | false | string>
   context  'current' (default): what `screen` shows; 'none': a standalone chat; or an AiSource {item, title, phoneText?}
-  prompt   a question to send at once (Jarvis's "ask AI <words>", after its 3 s cancel window)
+  prompt   a question to send at once (Krakora's "ask AI <words>", after its 3 s cancel window)
   screen   the page Ask AI is about and returns to (default: the screen in front)
   up       the Ctrl+, list to return to, when that list ran it
 returns    true/false: something opened; a string: the reason it is not offered ("Ask AI is not available here")
@@ -371,7 +371,7 @@ Without a prompt it opens what the menu row opens: a document, chat, email or co
 **New chat** or one of them; a list or the HUD home always starts a new chat. Every new chat is a draft (below), so
 hold to talk, review, cancel and re-record, and the Engine menu work before anything exists. Where Ask AI is not
 offered (no AI Chat module, the PC away without the phone's own AI, a page without a context) Ctrl+I shows that line
-and Jarvis says it.
+and Krakora says it.
 
 ### Page contexts
 
@@ -400,9 +400,9 @@ HUD chats are always new. Needs a bridge with `capabilities.aiPage` (or the phon
 ### Empty chats: a chat starts with its first question
 
 Eugene, 2026-12-18: his AI Chat list showed several empty "New chat" rows. Every way into a new chat (New chat, Ask AI,
-Ctrl+I, Hey Jarvis) used to create the chat before anything was asked. Now the app opens a **draft**
+Ctrl+I, Okay Krakora) used to create the chat before anything was asked. Now the app opens a **draft**
 (`app/src/ai-draft.ts`): the chat page works as before, and the real chat is created by the first question
-(`sayToThread` → `materialize`). Back, Cancel or Jarvis's cancel window create nothing; the Engine menu on a draft only
+(`sayToThread` → `materialize`). Back, Cancel or Krakora's cancel window create nothing; the Engine menu on a draft only
 changes what it will create; Calendar, Mail or Tools on a draft create it first. The open page keeps the draft id and
 every call by it reaches the real chat. Clean-up: the bridge leaves a chat with no question, no finished turn and no
 turn running out of the list, its count and search; the record stays on disk (nothing is deleted) and opens by id.

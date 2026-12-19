@@ -73,7 +73,7 @@ async function difference(a, b) {
   for (let i = 0; i < x.length; i++) sum += Math.abs(x[i] - y[i]);
   return sum / x.length;
 }
-const timingLine = since => until(async () => (await logs(since)).find(entry => entry.message.startsWith('Hey Jarvis ')
+const timingLine = since => until(async () => (await logs(since)).find(entry => entry.message.startsWith('Wake ')
   && entry.message.includes(' total=')), 'the command timing line');
 async function say(phrase) {
   const since = await lastLog();

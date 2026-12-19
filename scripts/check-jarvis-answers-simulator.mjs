@@ -1,4 +1,4 @@
-// Hey Jarvis personal answers on the official G2 simulator (2026-12-18; docs/voice-commands.md, "Personal answers").
+// wake-word personal answers on the official G2 simulator (2026-12-18; docs/voice-commands.md, "Personal answers").
 // Against the wake-word fixture (scripts/simulator-fixture.mjs: demo data, no bridge, nothing sent anywhere), each answer
 // is asked by voice and captured: catch me up, Claude usage, email from a demo sender, latest from a name that needs a
 // numbered choice (picked with the number key), and latest from a spelled name. Captures go to
@@ -65,7 +65,7 @@ async function say(phrase, settle = 2500) {
   const since = (await logs()).at(-1)?.id ?? -1;
   const response = await fetch(`${fixture}/__fixture/wake?${new URLSearchParams({ command: phrase })}`, { method: 'POST' });
   assert.equal(response.status, 204);
-  await until(async () => (await logs(since)).find(entry => entry.message.startsWith('Hey Jarvis ') && entry.message.includes(' total=')),
+  await until(async () => (await logs(since)).find(entry => entry.message.startsWith('Wake ') && entry.message.includes(' total=')),
     `the timing line for '${phrase}'`);
   await wait(settle); // The answer page's writes after the command.
 }
@@ -79,7 +79,7 @@ async function key(name) {
 await mkdir(out, { recursive: true });
 const start = `${fixture}/?code=demo&lang=en`;
 if (page.url === start) await cdp('Page.reload'); else await cdp('Page.navigate', { url: start });
-await until(() => evaluate(`/^(?:Listening|\\[Hey Jarvis\\] to wake|Standby)/.test(document.getElementById('wake-status')?.textContent ?? '')`), 'Listening');
+await until(() => evaluate(`/^(?:Listening|\\[Okay Krakora\\] to wake|Standby)/.test(document.getElementById('wake-status')?.textContent ?? '')`), 'Listening');
 await cdp('Page.bringToFront');
 
 await say('open coding');

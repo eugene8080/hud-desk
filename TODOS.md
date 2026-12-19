@@ -53,15 +53,26 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
 
 - [ ] **Replace the Hey Jarvis wake word before the public release (Eugene, 2026-12-18).** Why: the openWakeWord
   hey_jarvis weights are CC BY-NC-SA 4.0 (non-commercial; HUD Desk+ is paid) and JARVIS is a Marvel trademark for
-  voice-assistant software. Plan: train our own model with openWakeWord's Apache-2.0 training tools (synthetic voices +
-  negative audio on the PC GPU; Eugene optionally records 20-50 samples), quick trademark check of the chosen name,
-  new default everywhere, Hey Jarvis removed from app and store text. Power users may load their own wake-word model
-  file in Settings (HUD Desk never ships hey_jarvis). The assistant's name is ONE setting used in every UI string
-  (popup header, Settings, help, voice page, phrases 'Hey <name>'), capped in length (about 12 characters) and
-  truncated with an ellipsis where it does not fit. Name: **Krakora**, phrase "Okay Krakora" (Eugene, 2026-12-18: "Ok
-  krakora is the best I think"; chosen over Huddy, Huckleberry, Hudson, Hudini for false-wake risk). Open: trademark
-  check of KRAKORA; decide whether the model also accepts "Hey Krakora" (measure false wakes per hour on conversation
-  audio and misses on 20 G2-microphone takes before adding it).
+  voice-assistant software. Name: **Krakora**, phrase "Okay Krakora" (Eugene, 2026-12-18: "Ok krakora is the best I
+  think"; chosen over Huddy, Huckleberry, Hudson, Hudini for false-wake risk).
+  Done on branch `eugene8080/krakora` (worker krakora, 2026-12-19, not yet merged or released): the name and phrase are
+  ONE setting (`app/src/assistant-name.ts`, Settings → Voice; `{name}`/`{phrase}` in all nine dictionaries; the name
+  ends with "…" where a slot is too narrow, the other words stay); Settings has an advanced custom-model slot (path,
+  phrase, threshold); the bridge loads `bridge/models/okay_krakora.onnx` or the custom file and never hey_jarvis; the
+  `?` voice page is one section with Go to / Answers sub-labels and no Hey Even rows; trademark searches 2026-12-18:
+  USPTO and EUIPO no KRAKORA or KRAKOA record, WIPO Global Brand Database no record containing "krakora" (its
+  phonetic search did not load). Model `bridge/models/okay_krakora.onnx` (205,409 bytes, MIT, our own weights) trained
+  2026-12-19 with openWakeWord's tools on licence-clean data; at the shipped threshold 0.995: 3.4 false wakes/h on
+  openWakeWord's held-out set, 0.33/h on 3.1 h of real meetings, 99.5% synthetic recall (hey_jarvis on the same audio:
+  0.28/h, 0/h, 95.3%); "Hey Krakora" not added (+36 to 74% false wakes). Figures in
+  [docs/wake-word.md](docs/wake-word.md#okay-krakora-model).
+  Open: (1) Eugene runs `npm run wake:test` (20 takes through the G2 microphone, plus `--quiet 300`) and decides the
+  threshold and whether "Hey Krakora" is worth adding (the comparison model's figures are in the same section);
+  (2) the private HUD styles (smoked-twin, sodium-band, in the private repo) still draw 'JARVIS' and '[Hey Jarvis]'
+  literals: switch them to `assistantLabel()` / the standby labels the app passes; (3) a native speaker's check of the
+  new Settings strings (agent translations); (4) false wakes on varied audio are about ten times hey_jarvis's: a second
+  training round needs more licence-clean negative audio (FSD50K CC0/CC BY clips, Free Music Archive CC BY/CC0 tracks,
+  People's Speech CC BY), waiting on Eugene's yes for the downloads (asked 2026-12-19, no answer).
 - [ ] **Website revamp (Eugene, 2026-12-19, later).** "our website was copied from ocuclaw's website when this was
   still a pet project ... The website needs a revamp so it doesn't look copied". Rebuild site/ from the phone app's own
   look (HUD Desk Classic theme, phone UI), not OcuClaw's layout. Do it with the move to huddesk.ai (registered
@@ -73,8 +84,13 @@ Closed and superseded items, with the reason each closed: [history](docs/todo-hi
   (Verisign RDAP); our public use as HUD Desk from 2026-11-27 (beta 1.0.90 "renamed HUD Desk" on Even Hub, repo renamed
   eugene8080/hud-desk the same day, commits 2192be5d and cac653f5); r/EvenRealities post about 2026-12-03. So we used
   the name publicly about 18 days before their domain existed; their own first use date is not known. Paid use (HUD
-  Desk+ supporters) from 2026-12-18. Different market, same name for software. To do before the public Even Hub
-  release: a USPTO search for HUD DESK; Eugene decides keep, file his own mark, or rename.
+  Desk+ supporters) from 2026-12-18. Different market, same name for software. USPTO search
+  2026-12-18 (tmsearch.uspto.gov): no HUD DESK or HUDDESK record; live HUD marks in class 9 include HUD (C & Z Tech
+  Limited, NZ, serial 87922179), HUD (HUD Studio Limited, NZ, 79257459), HUD (Sangoma US Inc., 86576695 and 78752454),
+  HUD (HUD Software Platforms Ltd, IL, 79388701, classes 9 and 42) and V-HUD (Everysight, head-mounted displays,
+  97298070); a pending HUD application by the US Department of Housing and Urban Development (89001682, all classes).
+  EUIPO eSearch 2026-12-18: no HUD DESK or HUDDESK record. Not legal advice; Eugene decides keep, file his own mark, or
+  rename before the public Even Hub release.
 
 - [ ] **Hey Jarvis Understanding and stock lookup (2026-12-15).** Check loose commands, numbered confirmation and
   spoken ticker lookup on the paired G2 after integration. The OpenRouter phone provider needs a user key for a live

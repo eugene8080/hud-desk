@@ -688,7 +688,7 @@ test('OpenRouter voice uses its own audio model independently of AI Chat, passes
   await bridge.get('/api/local-cloud-ai');
   assert.equal(catalogFetches, 1);
 
-  // 4. Select OpenRouter for Voice to text and transcribe with Hey Jarvis watchlist/command hints.
+  // 4. Select OpenRouter for Voice to text and transcribe with wake-word watchlist/command hints.
   const selectRes = await bridge.post('/api/local-cloud-ai', { task: 'voice', value: 'openrouter' });
   assert.equal(selectRes.status, 200);
   assert.equal(selectRes.data.voice, 'openrouter');

@@ -1,4 +1,4 @@
-// Hey Jarvis capture and the navigation-only path. History: beta 1.0.388 (2026-12-16) made capture long for stock
+// wake-word capture and the navigation-only path. History: beta 1.0.388 (2026-12-16) made capture long for stock
 // lookups (7 s cap, 640 ms end after 1.2 s of speech, a hold for unfinished phrases). The same day Eugene stripped
 // Jarvis to navigation only (docs/jarvis-navigation.md): "strip it down to the bare bones and use JARVIS only for
 // navigation. not even to open stock pages". Commands are one to three words, so capture is short again: 2.5 s cap,
@@ -18,7 +18,7 @@ const wake = load('wake-word');
 const { matchWakeCommand, wakeTimingLine, COMMAND_MS } = wake;
 
 test('exit, close and cancel go back; "open the X" opens X; sentences still match nothing', () => {
-  for (const text of ['Exit.', 'Close.', 'Cancel.', 'Go back.', 'back', 'close this', 'Hey Jarvis, exit.']) {
+  for (const text of ['Exit.', 'Close.', 'Cancel.', 'Go back.', 'back', 'close this', 'Okay Krakora, exit.']) {
     assert.equal(matchWakeCommand(text), 'back', text);
   }
   assert.equal(matchWakeCommand('Open the reader.'), 'reader');
@@ -33,14 +33,14 @@ test('exit, close and cancel go back; "open the X" opens X; sentences still matc
 async function detectorSession(run) {
   const folder = await mkdtemp(join(tmpdir(), 'hud-wake-long-'));
   const detector = createWakeWord({
-    folder, log: () => {},
+    folder, classifier: join(folder, 'okay_krakora.onnx'), log: () => {},
     launch: () => spawn(process.execPath, ['-e', `console.log('ready');
       process.stdin.on('data', bytes => console.log(bytes.readUInt32LE(0) ? 'hit' : 'ready'));`],
     { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true }),
   });
   const id = 'c'.repeat(32), empty = Buffer.alloc(0);
   try {
-    await Promise.all(['melspectrogram.onnx', 'embedding_model.onnx', 'hey_jarvis_v0.1.onnx']
+    await Promise.all(['melspectrogram.onnx', 'embedding_model.onnx', 'okay_krakora.onnx']
       .map(name => writeFile(join(folder, name), empty)));
     await detector.request(id, 'start', empty);
     assert.equal((await detector.request(id, 'score', Buffer.alloc(2560))).detected, true);
@@ -135,11 +135,11 @@ test('the timing line has the total, each stage, the work after the transcript a
     { cue: 310.4, capture: 1400.2, speechEnd: 900, endpoint: 500.2, hold: 1250, audio: 1300, transcribe: 401.6, match: 0.4, page: 300 },
     { understand: 420.3 }, 'Next\u0007 module.');
   // 'hold' is no longer a stage: a stray value is not printed.
-  assert.equal(line, 'Hey Jarvis next-module total=2102ms cue=310ms capture=1400ms speechEnd=900ms endpoint=500ms '
+  assert.equal(line, 'Wake next-module total=2102ms cue=310ms capture=1400ms speechEnd=900ms endpoint=500ms '
     + 'audio=1300ms transcribe=402ms match=0ms page=300ms understand=420ms heard=[Next module.]');
-  assert.match(wakeTimingLine(undefined, {}, {}, ''), /^Hey Jarvis unmatched total=0ms heard=\[\]$/);
+  assert.match(wakeTimingLine(undefined, {}, {}, ''), /^Wake unmatched total=0ms heard=\[\]$/);
   // The bridge log's copy carries the word count, not the words (the bridge does not log transcripts).
-  assert.equal(wakeTimingLine('back', { capture: 100 }, {}, 'Go back.', false), 'Hey Jarvis back total=100ms capture=100ms words=2');
+  assert.equal(wakeTimingLine('back', { capture: 100 }, {}, 'Go back.', false), 'Wake back total=100ms capture=100ms words=2');
 });
 
 // Navigation only (docs/jarvis-navigation.md): lookups, price questions, mail actions, AI requests and new chat match no
@@ -153,7 +153,7 @@ test('lookups, price questions, mail actions, AI requests and new chat are not n
     targets: [] };
   for (const text of NOT_NAVIGATION_SENTENCES) {
     assert.equal(matchWakeCommand(text), undefined, text);
-    assert.equal(matchWakeCommand(`Hey Jarvis, ${text}.`), undefined, text);
+    assert.equal(matchWakeCommand(`Okay Krakora, ${text}.`), undefined, text);
     const offered = [...intentChoices(screen, text)].map(choice => choice.id);
     assert.deepEqual(offered, ['back', 'hud', 'coding', 'email', 'ai', 'markets', 'NOT_NAVIGATION'], text);
     const verdict = await understandVoice(text, screen,

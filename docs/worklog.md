@@ -18,6 +18,40 @@ This is the repo's dated work log, newest entry first: what was done, checked, r
 
 2026-12-19 UTC worker reader-video-2 follow-up (Antigravity Gemini 4 Neon (High), branch `eugene8080/reader-video-2`, merged `main` at `6df04660`, NOT merged back, no beta, no push, no version numbers). Applied Eugene's four notes on the 16:9 Reader Master Tour: (1) Fixed lo-fi voice quality — root cause: `scripts/video-reader-compose.py` had boosted the 17 ElevenLabs clips (`-22.7 LUFS`, peak `-4.2 dBFS`) by `+9.2 dB` to `-13.5 LUFS` (driving pre-limit peaks to `+5.0 dBFS`) and ran `np.tanh` soft-clipping twice (on `voice_stem` and on the summed mix), crushing voice crest factor by `4.7–9.3 dB` (`R09`: `21.7 -> 12.4 dB`) and injecting `+62 dB` of harmonic distortion into `16–20 kHz` while `spectral_duck_music` left `<220 Hz` music bass only `-2 dB` ducked; replaced with voice untouched except per-clip linear level (strictly `<= -1.8 dBFS`, zero EQ/denoise/limiter/`tanh`), plain broadband cosine sidechain ducking (`-13.5 dB`) on the music bed only, single `320 kbps 48 kHz` AAC encode (`aac_mf`), and bit-exact `-c:a copy` (`320 kbps 48 kHz`) to the 1080p Telegram preview. Verified FFT spectrum and crest factor match source ElevenLabs MP3s within `0.1–0.2 dB` across `0–16 kHz` (`R01` crest `18.9` vs `19.0 dB`, `R09` `21.5` vs `21.7 dB`; `ffmpeg ebur128` `-20.4 LUFS`, `-1.4 dBFS` true peak, `4.1 LU` LRA). (2) Updated `scripts/video-reader-fixture.mjs` to serve current `main` (`1.0.443`) with Eugene's invented 14-feed list (8 named papers: *Terminal Front Page*, *Terminal Opinion*, *Terminal Explainers*, *New Yorkshire Times Top Stories*, *CMM Top Stories*, *BCB Top Stories*, *The Protector International*, *GNN Front Page*, plus *The Mercantile Brief*, *Pacific Wire Tech*, and Reddit feeds `r/EvenRealities`, `r/OrcaADE`, `r/tennis`, `r/ski`, mixing `[Subscribed]`, `[Free stories]`, `[Free]` with `{10}`/`{8}` counts) and recaptured `R05`–`R14` (`scripts/capture-reader-video.mjs`) in `Blex Mono` (`blex14`) so the Feed list fills every row edge-to-edge (`1-12 of 14`, zero empty rows) with the What's New phone banner dismissed. (3) Updated `docs/video/narration-reader.md` and Tour timings for the re-recorded `R10` (`9.52 s`, `14.40 s` scene) and `R11` (`13.52 s`, `16.00 s` scene) clips. (4) Switched `R14` (offline Fed report & Contents) to `Scientifica 5x11` so printed lines fit without wrapping, showing `Contents · Outline` -> `Summary` -> offline `Ask AI` notice. Re-rendered `.local/video/reader/hud-desk-reader-tour-narrated.mp4` (`151.49 s` / 2:31.5, 4K 30 fps, `0` blank frames), `hud-desk-reader-tour-music.mp4` (`-14.0 LUFS`), and `hud-desk-reader-tour-1080p-tg.mp4` (`19.5 MB`, sent to Telegram). Verified `eyes` (`hud-desk-reader-tour-1080p-tg-3bbf43c0`, 37 shots, all 17 spoken lines including new R10/R11 intact in Whisper) and `npm run worker:check`. Short untouched (separate worker).
 
+2026-12-19 UTC worker krakora (Claude Opus 5.5, branch eugene8080/krakora, NOT merged, no beta, no push, no version
+numbers; bridge/ CHANGED, the release must restart the bridge). Replaces Hey Jarvis with **Okay Krakora** (Eugene,
+2026-12-18). (1) The name is one setting: `app/src/assistant-name.ts` (name, default Krakora, at most 12 characters;
+phrase, default Okay Krakora), Settings -> Voice (`wake-name`); all nine dictionaries write `{name}`/`{phrase}`, filled by
+`i18n.t()`; where a slot is too narrow the NAME ends with an ellipsis and the other words stay (`fitWithName`); the
+native text-page standby slot widened 144 -> 160 px for "Krakora en espera"; answer pages show the title alone in row 0
+when "KRAKORA · <title>" does not fit. Spoken grammar: the phrase, its last word, the name, lead words, Krakora
+mishearings (cracora, crocora, croquora, krakow a, okay cora ...) and, for migration, the old name are stripped.
+Diagnostics say "Wake" instead of "Hey Jarvis". Internal names (jarvis-*.ts, container names, dictionary keys,
+_jarvisLook, the iris animation id) unchanged. (2) Advanced custom wake-word model slot (path, phrase, threshold,
+`wake-model`); the bridge validates it (`customClassifier`, absolute .onnx, at most 50 MB, threshold 0.30-0.99) and
+loads it per lease (`capabilities.wakeModel`); otherwise `bridge/models/okay_krakora.onnx`; hey_jarvis is never loaded.
+(3) `?` voice page: one section headed by the phrase, sub-labels Go to / Answers (`## ` rows in renderKeysPage), Hey Even
+rows never shown (bridge pilot unchanged). (4) Model: trained on the bridge PC (RTX 5090) with
+`scripts/wake-word-train.py` (openWakeWord 0.6.0 training code, Apache-2.0; Windows; no TensorFlow): 25,000 + 3,000
+synthetic "okay krakora" clips (Piper LibriTTS-R, phonemes for kra-KOR-a), 25,000 + 3,000 sound-alike negatives,
+LibriSpeech clean-100 + other-500 and MUSAN negatives, OpenSLR 28 simulated rooms; no ACAV100M. Shipped 205,409 bytes,
+sha256 5bb88592..., threshold 0.995: held-out 3.37 false wakes/h, AMI meetings 0.33/h, synthetic recall 99.5% clean /
+98.7% noisy; hey_jarvis on the same audio at 0.95: 0.28/h, 0/h, 95.3% / 90.4%. "Hey Krakora" comparison model +36 to
+74% false wakes: not added. Table and decisions: docs/wake-word.md "Okay Krakora model". Downloads (Eugene's yes,
+2026-12-18, through EYWFS): pip wheels (3.1 GB), generator, RIRs, MUSAN (from the Hugging Face mirror
+huseinzol05/musan-mirror after the openslr mirrors throttled; five ranges compared byte for byte with openslr.org's,
+sha256 86d1061c...), LibriSpeech, validation features, one AMI shard; all under the main checkout's
+.local/wake-word/training/. (5) Trademark searches 2026-12-18 (Chrome extension, route IP checked): USPTO no KRAKORA,
+KRAKOA, HUDDESK or HUD DESK record; EUIPO no record for the four; WIPO no record containing "krakora" (phonetic and HUD
+DESK searches did not load). Live HUD marks listed in TODOS.md. (6) `npm run wake:test` for Eugene's 20 takes through
+the G2 microphone (reads .local/custom-output.log only); not run by the agent. Checked: tsc, `npm run worker:check`,
+public suite 2775 tests 0 fail before the model commit and the changed files after it; private suite (linked in
+temporarily) 132 tests 129 pass / 3 fail (the 3 known); ui-guards incl. a new long-name check (largest pixel font,
+Blex, native); renders to Eugene's Telegram (footer default and long name, popup, voice page). NOT done: no live G2
+run; the private HUD styles (smoked-twin, sodium-band) still draw 'JARVIS' / '[Hey Jarvis]' literals (private repo,
+not edited from this worker); a second training round with more varied negative audio waits on Eugene's yes for the
+downloads (asked twice through the coordinator, no answer; option (d), ship the current candidate, chosen);
+store/description.txt has no wake-word text, unchanged.
 2026-12-19 UTC Eugene confirmed on his phone with a real Bluetooth keyboard: the keyboard button fix in beta 1.0.443 works (two states, red / green outline, green on tap and while typing a reply).
 
 2026-12-19 UTC beta 1.0.443 (bridge unchanged, 1.0.441): merged worker kb-button follow-up (Codex, 63f01846): Eugene's 1.0.442 BT test showed red + 'press any key' while the Email composer received keys; cause: the composer receives native input events without DOM keydown/keyup, missed by the header listener. Now two states and hints only, green on tap, red on sustained focus loss or page hide, composer input counts. Physical Bluetooth retest open (Eugene). Checked: tsc, public suite 2776 tests 2774 pass / 0 fail; private suite 132 tests 129 pass / 3 fail (3 known).

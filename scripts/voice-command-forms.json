@@ -1,5 +1,5 @@
 {
-  "note": "One-word Hey Jarvis forms and their multi-word aliases (both accepted by app/src/wake-word.ts). Used by scripts/voice-command-samples.ps1 and scripts/benchmark-voice-command-forms.mjs.",
+  "note": "One-word Okay Krakora forms and their multi-word aliases (both accepted by app/src/wake-word.ts). Used by scripts/voice-command-samples.ps1 and scripts/benchmark-voice-command-forms.mjs.",
   "pairs": [
     { "short": "next", "long": "next page" },
     { "short": "previous", "long": "previous page" },

@@ -1,4 +1,4 @@
-// Hey Jarvis personal answers (Eugene, 2026-12-18: "Yes add", NO AI and NO tokens; app/src/jarvis-answers.ts): the
+// wake-word personal answers (Eugene, 2026-12-18: "Yes add", NO AI and NO tokens; app/src/jarvis-answers.ts): the
 // phrase grammar (with the funnel's mishearings), each answer's rows from invented fixtures, their fit in the largest
 // pixel list font in every language, paging, and the name matching (sound-alike names, spelled letters, numbered choice).
 // Invented names and example.org addresses only.
@@ -26,7 +26,7 @@ function inLang(lang, fn) {
 
 test('the grammar: usage, catch me up, email from and latest from, with the wake word and lead words', () => {
   same(matchJarvisAnswer('Claude usage.'), { kind: 'usage', providers: ['claude'], left: false });
-  same(matchJarvisAnswer('Hey Jarvis, Codex usage'), { kind: 'usage', providers: ['codex'], left: false });
+  same(matchJarvisAnswer('Okay Krakora, Codex usage'), { kind: 'usage', providers: ['codex'], left: false });
   same(matchJarvisAnswer('My usage'), { kind: 'usage', providers: [], left: false });
   same(matchJarvisAnswer('usage'), { kind: 'usage', providers: [], left: false });
   same(matchJarvisAnswer('How much usage left?'), { kind: 'usage', providers: [], left: true });
@@ -37,7 +37,7 @@ test('the grammar: usage, catch me up, email from and latest from, with the wake
   same(matchJarvisAnswer('Gemini usage'), { kind: 'usage', providers: ['gemini'], left: false });
   same(matchJarvisAnswer('Cursor usage'), { kind: 'usage', providers: ['cursor'], left: false });
   same(matchJarvisAnswer('Antigravity usage'), { kind: 'usage', providers: ['antigravity'], left: false });
-  for (const text of ['Catch me up.', 'catch me up on everything', 'Hey Jarvis catch up', 'what did I miss']) assert.equal(kindOf(text), 'catchUp', text);
+  for (const text of ['Catch me up.', 'catch me up on everything', 'Okay Krakora catch up', 'what did I miss']) assert.equal(kindOf(text), 'catchUp', text);
   same(matchJarvisAnswer('Email from Sam Lee.'), { kind: 'mailFrom', name: 'sam lee', spelled: false });
   same(matchJarvisAnswer('any emails from Dana'), { kind: 'mailFrom', name: 'dana', spelled: false });
   same(matchJarvisAnswer('show me the latest mail from Ben Hall'), { kind: 'mailFrom', name: 'ben hall', spelled: false });
@@ -278,14 +278,14 @@ test('every answer row fits the largest pixel list font in every language; long 
   same(answerPages(lines, 2).map(page => page.map(line => line.text)), [['a'], ['H', 'b']]);
 });
 
-// ---- "Hey Jarvis, ask AI" (jarvis-ask-ai.ts, 2026-12-18) ----
+// ---- "Okay Krakora, ask AI" (jarvis-ask-ai.ts, 2026-12-18) ----
 const { matchAskAi, ASK_AI_PROMPT_MAX } = load('jarvis-ask-ai');
 
 test('ask AI: the bare phrase and its forms; words after the exact prefix are the prompt, as heard', () => {
-  for (const text of ['Ask AI.', 'Hey Jarvis, ask AI', 'open Ask AI', 'Ask A.I.', 'ask a eye', 'ask hey I', 'asked AI', 'Ask the AI.']) {
+  for (const text of ['Ask AI.', 'Okay Krakora, ask AI', 'open Ask AI', 'Ask A.I.', 'ask a eye', 'ask hey I', 'asked AI', 'Ask the AI.']) {
     same(matchAskAi(text), {}, text);
   }
-  same(matchAskAi('Hey Jarvis, ask AI to summarise this chat in two lines.'), { prompt: 'summarise this chat in two lines.' });
+  same(matchAskAi('Okay Krakora, ask AI to summarise this chat in two lines.'), { prompt: 'summarise this chat in two lines.' });
   same(matchAskAi('Ask AI: What did Sam decide?'), { prompt: 'What did Sam decide?' });
   same(matchAskAi('Ask A.I. what is next'), { prompt: 'what is next' });
   same(matchAskAi('ask a eye what is next'), { prompt: 'what is next' });

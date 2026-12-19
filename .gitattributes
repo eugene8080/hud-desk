@@ -1,5 +1,7 @@
 # Preserve PDF byte offsets on Windows checkouts and treat documents as binary.
 *.pdf binary
+# Model weights (bridge/models/okay_krakora.onnx): never line-ending converted or diffed as text.
+*.onnx binary
 
 # The work log is append-only prose, newest entry first. Two branches that each add an entry at the top would
 # conflict at the same line; "union" keeps both entries (scripts/release.mjs adds the release entry the same way).

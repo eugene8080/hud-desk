@@ -17,7 +17,7 @@ const all = new Set(['coding', 'email', 'chat', 'reader', 'ai', 'markets', 'hud'
   'nextModule', 'previousModule', 'refresh', 'select']);
 
 test('the alias table repairs a mishearing in a command slot', () => {
-  for (const [heard, command] of [['Open AI chet', 'ai'], ['AI check', 'ai'], ['open a i chad', 'ai'], ['Hey Jarvis, AI shat.', 'ai'],
+  for (const [heard, command] of [['Open AI chet', 'ai'], ['AI check', 'ai'], ['open a i chad', 'ai'], ['Okay Krakora, AI shat.', 'ai'],
     ['go to AI jet', 'ai'], ['open male', 'email'], ['open cody', 'coding'], ['back to heart', 'hud'], ['open many', 'menu']]) {
     const result = funnelTranscript(heard, all);
     assert.equal(result.match?.command, command, heard);

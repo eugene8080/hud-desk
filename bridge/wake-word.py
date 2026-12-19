@@ -1,4 +1,5 @@
-"""Stream 16 kHz mono PCM through the openWakeWord Hey Jarvis ONNX models."""
+"""Stream 16 kHz mono PCM through openWakeWord ONNX models: the shared melspectrogram and embedding models and one
+wake-phrase classifier (the built-in Okay Krakora model, bridge/models/okay_krakora.onnx, or a user's own)."""
 
 import argparse
 import json
@@ -14,29 +15,39 @@ import onnxruntime as ort
 
 FRAME_SAMPLES = 1280
 FRAME_BYTES = 2 * FRAME_SAMPLES
-THRESHOLD = 0.95
-MODEL_NAMES = ("melspectrogram.onnx", "embedding_model.onnx", "hey_jarvis_v0.1.onnx")
+# The built-in model's threshold, from the measurement in docs/wake-word.md ("Okay Krakora model"). A custom model
+# gets its own from Settings (default 0.5, openWakeWord's default).
+THRESHOLD = 0.995
+FEATURE_NAMES = ("melspectrogram.onnx", "embedding_model.onnx")
+DEFAULT_CLASSIFIER = Path(__file__).resolve().parent / "models" / "okay_krakora.onnx"
 
 
 class Detector:
-    def __init__(self, folder: Path):
+    def __init__(self, folder: Path, classifier: Path = DEFAULT_CLASSIFIER):
         options = ort.SessionOptions()
         options.intra_op_num_threads = options.inter_op_num_threads = 1
-        self.mel, self.embedding, self.classifier = (
+        self.mel, self.embedding = (
             ort.InferenceSession(str(folder / name), options, providers=["CPUExecutionProvider"])
-            for name in MODEL_NAMES
+            for name in FEATURE_NAMES
         )
+        self.classifier = ort.InferenceSession(str(classifier), options, providers=["CPUExecutionProvider"])
+        # Any openWakeWord classifier: its input name ("x.1" for models exported by openWakeWord's train.py, "input"
+        # for others) and its window of embedding frames (16 = 1.28 s for most; a longer phrase may use more).
+        source = self.classifier.get_inputs()[0]
+        self.classifier_input = source.name
+        window = source.shape[1] if len(source.shape) == 3 else None
+        self.window = window if isinstance(window, int) and 1 <= window <= 64 else 16
         # Reuse the deterministic quiet context when a new phone lease starts.
         noise = np.random.default_rng(0).integers(-1000, 1000, 16000, dtype=np.int16)
         mel = self.spectrogram(noise.astype(np.float32))
         quiet = self.embedding.run(None, {"input_1": mel[-76:][None, :, :, None]})[0].reshape(96)
-        self.quiet_features = np.repeat(quiet[None, :], 16, axis=0)
+        self.quiet_features = np.repeat(quiet[None, :], self.window, axis=0)
         self.reset()
 
     def reset(self) -> None:
         self.overlap = np.empty(0, dtype=np.float32)
         self.mels = np.ones((76, 32), dtype=np.float32)
-        # Give the classifier quiet context during the first 16 frames.
+        # Give the classifier quiet context during its first window of frames.
         self.features = self.quiet_features
         self.frames = 0
 
@@ -55,11 +66,11 @@ class Detector:
         self.frames += 1
         if self.frames <= 5:
             return 0.0
-        return float(self.classifier.run(None, {"x.1": self.features[None, :, :]})[0].item())
+        return float(np.asarray(self.classifier.run(None, {self.classifier_input: self.features[None, :, :].astype(np.float32)})[0]).max())
 
 
-def serve(folder: Path) -> None:
-    detector = Detector(folder)
+def serve(folder: Path, classifier: Path, threshold: float) -> None:
+    detector = Detector(folder, classifier)
     source = sys.stdin.buffer
     print("ready", flush=True)
     while header := source.read(4):
@@ -74,11 +85,11 @@ def serve(folder: Path) -> None:
         if len(pcm) != size:
             break
         score = max(detector.score(pcm[i:i + FRAME_BYTES]) for i in range(0, size, FRAME_BYTES))
-        print("hit" if score >= THRESHOLD else "quiet", flush=True)
+        print("hit" if score >= threshold else "quiet", flush=True)
 
 
-def benchmark(folder: Path, negative: Path, positives: list[Path], threshold: float) -> None:
-    detector = Detector(folder)
+def benchmark(folder: Path, classifier: Path, negative: Path, positives: list[Path], threshold: float) -> None:
+    detector = Detector(folder, classifier)
     negatives = samples = hits = 0
     cooldown = 0
     t0, cpu0 = time.perf_counter(), time.process_time()
@@ -117,14 +128,17 @@ def validate_wave(source: wave.Wave_read) -> None:
 
 if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("models", type=Path)
+    parser.add_argument("models", type=Path, help="folder with melspectrogram.onnx and embedding_model.onnx")
+    parser.add_argument("--classifier", type=Path, default=DEFAULT_CLASSIFIER, help="wake-phrase model (.onnx)")
     parser.add_argument("--negative", type=Path)
-    parser.add_argument("--threshold", type=float, default=THRESHOLD, help="benchmark only")
+    parser.add_argument("--threshold", type=float, default=THRESHOLD)
     parser.add_argument("positives", type=Path, nargs="*")
     args = parser.parse_intermixed_args()
+    if not 0 < args.threshold <= 1:
+        parser.error("The threshold must be in (0, 1]")
     if args.negative:
-        if not 0 < args.threshold <= 1 or not args.positives:
-            parser.error("Benchmark needs a threshold in (0, 1] and positive WAVs")
-        benchmark(args.models, args.negative, args.positives, args.threshold)
+        if not args.positives:
+            parser.error("Benchmark needs positive WAVs")
+        benchmark(args.models, args.classifier, args.negative, args.positives, args.threshold)
     else:
-        serve(args.models)
+        serve(args.models, args.classifier, args.threshold)

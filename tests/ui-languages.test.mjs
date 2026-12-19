@@ -93,7 +93,8 @@ test('the nine languages are Even app\'s, each listed in its own name, in Even\'
 
 test('every language has every English key, the same {N} placeholders, HTML tags, names and keys', () => {
   const en = i18n.dictionaryFor('en');
-  const holes = value => (value.match(/\{\d\}/g) || []).sort().join();
+  // {0}..{9} and the assistant's {name} and {phrase} (assistant-name.ts): the same set in every language.
+  const holes = value => (value.match(/\{(?:\d|name|phrase)\}/g) || []).sort().join();
   const tags = value => (value.match(/<[^>]+>/g) || []).join('');
   // Product and service names stay as they are; key names and pairing prefixes too.
   const NAMES = ['HUD Desk', 'Orca', 'Codex', 'Claude Code', 'Cursor', 'Hermes', 'Beeper', 'Gmail', 'WhatsApp', 'Even Realities', 'G2',

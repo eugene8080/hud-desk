@@ -86,7 +86,7 @@ async function say(phrase, follow = false) {
 async function navigate(phrase) {
   const since = await lastLog();
   await say(phrase);
-  await until(async () => (await logs(since)).find(entry => entry.message.startsWith('Hey Jarvis ') && entry.message.includes(' total=')), `the ${phrase} timing line`);
+  await until(async () => (await logs(since)).find(entry => entry.message.startsWith('Wake ') && entry.message.includes(' total=')), `the ${phrase} timing line`);
   await wait(2600);
 }
 // Make the next power level reading 200,000,000: randomPowerLevel's first draw under 0.1.

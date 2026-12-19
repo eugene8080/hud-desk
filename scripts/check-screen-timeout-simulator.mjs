@@ -118,10 +118,10 @@ try {
     await until(async () => !(await pixels(await shot())).some(Boolean), 'the display blanks again', 36_000);
     const wake = await fetch(fixture + '__fixture/wake?command=voice+commands', { method: 'POST' });
     assert.equal(wake.status, 204);
-    await until(async () => (await consoleEntries()).find(entry => entry.id > since && /^Hey Jarvis voice-commands .*total=/.test(entry.message)),
+    await until(async () => (await consoleEntries()).find(entry => entry.id > since && /^Okay Krakora voice-commands .*total=/.test(entry.message)),
       'the command spoken immediately after the wake word runs', 12_000);
     assert.ok((await pixels(await shot())).some(Boolean), 'the display has woken');
-    console.log('Hey Jarvis woke the blank display and opened Voice commands.');
+    console.log('Okay Krakora woke the blank display and opened Voice commands.');
   }
 } finally {
   socket.close();

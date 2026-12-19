@@ -716,10 +716,12 @@ export const api = {
   replies: () => call<string[]>('GET', '/api/replies'),
   reply: (handle: string, index: number) => call<{ sent: string }>('POST', '/api/reply', { handle, index }),
   // options.wait: a paced wake capture's no-onset deadline in bytes (bridges after 1.0.394, capabilities.wakeWait).
-  wakeWord: (id: string, action: WakeAction, pcm: Uint8Array, options?: { wait?: number }) =>
-    call<WakePacket>('POST', `/api/wake-word?id=${encodeURIComponent(id)}&action=${action}${options?.wait !== undefined ? `&wait=${options.wait}` : ''}`,
+  // options.model: a custom wake-word model on the PC, sent with 'start' only (assistant-name.ts WakeModelChoice).
+  wakeWord: (id: string, action: WakeAction, pcm: Uint8Array, options?: { wait?: number; model?: { path: string; threshold: number } }) =>
+    call<WakePacket>('POST', `/api/wake-word?id=${encodeURIComponent(id)}&action=${action}${options?.wait !== undefined ? `&wait=${options.wait}` : ''}${
+      options?.model ? `&model=${encodeURIComponent(options.model.path)}&threshold=${options.model.threshold}` : ''}`,
       pcm, action === 'start' ? 7500 : 2500, action === 'stop'),
-  // Hey Jarvis Understanding on the bridge's local Ollama: a choice over the navigation commands (voice-intent.ts).
+  // wake-word Understanding on the bridge's local Ollama: a choice over the navigation commands (voice-intent.ts).
   wakeIntent: (messages: { role: string; content: string }[], ids: string[]) =>
     call<unknown>('POST', '/api/wake-intent', { messages, ids }, 16_000),
   wakeJev: (request: IntentRequest) =>

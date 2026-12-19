@@ -26,7 +26,7 @@ import { registerGuards } from './ui-guards.mjs';
 
 // The real dictionary, shared by every module below (one language state).
 // i18nSandbox: the dictionary's global object; a test sets i18nSandbox.navigator for the phone's language.
-const { exports: i18nExports, sandbox: i18nSandbox } = loadI18n();
+const { exports: i18nExports, sandbox: i18nSandbox, assistant: assistantExports } = loadI18n();
 const guardError = appLoader({ stubs: { i18n: i18nExports } })('guard-error');
 const codingBoardExports = appLoader({ stubs: { i18n: i18nExports } })('coding-board');
 const jarvisDisplay = appLoader()('jarvis-display');
@@ -60,7 +60,7 @@ for (const name of ['markets-asset-class', 'coding-read', 'phone-key-field', 'ma
   const source = ts.transpileModule(readFileSync(new URL(`../app/src/${name}.ts`, import.meta.url), 'utf8'), {
     compilerOptions: { module: ts.ModuleKind.CommonJS, target: ts.ScriptTarget.ES2022 },
   }).outputText;
-  vm.runInNewContext(source, { exports, URL, AbortSignal, Intl, TextEncoder, setTimeout, clearTimeout, require: key => key === './i18n' ? i18nExports : marketModules[key] });
+  vm.runInNewContext(source, { exports, URL, AbortSignal, Intl, TextEncoder, setTimeout, clearTimeout, require: key => key === './i18n' ? i18nExports : key === './assistant-name' ? assistantExports : marketModules[key] });
   marketModules[`./${name}`] = exports;
 }
 const textExports = {};
@@ -407,7 +407,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
     const exports = {};
     vm.runInNewContext(source, {
       exports, Uint8Array, TextEncoder, crypto: globalThis.crypto, performance,
-      require: key => ({ '@evenrealities/even_hub_sdk': sdk, './glasses-mirror': mirrorExports })[key] ?? marketModules[key],
+      require: key => ({ '@evenrealities/even_hub_sdk': sdk, './glasses-mirror': mirrorExports, './assistant-name': assistantExports })[key] ?? marketModules[key],
       setTimeout: (fn, delay) => { timeouts.set(++timerId, { fn, delay }); return timerId; },
       clearTimeout: id => timeouts.delete(id),
       setInterval: (fn, delay) => { timers.set(++timerId, fn); intervalDelays.set(timerId, delay); return timerId; },
@@ -471,6 +471,7 @@ async function harness(count = 2, voice = false, mode = 'tap', savedView = '', s
       : { parseCode: () => null }),
     // Real dictionary; the page-filling DOM step is a no-op without a document.
     './i18n': { ...i18nExports, applyPage() {} },
+    './assistant-name': assistantExports,
     './text': textExports,
     './page-limits': pageLimitsExports,
     './guard-error': guardError,
@@ -4626,7 +4627,7 @@ test('Jarvis leaves the entire module strip clear in Native, Terminus and Scient
         });
         await settle(h);
         assert.deepEqual([...h.phone().modules().offered], modules, label);
-        const standby = i18nExports.dictionaryFor(lang).wakeStandby;
+        const standby = i18nExports.dictionaryFor(lang).wakeStandby.replace('{phrase}', 'Okay Krakora');
         const listening = () => h.elements.get('wake-status').textContent;
         assert.equal(listening(), standby, label);
         const preview = previewGestures(h);
@@ -4681,7 +4682,7 @@ test('Jarvis leaves the entire module strip clear in Native, Terminus and Scient
           await h.key('Escape'); await settle(h);
           assert.deepEqual(row(), before, `${label} restores the original row`);
         }
-        assert.equal(listening(), i18nExports.dictionaryFor(lang).wakeStandby, label);
+        assert.equal(listening(), standby, label);
       }
     }
   } finally { i18nExports.setLang('en'); }
@@ -4696,11 +4697,11 @@ test('Jarvis stays hidden while switching modules and a wake closes the strip be
   assert.match(container(h, 'head').content, /^\[Email/);
   assert.equal(caption(), '');
   await h.debounce(); await settle(h);
-  assert.equal(caption(), 'Standby · say Hey Jarvis');
+  assert.equal(caption(), 'Standby · say Okay Krakora');
   await h.tap();
   assert.match(container(h, 'head').content, /Coding\s+\[Email\]/);
   await sayWake(h, 'unmatched fixture utterance');
-  assert.equal(jarvisShown(h), 'JARVIS / Not a navigation command');
+  assert.equal(jarvisShown(h), 'KRAKORA / Not a navigation command');
   assert.match(container(h, 'head').content, /^\[Email(?: |\])/);
   assert.doesNotMatch(container(h, 'head').content, /Coding/);
 });
@@ -6603,7 +6604,7 @@ test('foreground exit and phone hiding cancel a missed release and the next hold
   }
 });
 
-test('Hey Jarvis defaults off, pauses for wear and foreground changes, and yields to hold-to-talk', async () => {
+test('Okay Krakora defaults off, pauses for wear and foreground changes, and yields to hold-to-talk', async () => {
   const packets = [];
   const h = await harness(2, true, 'tap', '', 0, false, '', '', '', {
     capabilities: { wakeWord: true },
@@ -6623,11 +6624,11 @@ test('Hey Jarvis defaults off, pauses for wear and foreground changes, and yield
   toggle.dispatchEvent({ type: 'change' });
   await h.flush();
   assert.deepEqual(h.mic, [true], 'an unverified negative wear reading must not strand an enabled microphone');
-  assert.equal(status.textContent, 'Standby · say Hey Jarvis');
+  assert.equal(status.textContent, 'Standby · say Okay Krakora');
   assert.equal(status.classList.contains('wake-alert'), false);
   await h.deviceStatus({ connectType: 'connected', isWearing: true });
   assert.deepEqual(h.mic, [true]);
-  assert.equal(h.elements.get('wake-indicator').textContent, 'Standby · say Hey Jarvis');
+  assert.equal(h.elements.get('wake-indicator').textContent, 'Standby · say Okay Krakora');
   h.audio();
   await h.flush();
   assert.ok(packets.filter(p => p.action === 'score').every(p => p.bytes % 2560 === 0));
@@ -6656,7 +6657,7 @@ test('Hey Jarvis defaults off, pauses for wear and foreground changes, and yield
   assert.equal(status.textContent, 'Listening paused: glasses not connected');
   assert.equal(h.mic.at(-1), false);
   await h.deviceStatus({ connectType: 'connected' });
-  assert.equal(status.textContent, 'Standby · say Hey Jarvis', 'a connection report without wear data clears the stale negative');
+  assert.equal(status.textContent, 'Standby · say Okay Krakora', 'a connection report without wear data clears the stale negative');
   assert.equal(status.classList.contains('wake-alert'), false);
   assert.equal(h.mic.at(-1), true);
   await h.system(5);
@@ -6672,21 +6673,21 @@ test('Hey Jarvis defaults off, pauses for wear and foreground changes, and yield
   await h.flush();
   assert.equal(h.mic.at(-1), false, 'glasses audio cannot override phone visibility');
   await h.visibility('visible');
-  assert.equal(status.textContent, 'Standby · say Hey Jarvis');
+  assert.equal(status.textContent, 'Standby · say Okay Krakora');
   h.pagehide();
   await h.flush();
   assert.equal(status.textContent, 'Listening paused: the HUD Desk page is hidden');
   assert.equal(h.mic.at(-1), false);
   h.pageshow();
   await h.flush();
-  assert.equal(status.textContent, 'Standby · say Hey Jarvis');
+  assert.equal(status.textContent, 'Standby · say Okay Krakora');
   h.pagehide();
   await h.visibility('visible');
-  assert.equal(status.textContent, 'Standby · say Hey Jarvis', 'a visible signal can follow pagehide without a hidden signal');
+  assert.equal(status.textContent, 'Standby · say Okay Krakora', 'a visible signal can follow pagehide without a hidden signal');
   await h.visibility('hidden');
   h.pagehide();
   await h.visibility('visible');
-  assert.equal(status.textContent, 'Standby · say Hey Jarvis', 'unlock can deliver visibilitychange without pageshow');
+  assert.equal(status.textContent, 'Standby · say Okay Krakora', 'unlock can deliver visibilitychange without pageshow');
 });
 
 function hiddenWakeHarness(initialVisibility = 'hidden') {
@@ -6717,7 +6718,7 @@ const phoneResumeChecks = {
 };
 
 for (const [cause, check] of Object.entries(phoneResumeChecks)) {
-  test(`Hey Jarvis rechecks live phone visibility on ${cause} when visibilitychange is missing`, async () => {
+  test(`Okay Krakora rechecks live phone visibility on ${cause} when visibilitychange is missing`, async () => {
     const h = await hiddenWakeHarness();
     const status = h.elements.get('wake-status');
     assert.equal(status.textContent, 'Listening paused: the Even app is hidden on the phone');
@@ -6729,15 +6730,15 @@ for (const [cause, check] of Object.entries(phoneResumeChecks)) {
     h.setVisibility('visible');
     await check(h);
     await h.flush();
-    assert.equal(status.textContent, 'Standby · say Hey Jarvis');
+    assert.equal(status.textContent, 'Standby · say Okay Krakora');
     assert.deepEqual(h.mic, [true]);
     assert.equal(wakePhoneTimers(h).length, 0);
-    const log = `Hey Jarvis foreground: phone visible (${cause})`;
+    const log = `Wake word foreground: phone visible (${cause})`;
     assert.equal(h.elements.get('diag').textContent.split('\n').filter(line => line === log).length, 1);
   });
 }
 
-test('Hey Jarvis recovers from a missed pageshow with a visible edge or a visible phone interaction', async () => {
+test('Okay Krakora recovers from a missed pageshow with a visible edge or a visible phone interaction', async () => {
   const h = await hiddenWakeHarness('visible');
   const status = h.elements.get('wake-status');
   h.pagehide();
@@ -6751,15 +6752,15 @@ test('Hey Jarvis recovers from a missed pageshow with a visible edge or a visibl
   h.setVisibility('visible');
   phoneResumeChecks['paused timer'](h);
   await h.flush();
-  assert.equal(status.textContent, 'Standby · say Hey Jarvis');
+  assert.equal(status.textContent, 'Standby · say Okay Krakora');
 
   h.pagehide();
   await h.tapPage(status);
-  assert.equal(status.textContent, 'Standby · say Hey Jarvis');
-  assert.match(h.elements.get('diag').textContent, /Hey Jarvis foreground: page shown \(status tap\)/);
+  assert.equal(status.textContent, 'Standby · say Okay Krakora');
+  assert.match(h.elements.get('diag').textContent, /Wake word foreground: page shown \(status tap\)/);
 });
 
-test('Hey Jarvis phone recovery leaves backgrounded and exited glasses paused', async () => {
+test('Okay Krakora phone recovery leaves backgrounded and exited glasses paused', async () => {
   const h = await hiddenWakeHarness();
   const status = h.elements.get('wake-status');
   await h.system(5);
@@ -6768,7 +6769,7 @@ test('Hey Jarvis phone recovery leaves backgrounded and exited glasses paused', 
   assert.equal(status.textContent, 'Listening paused: glasses are showing another screen');
   assert.deepEqual(h.mic, []);
   await h.tap();
-  assert.equal(status.textContent, 'Standby · say Hey Jarvis');
+  assert.equal(status.textContent, 'Standby · say Okay Krakora');
 
   await h.system(7);
   h.pagehide();
@@ -6779,7 +6780,7 @@ test('Hey Jarvis phone recovery leaves backgrounded and exited glasses paused', 
   assert.deepEqual(h.mic, [true, false]);
 });
 
-test('Hey Jarvis stays armed until the glasses actually exit the HUD', async () => {
+test('Okay Krakora stays armed until the glasses actually exit the HUD', async () => {
   const h = await harness(2, true, 'tap', '', 0, false, '', '', '', {
     capabilities: { wakeWord: true }, storage: { 'wake-word-enabled': 'on', 'hud-start': 'on' },
     wakeWord: async () => ({ detected: false }),
@@ -6787,12 +6788,12 @@ test('Hey Jarvis stays armed until the glasses actually exit the HUD', async () 
   const status = h.elements.get('wake-status');
   await h.back();
   assert.equal(h.exited(), 1, 'double-click opens the host confirmation');
-  assert.equal(status.textContent, 'Standby · say Hey Jarvis', 'confirmation alone does not mean the glasses left the HUD');
+  assert.equal(status.textContent, 'Standby · say Okay Krakora', 'confirmation alone does not mean the glasses left the HUD');
   await h.system(5);
   assert.equal(status.classList.contains('wake-alert'), true);
   assert.equal(h.mic.at(-1), false);
   await h.tap();
-  assert.equal(status.textContent, 'Standby · say Hey Jarvis', 'a HUD click proves the exit confirmation did not close the app');
+  assert.equal(status.textContent, 'Standby · say Okay Krakora', 'a HUD click proves the exit confirmation did not close the app');
   await h.system(7);
   await h.tap();
   h.audio();
@@ -6803,7 +6804,7 @@ test('Hey Jarvis stays armed until the glasses actually exit the HUD', async () 
   assert.equal(h.mic.at(-1), false);
 });
 
-test('Hey Jarvis recovers from missing FOREGROUND_ENTER using glasses input only', async () => {
+test('Okay Krakora recovers from missing FOREGROUND_ENTER using glasses input only', async () => {
   const h = await harness(2, true, 'tap', '', 0, false, '', '', '', {
     capabilities: { wakeWord: true }, storage: { 'wake-word-enabled': 'on' },
     wakeWord: async () => ({ detected: false }),
@@ -6816,13 +6817,13 @@ test('Hey Jarvis recovers from missing FOREGROUND_ENTER using glasses input only
     h.audio(32000, 1); // Phone microphone
     await h.deviceStatus({ connectType: 'connected', batteryLevel: 82, isWearing: true });
     assert.equal(status.textContent, 'Listening paused: glasses are showing another screen');
-    const lines = () => h.elements.get('diag').textContent.split('\n').filter(line => line.startsWith('Hey Jarvis foreground'));
-    assert.equal(lines().at(-1), 'Hey Jarvis foreground: glasses background (FOREGROUND_EXIT)');
+    const lines = () => h.elements.get('diag').textContent.split('\n').filter(line => line.startsWith('Wake word foreground'));
+    assert.equal(lines().at(-1), 'Wake word foreground: glasses background (FOREGROUND_EXIT)');
     assert.notEqual(lines().at(-2), lines().at(-1), 'duplicate exit produces no duplicate diagnostic');
     await input();
     await h.flush();
-    assert.equal(status.textContent, 'Standby · say Hey Jarvis');
-    assert.match(lines().at(-1), /^Hey Jarvis foreground: glasses foreground \((?:glasses input|menu input|glasses audio)\)$/);
+    assert.equal(status.textContent, 'Standby · say Okay Krakora');
+    assert.match(lines().at(-1), /^Wake word foreground: glasses foreground \((?:glasses input|menu input|glasses audio)\)$/);
   }
   await h.system(6);
   await h.system(5);
@@ -6832,7 +6833,7 @@ test('Hey Jarvis recovers from missing FOREGROUND_ENTER using glasses input only
   assert.equal(h.mic.at(-1), false);
 });
 
-test('Hey Jarvis uses an accepted page rebuild only if it was sent after the latest exit', async () => {
+test('Okay Krakora uses an accepted page rebuild only if it was sent after the latest exit', async () => {
   const h = await harness(2, true, 'tap', '', 0, false, '', '', '', {
     capabilities: { wakeWord: true }, storage: { 'wake-word-enabled': 'on', 'hud-start': 'on' },
     wakeWord: async () => ({ detected: false }),
@@ -6855,11 +6856,11 @@ test('Hey Jarvis uses an accepted page rebuild only if it was sent after the lat
   h.bridge.rebuildPageContainer = rebuild;
   await h.phone().setModule('coding');
   await h.flush();
-  assert.equal(status.textContent, 'Standby · say Hey Jarvis');
-  assert.match(h.elements.get('diag').textContent, /Hey Jarvis foreground: glasses foreground \(page rebuild\)/);
+  assert.equal(status.textContent, 'Standby · say Okay Krakora');
+  assert.match(h.elements.get('diag').textContent, /Wake word foreground: glasses foreground \(page rebuild\)/);
 });
 
-test('Hey Jarvis shows an unavailable detector in the same red as the device alerts', async () => {
+test('Okay Krakora shows an unavailable detector in the same red as the device alerts', async () => {
   const h = await harness(2, true, 'tap', '', 0, false, '', '', '', { storage: { 'wake-word-enabled': 'on' } });
   const status = h.elements.get('wake-status');
   assert.match(status.textContent, /^Wake word unavailable/);
@@ -6947,7 +6948,7 @@ for (const understanding of ['off', 'local']) {
     assert.equal(h.elements.get('wake-chat-fallback'), undefined, 'the AI Chat fallback setting is gone');
     for (const text of NOT_NAVIGATION_SENTENCES) {
       await sayWake(h, text);
-      assert.equal(jarvisShown(h), 'JARVIS / Not a navigation command', text);
+      assert.equal(jarvisShown(h), 'KRAKORA / Not a navigation command', text);
     }
     assert.equal(fake.calls.filter(call => call[0] === 'create' || call[0] === 'send').length, 0, 'no AI Chat session or message');
     assert.deepEqual(phoneFetches.filter(([, body]) => body), [], 'no phone AI request');
@@ -6961,7 +6962,7 @@ for (const understanding of ['off', 'local']) {
   });
 }
 
-// A repeated "Hey Jarvis" (Eugene, 2026-12-16): an acknowledgement and a fresh command window, never Understanding
+// A repeated "Okay Krakora" (Eugene, 2026-12-16): an acknowledgement and a fresh command window, never Understanding
 // or "Not a navigation command". A wake with no speech returns to standby with nothing shown.
 test('Jarvis acknowledges a repeated wake word without Understanding and re-arms; a no-speech wake shows standby', async () => {
   const intents = [], actions = [];
@@ -6984,7 +6985,7 @@ test('Jarvis acknowledges a repeated wake word without Understanding and re-arms
     wakeIntent: async (...args) => { intents.push(args); return { first: 'NOT_NAVIGATION', second: 'next', confidence: 97, alternative: 3 }; },
   });
   let previous;
-  for (const [i, text] of ['Hey Jarvis.', 'Jarvis?', 'OK, Jarvis!'].entries()) {
+  for (const [i, text] of ['Okay Krakora.', 'Jarvis?', 'OK, Jarvis!'].entries()) {
     // The wake takes two packets (score, then capture); a follow-up reply ends in one packet, so a second packet would
     // be a further reply (and a further acknowledgement).
     if (i === 0) await sayWake(h, text, false);
@@ -7016,7 +7017,7 @@ test('Jarvis acknowledges a repeated wake word without Understanding and re-arms
   restart[1].fn();
   await h.flush();
   assert.doesNotMatch(container(h, 'jarvis-caption').content, /Not a navigation command/);
-  assert.equal(container(h, 'jarvis-caption').content.trim(), 'Standby · say Hey Jarvis', 'back to standby');
+  assert.equal(container(h, 'jarvis-caption').content.trim(), 'Standby · say Okay Krakora', 'back to standby');
   assert.equal(intents.length, 0);
 });
 
@@ -7039,7 +7040,7 @@ test('Jarvis puts both Understanding scores in the picker and shows the top scor
   await h.debounce();
   await sayWake(h, 'Perhaps something over there.');
   // No score badge in the popup; the phone's Last result keeps the scores.
-  assert.equal(jarvisShown(h), 'JARVIS / Not a navigation command');
+  assert.equal(jarvisShown(h), 'KRAKORA / Not a navigation command');
   assert.match(h.elements.get('wake-intent-last').textContent, /40%/);
 });
 
@@ -7197,7 +7198,7 @@ test('Jarvis Jev Router uses the AI Chat key and falls back on a timeout, invali
       assert.ok(requests[0].init.signal);
       assert.equal(JSON.parse(requests[0].init.body).model, 'typesafe/jev-router');
     }
-    assert.equal(jarvisShown(h), 'JARVIS / Not a navigation command');
+    assert.equal(jarvisShown(h), 'KRAKORA / Not a navigation command');
     const last = h.elements.get('wake-intent-last').textContent;
     assert.ok(last.includes(`Jev Router · “Turn back one sheet.” · ${reason}`), last);
     assert.deepEqual(bridgeRequests, []);
@@ -7217,7 +7218,7 @@ async function sayWake(h, text, restartListener = true) {
   await h.flush();
 }
 
-// ---- Hey Jarvis personal answers (Eugene, 2026-12-18: "Yes add", NO AI and NO tokens; app/src/jarvis-answers.ts) ----
+// ---- wake-word personal answers (Eugene, 2026-12-18: "Yes add", NO AI and NO tokens; app/src/jarvis-answers.ts) ----
 const answerChats = () => {
   const fixture = chatFixture();
   const titles = ['Veronika Kern', 'Veronica chat', 'Ben Hall', 'Aiden Cole', 'Eiden Ross', 'Dana Fox', 'Jon Park', 'John Reyes', 'Book club', 'Harbour crew'];
@@ -7252,22 +7253,22 @@ test('Jarvis answers: catch me up lists unread chats and email; a row opens its 
   await sayWake(h, 'Catch me up.');
   await answerSettle(h);
   const rows = answerBody(h);
-  assert.equal(answerHead(h), 'JARVIS', 'row 0 beside the Jarvis slot');
-  assert.equal(rows[0], 'Catch up');
-  assert.equal(rows[1], 'Chats · 5 unread');
-  assert.match(rows[2], /^Veronika Kern: Synthetic latest message\./);
-  assert.match(rows[3], /^Ben Hall: /);
-  assert.match(rows[4], /^Eiden Ross: /);
-  assert.equal(rows[5], 'Email · 3 unread');
-  assert.match(rows[6], /^Test Desk: Field survey/);
-  assert.equal(rows.length, 9, 'one row per item: the whole answer on one page');
+  // Row 0 beside the standby slot: 'KRAKORA · Catch up' does not fit, the title alone does (the slot shows the name).
+  assert.equal(answerHead(h), 'Catch up', 'row 0 beside the standby slot');
+  assert.equal(rows[0], 'Chats · 5 unread');
+  assert.match(rows[1], /^Veronika Kern: Synthetic latest message\./);
+  assert.match(rows[2], /^Ben Hall: /);
+  assert.match(rows[3], /^Eiden Ross: /);
+  assert.equal(rows[4], 'Email · 3 unread');
+  assert.match(rows[5], /^Test Desk: Field survey/);
+  assert.equal(rows.length, 8, 'one row per item: the whole answer on one page');
   assert.deepEqual(chats.marked, [], 'reading for the answer marks nothing read');
   // The cursor is on the first chat: a tap opens it, and opening marks it read.
   await h.tap(); await answerSettle(h);
   assert.deepEqual(chats.marked, ['fixture-0']);
   assert.match(JSON.stringify(h.pages.at(-1)), /Synthetic latest message/);
   await h.back(); await answerSettle(h);
-  assert.equal(answerBody(h)[0], 'Catch up', 'back from the chat returns to the answer');
+  assert.equal(answerHead(h), 'Catch up', 'back from the chat returns to the answer');
   await h.back(); await answerSettle(h);
   assert.equal(container(h, 'body').content, before, 'back from the answer returns to the page Jarvis was called from');
 });
@@ -7331,7 +7332,8 @@ test('Jarvis answers: Claude usage from the dials data; with no Messaging or Ema
   const bare = await harness(5, true, 'tap', '', 0, false, '', '', '', { ...wakePaging, capabilities: { wakeWord: true } });
   await sayWake(bare, 'Catch me up.');
   await answerSettle(bare);
-  assert.deepEqual(answerBody(bare), ['Catch up', 'Messaging is not connected', 'Email is not connected']);
+  assert.equal(answerHead(bare), 'Catch up');
+  assert.deepEqual(answerBody(bare), ['Messaging is not connected', 'Email is not connected']);
 });
 // An older bridge has no email search (api.search missing): email from still answers from the Inbox's senders, also when
 // asked on another answer page (found on the G2 simulator fixture, 2026-12-18: it said "Could not run command").
@@ -7345,7 +7347,7 @@ test('Jarvis answers: email from works without an email search and from another 
   await answerSettle(h);
   assert.deepEqual(answerBody(h), ['Email from Test Desk', 'Field survey', 'Field survey', 'Field survey']);
 });
-// "Hey Jarvis, ask AI" (Eugene approved 2026-12-18; app/src/jarvis-ask-ai.ts): the bare phrase opens the screen's Ask AI;
+// "Okay Krakora, ask AI" (Eugene approved 2026-12-18; app/src/jarvis-ask-ai.ts): the bare phrase opens the screen's Ask AI;
 // with words, a Jarvis page shows them for 3 s (Send now, Cancel, double tap) and then sends them in a new Ask AI chat.
 async function askAiHarness() {
   const fake = fakeAi();
@@ -7364,7 +7366,7 @@ const fireTimer = (h, delay) => {
 
 test('Jarvis ask AI: the bare phrase opens the chat page\'s Ask AI; a list has none and says so', async () => {
   const { h, fake } = await askAiHarness();
-  await sayWake(h, 'Hey Jarvis, ask AI.');
+  await sayWake(h, 'Okay Krakora, ask AI.');
   await answerSettle(h);
   // The Ask AI page opens as a draft (2026-12-18): no chat until the user asks.
   assert.equal(fake.calls.find(([verb]) => verb === 'create'), undefined, 'no chat before a question');
@@ -7380,7 +7382,7 @@ test('Jarvis ask AI with words: the prompt shows for 3 s, then goes to a new Ask
   const opening = container(h, 'body').content;
   await sayWake(h, 'Ask AI to summarise this chat in two lines.');
   await answerSettle(h);
-  assert.equal(answerHead(h), 'JARVIS · Ask AI');
+  assert.equal(answerHead(h), 'Ask AI');
   assert.deepEqual(answerBody(h), ['“summarise this chat in two lines.”', 'Sends in 3 s · double tap cancels', 'Send now', 'Cancel']);
   assert.equal(fake.calls.filter(([verb]) => verb === 'create').length, 0, 'nothing before the window ends');
   fireTimer(h, 3000);
@@ -7533,7 +7535,7 @@ test('Jarvis home fits a native line on native lists/text, omits native overlays
   });
   const checkNativeListHome = () => {
     const box = container(h, 'jarvis-caption');
-    assert.equal(box.content.trim(), 'Standby · say Hey Jarvis', 'steady Jarvis marker in Row 0 middle');
+    assert.equal(box.content.trim(), 'Standby · say Okay Krakora', 'steady Jarvis marker in Row 0 middle');
     assert.equal(box.xPosition, 185);
     assert.equal(box.yPosition, 0);
     assert.equal(box.isEventCapture, 0);
@@ -7544,10 +7546,10 @@ test('Jarvis home fits a native line on native lists/text, omits native overlays
   await sayWake(h, 'Wide words\nthat go past the available width. '.repeat(12));
   // The result is in the popup; every popup line fits its native width and the popup has at most three lines.
   const popup = container(h, 'jarvis-pop');
-  assert.equal(jarvisShown(h), 'JARVIS / Not a navigation command');
+  assert.equal(jarvisShown(h), 'KRAKORA / Not a navigation command');
   assert.ok(popup.content.split('\n').length <= 3);
   assert.ok(popup.content.split('\n').every(line => nativeWidth(line) <= popup.width - 2 * popup.paddingLength));
-  assert.equal(container(h, 'jarvis-caption').content.trim(), 'Standby · say Hey Jarvis', 'the slot keeps standby');
+  assert.equal(container(h, 'jarvis-caption').content.trim(), 'Standby · say Okay Krakora', 'the slot keeps standby');
   await h.phone().setMenuFont('terminus');
   assert.ok(h.pages.at(-1).textObject.every(box => !box.containerName.startsWith('jarvis-')), 'pixel list paints Jarvis directly in Row 0 middle');
   const toggle = h.elements.get('wake-word-enabled');
@@ -7645,14 +7647,14 @@ test('Jarvis updates live words on top of numbered rows and confirms the exact q
   h.audio(5120); await h.flush();
   h.audio(5120); await h.flush();
   h.audio(5120); await h.flush();
-  assert.equal(jarvisShown(h), 'JARVIS / Page ninety-nine.');
+  assert.equal(jarvisShown(h), 'KRAKORA / Page ninety-nine.');
   assert.match(container(h, 'body').content, /3\. Session 0/);
   assert.equal(container(h, 'menu-cursor').content, cursor);
   assert.equal(h.pages.length, builds);
   h.audio(5120); await h.flush();
   assert.deepEqual(requests, [[8320, 1600]], 'identical audio is only decoded once');
   assert.equal(h.pages.length, builds + 1);
-  assert.equal(jarvisShown(h), 'JARVIS / Page 3 (last page)');
+  assert.equal(jarvisShown(h), 'KRAKORA / Page 3 (last page)');
   assert.match(container(h, 'body').content, /Session 14/);
 });
 
@@ -7668,10 +7670,10 @@ test('Jarvis jumps to Coding reply pages in place', async () => {
   // Closing the popup it opened at wake rebuilds the native reader once, at the page Jarvis moved to (phase 3).
   assert.match(container(h, 'hint').content, new RegExp(`2/${last}`));
   assert.equal(h.pages.length, builds + 1);
-  assert.equal(jarvisShown(h).trim(), 'Jarvis standby', 'the popup is closed; the slot shows standby');
+  assert.equal(jarvisShown(h).trim(), 'Krakora standby', 'the popup is closed; the slot shows standby');
   await sayWake(h, 'Page one hundred sixty five');
   assert.match(container(h, 'hint').content, new RegExp(`${last}/${last}`));
-  assert.equal(jarvisShown(h), `JARVIS / Page ${last} (last page)`);
+  assert.equal(jarvisShown(h), `KRAKORA / Page ${last} (last page)`);
 });
 
 test('Jarvis jumps to physical and rendered Reader pages, or to an exact percent offset', async () => {
@@ -7703,7 +7705,7 @@ test('Jarvis jumps to physical and rendered Reader pages, or to an exact percent
     }
     await sayWake(h, 'Eighty-five percent');
     // A move within the page closes the popup (no result to read): the reader is rebuilt at the new place.
-    assert.doesNotMatch(jarvisShown(h), /JARVIS/);
+    assert.doesNotMatch(jarvisShown(h), /KRAKORA/);
     await savePlace();
     assert.deepEqual(docs.calls.position.at(-1), [id, Math.round(text.length * 0.85)]);
     await sayWake(h, '99%');
@@ -7783,7 +7785,7 @@ test('Jarvis uses saved page sizes for list jumps and finds the last page of an 
   }
 });
 
-test('Hey Jarvis resumes after 30 mixed commands, including a wake during a loading list page', async () => {
+test('Okay Krakora resumes after 30 mixed commands, including a wake during a loading list page', async () => {
   let lease, finishStop, delayStop = true, text = 'Previous page';
   const h = await harness(27, true, 'tap', '', 0, false, '', '', '', {
     capabilities: { wakeWord: true }, storage: { 'wake-word-enabled': 'on' },
@@ -7808,7 +7810,7 @@ test('Hey Jarvis resumes after 30 mixed commands, including a wake during a load
     entry[1].fn();
     await h.flush();
   };
-  const listening = () => assert.equal(h.elements.get('wake-indicator').textContent, 'Standby · say Hey Jarvis');
+  const listening = () => assert.equal(h.elements.get('wake-indicator').textContent, 'Standby · say Okay Krakora');
   async function cue() { h.audio(5120); await h.flush(); }
   async function dispatch() {
     const before = h.pages.length;
@@ -7844,7 +7846,7 @@ test('Hey Jarvis resumes after 30 mixed commands, including a wake during a load
   }
 
   // Both outcomes show in the centred popup (phase 3); closing it rebuilds the same native page.
-  for (const [phrase, note] of [['Say hello', 'JARVIS / Not a navigation command'], ['Next page', 'JARVIS / Could not run command']]) {
+  for (const [phrase, note] of [['Say hello', 'KRAKORA / Not a navigation command'], ['Next page', 'KRAKORA / Could not run command']]) {
     const owner = pageText();
     text = phrase;
     if (phrase === 'Next page') h.api.threads = async () => { throw new Error('fixture failure'); };
@@ -8112,7 +8114,7 @@ test('Jarvis offers More actions during a wake and opens it by digit, ring tap, 
       storage: { 'wake-word-enabled': 'on', 'reader-text': 'native', 'list-text': 'native' },
     });
     await h.pick(2);
-    assert.match(jarvisShown(h), /Jarvis standby/);
+    assert.match(jarvisShown(h), /Krakora standby/);
     assert.doesNotMatch(jarvisShown(h), /More actions/);
     const reader = h.pages.at(-1);
     await h.key('1');
@@ -8195,7 +8197,7 @@ test('Jarvis home anchors in Row 0 middle on lists/Action Menu and bottom status
   const listHome = container(h, 'jarvis-caption');
   assert.equal(listHome.xPosition, 185);
   assert.equal(listHome.yPosition, 0);
-  assert.equal(listHome.content.trim(), 'Standby · say Hey Jarvis');
+  assert.equal(listHome.content.trim(), 'Standby · say Okay Krakora');
   assert.doesNotMatch(container(h, 'head').content, /HUD Desk/);
   const countBefore = container(h, 'menu-count').content;
   const upgradesBefore = h.upgrades.length;
@@ -8203,8 +8205,8 @@ test('Jarvis home anchors in Row 0 middle on lists/Action Menu and bottom status
   const captionWrites = h.upgrades.slice(upgradesBefore);
   assert.equal(container(h, 'menu-count').content, countBefore, 'list right count is never touched');
   assert.ok(captionWrites.every(u => u.containerName !== 'menu-count'), 'menu-count never repaints during Jarvis');
-  assert.equal(jarvisShown(h), 'JARVIS / Not a navigation command');
-  assert.equal(listHome.content.trim(), 'Standby · say Hey Jarvis', 'the slot keeps standby while the popup shows the result');
+  assert.equal(jarvisShown(h), 'KRAKORA / Not a navigation command');
+  assert.equal(listHome.content.trim(), 'Standby · say Okay Krakora', 'the slot keeps standby while the popup shows the result');
   // Action Menu: Row 0 middle home, items shifted to y32 so row 1 is never truncated.
   await h.key(',', { ctrlKey: true });
   const actionHome = container(h, 'jarvis-caption');
@@ -8224,7 +8226,7 @@ test('Jarvis home anchors in Row 0 middle on lists/Action Menu and bottom status
   assert.equal(container(h, 'body').content, bodyBefore, 'reader body text is 100% untouched');
   assert.ok(textWrites.every(u => u.containerName !== 'body' && u.containerName !== 'head'), 'body and head never repaint');
   // The result is in the popup; the reader footer (status and page counter) is not touched.
-  assert.equal(jarvisShown(h), 'JARVIS / Not a navigation command');
+  assert.equal(jarvisShown(h), 'KRAKORA / Not a navigation command');
   assert.ok(textWrites.every(u => u.containerName !== 'hint' && u.containerName !== 'voice'), 'footer never repaints for Jarvis');
   assert.match(container(h, 'hint').content, /Pg\d+\/\d+/);
 });
@@ -8325,8 +8327,8 @@ test('Jarvis text-page home keeps a constant x position across status texts of d
   const hNative = await makeHarness('native');
   const jarvisX = h => {
     const box = container(h, 'jarvis-caption');
-    assert.equal(box.content.trim(), 'Jarvis standby');
-    const lead = box.content.slice(0, box.content.indexOf('Jarvis standby'));
+    assert.equal(box.content.trim(), 'Krakora standby');
+    const lead = box.content.slice(0, box.content.indexOf('Krakora standby'));
     return box.xPosition + Math.round(nativeWidth(lead));
   };
   const assertNoOverlapNative = (h, label) => {
@@ -8334,11 +8336,11 @@ test('Jarvis text-page home keeps a constant x position across status texts of d
     const hint = container(h, 'hint');
     if (process.env.GUARD_TRACE) console.log('VOICE', JSON.stringify(voice.content), voice.xPosition, nativeWidth(voice.content));
     const jx = jarvisX(h);
-    assert.ok(voice.xPosition + nativeWidth(voice.content) <= 216, `${label}: left status must clip before fixed Jarvis slot (x216), got ${voice.xPosition + nativeWidth(voice.content)}`);
+    assert.ok(voice.xPosition + nativeWidth(voice.content) <= 208, `${label}: left status must clip before fixed Jarvis slot (x208), got ${voice.xPosition + nativeWidth(voice.content)}`);
     const hintTrim = hint.content.trim();
     const hintLead = hint.content.slice(0, hint.content.indexOf(hintTrim));
     const hintStart = hint.xPosition + nativeWidth(hintLead);
-    assert.ok(hintStart >= 360, `${label}: right hint must stay after fixed Jarvis slot (x360), got ${hintStart}`);
+    assert.ok(hintStart >= 368, `${label}: right hint must stay after fixed Jarvis slot (x368), got ${hintStart}`);
     return jx;
   };
 
@@ -17883,7 +17885,7 @@ test('HUD long-press menu puts Detect power level first (G2 Row 2 after Display 
     assert.ok(dict.hudDetectPowerLevel?.trim(), `${lang}.hudDetectPowerLevel present`);
     assert.ok(dict.powerLevelSound?.trim() && dict.powerLevelTest?.trim(), `${lang}: sound controls translated`);
     assert.ok(new TextEncoder().encode(dict.hudDetectPowerLevel).length <= 30, `${lang}.hudDetectPowerLevel fits G2 menu bytes`);
-    assert.ok(dict.wakeStandby?.includes('Hey Jarvis'), `${lang}.wakeStandby names the untranslated wake word`);
+    assert.ok(dict.wakeStandby?.includes('{phrase}'), `${lang}.wakeStandby names the wake phrase setting`);
   }
   for (const styleId of ['vector-ledger', 'prism-chassis']) {
     const sound = [];
@@ -18047,7 +18049,7 @@ for (const order of ['menu first', 'foreground first', 'late foreground', 'actio
 
 // Keys and voice commands in every long-press menu (Eugene, 2026-12-15: "can you make the ? menu appear in the
 // context menu too?"): the row ends the HUD's, a module list's and a reader's menu; it opens the '?' page, a swipe
-// turns to page 2 (voice commands; Hey Even only with capabilities.evenAgent), and back returns to the screen.
+// turns to page 2 (voice commands; never Hey Even since 2026-12-18), and back returns to the screen.
 test('long-press Keys and voice commands opens the ? page from the HUD, a list and a reader; page 2 lists voice commands', async () => {
   const voice = voiceCommandsExports; // the instance the app under test uses
   const keys = i18nExports.dictionaryFor('en').keysAll.split('\n');
@@ -18057,20 +18059,20 @@ test('long-press Keys and voice commands opens the ? page from the HUD, a list a
   await h.menu(1099);
   assert.equal(JSON.stringify(shownTiles(h)), JSON.stringify(fineExports.renderKeysPage(keys, 'terminus', 15)), 'page 1: keys');
   await h.scroll('down');
-  assert.equal(JSON.stringify(shownTiles(h)), JSON.stringify(fineExports.renderKeysPage([...voice.voiceCommandRows(true)], 'terminus', 15)),
-    'page 2: Hey Jarvis and Hey Even');
+  assert.equal(JSON.stringify(shownTiles(h)), JSON.stringify(fineExports.renderKeysPage([...voice.voiceCommandRows()], 'terminus', 15)),
+    'page 2: the wake-phrase section, also with the Even pilot on the bridge');
   await h.scroll('up');
   assert.equal(JSON.stringify(shownTiles(h)), JSON.stringify(fineExports.renderKeysPage(keys, 'terminus', 15)), 'back to page 1');
   await h.back();
   assert.ok(h.pages.at(-1).textObject.some(c => c.containerName === 'menu-cursor'), 'back returns to the list');
   await h.pick(2);
   assert.deepEqual(menuRows(h).at(-1), KEYS, 'reader');
-  // Without the pilot on the bridge, page 2 has no Hey Even section.
+  // Without the pilot on the bridge, page 2 is the same.
   const plain = await harness(2);
   await plain.key('?');
   await plain.key('ArrowRight');
-  assert.equal(JSON.stringify(shownTiles(plain)), JSON.stringify(fineExports.renderKeysPage([...voice.voiceCommandRows(false)], 'terminus', 15)));
-  assert.ok(!voice.voiceCommandRows(false).includes('# Hey Even'));
+  assert.equal(JSON.stringify(shownTiles(plain)), JSON.stringify(fineExports.renderKeysPage([...voice.voiceCommandRows()], 'terminus', 15)));
+  assert.ok(!voice.voiceCommandRows().includes('# Hey Even'));
   // The HUD's menu.
   const hud = await moduleHarness({ storage: { 'hud-start': 'on' }, capabilities: { modules: ['coding', 'email', 'chat'] },
     mail: mailFixture().fixture, chat: chatFixture().chat });
@@ -18202,5 +18204,5 @@ test('Dogi and Dogi Pixel measure: capitals 7 px, x-height 6 px, one-pixel stems
 });
 
 // The permanent UI guards (docs/ui-guards.md): registry-driven checks over every screen, menu and popup.
-registerGuards({ test, assert, harness, moduleHarness, container, wakePaging, settle, shownTiles, fineExports, wakeTargets, mirrorExports, i18nExports, textExports, listExports,
+registerGuards({ test, assert, harness, moduleHarness, container, wakePaging, settle, shownTiles, fineExports, wakeTargets, mirrorExports, i18nExports, textExports, listExports, assistantExports,
   fixtures: { mailFixture, chatFixture, fakeAi, chatRecord, readerFixture, demoMarketsSource, marketModules, aiCaps } });

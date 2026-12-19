@@ -27,8 +27,9 @@ const src = new URL('../app/src/', import.meta.url);
 const exists = p => existsSync(new URL(p, src));
 
 export function appLoader({ stubs = {}, globals = {} } = {}) {
-  const { exports: i18n } = loadI18n();
+  const { exports: i18n, assistant } = loadI18n();
   const modules = new Map([
+    ['assistant-name.ts', assistant],
     ['hud-home/hud-pure.mjs', pure], ['text-match.mjs', textMatch], ['chat-article.mjs', chatArticle], ['chat-lang.mjs', chatLang],
     ['i18n.ts', i18n],
   ]);

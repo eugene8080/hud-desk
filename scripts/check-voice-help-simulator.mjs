@@ -1,4 +1,4 @@
-// The glasses' '?' page, pages 1 (keys) and 2 (voice commands: Hey Jarvis, and Hey Even where the bridge has the
+// The glasses' '?' page, pages 1 (keys) and 2 (voice commands: wake-word, and Hey Even where the bridge has the
 // pilot), on the official G2 simulator (2026-12-15, app/src/voice-commands.ts). Demo data only (app/src/demo.ts
 // advertises evenAgent, so page 2 shows both sections; no bridge, nothing is sent anywhere).
 // Captures, each flattened onto black and refused when blank (scripts/proto-vl-iris.mjs analyzeAndGuardCapture):

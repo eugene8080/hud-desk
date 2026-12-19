@@ -32,6 +32,8 @@ import { calendarError, eventReviewLines, pendingEvent } from './ai-calendar';
 import { applyPage, extraDimmingLabel, getLang, LANG_AUTO, LANG_NAMES, parseLangPref, resolveLang, setLang, t as tr, type Key, type Lang, type LangPref } from './i18n';
 import { funnelTranscript } from './voice-funnel';
 import { ASK_AI_PHRASES, matchAskAi, type AskAiCommand } from './jarvis-ask-ai';
+import { assistantLabel, assistantName, clampWakeThreshold, cleanAssistantName, cleanWakePhrase, DEFAULT_ASSISTANT_NAME, DEFAULT_WAKE_PHRASE, fitWithName,
+  isWakeModelPath, parseWakeModel, setAssistantIdentity, type WakeModelChoice } from './assistant-name';
 import { answerHead, answerPages, catchUpAnswer, CATCH_UP_ITEMS, choiceAnswer, displayName, latestAnswer, layoutAnswer, mailFromAnswer,
   JARVIS_ANSWER_PHRASES, MAIL_FROM_ITEMS, matchJarvisAnswer, matchName, sendersOf, usageAnswer, type AnswerLine, type AnswerOpen, type AnswerView,
   type CatchUpChats, type CatchUpMail, type JarvisAnswer } from './jarvis-answers';
@@ -208,7 +210,7 @@ type Screen = (
       // strip's cursor, and swipes move along it (openStrip). Kept on the screen object, so a repaint of the same page
       // keeps it and any other page closes it (show clears it on a list that was not on screen).
       strip?: GlassModule; readerTabChoice?: ReaderTab; chatSearchChoice?: 'search' | 'clear'; pageJump?: ListPageJump; stepBoardLane?: (step: -1 | 1) => Promise<boolean>; holdBoardRow?: (row: number) => void;
-      // A Hey Jarvis answer page (2026-12-18, jarvis-answers.ts): the number keys 1-9 open the nth item or choice.
+      // A wake-word answer page (2026-12-18, jarvis-answers.ts): the number keys 1-9 open the nth item or choice.
       numberPick?: (n: number) => unknown }
   | { kind: 'text'; title: string; text: string; shownText?: string; openAtPosition?: number; usagePage?: UsagePage; conversationText?: string; choiceMenu?: ChoiceMenu | null; tail?: boolean; offset?: number; pageText?: string; pages?: ReaderPage[]; pageTarget?: number; pageWriting?: boolean; reading?: boolean; refreshing?: boolean; responsePage?: number; openAtResponse?: boolean; openingOffset?: number; voiceLines?: { id: string; line: number }[]; messageLines?: ChatMessageSpan[]; chatChoice?: number; aiAnswerIndex?: number; aiModelLabel?: string; aiSources?: AiContextSource[]; aiDraftSaved?: boolean; model?: string; voice?: boolean; voiceHint?: string; voiceTail?: boolean; activityLabel?: string; activityState?: string; reportedSeconds?: number | null; statusFrame?: number; statusStartedAt?: number; savedHistory?: boolean; reader?: ReaderSource & { coding?: Thread }; fine?: FineFont; pagesFine?: FineFont; tiles?: number[][]; fineLabel?: string; fineQueued?: boolean; comparison?: Comparison; compareSelected?: number; listFonts?: boolean; imageView?: ImageView; keysPage?: boolean; keysVoice?: boolean; sharePage?: SharePage; tickerView?: TickerScreen; menuActions?: { id: number; label: string; run: (up?: Up) => unknown }[]; menuFallback?: 'short' | 'none'; onClick?: () => void; onBack?: () => void;
       codingReplyPending?: boolean;
@@ -1819,7 +1821,7 @@ async function paintFine(s: TextScreen, page: number, snapshot = s): Promise<boo
   if (s.tickerView) return paintTickerTiles(s, page);
   if (s.hud) return paintHud(s);
   const t0 = Date.now();
-  const tiles = glassTiles(s.keysPage ? renderKeysPage(s.keysVoice ? voiceCommandRows(evenAgentOffered) : tr('keysAll').split('\n'), s.fine!)
+  const tiles = glassTiles(s.keysPage ? renderKeysPage(s.keysVoice ? voiceCommandRows() : tr('keysAll').split('\n'), s.fine!)
     : s.usagePage ? renderUsagePage(s.usagePage, s.fine!)
     : s.sharePage ? shareTiles(s, page)
     : s.imageView ? imageViewTiles(s.imageView)
@@ -4606,7 +4608,7 @@ async function hudCodingMessages(live = false): Promise<HudCodingMessage[]> {
 async function hudUsage(): Promise<Record<string, number>> {
   return usageMeters(await readUsage() as unknown as Parameters<typeof usageMeters>[0]);
 }
-// The last /api/usage read of this app session (the HUD dials, the Usage page, Hey Jarvis "usage"), kept in memory so
+// The last /api/usage read of this app session (the HUD dials, the Usage page, wake-word "usage"), kept in memory so
 // Jarvis can answer "Claude usage" from it while the PC bridge is away (jarvis-answers.ts, 2026-12-18).
 let lastUsage: { usage: Usage; at: number } | null = null;
 async function readUsage(): Promise<Usage> {
@@ -5886,7 +5888,7 @@ function tickerTiles(s: TextScreen, index: number): number[][] {
   let tiles = renderCompanyPage(page, s.fine!, anr ? inkLevel : INK_MAX, at, company.pages.length, footer, company.heading, turnBackground, turnHalo, marketsAnrPeriod);
   if (!anr) tiles = glassTiles(tiles);
   if (wakeHomeOn() && wakeWord.phase() === 'listening') {
-    tiles = paintMarketWakeHome(tiles, 'Jarvis', inkByte(INK_MAX), true, true, inkLevel);
+    tiles = paintMarketWakeHome(tiles, assistantName(), inkByte(INK_MAX), true, true, inkLevel);
   }
   return tiles;
 }
@@ -6260,7 +6262,7 @@ async function openMarketFromPhone(symbol: string, request?: Promise<MarketSecur
 
 // ---- Ask AI: the one entry (2026-12-18, docs/ai-chat.md 'Ask AI entry: openAskAi') ----
 // The long-press menus (a document, chat or email page; a module list; the HUD home; a Markets company page), Ctrl+I and
-// "Hey Jarvis, ask AI" all come here. context: 'current' (default) = what the screen shows; 'none' = a standalone chat;
+// "Okay Krakora, ask AI" all come here. context: 'current' (default) = what the screen shows; 'none' = a standalone chat;
 // or an explicit source. prompt: send this question at once (Jarvis's 'ask AI <words>', after its cancel window).
 // Without a prompt it opens the same chat page as the menu: hold to talk, review, cancel or re-record, Engine menu.
 // Returns true when it opened something; a string (the reason, in the UI language) when Ask AI is not offered here.
@@ -6409,7 +6411,7 @@ async function startDefaultAiChat(back: () => void, source: AiSource | null = nu
     if (result === 'opened' && question && active()) {
       const thread = selectedThread;
       if (thread?.handle !== 'ai:' + chat.id) return;
-      void sayToThread(thread, question).catch(() => diag('Hey Jarvis: AI Chat question failed', true, 'wake-word'));
+      void sayToThread(thread, question).catch(() => diag('Wake word: AI Chat question failed', true, 'wake-word'));
       return true;
     }
     if (result !== 'opened') aiDesk.drafts.discard(chat.id);
@@ -11076,7 +11078,7 @@ function showActionMenu(origin: Screen | null = current, selected = 0): Promise<
 
 // ?: the keys on the glasses; any key or gesture back returns (to the command palette when it
 // opened the page: `up`). Page 2 (2026-12-15) lists the voice commands (voice-commands.ts): a swipe, Right or PgDn
-// turns to it, Left or PgUp back; `voice` opens on it (Hey Jarvis 'commands').
+// turns to it, Left or PgUp back; `voice` opens on it (wake-word 'commands').
 function showKeys(up?: Up, voice = false) {
   const back = current;
   if (!back || composing || (back.kind === 'text' && back.voice)) return;
@@ -11753,6 +11755,12 @@ const WAKE_FOLLOW_UP_KEY = 'wake-follow-up';
 // "Wait for a command": 3, 5 (default), 10 or 15 s after the cue (wake-word.ts parseWakeWait).
 const WAKE_WAIT_KEY = 'wake-wait';
 const WAKE_IDLE_ANIM_KEY = 'wake-idle-anim';
+// The assistant's display name (assistant-name.ts; nothing saved = Krakora) and the advanced custom wake-word model
+// (JSON WakeModelChoice; nothing saved = the built-in Okay Krakora model).
+const WAKE_NAME_KEY = 'wake-name';
+const WAKE_MODEL_KEY = 'wake-model';
+let wakeModelChoice: WakeModelChoice | null = null;
+let savedAssistantName = '';
 const POWER_LEVEL_SOUND_KEY = 'power-level-sound';
 const powerLevelSound = createPowerLevelSound(
   () => typeof window.AudioContext === 'function' ? new window.AudioContext() : undefined,
@@ -12087,7 +12095,8 @@ function wakeInitialHomeContent(screen: Screen | null): string {
   if (screen.kind === 'text' && screen.reader && !screen.fine && !screen.voice) {
     // Fixed bottom-middle column/pixel slot centered in WAKE_HOME_TEXT_SLOT_NATIVE (x216..360),
     // independent of left status/progress text length and right page counter.
-    const label = tr('wakeStandbyShort');
+    // Firmware advances, with 21 px for '…' (its Arial advance at 21 px is one em), so a cut label truly fits.
+    const label = fitWithName(tr('wakeStandbyShort'), WAKE_HOME_TEXT_SLOT_NATIVE.width, text => glassTextWidth(text));
     const jarvisW = glassWidth(label);
     const targetX = WAKE_HOME_TEXT_SLOT_NATIVE.x + Math.floor((WAKE_HOME_TEXT_SLOT_NATIVE.width - jarvisW) / 2);
     const offset = Math.max(0, targetX - WAKE_TEXT_HOME.xPosition);
@@ -12153,7 +12162,9 @@ const WAKE_DEFAULT_COMMANDS: ReadonlySet<string> = new Set(['coding', 'email', '
 
 const wakeWord = createWakeWord({
   mic: wakeMic,
-  packet: (...args) => api.wakeWord(...args),
+  // The start packet names the custom model, if any; the bridge loads it for this lease (bridge/wake-word.mjs).
+  packet: (id, action, pcm, options) => api.wakeWord(id, action, pcm, action === 'start' && wakeModelChoice
+    ? { ...options, model: { path: wakeModelChoice.path, threshold: wakeModelChoice.threshold } } : options),
   transcribe: async (pcm, preview) => {
     await wakeCue;
     if (!wakeReady && !pcm.some(sample => sample !== 0)) return '';
@@ -12175,7 +12186,7 @@ const wakeWord = createWakeWord({
   command: runWakeCommand,
   error: error => diag(`Wake word: ${(error as Error).message}`, true, 'wake-word'),
   watchdog: () => {
-    const line = 'Hey Jarvis: no microphone audio, reopening';
+    const line = 'Wake word: no microphone audio, reopening';
     diag(line, true, 'wake-word');
     console.info(line);
   },
@@ -12323,7 +12334,7 @@ function setWakeGlassesForeground(state: typeof wakeGlassesForeground, cause: st
   if (wakeGlassesForeground === state) return;
   wakeGlassesForeground = state;
   hudHome.feed.syncLive();
-  diag(`Hey Jarvis foreground: glasses ${state} (${cause})`, true);
+  diag(`Wake word foreground: glasses ${state} (${cause})`, true);
 }
 function confirmWakeForeground(cause: string, revision = wakeForegroundRevision) {
   // An in-flight write can acknowledge the old page after the glasses left it.
@@ -12336,7 +12347,7 @@ function setWakePageActive(active: boolean, cause: string) {
   if (wakePageActive === active) return;
   wakePageActive = active;
   hudHome.feed.syncLive();
-  diag(`Hey Jarvis foreground: page ${active ? 'shown' : 'hidden'} (${cause})`, true);
+  diag(`Wake word foreground: page ${active ? 'shown' : 'hidden'} (${cause})`, true);
 }
 function refreshWakePhoneForeground(cause: string, pageShown = false) {
   const visible = document.visibilityState === 'visible';
@@ -12349,7 +12360,7 @@ function refreshWakePhoneForeground(cause: string, pageShown = false) {
   if (visibilityChanged || pageResumed) {
     hudHome.feed.syncLive();
     const state = visibilityChanged ? `phone ${visible ? 'visible' : 'hidden'}` : 'page shown';
-    diag(`Hey Jarvis foreground: ${state} (${cause})`, true);
+    diag(`Wake word foreground: ${state} (${cause})`, true);
   }
 }
 function checkWakePhoneInteraction(event: Event) {
@@ -12402,6 +12413,53 @@ function reconcileWakeWord(cause = 'foreground check', pageShown = false) {
   }
   renderWakeStatus();
   syncHudIrisLoops();
+}
+
+// The Settings command list: every phrase the matcher accepts (WAKE_COMMAND_PHRASES and the answer forms).
+function renderWakeCommandList() {
+  const wakeCommands = document.getElementById('wake-command-list');
+  if (wakeCommands) wakeCommands.textContent = [...WAKE_COMMAND_PHRASES, ...Object.values(WAKE_NUMBER_PHRASES), ...Object.values(ASK_AI_PHRASES), ...Object.values(JARVIS_ANSWER_PHRASES)].join(' · ');
+}
+
+// One name for every string: the saved display name (or Krakora) and the phrase of the model in use (the custom
+// model's, or "Okay Krakora"). repaint: after a change in Settings, relabel the phone and the glasses.
+function applyAssistantIdentity(repaint: boolean) {
+  // An empty saved name is the default (never "keep the current one": clearing the field must restore Krakora).
+  setAssistantIdentity({ name: savedAssistantName || DEFAULT_ASSISTANT_NAME, phrase: wakeModelChoice?.phrase ?? DEFAULT_WAKE_PHRASE });
+  const name = document.getElementById('wake-name') as HTMLInputElement | null;
+  if (name && document.activeElement !== name) name.value = savedAssistantName;
+  const path = document.getElementById('wake-model-path') as HTMLInputElement | null;
+  const phrase = document.getElementById('wake-model-phrase') as HTMLInputElement | null;
+  const threshold = document.getElementById('wake-model-threshold') as HTMLInputElement | null;
+  if (path && document.activeElement !== path) path.value = wakeModelChoice?.path ?? path.value;
+  if (phrase && document.activeElement !== phrase) phrase.value = wakeModelChoice?.phrase ?? phrase.value;
+  if (threshold && document.activeElement !== threshold) threshold.value = wakeModelChoice ? wakeModelChoice.threshold.toFixed(2) : threshold.value;
+  if (!repaint) return;
+  applyPage();
+  renderWakeStatus();
+  const owner = current;
+  if (owner && wakeHomeOn()) void show(owner, false, true).catch(error => diag((error as Error).message));
+}
+
+// The advanced slot: an empty path returns to the built-in model; an invalid one is kept in the field, flagged and not
+// used. A change restarts listening so the bridge loads the new model on the next lease.
+function saveWakeModel() {
+  const path = ($('wake-model-path').value ?? '').trim();
+  const invalid = !!path && !isWakeModelPath(path);
+  const note = document.getElementById('wake-model-invalid');
+  if (note) note.hidden = !invalid;
+  if (invalid) return;
+  const next: WakeModelChoice | null = path ? {
+    path, phrase: cleanWakePhrase($('wake-model-phrase').value), threshold: clampWakeThreshold($('wake-model-threshold').value),
+  } : null;
+  if (JSON.stringify(next) === JSON.stringify(wakeModelChoice)) return;
+  wakeModelChoice = next;
+  void prefs.set(WAKE_MODEL_KEY, next ? JSON.stringify(next) : '').catch(error => diag((error as Error).message));
+  applyAssistantIdentity(true);
+  if (wakeWord.phase() !== 'idle') {
+    wakeWord.update(false);
+    reconcileWakeWord('wake model changed');
+  }
 }
 
 function renderWakeStatus() {
@@ -13615,7 +13673,7 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
     likely = funnel.hint;
     if (funnel.match && !inFollowUp) {
       command = funnel.match.command;
-      diag(`Hey Jarvis funnel ${funnel.match.via} -> ${funnel.match.command}`, true, 'wake-word-timing');
+      diag(`Wake word funnel ${funnel.match.via} -> ${funnel.match.command}`, true, 'wake-word-timing');
     }
   }
   let understood = false;
@@ -13644,7 +13702,7 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
       if (!stillCurrent()) return;
       recordUnderstanding(mode, heard, { ranking: verdict.ranking, failure: verdict.kind === 'retry' ? verdict.failure : undefined });
       if (verdict.ranking) intentBadge = badgeFor(verdict.ranking[0].score);
-      diag(`Hey Jarvis understanding ${mode} ${verdict.kind} ${Math.round(performance.now() - start)}ms`, true, 'wake-word-timing');
+      diag(`Wake word understanding ${mode} ${verdict.kind} ${Math.round(performance.now() - start)}ms`, true, 'wake-word-timing');
       if (verdict.kind === 'confirm') return offerWakeChoice(prompt,
         verdict.choices.map(choice => `${clipBytes(wakeIntentLabel(choice.action!), 32)} ${choice.score}%`),
         active, (i, valid) => runWakeCommand(verdict.choices[i].action!, valid, false, '', false, true,
@@ -13653,7 +13711,7 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
     } catch (error) {
       if (!stillCurrent()) return;
       recordUnderstanding(mode, heard, { failure: intentFailureFromError(error) });
-      diag(`Hey Jarvis understanding ${mode} unavailable`, true, 'wake-word-timing');
+      diag(`Wake word understanding ${mode} unavailable`, true, 'wake-word-timing');
     }
   }
   if (command && (typeof command !== 'object' || !('select' in command) || prompt.targets[command.select - 1])) {
@@ -13691,7 +13749,7 @@ async function runWakeCommand(command: WakeCommand | undefined, active: () => bo
     } catch (error) {
       cancelModuleSwitch();
       failed = true;
-      diag(`Hey Jarvis: ${(error as Error).message}`, true, 'wake-word');
+      diag(`Wake word: ${(error as Error).message}`, true, 'wake-word');
       if (active() && wakePrompt === prompt && current !== prompt.owner) {
         if (activeModule !== prompt.module) { selectModule(prompt.module); cancelModuleSwitch(); }
         await show(prompt.owner, false, true);
@@ -13879,7 +13937,7 @@ async function dispatchWakeCommand(command: Exclude<WakeCommand, 'powerLevel' | 
   }
 }
 
-// ---- Hey Jarvis personal answers (Eugene, 2026-12-18: "Yes add", NO AI and NO tokens; app/src/jarvis-answers.ts) ----
+// ---- wake-word personal answers (Eugene, 2026-12-18: "Yes add", NO AI and NO tokens; app/src/jarvis-answers.ts) ----
 // Each answer reads data the app already reads (the usage dials' /api/usage, the Messaging and Email modules, the email
 // search) and shows fixed-wording rows on a Jarvis answer page: row 0 'JARVIS · <answer>', the rows in the list font,
 // swipe pages, a tap (or the number key, or "number N" while Jarvis listens) opens the chat or email, double tap returns
@@ -13893,7 +13951,7 @@ async function runJarvisAnswer(answer: JarvisAnswer, owner: Screen, active: () =
   let view: AnswerView;
   try { view = await jarvisAnswerView(answer, owner); }
   catch (error) {
-    diag(`Hey Jarvis answer ${answer.kind}: ${(error as Error).message}`, true, 'wake-word');
+    diag(`Wake word answer ${answer.kind}: ${(error as Error).message}`, true, 'wake-word');
     return false;
   }
   if (!active() || current !== owner) return false;
@@ -13917,7 +13975,7 @@ async function jarvisUsageView(answer: Extract<JarvisAnswer, { kind: 'usage' }>)
   let saved: string | undefined;
   if (hudBridgeUp || demoConnection) {
     try { usage = await jarvisRead(readUsage(), 'Usage'); }
-    catch (error) { diag(`Hey Jarvis usage: ${(error as Error).message}`); }
+    catch (error) { diag(`Wake word usage: ${(error as Error).message}`); }
   }
   if (!usage && lastUsage) { usage = lastUsage.usage; saved = chatTime(lastUsage.at); }
   return usageAnswer(answer, usage, limit => formatReset(limit, usageResetMode), saved);
@@ -13941,7 +13999,7 @@ async function jarvisUnreadChats(): Promise<CatchUpChats> {
     const items = await Promise.all(unread.map(async item => ({ chat: item, preview: await jarvisChatPreview(item), time: chatTime(item.date) })));
     return { unread: Math.max(page.unread ?? 0, unread.length), items };
   } catch (error) {
-    diag(`Hey Jarvis catch up, Messaging: ${(error as Error).message}`);
+    diag(`Wake word catch up, Messaging: ${(error as Error).message}`);
     return 'failed';
   }
 }
@@ -13956,7 +14014,7 @@ async function jarvisUnreadMail(): Promise<CatchUpMail> {
     const count = cheslyMailActive() ? await chesly.hud.mailUnread().catch(() => null) : page.unread;
     return { unread: Math.max(typeof count === 'number' ? count : 0, items.length), items };
   } catch (error) {
-    diag(`Hey Jarvis catch up, Email: ${(error as Error).message}`);
+    diag(`Wake word catch up, Email: ${(error as Error).message}`);
     return 'failed';
   }
 }
@@ -13977,7 +14035,7 @@ async function jarvisMailFromView(answer: Extract<JarvisAnswer, { kind: 'mailFro
   const search = async (q: string): Promise<MailThread[]> => {
     if (!searchMail) return [];
     try { return (await jarvisRead(searchMail(mail.currentMailbox(), q, 0, 20), 'Email search')).items; }
-    catch (error) { diag(`Hey Jarvis email from: ${(error as Error).message}`); return []; }
+    catch (error) { diag(`Wake word email from: ${(error as Error).message}`); return []; }
   };
   const recent = async () => {
     const first = await jarvisRead(mail.list(0, 9), 'Email');
@@ -14020,7 +14078,7 @@ function jarvisAnswerMetrics() {
   if (listText !== 'native') {
     const L = fineListLayout(listText);
     const measure = fineMeasure(listText);
-    // Row 0 left of the Jarvis standby slot while Hey Jarvis is on (wakePixelButton), else the whole row.
+    // Row 0 left of the Jarvis standby slot while wake-word is on (wakePixelButton), else the whole row.
     return { maxPx: L.right - L.titleX, measure, gap: L.space * 2, headPx: wakeHomeOn() ? 162 - L.titleX : L.right - L.titleX };
   }
   const bytes = (text: string) => new TextEncoder().encode(text).length;
@@ -14032,15 +14090,17 @@ function jarvisAnswerMetrics() {
 // The answer page. page: the page to show (swipes turn pages, as on every list).
 async function showJarvisAnswer(owner: Screen, view: AnswerView, page = 0): Promise<void> {
   const { maxPx, measure, gap, headPx } = jarvisAnswerMetrics();
-  // Row 0 is 'JARVIS · <title>' where it fits (beside the Jarvis standby slot it often does not: "Latest from Veronika
-  // Kern"); otherwise row 0 says JARVIS and the title is the first row, so the name is never cut.
+  // Row 0 is '<NAME> · <title>' where it fits; else the title alone where that fits (the standby slot beside it
+  // already shows the name: "Krakora standby"); else row 0 is the name and the title is the first row ("Latest from
+  // Veronika Kern"), so the title is never cut. A name too long for row 0 ends with '…' (assistant-name.ts).
   const full = answerHead(view.title, Number.POSITIVE_INFINITY, measure);
-  const headFits = measure(full) <= headPx;
+  const titleOnly = oneLine(view.title.replace(/[\p{Cc}\p{Cf}]/gu, ' '));
+  const headFits = measure(full) <= headPx || measure(titleOnly) <= headPx;
   const lines = layoutAnswer(headFits ? view : { ...view, rows: [{ text: view.title, heading: true }, ...view.rows] }, maxPx, measure, gap);
   const pages = answerPages(lines, Math.max(2, listRows() - 1));
   const at = Math.max(0, Math.min(page, pages.length - 1));
   const shown: AnswerLine[] = pages[at];
-  const head = headFits ? full : 'JARVIS';
+  const head = measure(full) <= headPx ? full : headFits ? titleOnly : fitWithName(assistantLabel(), headPx, measure);
   const columns: SessionColumns[] = shown.map(line => ({ marker: line.marker ?? '', title: line.text, right: line.right, preserveSuffix: false }));
   const headings = [0, ...shown.flatMap((line, i) => line.heading ? [i + 1] : [])];
   const first = shown.findIndex(line => !line.heading);
@@ -14078,7 +14138,7 @@ function openJarvisAnswerItem(owner: Screen, view: AnswerView, page: number, tar
   return target.run();
 }
 
-// ---- "Hey Jarvis, ask AI" (Eugene approved 2026-12-18; app/src/jarvis-ask-ai.ts) ----
+// ---- "Okay Krakora, ask AI" (Eugene approved 2026-12-18; app/src/jarvis-ask-ai.ts) ----
 // Ask AI is offered where the long-press menu offers it (openAskAi, 2026-12-18): a chat, email or Reader document page,
 // a module list, the HUD home or a Markets company page, with the AI Chat module on and the PC bridge reachable or the
 // phone's own AI set up. Anywhere else Jarvis says so.
@@ -14098,7 +14158,7 @@ async function runAskAiByVoice(ask: AskAiCommand, s: Screen): Promise<boolean | 
 // "ask AI <words>": the prompt on a Jarvis page for ASK_AI_CANCEL_MS, then sent in a new Ask AI chat about this screen.
 // Decision (2026-12-18): a cancel window rather than a confirm tap, as the coordinator's brief offered; the words were
 // said on purpose after a fixed prefix, so the common case needs no second step. Send now skips the wait; Cancel, a
-// double tap or "Hey Jarvis, cancel" stop it and return to the page. Leaving the page in any other way stops it too.
+// double tap or "Okay Krakora, cancel" stop it and return to the page. Leaving the page in any other way stops it too.
 // The chat is a draft until the prompt is sent (app/src/ai-draft.ts), so a cancel inside the window creates nothing.
 async function confirmAskAiPrompt(owner: Screen, prompt: string) {
   // The page's source now (a list's rows as they are when the words were said).
@@ -16110,6 +16170,9 @@ async function loadPreferences() {
   const wakeUnderstandingSelect = document.getElementById('wake-understanding') as HTMLSelectElement | null;
   if (wakeUnderstandingSelect) wakeUnderstandingSelect.value = wakeUnderstanding;
   wakeIdleAnimOn = (await prefs.get(WAKE_IDLE_ANIM_KEY)) !== 'off';
+  savedAssistantName = (await prefs.get(WAKE_NAME_KEY)) ?? '';
+  wakeModelChoice = parseWakeModel(await prefs.get(WAKE_MODEL_KEY));
+  applyAssistantIdentity(false);
   setPowerLevelSound((await prefs.get(POWER_LEVEL_SOUND_KEY)) !== 'off');
   bootAnimOn = bootAnimEnabled(await prefs.get(BOOT_ANIM_KEY));
   setBatteryLog((await prefs.get(BATTERY_LOG_KEY)) === 'on');
@@ -16218,8 +16281,19 @@ async function main() {
       }
     }
   });
-  const wakeCommands = $('wake-command-list');
-  if (wakeCommands) wakeCommands.textContent = [...WAKE_COMMAND_PHRASES, ...Object.values(WAKE_NUMBER_PHRASES), ...Object.values(ASK_AI_PHRASES), ...Object.values(JARVIS_ANSWER_PHRASES)].join(' · ');
+  renderWakeCommandList();
+  $('wake-name')?.addEventListener('change', () => {
+    const input = $('wake-name');
+    const typed = input.value.trim();
+    // Empty restores the default; anything else is cleaned (assistant-name.ts) and shown back as saved.
+    savedAssistantName = typed ? cleanAssistantName(typed) : '';
+    input.value = savedAssistantName;
+    void prefs.set(WAKE_NAME_KEY, savedAssistantName).catch(error => diag((error as Error).message));
+    applyAssistantIdentity(true);
+  });
+  for (const id of ['wake-model-path', 'wake-model-phrase', 'wake-model-threshold']) {
+    $(id)?.addEventListener('change', () => saveWakeModel());
+  }
   $('battery-log-enabled')?.addEventListener('change', () => {
     const enabled = $('battery-log-enabled').checked;
     setBatteryLog(enabled);

@@ -1,4 +1,4 @@
-// Per-style themed Hey Jarvis HUD caption (576 x 288, 16-level monochrome green G2).
+// Per-style themed wake-word HUD caption (576 x 288, 16-level monochrome green G2).
 // Track 1 styles use their bottom-left message rows. The other styles draw their own
 // caption, keeping the clear center dark. Captions follow the HUD's text sizes and Night palettes.
 import { FINE_TILES, inkByte, INK_MAX, scaleGlassPixel, SCREEN, Surface } from '../../fine-text';
@@ -13,6 +13,7 @@ import {
 } from './frosted-iris';
 import { phosphorMessageRows } from './phosphor-strata';
 import { PRISM_JARVIS_BOUNDS } from './prism-chassis';
+import { assistantLabel, assistantName, fitWithName, wakePhraseText } from '../../assistant-name';
 import { drawWarpedRun, type TextWarpSpec } from './text-warp';
 import { leftArcX, veilMessageRows, veilSideWarp } from './veil-meridian';
 import { archivalMessageRows } from './rain-archive';
@@ -60,9 +61,9 @@ export type HudJarvisOptions = {
   irisFrame?: number;
   // Whether idle standby animates the trailing dots ('.'..'.....'). Defaults to true when irisFrame is provided.
   idleAnimated?: boolean;
-  // Localized standby label ('Standby · say Hey Jarvis' in 9 languages) shown while waiting for the wake word.
+  // Localized standby label ('Standby · say wake-word' in 9 languages) shown while waiting for the wake word.
   standbyLabel?: string;
-  // The short form where the full one does not fit ('Jarvis standby'); never '[Hey Jarvis]' or 'Jarvis' alone, which
+  // The short form where the full one does not fit ('Jarvis standby'); never '[wake-word]' or 'Jarvis' alone, which
   // read as listening (Eugene, 2026-12-16).
   standbyShort?: string;
   // Called for every caption text run (tests: every Jarvis string must fit its panel unclipped).
@@ -80,8 +81,9 @@ export const VECTOR_LEDGER_JARVIS_CLOSE_STEPS = [0.45, 0.0] as const;
 const W = SCREEN.width;
 const H = SCREEN.height;
 // English defaults of wakeStandby and wakeStandbyShort, for a caller that passes no label.
-const STANDBY_FULL = 'Standby · say Hey Jarvis';
-const STANDBY_SHORT = 'Jarvis standby';
+// Read at draw time, so a renamed assistant (assistant-name.ts) shows its own name and phrase.
+const standbyFull = () => `Standby · say ${wakePhraseText()}`;
+const standbyShortDefault = () => `${assistantName()} standby`;
 
 // Default (Full perspective, Normal text size) per-style caption bounds (all strictly outside keepClear).
 // The list styles use fine-2. The two-band style uses its fast band.
@@ -585,11 +587,11 @@ function drawMsgJarvis(
     return;
   }
 
-  // Idle standby (progress 0): spinning Frosted Iris + localized "Standby · say Hey Jarvis" + animated/static dots.
+  // Idle standby (progress 0): spinning Frosted Iris + localized "Standby · say wake-word" + animated/static dots.
   if (p <= 0.01) {
     const lineCy = layout.textWarp ? r2Cy : irisCy;
-    const short = opts.standbyShort?.trim() || STANDBY_SHORT;
-    const raw = (opts.standbyLabel ?? STANDBY_FULL).trim() || STANDBY_FULL;
+    const short = opts.standbyShort?.trim() || standbyShortDefault();
+    const raw = (opts.standbyLabel ?? standbyFull()).trim() || standbyFull();
     const baseText = raw.replace(/(?:\.{2,}|…)$/, '').trimEnd() || short;
     const dotReserve = 14;
     const maxTextW = Math.max(40, tw - dotReserve);
@@ -608,8 +610,9 @@ function drawMsgJarvis(
         if (ctx.measureText(baseText).width <= maxTextW) {
           capOverride = shrunk;
         } else {
-          shown = short;
+          // A long custom name shortens with '…' before the font shrinks, so 'standby' stays readable.
           ctx.font = fontCss('blexmono', fallbackCap, 400);
+          shown = fitWithName(short, maxTextW, str => ctx.measureText(str).width);
           capOverride = ctx.measureText(shown).width <= maxTextW
             ? (useSci ? fallbackCap : undefined)
             : Math.max(4.4, fallbackCap * (maxTextW / ctx.measureText(shown).width));
@@ -639,7 +642,7 @@ function drawMsgJarvis(
 
   // Opening Step 1 (progress ~0.25): "JA" + leading hairline sweeping rightward; Row 2 bright cursor |
   if (p < 0.40) {
-    const lw = drawRowText('JA', tx0, r1Cy, 'left', tw, palette.label);
+    const lw = drawRowText(Array.from(assistantLabel()).slice(0, 2).join(''), tx0, r1Cy, 'left', tw, palette.label);
     const rx = Math.round(tx0 + lw + 4);
     const ruleW = Math.max(10, Math.min(x1 - rx - 4, Math.round((tw - lw - 12) * 0.32)));
     ctx.fillStyle = ink(palette.rule);
@@ -652,7 +655,7 @@ function drawMsgJarvis(
 
   // Opening Step 2 (progress ~0.55): "JARVIS" + rule extending across list width; Row 2 scan pips
   if (p < 0.70) {
-    const lw = drawRowText('JARVIS', tx0, r1Cy, 'left', tw * 0.58, palette.label);
+    const lw = drawRowText(fitWithName(assistantLabel(), tw * 0.58, str => measureRow(str)), tx0, r1Cy, 'left', tw * 0.58, palette.label);
     const rx = Math.round(tx0 + lw + 4);
     const ruleW = Math.max(16, Math.min(x1 - rx - 4, Math.round((tw - lw - 12) * 0.72)));
     ctx.fillStyle = ink(palette.rule);
@@ -681,7 +684,7 @@ function drawMsgJarvis(
     }
   }
   const tag = right ? right.toUpperCase() : (state.mode === 'live' && !status ? 'LIVE' : '');
-  const lw = drawRowText('JARVIS', tx0, r1Cy, 'left', tw * 0.58, palette.label);
+  const lw = drawRowText(fitWithName(assistantLabel(), tw * 0.58, str => measureRow(str)), tx0, r1Cy, 'left', tw * 0.58, palette.label);
   const rw = tag ? drawRowText(tag, x1, r1Cy, 'right', tw * 0.36, palette.body, undefined, { row: 1 }) : 0;
   let rStart = Math.round(tx0 + lw + 4);
   const rEnd = Math.round(rw ? x1 - rw - 4 : x1);
@@ -776,7 +779,7 @@ function paintPrismJarvisTiles(
   const { x, y, w, h } = PRISM_JARVIS_BOUNDS;
   const textX = x + 32;
   const textW = x + w - textX;
-  const standby = (opts.standbyLabel ?? STANDBY_FULL).trim() || STANDBY_FULL;
+  const standby = (opts.standbyLabel ?? standbyFull()).trim() || standbyFull();
   const power = state.power;
   const formattedPower = power ? Math.max(0, Math.round(power.value)).toLocaleString('en-US') : '';
   const chev = '>'.repeat(((opts.irisFrame ?? 0) % 3) + 1);
@@ -788,7 +791,7 @@ function paintPrismJarvisTiles(
         : `POWER ${formattedPower}`
     : state.mode === 'listening' ? standby : state.text?.trim() || 'Speak…';
   // The dock is one line: the state (or "Jarvis:") then the newest words; a result takes the line (phase 3).
-  const prefix = power || state.mode === 'listening' ? '' : state.status?.trim() ? `${state.status.trim()} ` : 'Jarvis: ';
+  const prefix = power || state.mode === 'listening' ? '' : state.status?.trim() ? `${state.status.trim()} ` : `${assistantName()}: `;
   const dockLine = (measure: (s: string) => number, maxW: number): string => {
     if (!prefix) return label;
     // A result or a prompt that fits only without the prefix drops it rather than losing its end.
@@ -823,7 +826,8 @@ function paintPrismJarvisTiles(
       const lineW = draw.measureText(line).width;
       if (lineW > maxBodyW) draw.font = fontCss('blexmono', Math.max(4.4, cap * maxBodyW / lineW * 0.98), 400);
     }
-    const idleShort = idleStandby && draw.measureText(line).width > maxBodyW ? (opts.standbyShort?.trim() || STANDBY_SHORT) : line;
+    const idleShort = idleStandby && draw.measureText(line).width > maxBodyW
+      ? fitWithName(opts.standbyShort?.trim() || standbyShortDefault(), maxBodyW, str => draw.measureText(str).width) : line;
     const body = fitText(draw, idleShort, maxBodyW);
     if (!idleStandby && !power) opts.onText?.({ row: 2, text: idleShort, shown: body, width: draw.measureText(body).width, maxW: maxBodyW });
     const baseline = Math.round(y + h / 2 + cap / 2);
@@ -858,7 +862,8 @@ function paintPrismJarvisTiles(
     surface.rect(textX, y, textW, h, 0);
     const cols = Math.floor(textW / 5);
     const sciLine = dockLine(sciWidth, textW - (tag ? sciWidth(tag) + 5 : 0));
-    const sciLabel = idleStandby && sciWidth(sciLine) > textW ? (opts.standbyShort?.trim() || STANDBY_SHORT) : sciLine;
+    const sciLabel = idleStandby && sciWidth(sciLine) > textW
+      ? fitWithName(opts.standbyShort?.trim() || standbyShortDefault(), textW - (tag ? sciWidth(tag) + 5 : 0), sciWidth) : sciLine;
     surface.text(fitSci(tag ? `${sciLabel} ${tag}` : sciLabel, textW), textX, y + 4, cols);
     full.set(surface.pixels);
   }
@@ -952,8 +957,8 @@ export function paintHudJarvisTiles(
     ? frostedIrisListeningDots(opts.irisFrame ?? 0, idleAnimated)
     : (idleAnimated ? ((opts.irisFrame ?? 0) % 3) + 1 : 3);
   const dots = '.'.repeat(dotCount);
-  const standbyShort = opts.standbyShort?.trim() || STANDBY_SHORT;
-  const rawStandby = (opts.standbyLabel ?? STANDBY_FULL).trim() || STANDBY_FULL;
+  const standbyShort = opts.standbyShort?.trim() || standbyShortDefault();
+  const rawStandby = (opts.standbyLabel ?? standbyFull()).trim() || standbyFull();
   const standbyBase = rawStandby.replace(/(?:\.{2,}|…)$/, '').trimEnd() || standbyShort;
   const label = state.power
     ? state.power.phase === 'overload'
@@ -962,8 +967,10 @@ export function paintHudJarvisTiles(
         ? `SCANNING ${state.power.value.toLocaleString('en-US')}`
         : `POWER LEVEL ${state.power.value.toLocaleString('en-US')}`
     : idle
-      ? (standbyBase.length + dots.length <= Math.max(1, Math.floor((textW - 4) / 5)) ? `${standbyBase}${dots}` : `${standbyShort}${dots}`)
-      : ['JARVIS', state.status, state.text, state.right].filter(Boolean).join(' ').trim();
+      ? (standbyBase.length + dots.length <= Math.max(1, Math.floor((textW - 4) / 5)) ? `${standbyBase}${dots}`
+        // Five-pixel cells: the short label with the name cut to leave room for the dots.
+        : `${fitWithName(standbyShort, (Math.max(1, Math.floor((textW - 4) / 5)) - dots.length) * 5, str => Array.from(str).length * 5)}${dots}`)
+      : [assistantLabel(), state.status, state.text, state.right].filter(Boolean).join(' ').trim();
   const cols = Math.max(1, Math.floor((textW - 4) / 5));
   const fallbackLine = !idle && !state.power && state.keepEnd ? fitTextEnd(s => Array.from(s).length * 5, label, cols * 5) : label;
   const textTop = msgLayout?.irisCy !== undefined && idle

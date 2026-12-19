@@ -1,4 +1,4 @@
-// Synthetic PCM for the Hey Jarvis capture tests (2026-12-16, task jarvis-capture): mono 16 kHz PCM16, built from a
+// Synthetic PCM for the wake-word capture tests (2026-12-16, task jarvis-capture): mono 16 kHz PCM16, built from a
 // seeded generator so every run is byte-identical. No recording of anyone's voice is used or stored.
 //
 // "G2-like" levels: the 1.0.389 bridge log showed that the G2's quiet room level reaches 90 RMS or more (the last

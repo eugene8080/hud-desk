@@ -4,7 +4,7 @@
 // Bloomberg rows: tests/fixtures/bloomberg-lookup-asset-classes.json, recorded from the live Terminal through the
 // worktree's worker (public instruments). Twelve Data and FMP rows: the documented response shapes of
 // /symbol_search and /stable/search-name (no key on the PC; fixture-tested only).
-// The Hey Jarvis asset_class question was removed with Jarvis's lookups on 2026-12-16 (docs/jarvis-navigation.md);
+// The wake-word asset_class question was removed with Jarvis's lookups on 2026-12-16 (docs/jarvis-navigation.md);
 // the parse and resolve tests below cover typed search in Markets.
 import test from 'node:test';
 import assert from 'node:assert/strict';

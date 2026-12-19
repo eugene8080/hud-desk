@@ -1,4 +1,4 @@
-// Hey Jarvis display (phase 3 of docs/jarvis-navigation.md, 2026-12-16).
+// wake-word display (phase 3 of docs/jarvis-navigation.md, 2026-12-16).
 //
 // One state formatter for every surface and one popup renderer for every surface except the HUD:
 // - jarvisPopupLines: the popup text, line 1 `JARVIS` and the state, then the newest heard words (left ellipsis) or the
@@ -13,6 +13,7 @@
 // place, so a native page is rebuilt to close the popup).
 import { FINE_TILES, fontHeight, INK_MAX, scaleGlassPixel, SCREEN, Surface, unitOf, type FineFont } from './fine-text';
 import type { HudJarvisState } from './hud-home/styles/jarvis-panel';
+import { assistantLabel, assistantName, fitWithName } from './assistant-name';
 
 export type JarvisPhase = 'awake' | 'heard' | 'understanding' | 'result' | 'followup';
 
@@ -46,7 +47,8 @@ export const JARVIS_POPUP_PIXEL_TEXT = { x: JARVIS_POPUP.x + 8, width: JARVIS_PO
 // a scroll bar; the spike's 8 px padding showed one). The budget keeps 8 px spare for firmware kerning.
 export const JARVIS_POPUP_NATIVE = { padding: 6, maxPx: JARVIS_POPUP.width - 12 - 8, lines: 3 } as const;
 export const JARVIS_POPUP_LINES = 3;
-export const JARVIS_LABEL = 'JARVIS';
+// The popup's heading: the assistant's name in capitals ("KRAKORA"), read at draw time (assistant-name.ts).
+export const jarvisLabel = (): string => assistantLabel();
 const ELLIPSIS = '…';
 
 const clean = (text: string | undefined) => (text ?? '').replace(/[\p{Cc}\p{Cf}]/gu, ' ').replace(/\s+/g, ' ').trim();
@@ -128,13 +130,13 @@ export function jarvisPopupLines(view: JarvisView, maxPx: number, measure: Measu
   const state = clean(view.state);
   const right = clean(view.right);
   const result = clean(view.result);
-  if (result) return [keepStart(JARVIS_LABEL, maxPx, measure), ...wrapStart(result, maxPx, measure, Math.max(1, lines - 1))];
+  if (result) return [fitWithName(jarvisLabel(), maxPx, measure), ...wrapStart(result, maxPx, measure, Math.max(1, lines - 1))];
   // "JARVIS · state" on line 1 where it fits (all English states do); a longer translation ("Dites une commande" in
   // the native font) moves the state to line 2 rather than losing its end.
   const stateText = [state, right].filter(Boolean).join(' · ');
-  const oneLine = [JARVIS_LABEL, stateText].filter(Boolean).join(' · ');
-  const head = measure(oneLine) <= maxPx || !stateText ? [keepStart(oneLine, maxPx, measure)]
-    : [JARVIS_LABEL, ...wrapStart(stateText, maxPx, measure, Math.max(1, lines - 2))];
+  const oneLine = [jarvisLabel(), stateText].filter(Boolean).join(' · ');
+  const head = measure(oneLine) <= maxPx || !stateText ? [fitWithName(oneLine, maxPx, measure)]
+    : [fitWithName(jarvisLabel(), maxPx, measure), ...wrapStart(stateText, maxPx, measure, Math.max(1, lines - 2))];
   const room = Math.max(1, lines - head.length);
   const words = clean(view.words);
   if (words) return [...head, ...wrapNewest(words, maxPx, measure, room)];
@@ -227,13 +229,13 @@ export function hudJarvisStateOf(view: JarvisView): HudJarvisState {
 // One line for a native page that has no room for the popup (the old slot): the result, else "Jarvis: " and the newest
 // words, else "Jarvis: " and the state. A result that fits only without the prefix drops it.
 export function jarvisOneLine(view: JarvisView, maxPx: number, measure: Measure): string {
-  const prefix = 'Jarvis: ';
+  const prefix = `${assistantName()}: `;
   const result = clean(view.result);
   if (result) return measure(prefix + result) <= maxPx ? prefix + result : keepStart(result, maxPx, measure);
   const words = clean(view.words);
   if (words) return prefix + keepEnd(words, Math.max(1, maxPx - measure(prefix)), measure);
   const rest = [clean(view.state), clean(view.hint), clean(view.right)].filter(Boolean).join(' · ');
-  return keepStart(rest ? prefix + rest : JARVIS_LABEL, maxPx, measure);
+  return rest ? keepStart(prefix + rest, maxPx, measure) : fitWithName(jarvisLabel(), maxPx, measure);
 }
 
 // The text the small standby slot shows during the follow-up window (no popup: "Next command? 8s", dim "… · 8s").

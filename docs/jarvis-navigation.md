@@ -1,15 +1,20 @@
-# Hey Jarvis: navigation only (design, 2026-12-16)
+# Okay Krakora: navigation only (design, 2026-12-16)
 
-Updated: 2026-12-16 (phase 3)
+Updated: 2026-12-18 (the name is a setting)
 
-This replaces the earlier direction in [voice-commands.md](voice-commands.md) where Jarvis also looked up stocks,
+> 2026-12-18: the assistant was called Jarvis when this design was written. Its name and wake phrase are now one
+> setting (default **Krakora**, wake phrase **Okay Krakora**; `app/src/assistant-name.ts`, [wake-word.md](wake-word.md)),
+> and the text below uses the defaults. Quotes keep the words as said. File and identifier names (`jarvis-*.ts`,
+> `VOICE_JARVIS_ORDER`) are internal and keep the old name.
+
+This replaces the earlier direction in [voice-commands.md](voice-commands.md) where Krakora also looked up stocks,
 answered price questions, acted on mail and handed sentences to AI Chat. Those parts are removed by this design.
 
 ## Why
 
 Eugene (2026-12-16): HUD Desk is a desktop companion with many tools. An analyst researching a company picks a tool
 (articles, Bloomberg, AI chat, mail, code, a model in Excel) and works in it; one assistant does not do all of them.
-Jarvis was confused by sentences such as "what's happening with NVIDIA", "why is nvidia share price dropping" and
+Krakora was confused by sentences such as "what's happening with NVIDIA", "why is nvidia share price dropping" and
 "look up nvidia", because each fits several of its jobs (lookup, AI question, navigation). It was also slow for long
 sentences, its text overlapped other text on some screens, and the words it heard were not visible while he spoke.
 His decision: "strip it down to the bare bones and use JARVIS only for navigation. not even to open stock pages."
@@ -20,13 +25,13 @@ carries every question, evaluated in parallel.
 
 ## Decisions (Eugene, 2026-12-16)
 
-1. Jarvis does navigation only. No stock lookup, no price questions, no mail actions (archive, star), no "ask
+1. Krakora does navigation only. No stock lookup, no price questions, no mail actions (archive, star), no "ask
    Claude ...", no AI Chat fallback, no "Send to AI Chat?" confirm. Understanding offers Local model (PC), TypeSafe
    Jev (through your PC), TypeSafe Jev (OpenRouter, phone), and Off. The former OpenRouter (phone) setting migrates to Off.
-2. If the grammar and selected Understanding provider find no navigation command, Jarvis shows **Not a navigation
+2. If the grammar and selected Understanding provider find no navigation command, Krakora shows **Not a navigation
    command** and ends the command.
 3. Markets gets no voice search for now (ring and phone only). The Markets lookup code stays for typed search.
-4. Archive mail and star this mail leave Jarvis; the ring does them.
+4. Archive mail and star this mail leave Krakora; the ring does them.
 5. Hey Even is unchanged by this design.
 
 ## Command set
@@ -47,16 +52,16 @@ moving between screens; open AI Chat and start a chat there).
 
 A command that does not apply on the current screen answers **Could not run command** and changes nothing.
 
-Repeated wake word (Eugene, 2026-12-16): "Hey Jarvis" said again while Jarvis listens is not a command and never
-"Not a navigation command": Jarvis answers with a random acknowledgement ("Yes?", "I'm here", "More work, master?" ...,
-`wakeAcks`, never the same twice in a row) and opens a fresh command window. "Hey Jarvis, coding" runs coding.
+Repeated wake word (Eugene, 2026-12-16): "Okay Krakora" said again while Krakora listens is not a command and never
+"Not a navigation command": Krakora answers with a random acknowledgement ("Yes?", "I'm here", "More work, master?" ...,
+`wakeAcks`, never the same twice in a row) and opens a fresh command window. "Okay Krakora, coding" runs coding.
 A wake followed by no speech goes back to standby with nothing shown.
 
 ## Recognition path
 
 1. **Exact grammar on the phone** (`app/src/wake-word.ts` WAKE_COMMANDS). Most commands end here.
    Since 2026-12-18 the personal answers come next (usage, catch me up, email from / latest from a name; fixed phrases,
-   no AI: [voice-commands.md](voice-commands.md#personal-answers-2026-12-18)). Jarvis is navigation and personal
+   no AI: [voice-commands.md](voice-commands.md#personal-answers-2026-12-18)). Krakora is navigation and personal
    answers, with no AI.
 2. **On a miss, one Understanding request** with the fan-out shape: a Choice over the navigation commands that apply on
    this screen plus `NOT_NAVIGATION`, with scores. Run only above the existing score and margin thresholds; otherwise
@@ -85,10 +90,10 @@ A wake followed by no speech goes back to standby with nothing shown.
   **Not a navigation command**.
 - Labels (Eugene, 2026-12-16: an idle label that read like "Jarvis listening" made people say a navigation word
   without the wake word), on every surface and the phone's wake indicator, nine languages:
-  - Idle (wake detector running): **Standby · say Hey Jarvis** (`wakeStandby`); where it does not fit,
-    **Jarvis standby** (`wakeStandbyShort`); never "[Hey Jarvis]" or "Jarvis" alone (`standbyForRoom` in
+  - Idle (wake detector running): **Standby · say Okay Krakora** (`wakeStandby`); where it does not fit,
+    **Krakora standby** (`wakeStandbyShort`); never "[Okay Krakora]" or "Krakora" alone (`standbyForRoom` in
     `app/src/wake-targets.ts`, the HUD panels, Prism and the band renderer).
-  - Awake, waiting for the command: **Jarvis: say a command** (`wakeAwake`; HUD panels keep their own JARVIS prefix).
+  - Awake, waiting for the command: **Krakora: say a command** (`wakeAwake`; HUD panels keep their own JARVIS prefix).
   - Follow-up window (no wake word needed): **Next command? 8s** (`wakeFollowNext`). "Listening" (`wakeListening`)
     was removed.
   - The text-page slot is 144 px native (x 216-360) and 17 cells in the pixel fonts, so the short label fits in every
@@ -103,20 +108,20 @@ A wake followed by no speech goes back to standby with nothing shown.
   is see-through); the image cannot be removed in place, so after a non-navigation result or stop the page is rebuilt
   at the same position and selection; after a successful command the page changes anyway.
   Evidence: [jarvis-popup-spike.md](jarvis-popup-spike.md), [jarvis-surfaces-audit.md](jarvis-surfaces-audit.md).
-- **HUD: the existing Jarvis panel of each style stays where it is**, reworked: row 1 the state (listening,
+- **HUD: the existing Krakora panel of each style stays where it is**, reworked: row 1 the state (listening,
   Understanding, result), row 2 the newest words with a left ellipsis; a result takes the panel; covered message rows
   are redrawn on close; Prism Chassis uses its dock with the same two-row logic.
 - Tests: a golden image per HUD style x state (listening, short and long words, Understanding, success, Not a
   navigation command, retry, follow-up) with a full message pane, failing on any pixel change outside the panel or a
-  clipped panel text; every Jarvis string in all nine languages measured in the HUD font against each style's panel
+  clipped panel text; every Krakora string in all nine languages measured in the HUD font against each style's panel
   width; the longest command and a 40-word sentence per style.
 
 ## Phases
 
 | Phase | Work | Status |
 | --- | --- | --- |
-| 1 | Audit every surface in the simulator: what Jarvis shows, where it overlaps; screenshots | dispatched 2026-12-16 |
-| 2 | Strip Jarvis to navigation; remove lookup, price, mail and AI paths; Not a navigation command; voice commands page and docs | done 2026-12-16 (branch jarvis-strip, commit 7c676f4c; docs/worklog.md) |
+| 1 | Audit every surface in the simulator: what Krakora shows, where it overlaps; screenshots | dispatched 2026-12-16 |
+| 2 | Strip Krakora to navigation; remove lookup, price, mail and AI paths; Not a navigation command; voice commands page and docs | done 2026-12-16 (branch jarvis-strip, commit 7c676f4c; docs/worklog.md) |
 | 3 | Centred popup on all surfaces except the HUD; reworked HUD panel in place; golden images (after 2) | done 2026-12-16 (branch jarvis-display; see Phase 3 result) |
 | 4 | Speed: short capture, constrained recognition, measured | open |
 | 5 | Jev fan-out for paraphrases ("take me to my emails") over the navigation list | open |

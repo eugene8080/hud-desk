@@ -14,7 +14,7 @@ const { matchWakeCommand, wakeVocabulary } = load('wake-word');
 
 test('stock phrases keep the lookup and destination separate from ordinary paging and matching', () => {
   for (const [utterance, query, ticker, exchange, view] of [
-    ['Hey Jarvis, open up the stock chart for AeroVironment', 'AeroVironment', false, undefined, 'chart'],
+    ['Okay Krakora, open up the stock chart for AeroVironment', 'AeroVironment', false, undefined, 'chart'],
     ['Open up the stock page for AVAV US Equity.', 'AVAV', true, 'US', 'page'],
     ['show me the stock chart for A V A V', 'AVAV', true, undefined, 'chart'],
     ['avav chart', 'AVAV', true, undefined, 'chart'],
@@ -22,7 +22,7 @@ test('stock phrases keep the lookup and destination separate from ordinary pagin
     ['A V A V US equity', 'AVAV', true, 'US', 'page'],
     ['stock page for FAB LN', 'FAB', true, 'LN', 'page'],
     ['stock page for Ford', 'Ford', false, undefined, 'page'],
-    ['Hey Jarvis, bring me the stock chart for AVAV', 'AVAV', true, undefined, 'chart'],
+    ['Okay Krakora, bring me the stock chart for AVAV', 'AVAV', true, undefined, 'chart'],
     ['bring up the stock chart for aerovironment please', 'aerovironment', false, undefined, 'chart'],
     ['pull up stock charts for oracle', 'oracle', false, undefined, 'chart'],
     ['bring me a stock chart for ticker A. V. A. V.', 'AVAV', true, undefined, 'chart'],
@@ -31,7 +31,7 @@ test('stock phrases keep the lookup and destination separate from ordinary pagin
     ['stock chart for alpha victor alpha victor', 'AVAV', true, undefined, 'chart'],
     ['stock chart for Tencent in Hong Kong', 'Tencent', false, 'HK', 'chart'],
   ]) {
-    // Typed search parses these; Hey Jarvis no longer does (navigation only, docs/jarvis-navigation.md).
+    // Typed search parses these; wake-word no longer does (navigation only, docs/jarvis-navigation.md).
     assert.equal(matchWakeCommand(utterance), undefined, utterance);
     const command = parseMarketLookup(utterance);
     assert.ok(command, utterance);
@@ -47,7 +47,7 @@ test('stock phrases keep the lookup and destination separate from ordinary pagin
   assert.equal(marketSearchTerm(parseMarketLookup('700 HK Equity'), 'fmp'), '0700.HK');
   assert.equal(marketSearchTerm(parseMarketLookup('FAB LN Equity'), 'fmp'), 'FAB.L');
   assert.equal(marketSearchTerm(parseMarketLookup('FAB LN Equity'), 'bloomberg'), 'FAB LN');
-  assert.equal(parseMarketLookup('Hey Jarvis, find a stock').query, '');
+  assert.equal(parseMarketLookup('Okay Krakora, find a stock').query, '');
   assert.equal(parseMarketLookup('Tencent'), undefined);
   assert.equal(parseMarketLookup('Tencent', true).query, 'Tencent');
   assert.equal(spokenMarketExchange('Hong Kong'), 'HK');

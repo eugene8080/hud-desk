@@ -13,6 +13,13 @@ const transpile = url => ts.transpileModule(readFileSync(url, 'utf8'), {
 
 const DICTIONARIES = new URL('../app/src/i18n/', import.meta.url);
 
+// The assistant's name and wake phrase ({name}, {phrase} in the dictionaries; app/src/assistant-name.ts). One instance
+// per test process, as the app has one: every loader (app-loader.mjs, the UI harness) hands out this same module, so a
+// name set through the app under test is the name every dictionary and painter reads. A test that renames the
+// assistant restores the default (setAssistantIdentity({ name: 'Krakora', phrase: 'Okay Krakora' })).
+export const sharedAssistant = {};
+vm.runInNewContext(transpile(new URL('../app/src/assistant-name.ts', import.meta.url)), { exports: sharedAssistant });
+
 export function loadI18n(globals = {}) {
   const modules = new Map();
   for (const name of readdirSync(DICTIONARIES).filter(file => file.endsWith('.ts')).sort()) {
@@ -21,6 +28,7 @@ export function loadI18n(globals = {}) {
     vm.runInNewContext(transpile(new URL(name, DICTIONARIES)), { exports });
     modules.set(`./i18n/${name.slice(0, -3)}`, exports);
   }
+  modules.set('./assistant-name', sharedAssistant);
   const exports = {};
   const sandbox = {
     exports,
@@ -31,5 +39,5 @@ export function loadI18n(globals = {}) {
     ...globals,
   };
   vm.runInNewContext(transpile(new URL('../app/src/i18n.ts', import.meta.url)), sandbox);
-  return { exports, sandbox };
+  return { exports, sandbox, assistant: sharedAssistant };
 }

@@ -5,7 +5,7 @@ import { copyFile, mkdir, mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { pathToFileURL } from 'node:url';
-import { createWakeWord } from '../bridge/wake-word.mjs';
+import { BUILTIN_THRESHOLD, createWakeWord, customClassifier } from '../bridge/wake-word.mjs';
 import { appLoader } from './app-loader.mjs';
 
 const load = appLoader();
@@ -21,7 +21,7 @@ test('the maximum power phrases are exact and leave navigation typo handling int
   assert.deepEqual(Array.from(WAKE_SECRET_COMMANDS.maximumPowerLevel),
     ['maximum power level', 'max power level', 'full power level']);
   for (const phrase of WAKE_SECRET_COMMANDS.maximumPowerLevel) {
-    assert.equal(matchWakeCommand(`Hey Jarvis, ${phrase}.`), 'maximumPowerLevel', phrase);
+    assert.equal(matchWakeCommand(`Okay Krakora, ${phrase}.`), 'maximumPowerLevel', phrase);
   }
   for (const nearMiss of ['maximun power level', 'maximum powre level', 'max power levels', 'full power lever', 'full power', 'maximum power level now']) {
     assert.equal(matchWakeCommand(nearMiss), undefined, nearMiss);
@@ -43,7 +43,7 @@ test('wake matching accepts all commands, handles punctuation and small errors, 
   for (const [phrase, command] of Object.entries(commands)) assert.equal(matchWakeCommand(phrase), command, phrase);
   // Navigation only (docs/jarvis-navigation.md): new chat, archive and star are no longer commands.
   for (const phrase of ['I said open reader', 'do not open reader', 'open ai', '', 'next song', 'open the market today',
-    'Hey Jarvis, new chat', 'archive mail', 'Star this mail.', 'archive', 'star']) {
+    'Okay Krakora, new chat', 'archive mail', 'Star this mail.', 'archive', 'star']) {
     assert.equal(matchWakeCommand(phrase), undefined, phrase);
   }
   for (const [phrase, select] of [['select two', 2], ['two', 2], ['number four', 4], ['Select 12!', 12], ['twenty', 20], ['twenty-one', 21]]) {
@@ -83,7 +83,7 @@ test('Jarvis lists short aliases and distinguishes page, percentage and row numb
 // miss of an older command or a longer sentence that mentions one.
 test('Jarvis voice additions match their aliases and reject near misses and sentences', () => {
   const expected = {
-    'Back.': 'back', 'go back': 'back', 'Hey Jarvis, next module': 'nextModule', 'previous module please': 'previousModule',
+    'Back.': 'back', 'go back': 'back', 'Okay Krakora, next module': 'nextModule', 'previous module please': 'previousModule',
     'Menu': 'menu', 'open menu': 'menu', 'recent': 'recent', 'Recent places.': 'recent', 'commands': 'commands',
     'Voice commands': 'commands', 'help': 'commands',
     // Multi-word aliases of 2026-12-15 (docs/voice-commands.md, short or longer phrases).
@@ -123,7 +123,7 @@ test('the bridge detector checks packet sizes and ownership and closes a lease',
   let launches = 0;
   const log = [];
   const detector = createWakeWord({
-    folder, log: line => log.push(line),
+    folder, classifier: join(folder, 'okay_krakora.onnx'), log: line => log.push(line),
     // Test the subprocess contract without a model download or Python environment.
     launch: () => {
       launches++;
@@ -136,7 +136,7 @@ test('the bridge detector checks packet sizes and ownership and closes a lease',
   try {
     assert.equal(detector.available(), false);
     await assert.rejects(detector.request(id, 'start', empty), { status: 503 });
-    await Promise.all(['melspectrogram.onnx', 'embedding_model.onnx', 'hey_jarvis_v0.1.onnx']
+    await Promise.all(['melspectrogram.onnx', 'embedding_model.onnx', 'okay_krakora.onnx']
       .map(name => writeFile(join(folder, name), empty)));
     await detector.request(id, 'start', empty);
     await assert.rejects(detector.request(other, 'start', empty), { status: 409 });
@@ -176,12 +176,12 @@ test('the bridge detector checks packet sizes and ownership and closes a lease',
     await assert.rejects(detector.request(other, 'capture', speech), { status: 409 });
     detector.close();
     assert.deepEqual(log, [
-      '[wake-word] start session=1 warm=false', '[wake-word] wake session=1',
+      '[wake-word] start session=1 warm=false model=built-in', '[wake-word] wake session=1',
       // One level line per capture (2026-12-16): levels only, never audio or words.
       '[wake-word] capture session=1 kind=wake end=silence floor=0>0 peak=1500 onset=80ms speech=80ms heard=640ms',
       '[wake-word] capture session=1 kind=follow end=silence floor=0>0 peak=1500 onset=5600ms speech=80ms heard=6160ms',
       '[wake-word] stop session=1 reason=requested',
-      '[wake-word] start session=2 warm=true', '[wake-word] stop session=2 reason=shutdown',
+      '[wake-word] start session=2 warm=true model=built-in', '[wake-word] stop session=2 reason=shutdown',
     ]);
   } finally {
     detector.close();
@@ -314,7 +314,7 @@ test('automatic model discovery rejects incorrect hashes and respects an explici
     assert.equal(automatic.available(), false, 'no default folder yet');
     await mkdir(models, { recursive: true });
     for (const [name, bytes] of [
-      ['melspectrogram.onnx', 1087958], ['embedding_model.onnx', 1326578], ['hey_jarvis_v0.1.onnx', 1271370],
+      ['melspectrogram.onnx', 1087958], ['embedding_model.onnx', 1326578], ['okay_krakora.onnx', 1271370],
     ]) await writeFile(join(models, name), Buffer.alloc(bytes));
     assert.equal(automatic.available(), false, 'the expected names and sizes are insufficient');
     await assert.rejects(automatic.request('a'.repeat(32), 'start', Buffer.alloc(0)), { status: 503 });
@@ -326,8 +326,8 @@ test('automatic model discovery rejects incorrect hashes and respects an explici
 
 test('secret power-level easter egg matches phrases, stays hidden from shown commands, and generates valid readings', () => {
   // 'detect power' and 'detect level' (Eugene, 2026-12-16) are short forms of 'detect power level'.
-  for (const phrase of ['Hey Jarvis, detect power level', 'Detect power level.', 'check power level', 'scan power level', 'power level',
-    'detect powr level', 'detect power', 'Detect power.', 'detect level', 'Hey Jarvis, detect level.', 'detect levle']) {
+  for (const phrase of ['Okay Krakora, detect power level', 'Detect power level.', 'check power level', 'scan power level', 'power level',
+    'detect powr level', 'detect power', 'Detect power.', 'detect level', 'Okay Krakora, detect level.', 'detect levle']) {
     assert.equal(matchWakeCommand(phrase), 'powerLevel', phrase);
   }
   for (const near of ['detect', 'Detect.', 'detect powers now', 'detect the level', 'protect power', 'detect lever now']) {
@@ -412,4 +412,61 @@ test('power-level ~10 s build-up timeline climbs from low to target, accelerates
   assert.equal(belowThreshold.at(-1).triangles, false);
   const zeroTl = buildPowerLevelTimeline(0, { rand: () => 0.5 });
   assert.ok(zeroTl.every(f => f.value >= 0 && !f.triangles) && zeroTl.at(-1).value === 0);
+});
+
+// Settings → Voice → Advanced: a custom wake-word model on the PC (assistant-name.ts WakeModelChoice). The start packet
+// names it; the bridge checks the path and threshold, launches the detector with it, and retires a warm detector that
+// runs another model. Without one the built-in Okay Krakora classifier is used; hey_jarvis is never loaded.
+test('the bridge loads a custom wake-word model named by the start packet, and the built-in one otherwise', async () => {
+  const folder = await mkdtemp(join(tmpdir(), 'hud-wake-model-'));
+  const launches = [];
+  const detector = createWakeWord({
+    folder, classifier: join(folder, 'okay_krakora.onnx'), log: () => {},
+    launch: (_python, args) => {
+      launches.push(args);
+      return spawn(process.execPath, ['-e', `console.log('ready'); process.stdin.on('data', () => console.log('ready'));`],
+        { stdio: ['pipe', 'pipe', 'ignore'], windowsHide: true });
+    },
+  });
+  const empty = Buffer.alloc(0), id = 'c'.repeat(32), next = 'd'.repeat(32);
+  try {
+    await Promise.all(['melspectrogram.onnx', 'embedding_model.onnx', 'okay_krakora.onnx', 'friday.onnx']
+      .map(name => writeFile(join(folder, name), Buffer.from('onnx'))));
+    // Path and threshold checks.
+    assert.throws(() => customClassifier('friday.onnx', '0.5'), { status: 400 }, 'a relative path');
+    assert.throws(() => customClassifier(join(folder, 'friday.tflite'), '0.5'), { status: 400 }, 'not .onnx');
+    assert.throws(() => customClassifier(join(folder, 'missing.onnx'), '0.5'), { status: 404 });
+    assert.throws(() => customClassifier(join(folder, 'friday.onnx'), '1.5'), { status: 400 });
+    assert.throws(() => customClassifier(join(folder, 'friday.onnx'), 'x'), { status: 400 });
+    const custom = customClassifier(join(folder, 'friday.onnx'), '0.6');
+    assert.deepEqual(custom, { classifier: join(folder, 'friday.onnx'), threshold: 0.6 });
+    await assert.rejects(detector.request(id, 'score', Buffer.alloc(2560), { model: custom }), { status: 400 }, 'model only with start');
+    // Built-in first.
+    await detector.request(id, 'start', empty);
+    assert.deepEqual(launches[0].slice(-4), ['--classifier', join(folder, 'okay_krakora.onnx'), '--threshold', String(BUILTIN_THRESHOLD)]);
+    assert.equal(BUILTIN_THRESHOLD, 0.995, 'the measured threshold (docs/wake-word.md)');
+    assert.ok(!launches[0].join(' ').includes('jarvis'));
+    await detector.request(id, 'stop', empty);
+    // Then the custom model: the warm built-in detector is retired and a new one launched with the user's file.
+    await detector.request(next, 'start', empty, { model: custom });
+    assert.equal(launches.length, 2);
+    assert.deepEqual(launches[1].slice(-4), ['--classifier', join(folder, 'friday.onnx'), '--threshold', '0.6']);
+    await detector.request(next, 'stop', empty);
+    // The same model again reuses the warm detector.
+    await detector.request(id, 'start', empty, { model: custom });
+    assert.equal(launches.length, 2);
+  } finally {
+    detector.close();
+    await rm(folder, { recursive: true, force: true });
+  }
+});
+
+test('the repo ships the built-in Okay Krakora classifier and no Hey Jarvis model', async () => {
+  const { readFile, readdir } = await import('node:fs/promises');
+  const { createHash } = await import('node:crypto');
+  const models = new URL('../bridge/models/', import.meta.url);
+  const bytes = await readFile(new URL('okay_krakora.onnx', models));
+  assert.equal(bytes.length, 205409);
+  assert.equal(createHash('sha256').update(bytes).digest('hex'), '5bb88592c4afcacca227678cb195c7d76abdc3d7e6747e4dcad8c880fd314525');
+  assert.deepEqual((await readdir(models)).filter(name => /jarvis/i.test(name)), []);
 });
