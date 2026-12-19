@@ -1827,7 +1827,7 @@ export const en = {
   jarvisAskAiSendNow: "Send now",
   jarvisAskAiCancel: "Cancel",
   voiceAskAiRows: "Ask AI\nAsk AI a question",
-  // Answers to a repeated "Okay Krakora" (Eugene, 2026-12-16): one picked at random, never the same twice in a row;
+  // Answers to a repeated wake phrase ("Krakora") (Eugene, 2026-12-16): one picked at random, never the same twice in a row;
   // entries separated by '|', any count per language, each short enough for one line of the 280 px list home.
   wakeAcks: "Yes?|I'm here|Ready and waiting|At your service|More work, master?|Still here|Go ahead|All ears|Listening, sir|Standing by",
   wakeWait: "Wait for a command",
