@@ -1038,7 +1038,7 @@ class ShortRenderer:
             lines = [
                 (self.title_face, "HUD Desk", 805, TA_ACCENT),
                 (self.sub_face, "Free on Even Hub", 955, TA_TEXT),
-                (self.url_face, "eugene8080.github.io/hud-desk", 1045, TA_MUTED),
+                (self.url_face, "huddesk.ai", 1045, TA_MUTED),
             ]
             for face, txt, y, col in lines:
                 draw.text((SAFE_CX - face.getlength(txt) / 2, y), txt, font=face, fill=(*col, 255))

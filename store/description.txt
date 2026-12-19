@@ -27,6 +27,6 @@ Needs G2, the Even Realities app (Android tested, iPhone untested), Tailscale on
 4-minute tour: https://youtu.be/HtZRN_1xOh0
 In daily life: https://youtu.be/OzjeC5L65EA
 
-https://eugene8080.github.io/hud-desk/
+https://huddesk.ai/
 https://github.com/eugene8080/hud-desk
 Fork of: https://github.com/2ero20ne/orca-glass under MIT License

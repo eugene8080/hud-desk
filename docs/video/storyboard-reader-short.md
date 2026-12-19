@@ -32,7 +32,7 @@ Design traits kept from our own videos:
    pill (`Tap`, `Swipe down`, `Press and hold`, `Tap on the phone`), clean single rounded translucent caption plate with
    short factual copy (4–7 words), small credit note line where public-domain/local-model/demo attribution is needed,
    and an end card with the crisp nearest-neighbour `[>_]` icon (`store/icon/hud-desk-icon.png`), `HUD Desk`, `Free on
-   Even Hub`, and `eugene8080.github.io/hud-desk`.
+   Even Hub`, and `huddesk.ai`.
 4. **No borrowed promo tropes.** No big headline cards with one word in a different colour ("half colour, half white"),
    no black-and-bright-green neon glow cards, nothing from `site/`, and no version numbers in added graphics.
 5. **Pacing and sound.** Eight crisp beats (`57.07 s` total, 16-frame block aligned so clips join with `-c copy`),
@@ -98,7 +98,7 @@ All lengths are exact multiples of 16 frames (`0.5333 s` = 25 AAC frames at 48 k
 | **S5** | `R10` | 10.13 s (304 f) | 0:23.47 | `ASK AI · BOOK` | Ask AI: Adam Smith on company directors | Question -> `directors are "managers rather of other people's money than of their own,"` / `"Negligence and profusion, therefore, must always prevail"` (answer (a); zoomed screen carries quotes) | `Adam Smith, 1776 · Answer from local model on PC.` |
 | **S6** | `R11` | 13.33 s (400 f) | 0:33.60 | `ASK AI · PDF` | Or ask the Fed's report about inflation | Question (`S6a`) -> `Total PCE prices rose 4.1% and core PCE 3.4% (pp. 1, 5)` / `Funds rate target range held at 3½–3¾% (pp. 3–4)` (`S6b`, starts `0.20 s` after answer appears) | `Federal Reserve Board, Monetary Policy Report, July 2026 (public domain).` |
 | **S7** | `R14` + `R13` | 6.40 s (192 f) | 0:46.93 | `OFFLINE` | No internet? It reads from the phone | `Monetary Policy Report - July 2026 [PDF\|On phone]` -> `Terminal Front Page [10]` / `Terminal Opinion [8]` / `CMM Top Stories [7]` / `BCB Top Stories [10]` | `Real offline capture — no PC bridge connected.` |
-| **S8** | End card | 3.73 s (112 f) | 0:53.33 | `HUD DESK` | *(End card)* | `[>_]` + `HUD Desk` / `Free on Even Hub` / `eugene8080.github.io/hud-desk` | *(none)* |
+| **S8** | End card | 3.73 s (112 f) | 0:53.33 | `HUD DESK` | *(End card)* | `[>_]` + `HUD Desk` / `Free on Even Hub` / `huddesk.ai` | *(none)* |
 
 Total locked duration: **57.07 s** (1,712 frames, 107 blocks; 0.93 s headroom under the 58.0 s Short cap).
 Book beat (S5) uses **answer (a) joint-stock companies**, never the invisible-hand alternative.

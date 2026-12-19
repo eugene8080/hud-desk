@@ -12,7 +12,7 @@ Open this file when you update a release in Even Hub:
   Category: Productivity (Eugene, 2026-11-30; was AI). The editor's other fields: Tags (5 at most:
   claude, codex, email, chat, message since 2026-12-02; before: orca, claude, codex, email, chat).
   Purpose (Eugene, 2026-12-02): "this is just a description to get them excited"; the website
-  (https://eugene8080.github.io/hud-desk/) carries the full feature list, so the description sells and
+  (https://huddesk.ai/) carries the full feature list, so the description sells and
   links there instead of listing every feature.
 - **Other languages:** the listing has one description and one tagline; the Even Hub description
   editor has no language choice (Eugene in the portal, 2026-11-30). The translated descriptions and
@@ -767,7 +767,7 @@ Needs G2, the Even Realities app (Android tested, iPhone untested), Tailscale on
 4-minute tour: https://youtu.be/HtZRN_1xOh0
 In daily life: https://youtu.be/OzjeC5L65EA
 
-https://eugene8080.github.io/hud-desk/
+https://huddesk.ai/
 https://github.com/eugene8080/hud-desk
 Fork of: https://github.com/2ero20ne/orca-glass under MIT License
 <!-- description:end -->

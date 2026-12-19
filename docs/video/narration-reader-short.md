@@ -49,4 +49,4 @@ Total: **57.07 s** (ends at `0:57.07`, strictly under `58.0 s`).
 - **S5:** `0.00 s` Hold / Ask AI -> `1.36 s` Question (`"joint-stock"` @ 1.46 s) -> `6.55 s` Local Ollama answer (a) with zoomed quotes (`"finds the passages"` @ 6.65 s; zoomed quotes stay on screen `3.58 s`, `2.25 s` after speech ends so viewers read Smith's quotes directly).
 - **S6:** `0.00 s` Fed PDF Contents / Summary (`short-S6a.mp3`) -> `4.26 s` Question (`"Ask how high inflation is"` @ 4.36 s) -> `6.55 s` Local Ollama answer (b) with zoomed PCE & funds rate -> `6.75 s` `short-S6b.mp3` starts (`0.20 s` after the answer appears on screen; zoomed answer visible `6.78 s`).
 - **S7:** `0.00 s` Offline Clipped (`[PDF|On phone]`) -> `3.57 s` Offline Feed (`"ready papers"` @ 3.68 s).
-- **S8:** `0.00 s` End card (`[>_]`, HUD Desk, Free on Even Hub, `eugene8080.github.io/hud-desk`).
+- **S8:** `0.00 s` End card (`[>_]`, HUD Desk, Free on Even Hub, `huddesk.ai`).

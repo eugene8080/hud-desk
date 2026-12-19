@@ -768,7 +768,7 @@ def encode_scene_clip(sc: dict, idx: int, bg: DarkRoomBackground, width: int = 3
             d = ImageDraw.Draw(ov)
             t1 = "HUD Desk"
             t2 = "Free on Even Hub"
-            t3 = "eugene8080.github.io/hud-desk"
+            t3 = "huddesk.ai"
             d.text(((width - f_title.getlength(t1)) / 2, cy + int(10 * u)), t1, font=f_title, fill=(244, 246, 243, int(255 * a)))
             d.text(((width - f_sub.getlength(t2)) / 2, cy + int(124 * u)), t2, font=f_sub, fill=(185, 200, 192, int(255 * a)))
             d.text(((width - f_mono.getlength(t3)) / 2, cy + int(196 * u)), t3, font=f_mono, fill=(34, 212, 110, int(255 * a)))

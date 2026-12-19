@@ -660,7 +660,7 @@ class Renderer:
                     (self.title_face, "HUD Desk", cy - round(96 * self.u), (*GREEN, 255)),
                     (self.sub_face, "Free on Even Hub: HUD Desk", cy + round(44 * self.u), (246, 250, 247, 255)),
                     (self.sub2_face, "Create with Even Hub: Daily Utility · Finance track", cy + round(114 * self.u), (*GREEN, 240)),
-                    (self.note_face, "eugene8080.github.io/hud-desk  ·  github.com/eugene8080/hud-desk", cy + round(168 * self.u), (205, 214, 208, 255)),
+                    (self.note_face, "huddesk.ai  ·  github.com/eugene8080/hud-desk", cy + round(168 * self.u), (205, 214, 208, 255)),
                 ]
             for face, text, y, fill in lines:
                 draw.text(((self.w - face.getlength(text)) / 2, y), text, font=face, fill=fill)

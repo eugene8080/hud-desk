@@ -14962,7 +14962,7 @@ function shareHarness({ capabilities = {}, storage = {}, answer, article = null 
     storage: { module: 'reader', ...storage }, chat: fixture.chat, reader: docs.reader })
     .then(h => ({ h, shares, sources, lists: fixture.lists, docs }));
 }
-const SHARE_FOOTER = 'Converted on Even G2 with HUD Desk · https://eugene8080.github.io/hud-desk/';
+const SHARE_FOOTER = 'Converted on Even G2 with HUD Desk · https://huddesk.ai/';
 // The '>' row of the list on screen now (its own page's cursor writes only).
 const shareCursor = h => container(h, 'menu-cursor').content.split(/\n/).findIndex(row => row.startsWith('>'));
 

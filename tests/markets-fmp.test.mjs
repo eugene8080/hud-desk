@@ -554,7 +554,7 @@ test('source switching shares ONE phone watchlist across phone radios while keep
       "Sign up with email and password here; Google sign-in doesn't work inside the Even app.");
     assert.equal(fmpForm.querySelector('.key-other-browser .note').textContent, 'Prefer Chrome or Google sign-in?');
     assert.equal(fmpForm.querySelector('.key-short-url').textContent, fmp.FMP_SHORT_URL);
-    assert.equal(fmp.FMP_SHORT_URL, 'https://eugene8080.github.io/hud-desk/fmp');
+    assert.equal(fmp.FMP_SHORT_URL, 'https://huddesk.ai/fmp');
     assert.equal(fmpForm.querySelector('.key-support-note').hidden, false);
     assert.equal(fmpForm.querySelector('.key-support-note').textContent, 'Please support HUD Desk by using this link.');
     assert.equal(fmpForm.querySelectorAll('button[data-external-url]').length, 1, 'the only link button stays the in-place sign-up');

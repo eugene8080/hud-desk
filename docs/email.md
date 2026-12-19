@@ -16,7 +16,7 @@ choose **Advanced**, then continue to **HUD Desk**. The shared app is in
 production and unverified, with a lifetime cap of 100 users. You can also
 [use your own Google Cloud project or connect via IMAP/SMTP](email-providers.md).
 [Google's unverified app limits](https://support.google.com/cloud/answer/7454865)
-[HUD Desk privacy policy](https://eugene8080.github.io/hud-desk/privacy.html)
+[HUD Desk privacy policy](https://huddesk.ai/privacy.html)
 
 For Yahoo Mail, run `npm run mail:connect -- --provider yahoo --account yahoo`
 and enter the mailbox address and app password when prompted. The wizard checks

@@ -27,7 +27,7 @@ export const FMP_ORIGIN = 'https://financialmodelingprep.com';
 export const FMP_SIGNUP_URL = 'https://site.financialmodelingprep.com/register';
 // The short address people copy or type (site/fmp/index.html redirects it to FMP_SIGNUP_URL; scripts/build-site-redirects.mjs
 // writes that page from the constant above), so a hand-typed address still passes through the affiliate link.
-export const FMP_SHORT_URL = 'https://eugene8080.github.io/hud-desk/fmp';
+export const FMP_SHORT_URL = 'https://huddesk.ai/fmp';
 export const FMP_HOME_URL = 'https://site.financialmodelingprep.com/';
 export const FMP_TERMS_URL = 'https://site.financialmodelingprep.com/terms-of-service';
 export const FMP_DELAY = 'Delay depends on your FMP plan.';

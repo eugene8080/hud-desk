@@ -59,6 +59,8 @@ test('the section previews recent changes and offers the full changelog as a but
   assert.equal(entries.length, expected);
   assert.equal(entries[0].querySelector('strong').textContent, data.CHANGELOG[0].version);
   assert.equal(doc.getElementById('whats-new-full').localName, 'button');
+  const web = doc.querySelector('#whats-new button[data-external-url]');
+  assert.equal(web?.dataset.externalUrl, 'https://huddesk.ai/changelog.html');
   assert(doc.getElementById('whats-new-english').hidden, 'English needs no "listed in English" line');
   assert(doc.getElementById('whats-new-style'), 'the styles are injected once');
 });

@@ -431,7 +431,7 @@ test('the module page and Settings follow the lab: order of the cards, the Help 
     const d = i18n.dictionaryFor(lang);
     assert.match(d.evenAgentSetup, /npm run even-agent:key -- new/, lang);
     assert.match(d.pairHelp, /<code>npm run pair<\/code>/, lang);
-    assert.match(d.pairHelp, /data-external-url="https:\/\/eugene8080\.github\.io\/hud-desk\/#setup"/, lang);
+    assert.match(d.pairHelp, /data-external-url="https:\/\/huddesk\.ai\/#setup"/, lang);
   }
   // Send pages from Chrome lives in Settings > Reader now; the Demo mode switch in the pairing card.
   assert.match(settings, /<details id="send-pages" hidden>/);

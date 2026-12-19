@@ -9,7 +9,7 @@ import { assertPublicUrl } from '../bridge/remote-image.mjs';
 import { PRIVATE_HOST, noEngines, serve, tempDir } from './reader-helpers.mjs';
 
 const ORIGIN = `https://${PRIVATE_HOST}:8443`;
-const PAGE_URL = 'https://eugene8080.github.io/hud-desk/demo/is-there-a-santa-claus.html';
+const PAGE_URL = 'https://huddesk.ai/demo/is-there-a-santa-claus.html';
 const HTML = readFileSync(new URL('../site/demo/is-there-a-santa-claus.html', import.meta.url), 'utf8');
 const FIXTURE = readFileSync(new URL('../scripts/store-fixture-santa.md', import.meta.url), 'utf8').replace(/\r\n/g, '\n');
 const lookup = async () => [{ address: '185.199.108.153', family: 4 }];
