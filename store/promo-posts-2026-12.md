@@ -356,3 +356,6 @@ Earlier post: <link to the first post>
   Realities G2 | HUD Desk by Quiet Signal #Shorts" (57.6 s, 9:16, narrated; file
   `.local/video/reader/hud-desk-reader-short-narrated.mp4`; portrait thumbnail "Read the news on your G2"; sync check
   0 violations). Same Content ID claim as the tour (no impact). Form filled by the coordinator, Publish approved by Eugene.
+- Short follow-ups 2026-12-19 (Eugene's go): pinned comment on the Short "Full 2:35 tour of the Reader:
+  https://youtu.be/6WYhAJ1o3lg · Website: huddesk.ai"; Discord reply in the HUD Desk thread "And the Reader as a
+  58-second Short: https://youtube.com/shorts/CTJTIBP6Jj4" (sent by the coordinator).
