@@ -12,6 +12,15 @@ export const RECENT_CHANGELOG_COUNT = 10;
 
 export const CHANGELOG: readonly ChangelogEntry[] = [
   {
+    "version": "1.0.441",
+    "date": "2026-12-19",
+    "publicRelease": false,
+    "paragraphs": [],
+    "items": [
+      "Coding: when a session's reply ends with a numbered list of options, you can pick one with the ring, a number key or by saying the number, on the glasses and the phone."
+    ]
+  },
+  {
     "version": "1.0.440",
     "date": "2026-12-18",
     "publicRelease": false,
