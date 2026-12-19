@@ -345,8 +345,14 @@ TOUR_SCENES = [
     {"id": "R01", "chapter": "Reader", "target": 6.0, "kind": "title", "cap": "R01",
      "caption": "The Reader — newspapers, books & PDFs on G2", "note": ""},
     {"id": "R02", "chapter": "Clipping", "target": 8.0, "kind": "android",
-     "stills": ["store/screenshots/50-share-android-menu.png", "store/screenshots/51-share-android-sheet.png", "store/screenshots/52-share-android-added.png"],
-     "captions": ["In Chrome on Android: Share", "Pick HUD Desk", "Sent to HUD Desk"], "note": "Invented demo page (public domain, 1897)."},
+     "stills": [
+         "store/screenshots/50-share-android-menu.png",
+         "store/screenshots/51-share-android-sheet.png",
+         "store/screenshots/52-share-android-added.png",
+         ".local/video/reader/capture/R02/p00000.png",
+     ],
+     "captions": ["Android: Share", "Android: Pick HUD Desk", "Android: Sent to HUD Desk", "Any phone: paste the link"],
+     "note": "Invented demo page (public domain, 1897)."},
     {"id": "R03", "chapter": "Clipping", "target": 6.0, "kind": "chrome",
      "stills": ["store/screenshots/53-share-chrome-button.png", "store/screenshots/55-share-chrome-bookmark.png"],
      "captions": ["On the desktop: one click in Chrome", "Sent to HUD Desk"], "note": "Demo page (public domain, 1897)."},
@@ -364,12 +370,12 @@ TOUR_SCENES = [
      "captions": ["PC Library · Books", "The Wealth of Nations", "Hold, then Contents", "Chapter I: Of the Division of Labour", "The pin factory"], "note": "Public-domain book: Adam Smith, 1776."},
     {"id": "R10", "chapter": "Ask AI", "target": 14.0, "kind": "live", "cap": "R10",
      "captions": ["Hold, then Ask AI", "Local model or cloud subscription", "Ask about joint-stock companies", "Long document: the most relevant excerpts", "Real answer on screen"], "note": "Public-domain book: Adam Smith, 1776. Answer from a local model on this PC."},
-    {"id": "R11", "chapter": "Ask AI", "target": 16.0, "kind": "live", "cap": "R11",
+    {"id": "R11", "chapter": "Ask AI", "target": 18.0, "kind": "live", "cap": "R11", "answer_at": 10.20,
      "captions": ["PC Library · Monetary Policy Report (77 pp.)", "Go to the Summary (page 9)", "Hold, then Ask AI", "Ask how high inflation is", "Real answer: 4.1% PCE, 3.4% core, pages cited"], "note": "Federal Reserve Board, Monetary Policy Report, July 2026 (public domain). Answer from a local model on this PC."},
     {"id": "R12", "chapter": "Offline", "target": 6.0, "kind": "live", "cap": "R12", "phone": True,
      "captions": ["Hold, then Keep on phone"], "note": "Copy stored locally on your phone."},
     {"id": "R13", "chapter": "Offline", "target": 12.0, "kind": "offline", "cap": "R13", "phone": True,
-     "captions": ["Airplane mode · No internet, no PC", "Read from the phone: kept PDFs & saved papers", "Back to kept documents"], "note": "Real offline capture — bridge unreachable."},
+     "captions": ["Airplane mode · No internet, no PC", "Saved papers on the phone (Blex Mono)", "76 ready articles stored on the phone"], "note": "Real offline capture — bridge unreachable."},
     {"id": "R14", "chapter": "Offline", "target": 7.0, "kind": "live", "cap": "R14",
      "captions": ["Open the report offline", "Swipe pages offline", "Contents still works offline", "Ask AI: This needs your PC"], "note": "Real offline capture — bridge unreachable."},
     {"id": "R15", "chapter": "Sharing", "target": 11.0, "kind": "live", "cap": "R15",
@@ -383,6 +389,12 @@ TOUR_SCENES = [
 
 def effective_tour_duration(sc: dict) -> float:
     dur = float(sc["target"])
+    if sc["id"] == "R11" and (NARR_DIR / "scene-R11a.mp3").exists() and (NARR_DIR / "scene-R11b.mp3").exists():
+        va = probe_seconds(NARR_DIR / "scene-R11a.mp3")
+        vb = probe_seconds(NARR_DIR / "scene-R11b.mp3")
+        ans_at = max(float(sc.get("answer_at", 10.20)), va + TOUR_LEAD + 0.50)
+        dur = max(dur, ans_at + 0.15 + vb + TOUR_TAIL)
+        return frames_for(dur) / FPS
     narr = NARR_DIR / f"scene-{sc['id']}.mp3"
     if narr.exists():
         vlen = probe_seconds(narr)
@@ -457,10 +469,29 @@ def encode_scene_clip(sc: dict, idx: int, bg: DarkRoomBackground, width: int = 3
         g_end = max(m["end"] / 1000.0, 0.5)
         # Precompute glasses Treatment B frames (deduped by file)
         cache_g: dict[str, np.ndarray] = {}
-        for f in raw_g:
-            if f["file"] not in cache_g:
-                cache_g[f["file"]] = glasses_light_b(sdir / f["file"], g_scale)
-            live_frames.append((f["t"] / 1000.0 / g_end, cache_g[f["file"]]))
+        ans_at = float(sc.get("answer_at", 0.0))
+        if ans_at > 0.0:
+            # Two-phase sync (R11): map pre-answer capture (PDF + Summary + Ask AI + Thinking...) across [0 .. ans_at],
+            # then snap to the real LLM answer frame at exact ans_at so scene-R11b.mp3 speaks ONLY over the answer.
+            all_valid = [f for f in m["frames"] if (sdir / f["file"]).exists()]
+            pre_raw = [f for f in all_valid if f["t"] < 31600]
+            ans_raw = [f for f in all_valid if f["t"] >= 31600] or [all_valid[-1]]
+            pre_keep = filter_valid_frames(sdir, pre_raw, max_keep=32) if pre_raw else []
+            pre_end = max((pre_raw[-1]["t"] / 1000.0) if pre_raw else 1.0, 0.5)
+            split_p = min(0.85, ans_at / dur)
+            for f in pre_keep:
+                if f["file"] not in cache_g:
+                    cache_g[f["file"]] = glasses_light_b(sdir / f["file"], g_scale)
+                live_frames.append(((f["t"] / 1000.0 / pre_end) * (split_p - 0.015), cache_g[f["file"]]))
+            ans_file = ans_raw[-1]["file"]
+            cache_g[ans_file] = glasses_light_b(sdir / ans_file, g_scale)
+            live_frames.append((split_p, cache_g[ans_file]))
+            sfx_marks.append((ans_at, "chime"))
+        else:
+            for f in raw_g:
+                if f["file"] not in cache_g:
+                    cache_g[f["file"]] = glasses_light_b(sdir / f["file"], g_scale)
+                live_frames.append((f["t"] / 1000.0 / g_end, cache_g[f["file"]]))
         if sc.get("phone") and m.get("phone"):
             cache_p: dict[str, Image.Image] = {}
             ph_h = int(860 * u)
@@ -607,8 +638,18 @@ def encode_scene_clip(sc: dict, idx: int, bg: DarkRoomBackground, width: int = 3
         if kind != "outro":
             alpha_paste(frame, chap_img, int(68 * u), int(48 * u), ease_out_cubic(min(1.0, t / 0.20)))
             if cap_imgs:
-                ci = min(len(cap_imgs) - 1, int(p * len(cap_imgs)))
-                c_start = ci * (dur / len(cap_imgs))
+                ans_at_cap = float(sc.get("answer_at", 0.0))
+                if ans_at_cap > 0.0 and len(cap_imgs) >= 2:
+                    if t >= ans_at_cap:
+                        ci = len(cap_imgs) - 1
+                        c_start = ans_at_cap
+                    else:
+                        n_pre = len(cap_imgs) - 1
+                        ci = min(n_pre - 1, int((t / ans_at_cap) * n_pre))
+                        c_start = ci * (ans_at_cap / n_pre)
+                else:
+                    ci = min(len(cap_imgs) - 1, int(p * len(cap_imgs)))
+                    c_start = ci * (dur / len(cap_imgs))
                 ct = t - c_start
                 ca = ease_out_cubic(min(1.0, ct / 0.18))
                 cdy = int((1.0 - ca) * 18 * u)
@@ -623,7 +664,7 @@ def encode_scene_clip(sc: dict, idx: int, bg: DarkRoomBackground, width: int = 3
         if sc["id"] == "R17" and t > dur - 0.55:
             frame = (frame.astype(np.float32) * max(0.0, (dur - t) / 0.55)).astype(np.uint8)
 
-        if fi == int(nframes * 0.65):
+        if fi == int(nframes * (0.75 if sc.get("answer_at") else 0.65)):
             mid_frame_saved = frame.copy()
         proc.stdin.write(frame.tobytes())
 
@@ -842,7 +883,16 @@ def build_tour(mix_only: bool = False, resume: bool = False) -> dict:
         meta = json.loads(meta_file.read_text(encoding="utf-8"))
 
     total_dur = probe_seconds(silent_mp4)
-    placements = [(t["id"], t["start"], t["duration"], NARR_DIR / f"scene-{t['id']}.mp3") for t in meta["timeline"]]
+    placements = []
+    sc_by_id = {sc["id"]: sc for sc in TOUR_SCENES}
+    for t in meta["timeline"]:
+        sid = t["id"]
+        if sid == "R11" and (NARR_DIR / "scene-R11a.mp3").exists() and (NARR_DIR / "scene-R11b.mp3").exists():
+            ans_at = float(sc_by_id["R11"].get("answer_at", 10.20))
+            placements.append(("R11a", t["start"], ans_at, NARR_DIR / "scene-R11a.mp3"))
+            placements.append(("R11b", t["start"] + ans_at, t["duration"] - ans_at, NARR_DIR / "scene-R11b.mp3"))
+        else:
+            placements.append((sid, t["start"], t["duration"], NARR_DIR / f"scene-{sid}.mp3"))
     report = master_cut(silent_mp4, "hud-desk-reader-tour", total_dur, meta["sfx"], placements, TOUR_LEAD)
 
     # Also write a crisp 1080p Telegram preview copy (under 45 MB)
