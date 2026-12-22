@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.471 — 2026-12-22
+
+- Behind the scenes: groundwork for a single HUD Desk app. Nothing changes in how you use it. The HUD editor now has sliders for every position and size, also on phones.
+
 ## 1.0.470 — 2026-12-22
 
 - If HUD Desk cannot reach your computer after an Even app update, Settings now tells you to reinstall the HUD Desk bridge, with a link to download it.
