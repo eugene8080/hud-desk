@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.469 — 2026-12-22
+
+- Fixed: after the Even app 2.5.1 update, HUD Desk could not connect to your computer (Offline, Failed to fetch). Update the HUD Desk bridge on your PC to reconnect.
+
 ## 1.0.468 — 2026-12-22
 
 - Cleaner HUD: the busy styles that covered your view are gone. Vector Ledger now comes in six layouts (Investor, Coder, Day Planner, Everything, Clear View), plus Capital Maven.
