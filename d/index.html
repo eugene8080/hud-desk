@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>Import a HUD design · HUD Desk</title>
+<meta name="description" content="Open a shared design in the My HUDs library in HUD Desk for Even Realities glasses.">
+<link rel="canonical" href="https://huddesk.ai/d/index.html">
+<meta property="og:url" content="https://huddesk.ai/d/index.html">
+<meta property="og:image" content="https://huddesk.ai/img/share-card.png">
+<meta name="twitter:card" content="summary_large_image">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'unsafe-inline'; img-src 'self'; base-uri 'none'; form-action 'none'">
+<link rel="icon" href="../favicon.svg">
+<style>
+  :root { color-scheme: dark; }
+  body { margin: 0; background: #111713; color: #ecf5eb; font: 1rem/1.55 system-ui, sans-serif; }
+  main { max-width: 32rem; margin: 9vh auto 0; padding: 1.5rem; }
+  a { color: #b9edab; }
+  h1 { line-height: 1.15; }
+  button, input { font: inherit; width: 100%; box-sizing: border-box; padding: .65rem; border-radius: .5rem; }
+  button { background: #b9edab; color: #112016; border: 0; font-weight: 600; cursor: pointer; margin-top: .6rem; }
+  input { background: #1b251e; color: inherit; border: 1px solid #637267; }
+</style>
+</head>
+<body>
+<main>
+  <a href="../">HUD Desk</a>
+  <h1>Import a HUD design</h1>
+  <p id="instructions">Copy this link. Open HUD Desk in the Even app and go to Settings → HUD home → My HUDs → Import. Paste the link and tap Import link.</p>
+  <section id="actions" hidden>
+    <label for="link">Design link</label>
+    <input id="link" readonly>
+    <button type="button" id="copy">Copy design link</button>
+  </section>
+  <p id="status" role="status"></p>
+</main>
+<script src="./import.js" defer></script>
+</body>
+</html>
