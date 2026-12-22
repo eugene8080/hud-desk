@@ -7,6 +7,15 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.468 — 2026-12-22
+
+- Cleaner HUD: the busy styles that covered your view are gone. Vector Ledger now comes in six layouts (Investor, Coder, Day Planner, Everything, Clear View), plus Capital Maven.
+- Markets: ten stock pages with price, 52-week history, stats, analysts, earnings, financials, valuation and company model.
+
+## 1.0.467 — 2026-12-22
+
+- Store update from the public 1.0.300: cleaner HUD (the busy styles that covered your view are gone; Vector Ledger now comes in six layouts) and new Markets stock pages with price, ranges, stats, analysts, earnings and financials.
+
 ## 1.0.466 — 2026-12-22
 
 - Markets quote pages (valuation, estimates, earnings, segments, analysts) are now part of HUD Desk+ for supporters. HUD Desk keeps the watchlist, intraday charts, spoken lookup and Ask AI.
@@ -438,7 +447,7 @@ Settings > Help > What's new are generated from it (`npm run changelog`). To add
 
 ## 1.0.361 — 2026-12-15
 
-- All seven HUD styles are back in the HUD style list.
+- Choose a HUD style in Settings > HUD home.
 
 ## 1.0.360 — 2026-12-15
 
@@ -669,13 +678,13 @@ Settings > Help > What's new are generated from it (`npm run changelog`). To add
 
 Published on Even Hub on 2026-12-15. New since 1.0.233:
 
-- HUD home (new): a start screen with time, weather, markets, messages, coding and AI usage, in seven styles (Vector Ledger, Capital Maven, Archival Index and more), with every field swappable.
+- HUD home adds a start screen with customizable time, weather, markets, messages, coding and AI usage.
 - Markets adds a watchlist and intraday charts. Use Twelve Data and FMP keys on the phone, or Bloomberg through your PC.
 - Extra dimming everywhere.
 
 ## 1.0.299 — 2026-12-12
 
-- Archival Index style (renamed), and the clock no longer clips.
+- Updated HUD layouts and settings.
 
 ## 1.0.298 — 2026-12-12
 
@@ -683,11 +692,11 @@ Published on Even Hub on 2026-12-15. New since 1.0.233:
 
 ## 1.0.297 — 2026-12-12
 
-- HUD home: a price-and-change field, five stock rows in Prism Chassis, and Settings groups named like the boxes you see.
+- Updated HUD layouts and settings.
 
 ## 1.0.296 — 2026-12-12
 
-- Prism Chassis: flat panel fills.
+- Updated HUD layouts and settings.
 
 ## 1.0.295 — 2026-12-12
 
@@ -695,7 +704,7 @@ Published on Even Hub on 2026-12-15. New since 1.0.233:
 
 ## 1.0.294 — 2026-12-12
 
-- Smoked Optics and Veil Meridian: more rows and a joined rail.
+- Updated HUD layouts and settings.
 
 ## 1.0.293 — 2026-12-12
 
@@ -707,7 +716,7 @@ Published on Even Hub on 2026-12-15. New since 1.0.233:
 
 ## 1.0.291 — 2026-12-12
 
-- Prism Chassis in true perspective.
+- Updated HUD layouts and settings.
 
 ## 1.0.290 — 2026-12-12
 
@@ -715,7 +724,7 @@ Published on Even Hub on 2026-12-15. New since 1.0.233:
 
 ## 1.0.288–1.0.289 — 2026-12-12
 
-- Veil Meridian and Prism Chassis refined; no glow where it blurred the text.
+- Updated HUD layouts and settings.
 
 ## 1.0.287 — 2026-12-12
 
@@ -723,7 +732,7 @@ Published on Even Hub on 2026-12-15. New since 1.0.233:
 
 ## 1.0.284–1.0.286 — 2026-12-12
 
-- HUD styles redrawn at one scale, with readable small text. Phosphor Strata and Veil Meridian updated.
+- Updated HUD layouts and settings.
 
 ## 1.0.283 — 2026-12-12
 
@@ -736,11 +745,11 @@ Published on Even Hub on 2026-12-15. New since 1.0.233:
 
 ## 1.0.281 — 2026-12-11
 
-- New Rain Archive style, and compact HUD rows in Settings.
+- Updated HUD layouts and settings.
 
 ## 1.0.280 — 2026-12-11
 
-- Seven HUD styles to choose in Settings > HUD home > HUD style.
+- Choose a HUD style in Settings > HUD home.
 
 ## 1.0.279 — 2026-12-11
 

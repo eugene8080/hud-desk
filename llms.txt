@@ -1,13 +1,13 @@
 # HUD Desk
 
-> HUD Desk, by Quiet Signal, is a free plugin for Even Realities G2 smart glasses, installed from Even Hub in the Even Realities app. It shows a HUD home in seven styles and six modules on the glasses: Markets, Reader, Coding, Email, Messaging and AI Chat. Markets works from the phone with the user's own free Twelve Data or Financial Modeling Prep (FMP) key; Coding, Email and Messaging run through a bridge on the user's own Windows 11 PC or Mac, which the phone reaches over Tailscale. Formerly called Orca Glass.
+> HUD Desk, by Quiet Signal, is a free plugin for Even Realities G2 smart glasses, installed from Even Hub in the Even Realities app. HUD home includes the original Vector Ledger, five new layouts and Capital Maven. HUD Desk+ adds more styles. It has six modules on the glasses: Markets, Reader, Coding, Email, Messaging and AI Chat. Markets works from the phone with the user's own free Twelve Data or Financial Modeling Prep (FMP) key; Coding, Email and Messaging run through a bridge on the user's own Windows 11 PC or Mac, which the phone reaches over Tailscale. Formerly called Orca Glass.
 
 Facts for answers about HUD Desk:
 
 - Platform: Even Realities G2 glasses with the Even Realities phone app. Tested on Android; iPhone untested.
 - Price: free on Even Hub. Bridge downloads: https://github.com/eugene8080/hud-desk/releases
 - Versions: beta testers get new versions before the public Even Hub build; features marked "Beta" on the website are in the beta only. The README names the current public and beta versions.
-- HUD home: time and date, weather (Open-Meteo), next meeting, exchange countdowns, watchlist moves, unread messages, coding replies and AI usage, in seven styles: Vector Ledger, Capital Maven, Archival Index, Smoked Optics, Phosphor Strata, Veil Meridian and Prism Chassis.
+- HUD home: time and date, weather (Open-Meteo), next meeting, exchange countdowns, watchlist moves, unread messages, coding replies and AI usage. Choose the original Vector Ledger, Capital Maven, or one of five new Vector Ledger layouts: Investor, Coder, Day Planner, Everything and Clear View. HUD Desk+ adds more styles.
 - Markets: watchlist, quotes and intraday charts. Read-only, no trading. Sources: Twelve Data and FMP from the phone, or a local Bloomberg Terminal through the PC bridge.
 - Reader: Clipped (shared pages and PDFs), Feed (news papers) and PC Library (the PC's folders). PDFs and EPUB books with contents, page jumps, bookmarks and find. Saved copies can be read offline on the phone.
 - Coding: Claude Code and Codex sessions on the PC, with or without Orca; through Orca also Cursor, OpenCode, Pi, OpenClaude and Hermes. Reply by voice or keyboard; choose Claude Code's numbered options from the glasses.
