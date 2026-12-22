@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.473 — 2026-12-22
+
+- New HUD layouts: Coder, Day Planner and Everything are redrawn compact and pushed to the edges, so the middle of your view stays clear. The style list now uses short names: Investor, Coder, Day Planner, Everything, Clear View.
+
 ## 1.0.472 — 2026-12-22
 
 - My HUDs: keep your own HUD designs, import one from a file or a share link, and share yours. Make them in the HUD editor (huddesk.ai), which now exports ready-to-share designs.
