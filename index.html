@@ -89,15 +89,6 @@
     },
     {
       "@type": "VideoObject",
-      "name": "HUD Desk 1.0.300: always-on HUDs and Markets for Even Realities G2",
-      "description": "The HUD home in seven styles and Markets on Even Realities G2.",
-      "thumbnailUrl": "https://huddesk.ai/img/video/huds-markets.jpg",
-      "embedUrl": "https://www.youtube-nocookie.com/embed/UrxNhBCVZ6w",
-      "url": "https://www.youtube.com/watch?v=UrxNhBCVZ6w",
-      "publisher": { "@id": "https://huddesk.ai/#quiet-signal" }
-    },
-    {
-      "@type": "VideoObject",
       "name": "HUD Desk on Even Realities G2: cafe, plane, couch, store",
       "description": "One minute, four everyday situations. The scenes are made with AI; the glasses display is the real app.",
       "thumbnailUrl": "https://huddesk.ai/img/video/lifestyle.jpg",
@@ -113,7 +104,7 @@
         { "@type": "Question", "name": "What does it cost?", "acceptedAnswer": { "@type": "Answer", "text": "HUD Desk is free on Even Hub. Some services you connect have their own plans: Twelve Data and FMP have free keys, and cloud AI engines run under your own account or key." } },
         { "@type": "Question", "name": "Which phones does it work on?", "acceptedAnswer": { "@type": "Answer", "text": "HUD Desk runs inside the Even Realities app with G2 glasses. It is tested on Android; iPhone is untested." } },
         { "@type": "Question", "name": "Does Quiet Signal see my data?", "acceptedAnswer": { "@type": "Answer", "text": "No. HUD Desk has no server of its own and the app has no analytics or tracking. The bridge runs on your PC; cloud AI is used only when you pick it, under your own login or key." } },
-        { "@type": "Question", "name": "What is HUD Desk+?", "acceptedAnswer": { "@type": "Answer", "text": "HUD Desk+ is a separate beta build with premium HUD styles. The Buy Me a Coffee membership costs $5 a month or $50 a year. Members are invited as testers through Even Hub, and HUD Desk+ works while the membership is active. HUD Desk itself stays free." } },
+        { "@type": "Question", "name": "What is HUD Desk+?", "acceptedAnswer": { "@type": "Answer", "text": "HUD Desk+ is a separate beta build with premium HUD styles and company analysis. The Buy Me a Coffee membership costs $5 a month or $50 a year. Members are invited as testers through Even Hub, and HUD Desk+ works while the membership is active. HUD Desk itself stays free." } },
         { "@type": "Question", "name": "Which languages are the menus in?", "acceptedAnswer": { "@type": "Answer", "text": "Nine: English, Simplified Chinese, Traditional Chinese, French, German, Italian, Japanese, Korean and Spanish." } },
         { "@type": "Question", "name": "How do I cancel Krakora?", "acceptedAnswer": { "@type": "Answer", "text": "While speaking, end with “cancel”, “stop” or “never mind” to discard the whole sentence. While Krakora is thinking or waiting for confirmation, double-tap the ring or the G2 temple, or press Esc. Spoken cancellation while it’s thinking needs a bridge that supports follow-up listening, the feature behind Follow-up window in Settings → Voice." } },
         { "@type": "Question", "name": "How do I dictate a reply?", "acceptedAnswer": { "@type": "Answer", "text": "In a conversation, hold to talk and release to review the text. Click once to send or double-click to cancel." } },
@@ -172,7 +163,7 @@
         </div>
         <div class="slide" role="group" aria-roledescription="slide" aria-label="2 of 10">
           <div class="lens"><img src="img/glasses/49-markets-watchlist.png" width="576" height="288" alt="The Markets watchlist on G2: seven invented tickers with last price, day's percentage change, and Demo data with time at top right" loading="lazy"></div>
-          <p class="slide-cap"><b>Markets</b> Watchlist, intraday charts and company pages on your glasses.</p>
+          <p class="slide-cap"><b>Markets</b> Watchlist, quotes and intraday charts on your glasses.</p>
         </div>
         <div class="slide" role="group" aria-roledescription="slide" aria-label="3 of 10">
           <div class="lens"><img src="img/glasses/01-coding-list.png" width="576" height="288" alt="The Coding list on G2: seven agent sessions, each tagged with its workspace and agent" loading="lazy"></div>
@@ -287,14 +278,10 @@
         <p>Your newspapers, books and PDFs on G2.</p>
       </article>
       <article class="video-card">
-        <div class="video-embed" data-youtube-embed data-embed-src="https://www.youtube-nocookie.com/embed/UrxNhBCVZ6w" data-title="HUD Desk 1.0.300: HUDs and Markets">
-          <a class="video-poster" href="https://www.youtube.com/watch?v=UrxNhBCVZ6w" aria-label="Play HUD Desk 1.0.300: always-on HUDs and Markets, on YouTube">
-            <img src="img/video/huds-markets.jpg" width="640" height="360" alt="Title card: 7 HUDs plus Markets, always-on edges, clear center view, with a HUD home and a Markets chart on G2" loading="lazy">
-            <span class="video-play" aria-hidden="true">Play</span>
-          </a>
-        </div>
-        <h3>HUDs and Markets (1.0.300)</h3>
-        <p>The HUD home in seven styles, and Markets on G2.</p>
+        <figure class="markets-title-card">
+          <figcaption><h3>7 HUDs + Markets</h3><p>Always-on edges. Clear center view.</p></figcaption>
+          <img src="img/glasses/49-markets-watchlist.png" width="576" height="288" alt="Demo Markets watchlist on G2" loading="lazy">
+        </figure>
       </article>
       <article class="video-card">
         <div class="video-embed" data-youtube-embed data-embed-src="https://www.youtube-nocookie.com/embed/OzjeC5L65EA" data-title="HUD Desk: cafe, plane, couch, store">
@@ -375,27 +362,26 @@
   <div class="wrap feature-grid">
     <div class="feature-text">
       <h2 id="markets-title">Markets</h2>
-      <p class="kicker">Watchlist, intraday charts and company pages. Read-only: no trading.</p>
+      <p class="kicker">Watchlist, quotes and intraday charts. Read-only: no trading.</p>
       <ul class="points">
         <li><strong>Watchlist and intraday chart.</strong> Track tickers with last price, day's % change and move markers (<code>/</code> when a price moves past your threshold since you last opened it). Clicking a ticker opens its intraday price chart with labelled axes and previous close; on free plans, indices show a 3-month daily chart plus a matching ETF's intraday chart (SPY, QQQ, DIA).</li>
-        <li><strong>Company pages.</strong> Swipe through valuation (shares, market cap, net cash or debt, TEV), forward EPS and P/E multiples with analyst counts, eight quarters of EPS beats and misses, five reported and forecast fiscal years plus LTM, revenue and EBIT segment charts, and analyst recommendations with 12-month targets and broker ratings.</li>
-        <li><strong>Phone keys or Bloomberg on your PC.</strong> Run directly on the phone without a PC using your own free Twelve Data and Financial Modeling Prep (FMP) keys (Twelve Data + FMP together is recommended: quotes and intraday charts from Twelve Data, company pages and consensus from FMP), or connect your local Bloomberg Terminal through the PC bridge.
+        <li><strong>Phone keys or Bloomberg on your PC.</strong> Run directly on the phone without a PC using your own free Twelve Data and Financial Modeling Prep (FMP) keys (Twelve Data + FMP together is recommended: quotes and intraday charts from Twelve Data with FMP as a fallback), or connect your local Bloomberg Terminal through the PC bridge.
           <!-- Once FMP approves the affiliate application, replace this URL with the affiliate link (same change as FMP_SIGNUP_URL in app/src/markets-fmp.ts) and add a one-line affiliate disclosure here. Partner links stay off until then (Eugene, 2026-12-19). -->
           <a href="https://site.financialmodelingprep.com/register">Get a free FMP key</a>.</li>
-        <li><strong>Clear attribution and saved data.</strong> Every page names its source, data time and delay. Saved quotes and company pages open at once and refresh in the background; reopening a company the same day costs no extra FMP calls.</li>
-        <li><strong>On the phone.</strong> The Markets page edits your watchlist (add, reorder, remove, up to 30 tickers) and opens the same charts, company tables and quotes under each row. Settings &gt; Markets chooses your data source, keys and move threshold (0.5%, 1%, 2% or 5%).</li>
+        <li><strong>Clear attribution and saved data.</strong> Every page names its source, data time and delay. Saved quotes open at once and refresh in the background.</li>
+        <li><strong>On the phone.</strong> The Markets page edits your watchlist (add, reorder, remove, up to 30 tickers) and opens charts and quotes under each row. Settings &gt; Markets chooses your data source, keys and move threshold (0.5%, 1%, 2% or 5%).</li>
       </ul>
     </div>
     <figure class="rotator feature-media" data-rotator aria-roledescription="carousel" aria-label="Markets screens">
       <div class="slides">
-        <div class="slide" role="group" aria-roledescription="slide" aria-label="1 of 1">
+        <div class="slide" role="group" aria-roledescription="slide" aria-label="1 of 4">
           <div class="lens"><img src="img/glasses/49-markets-watchlist.png" width="576" height="288" alt="The Markets watchlist on G2: seven invented tickers including DEMO500 Index and Fabrikam Instruments, each with last price and day's percentage change, Demo data and time at top right" loading="lazy"></div>
           <p class="slide-cap">Watchlist: last price, day's move, data source and time.</p>
         </div>
       </div>
       <div class="rotator-controls"></div>
     </figure>
-    <p class="fine">Tickers, prices and company figures on these screens are invented Demo data, not real market data.</p>
+    <p class="fine">Tickers and prices on these screens are invented Demo data, not real market data.</p>
   </div>
 </section>
 <section class="feature" id="reader" aria-labelledby="reader-title" data-tab-panel>
@@ -845,7 +831,7 @@
     <div class="card plus">
       <div>
         <h2 id="plus-title">HUD Desk+ for supporters <span class="chip beta">Beta</span></h2>
-        <p>HUD Desk+ is a separate beta build with premium HUD styles. The Buy Me a Coffee membership costs $5 a month or $50 a year. Members are invited as testers through Even Hub, and HUD Desk+ works while the membership is active. HUD Desk itself stays free.</p>
+        <p>HUD Desk+ is a separate beta build with premium HUD styles and company analysis. The Buy Me a Coffee membership costs $5 a month or $50 a year. Members are invited as testers through Even Hub, and HUD Desk+ works while the membership is active. HUD Desk itself stays free.</p>
       </div>
       <a class="btn" href="https://buymeacoffee.com/quietsignal.apps/membership">Support HUD Desk</a>
     </div>
@@ -873,7 +859,7 @@
     </details>
     <details>
       <summary>What is HUD Desk+?</summary>
-      <div><p>HUD Desk+ is a separate beta build with premium HUD styles. The Buy Me a Coffee membership costs $5 a month or $50 a year. Members are invited as testers through Even Hub, and HUD Desk+ works while the membership is active. HUD Desk itself stays free.</p></div>
+      <div><p>HUD Desk+ is a separate beta build with premium HUD styles and company analysis. The Buy Me a Coffee membership costs $5 a month or $50 a year. Members are invited as testers through Even Hub, and HUD Desk+ works while the membership is active. HUD Desk itself stays free.</p></div>
     </details>
     <details>
       <summary>Which languages are the menus in?</summary>

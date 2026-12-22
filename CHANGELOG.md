@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.466 — 2026-12-22
+
+- Markets quote pages (valuation, estimates, earnings, segments, analysts) are now part of HUD Desk+ for supporters. HUD Desk keeps the watchlist, intraday charts, spoken lookup and Ask AI.
+
 ## 1.0.465 — 2026-12-22
 
 - Krakora now listens on your phone, so the choice box appears almost at once, also on mobile data. Commands like one, two, dictate and menu are recognised faster and more reliably.
@@ -24,7 +28,7 @@ Settings > Help > What's new are generated from it (`npm run changelog`). To add
 
 ## 1.0.462 — 2026-12-21
 
-- Ask AI on a Markets company page now gets the day's numbers (last price, previous close, change, open, high, low, volume) and an intraday summary, and can look up quotes, intraday and daily prices from your Markets source. A live price is no longer shown as the last close.
+- Ask AI on a Markets quote page now gets the day's numbers (last price, previous close, change, open, high, low, volume) and an intraday summary, and can look up quotes, intraday and daily prices from your Markets source. A live price is no longer shown as the last close.
 
 ## 1.0.461 — 2026-12-21
 
@@ -32,15 +36,15 @@ Settings > Help > What's new are generated from it (`npm run changelog`). To add
 
 ## 1.0.460 — 2026-12-21
 
-- Ask AI: when you open a new Ask AI chat from a menu, the HUD home, a Markets company page or Ctrl+I, you can now choose the engine, model, effort and My data before it starts. It remembers your last choice, and Start is selected first. A spoken question still starts at once.
+- Ask AI: when you open a new Ask AI chat from a menu, the HUD home, a Markets quote page or Ctrl+I, you can now choose the engine, model, effort and My data before it starts. It remembers your last choice, and Start is selected first. A spoken question still starts at once.
 
 ## 1.0.459 — 2026-12-21
 
-- Ask AI: when you open a new Ask AI chat from a menu, the HUD home, a Markets company page or Ctrl+I, you can now choose the engine, model, effort and My data before it starts. It remembers your last choice, and Start is selected first. A spoken question still starts at once.
+- Ask AI: when you open a new Ask AI chat from a menu, the HUD home, a Markets quote page or Ctrl+I, you can now choose the engine, model, effort and My data before it starts. It remembers your last choice, and Start is selected first. A spoken question still starts at once.
 
 ## 1.0.458 — 2026-12-21
 
-- Markets: the quarterly EPS page now shows a chart beside the beat and miss table, with actual EPS as a solid line, estimates as a dashed line, and the next quarters' estimates where your data source has them.
+- Maintenance release.
 
 ## 1.0.457 — 2026-12-21
 
@@ -113,7 +117,7 @@ Settings > Help > What's new are generated from it (`npm run changelog`). To add
 
 ## 1.0.440 — 2026-12-18
 
-- AI Chat: one Claude and one Codex, with switches for files, running code and web search. A chat is only created when you ask something. Ask AI is now in the Messaging, Email, Reader and Coding menus, on the HUD home and on a Markets company page. Ctrl+I opens Ask AI.
+- AI Chat: one Claude and one Codex, with switches for files, running code and web search. A chat is only created when you ask something. Ask AI is now in the Messaging, Email, Reader and Coding menus, on the HUD home and on a Markets quote page. Ctrl+I opens Ask AI.
 
 ## 1.0.439 — 2026-12-18
 
@@ -173,7 +177,7 @@ Settings > Help > What's new are generated from it (`npm run changelog`). To add
 
 ## 1.0.425 — 2026-12-18
 
-- Shared company analysis: one consistent small type size, clearer table spacing, and a divider between the last year and LTM in charts. Pairing is easier: a Start menu shortcut shows the code and a QR code.
+- Pairing is easier: a Start menu shortcut shows the code and a QR code.
 
 ## 1.0.424 — 2026-12-18
 
@@ -246,7 +250,7 @@ Settings > Help > What's new are generated from it (`npm run changelog`). To add
 
 ## 1.0.407 — 2026-12-17
 
-- Markets: share a company analysis to your own WhatsApp or email, from the phone or the glasses.
+- Maintenance release.
 
 ## 1.0.406 — 2026-12-17
 
@@ -343,7 +347,7 @@ Settings > Help > What's new are generated from it (`npm run changelog`). To add
 ## 1.0.384 — 2026-12-16
 
 - The glasses show how sure Jarvis Understanding was of a command.
-- TypeSafe Jev can use your AI Chat OpenRouter key, and a spoken lookup opens the full company page.
+- TypeSafe Jev can use your AI Chat OpenRouter key, and a spoken lookup opens the quote and chart.
 
 ## 1.0.383 — 2026-12-16
 
@@ -401,7 +405,7 @@ Settings > Help > What's new are generated from it (`npm run changelog`). To add
 
 ## 1.0.370 — 2026-12-15
 
-- Markets: a new analyst page for each company.
+- Maintenance release.
 
 ## 1.0.369 — 2026-12-15
 
@@ -666,7 +670,7 @@ Settings > Help > What's new are generated from it (`npm run changelog`). To add
 Published on Even Hub on 2026-12-15. New since 1.0.233:
 
 - HUD home (new): a start screen with time, weather, markets, messages, coding and AI usage, in seven styles (Vector Ledger, Capital Maven, Archival Index and more), with every field swappable.
-- Markets (new): watchlist, intraday charts, company pages with estimates, beats, segments and analyst ratings. Use free Twelve Data and FMP keys on the phone, or Bloomberg through your PC.
+- Markets adds a watchlist and intraday charts. Use Twelve Data and FMP keys on the phone, or Bloomberg through your PC.
 - Extra dimming everywhere.
 
 ## 1.0.299 — 2026-12-12
@@ -764,7 +768,7 @@ Published on Even Hub on 2026-12-15. New since 1.0.233:
 
 ## 1.0.273 — 2026-12-11
 
-- Markets: an analyst page, a broker page and forward analyst counts.
+- Maintenance release.
 
 ## 1.0.272 — 2026-12-11
 
@@ -859,7 +863,7 @@ Published on Even Hub on 2026-12-15. New since 1.0.233:
 
 ## 1.0.248 — 2026-12-10
 
-- Markets company pages open reliably and fit one screen.
+- Markets quote pages open reliably and fit one screen.
 
 ## 1.0.247 — 2026-12-10
 
@@ -867,7 +871,7 @@ Published on Even Hub on 2026-12-15. New since 1.0.233:
 
 ## 1.0.246 — 2026-12-10
 
-- Markets company pages on the glasses and the phone. Tap a ticker on the phone to open it on the glasses.
+- Markets quote pages on the glasses and the phone. Tap a ticker on the phone to open it on the glasses.
 
 ## 1.0.245 — 2026-12-10
 

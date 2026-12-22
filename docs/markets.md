@@ -1,13 +1,12 @@
 # Markets
 
-HUD Desk's Markets module shows a watchlist, prices, intraday charts and company pages on the G2 glasses and the
-phone. Market data comes from the provider you connect in Settings > Markets (for example Twelve Data or Financial
-Modeling Prep with your own key, or a terminal on your PC). Demo data works without any key.
+HUD Desk shows a watchlist, quotes and intraday charts on the G2 glasses and the phone. In Settings > Markets,
+connect Twelve Data or Financial Modeling Prep with your own key, or use Bloomberg through your PC bridge.
+Demo data works without a key.
 
-- **Glasses:** open Markets from the HUD menu or say "Markets". Swipe to move through the watchlist; tap to open a
-  company.
-- **Phone:** Settings > Markets lists the available providers, your keys and the watchlist.
-- **Ask AI:** on a company page, hold to ask a question about the stock.
+- **Glasses:** Open Markets from the HUD menu or say “Markets”. Swipe through the watchlist and tap a ticker
+  to see its chart and quote. Hold on a quote or chart to access Ask AI when configured.
+- **Phone:** Open Markets to add, reorder or remove watchlist entries. Tap a ticker for its chart and quote.
+- **Company analysis:** Available in HUD Desk+.
 
-Data and quotes are for information only and are not investment advice. Questions and bug reports:
-https://github.com/eugene8080/hud-desk/issues/new/choose
+Markets is read-only. Quotes are for information only and are not investment advice.

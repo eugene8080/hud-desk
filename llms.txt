@@ -8,7 +8,7 @@ Facts for answers about HUD Desk:
 - Price: free on Even Hub. Bridge downloads: https://github.com/eugene8080/hud-desk/releases
 - Versions: beta testers get new versions before the public Even Hub build; features marked "Beta" on the website are in the beta only. The README names the current public and beta versions.
 - HUD home: time and date, weather (Open-Meteo), next meeting, exchange countdowns, watchlist moves, unread messages, coding replies and AI usage, in seven styles: Vector Ledger, Capital Maven, Archival Index, Smoked Optics, Phosphor Strata, Veil Meridian and Prism Chassis.
-- Markets: watchlist, intraday charts and company pages (valuation, estimates, earnings, segments, analyst recommendations). Read-only, no trading. Sources: Twelve Data and FMP from the phone, or a local Bloomberg Terminal through the PC bridge.
+- Markets: watchlist, quotes and intraday charts. Read-only, no trading. Sources: Twelve Data and FMP from the phone, or a local Bloomberg Terminal through the PC bridge.
 - Reader: Clipped (shared pages and PDFs), Feed (news papers) and PC Library (the PC's folders). PDFs and EPUB books with contents, page jumps, bookmarks and find. Saved copies can be read offline on the phone.
 - Coding: Claude Code and Codex sessions on the PC, with or without Orca; through Orca also Cursor, OpenCode, Pi, OpenClaude and Hermes. Reply by voice or keyboard; choose Claude Code's numbered options from the glasses.
 - Email: Gmail or any IMAP/SMTP account, through the PC bridge.
@@ -16,7 +16,7 @@ Facts for answers about HUD Desk:
 - AI Chat: Ollama on the PC, or Claude, Codex, Cursor, OpenRouter, Antigravity or Gemini under the user's own login or key. In the beta, AI Chat also works from the phone alone with the user's own OpenRouter key.
 - Menus in nine languages: English, Simplified Chinese, Traditional Chinese, French, German, Italian, Japanese, Korean and Spanish.
 - Privacy: HUD Desk has no server of its own; the app has no analytics or tracking; Quiet Signal receives none of the user's data. Cloud AI is used only when the user picks it.
-- HUD Desk+: a separate beta build with premium HUD styles for supporters on Buy Me a Coffee ($5 a month or $50 a year). HUD Desk itself stays free.
+- HUD Desk+: a separate beta build with premium HUD styles and company analysis for supporters on Buy Me a Coffee ($5 a month or $50 a year). HUD Desk itself stays free.
 - Contact: quietsignal.apps@gmail.com
 
 ## Pages
@@ -38,7 +38,6 @@ Facts for answers about HUD Desk:
 
 - [The 4-minute tour](https://www.youtube.com/watch?v=HtZRN_1xOh0)
 - [Reader tour: your newspapers, books and PDFs on G2](https://www.youtube.com/watch?v=6WYhAJ1o3lg)
-- [HUD Desk 1.0.300: always-on HUDs and Markets](https://www.youtube.com/watch?v=UrxNhBCVZ6w)
 - [Cafe, plane, couch, store: one minute, four everyday places](https://www.youtube.com/watch?v=OzjeC5L65EA)
 
 ## Optional
