@@ -7,9 +7,13 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.470 — 2026-12-22
+
+- If HUD Desk cannot reach your computer after an Even app update, Settings now tells you to reinstall the HUD Desk bridge, with a link to download it.
+
 ## 1.0.469 — 2026-12-22
 
-- Fixed: after the Even app 2.5.1 update, HUD Desk could not connect to your computer (Offline, Failed to fetch). Update the HUD Desk bridge on your PC to reconnect.
+- Important: the Even app 2.5.1 update stops older HUD Desk bridges from connecting (Offline, Failed to fetch). Reinstall the HUD Desk bridge on your computer from huddesk.ai (Setup), then force-stop the Even app once and open HUD Desk again.
 
 ## 1.0.468 — 2026-12-22
 
