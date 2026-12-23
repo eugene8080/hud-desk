@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.478 — 2026-12-23
+
+- Ask AI documents: proper line and column charts with source lines, compact tables, and documents that fit the page count you ask for. huddesk.ai has pricing, terms, refund and privacy pages.
+
 ## 1.0.477 — 2026-12-23
 
 - Krakora has its own voice engine (PC GPU by default), a sound when it starts listening and when it heard you, and live words with streaming voice. Understanding is off by default. Voice settings are shorter; test recordings moved to Diagnostics.

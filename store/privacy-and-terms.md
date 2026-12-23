@@ -1,6 +1,6 @@
 # HUD Desk
 ## Privacy Policy
-Updated 20 December 2026 | Developer: Quiet Signal
+Updated 23 December 2026 | Developer: Quiet Signal
 
 HUD Desk was called Orca Glass until 27 November 2026.
 
@@ -43,9 +43,14 @@ OpenRouter Privacy Policy (https://openrouter.ai/privacy) · OpenRouter Terms of
 
 **Weather on the HUD home.** Only if you choose a weather complication (temperature, conditions, wind, rain, humidity, sunrise or sunset), the app on your phone asks Open-Meteo (open-meteo.com) for the forecast at a place: your phone's location, rounded to two decimals (about 1 km) on the phone before it is sent, or a place you type in Settings → HUD home, whose name goes to Open-Meteo's place search. HUD Desk asks for your phone's location only when you pick a weather complication or press 'Use my location', keeps the rounded place on your phone, and never sends it to your PC bridge or to us. Open-Meteo sees your phone's internet address with each request, under its own terms and privacy policy. Without a location or a typed place, no weather request is made.
 
-**Premium HUD styles (DRAFT — for review before publication).** If you purchase an optional premium HUD style or pack, checkout, payment processing, tax and receipts are handled by Gumroad as Merchant of Record under Gumroad's own privacy policy and terms; HUD Desk never sees or collects your payment card details. Quiet Signal keeps your purchase email address and Gumroad order reference solely to deliver your signed licence key (`HUD1-…`), assist with refund requests and recover a lost key if you contact quietsignal.apps@gmail.com. Inside the app, your licence key and any pack style selections are verified offline on your phone, stay in the Even app's local storage, and are never logged or sent to your PC bridge or any server. You can delete the key from your phone at any time under Settings → HUD home → Licence (Remove key).
-
 Microphone access enables voice input. Network access connects to the PC bridge over your Tailscale network. Location access is used only for the weather complication described above; HUD Desk does not request push-notification or direct Bluetooth access, and does not track your location. The Even Realities app manages the glasses connection under its own permissions and privacy policy.
+
+### Premium orders and supporter keys
+When Premium checkout opens, Paddle will be the reseller and merchant of record. Paddle processes your payment and handles taxes, receipts, subscriptions and refunds under its privacy policy (https://www.paddle.com/legal/privacy). Quiet Signal does not receive your payment card details.
+
+Quiet Signal's key server, hosted on Cloudflare, stores supporter key records and their status, the access grant and its start and end dates, the Paddle order ID and the email address you give Paddle. For tester keys, records can also include report references and dates used to review renewals. We use these records to send your one-time claim code, issue and check access, restore access on a replacement phone, review tester renewals and handle billing changes or support. The phone contacts the server when you claim the code and refreshes access daily when online. The key server does not receive your app content.
+
+We keep these records while your grant is active and afterwards only as long as needed for order and refund support, accounting and legal obligations. You can request access, correction or deletion at quietsignal.apps@gmail.com. We may retain records when required by law. For data held by Paddle, use the contact details in its privacy policy.
 
 ### Your devices, accounts and service providers
 Your Tailscale connection, email accounts, Google Calendar (when you connect it), Beeper account, AI providers (for example Anthropic, OpenAI, Cursor, Google, OpenRouter and Ollama), market data providers (Bloomberg, Twelve Data and Financial Modeling Prep) and the Internet Archive are used under your own accounts and choices. A confirmed instruction may be processed by the AI provider used by your selected agent or AI Chat engine; email goes through your mail provider, calendar data through Google, chat messages through the networks Beeper connects to, and market ticker queries through the market data provider you choose. This is your use of those services, not Quiet Signal collecting your content and sharing it. Those services and Even Realities have their own policies, retention settings and terms, and some of them charge for use.
@@ -83,7 +88,7 @@ Use only devices, workspaces, accounts, mailboxes, chats, documents and content 
 Speech recognition, translation, picture readouts, document conversion and AI output can be wrong. Review output and proposed actions before relying on them. Features and compatibility may change with updates to the glasses, Even SDK, agents, mail providers, Beeper or AI providers. No uninterrupted availability or support response time is promised.
 
 ### Software licence and attribution
-HUD Desk is free to use. The licence included with each app or bridge release covers that release. Historical MIT releases retain the original copyright notice and the rights already granted under MIT. Third-party components keep their own terms.
+HUD Desk is free to install and use. Optional Premium features require a supporter key. See the Premium terms of sale and use (https://huddesk.ai/terms/). The licence included with each app or bridge release covers that release. Historical MIT releases retain the original copyright notice and the rights already granted under MIT. Third-party components keep their own terms.
 
 Historical source and MIT licence:
 https://github.com/eugene8080/hud-desk-archive
