@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.479 — 2026-12-23
+
+- Krakora works on every glasses screen: say a row's name or number in any list, including fonts. Say Krakora again to restart the countdown. The Local model Understanding option is removed.
+
 ## 1.0.478 — 2026-12-23
 
 - Ask AI documents: proper line and column charts with source lines, compact tables, and documents that fit the page count you ask for. huddesk.ai has pricing, terms, refund and privacy pages.
