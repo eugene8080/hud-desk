@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.475 — 2026-12-23
+
+- Krakora understands commands much better: it now uses the same speech model as dictation. New on the glasses: Quick settings (CFG in the menu); the glasses no longer freeze while phone Settings is open. More speech models, spoken edits like 'scratch that', more plan usage.
+
 ## 1.0.474 — 2026-12-23
 
 - Coding: Orca workers sit under their main chat and show when they need you. Sessions and Sort work like Reader tabs. Settings: Chat and AI settings, model lists on one line. New speech model MAI-Transcribe 2 (update the bridge on your PC).
