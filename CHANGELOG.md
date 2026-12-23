@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.474 — 2026-12-23
+
+- Coding: Orca workers sit under their main chat and show when they need you. Sessions and Sort work like Reader tabs. Settings: Chat and AI settings, model lists on one line. New speech model MAI-Transcribe 2 (update the bridge on your PC).
+
 ## 1.0.473 — 2026-12-22
 
 - New HUD layouts: Coder, Day Planner and Everything are redrawn compact and pushed to the edges, so the middle of your view stays clear. The style list now uses short names: Investor, Coder, Day Planner, Everything, Clear View.
