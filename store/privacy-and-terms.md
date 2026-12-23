@@ -75,7 +75,7 @@ If you choose to email quietsignal.apps@gmail.com, Quiet Signal receives your em
 Updated 3 December 2026 | Developer: Quiet Signal
 
 ### Scope and requirements
-HUD Desk (formerly Orca Glass) is an independent app by Quiet Signal. The project started as a fork of Orca Glass by 2ero20ne. It is a companion interface for coding agents, email, messaging, documents and AI chats on your PC, not an LLM, email, calendar or messaging service. You supply compatible glasses, the Even Realities app, a PC running the HUD Desk bridge (available for Windows and macOS), Tailscale, network connectivity and any accounts you choose to connect (agents such as Claude Code, Codex or Orca; Gmail or an IMAP account; Google Calendar for AI Chat; Beeper; AI providers). You pair your phone with your own bridge using a pairing code.
+HUD Desk is a companion app by Quiet Signal for coding agents, email, messaging, documents and AI chats on your PC. You supply compatible glasses, the Even Realities app, a PC running the HUD Desk bridge (available for Windows and macOS), Tailscale, network connectivity and any accounts you choose to connect (agents such as Claude Code, Codex or Orca; Gmail or an IMAP account; Google Calendar for AI Chat; Beeper; AI providers). You pair your phone with your own bridge using a pairing code.
 
 ### Your control and responsibilities
 Use only devices, workspaces, accounts, mailboxes, chats, documents and content you are authorised to access. Protect your pairing code and API keys, and review the selected session, message and recipients before sending. Instructions sent to an agent may cause actions on your PC or through your accounts; your agent's permissions and approval settings govern them. Cloud AI engines and web search may charge you under your provider's terms. You remain responsible for configuring them and for complying with the terms of services you use.
@@ -87,9 +87,6 @@ HUD Desk is free to use. The licence included with each app or bridge release co
 
 Historical source and MIT licence:
 https://github.com/eugene8080/hud-desk-archive
-
-Original project:
-https://github.com/2ero20ne/orca-glass
 
 ### Warranty and liability
 The software is supplied "as is" under the licence included in the release. Your rights under applicable law continue to apply.

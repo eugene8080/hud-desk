@@ -4,7 +4,7 @@ Updated: 2026-12-11 UTC
 
 ## Setup
 
-Keep Beeper Desktop running on the bridge PC. In **Beeper Settings → Developers**, create an access token for Orca Glass and save the token as plain text in `.local/beeper-token.txt` in the bridge checkout. Use a dedicated token. Beeper Remote Access can stay off because the bridge connects to `http://127.0.0.1:23373`. [Beeper Desktop API](https://developers.beeper.com/desktop-api/)
+Keep Beeper Desktop running on the bridge PC. In **Beeper Settings → Developers**, create an access token for HUD Desk and save the token as plain text in `.local/beeper-token.txt` in the bridge checkout. Use a dedicated token. Beeper Remote Access can stay off because the bridge connects to `http://127.0.0.1:23373`. [Beeper Desktop API](https://developers.beeper.com/desktop-api/)
 
 Add these keys to the bridge checkout's gitignored `bridge/config.local.json`. If `privateHosts` already exists for Email, keep its allowed Tailscale Serve hostname.
 

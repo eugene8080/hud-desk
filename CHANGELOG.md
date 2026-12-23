@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.476 — 2026-12-23
+
+- Settings: one Voice card for Krakora, voice to text and dictation cleanup. Optional streaming voice (ElevenLabs), ready ~0.3 s after you stop. Choice rows work like Reader tabs. Get 20% off FMP through HUD Desk's link.
+
 ## 1.0.475 — 2026-12-23
 
 - Krakora understands commands much better: it now uses the same speech model as dictation. New on the glasses: Quick settings (CFG in the menu); the glasses no longer freeze while phone Settings is open. More speech models, spoken edits like 'scratch that', more plan usage.
