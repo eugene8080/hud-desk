@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.477 — 2026-12-23
+
+- Krakora has its own voice engine (PC GPU by default), a sound when it starts listening and when it heard you, and live words with streaming voice. Understanding is off by default. Voice settings are shorter; test recordings moved to Diagnostics.
+
 ## 1.0.476 — 2026-12-23
 
 - Settings: one Voice card for Krakora, voice to text and dictation cleanup. Optional streaming voice (ElevenLabs), ready ~0.3 s after you stop. Choice rows work like Reader tabs. Get 20% off FMP through HUD Desk's link.
