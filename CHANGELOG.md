@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.483 — 2026-12-23
+
+- New installs start in the Nord colour theme with the office background; your own theme and background choices stay as they are.
+
 ## 1.0.482 — 2026-12-23
 
 - Ask AI PDFs get a fine Nord orange rule under the cover and page headers, with a few matching accents.
