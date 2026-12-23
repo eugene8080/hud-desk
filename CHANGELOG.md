@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.481 — 2026-12-23
+
+- Ask AI PDFs now use the Nord look: a calm navy cover band, clean charts and Plus Jakarta Sans type.
+
 ## 1.0.480 — 2026-12-23
 
 - Ask AI PDFs have a new look: a clean research layout in the huddesk.ai Tokyo Night colours, with key-figure chips, numbered sections and sources.
