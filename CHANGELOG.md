@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.486 — 2026-12-24
+
+- Saying Krakora on its own during the command countdown now restarts it, also when the word is heard as a near miss like Cricora or Corkora.
+
 ## 1.0.485 — 2026-12-24
 
 - Settings > Markets explains the two ways to get an FMP key: open it here in the Even app, or copy the link for your browser, both with 20% off paid plans. The page the link opens now matches the huddesk.ai look.
