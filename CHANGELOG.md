@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.487 — 2026-12-24
+
+- Simpler Voice settings: Krakora and dictation each have one Speech to text list, streaming or not, with each choice's key under it. Clean dictation and Gemini voice are gone. Cantonese voice notes moved to Messaging, Calendars to Chat; Add a mailbox is in Email.
+
 ## 1.0.486 — 2026-12-24
 
 - Saying Krakora on its own during the command countdown now restarts it, also when the word is heard as a near miss like Cricora or Corkora.
