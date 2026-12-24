@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.488 — 2026-12-24
+
+- Krakora pops up faster in one corner. Coding shows each coordinator once with its workers and short tags CC, CX, AGY, CU. Markets puts FMP first. Mail adds Compose and page keys; Ctrl+PgUp/PgDn or Tab switch modules; AI Chat drops Select models.
+
 ## 1.0.487 — 2026-12-24
 
 - Simpler Voice settings: Krakora and dictation each have one Speech to text list, streaming or not, with each choice's key under it. Clean dictation and Gemini voice are gone. Cantonese voice notes moved to Messaging, Calendars to Chat; Add a mailbox is in Email.
