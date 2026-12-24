@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.491 — 2026-12-24
+
+- Take a screenshot of your glasses with Ctrl+Shift+S, the Actions menu, or by saying 'take screenshot', then send it to your WhatsApp or as an email draft. A copy is always saved on your PC.
+
 ## 1.0.490 — 2026-12-24
 
 - While you dictate, the glasses now follow your words onto the next page. Three new Compact HUD layouts and shorter layout names. Pi, OpenClaude and OpenCode sessions show and answer properly in Coding again.
