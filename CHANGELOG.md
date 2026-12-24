@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.484 — 2026-12-23
+
+- Stocks opened with Krakora appear at once instead of after the command countdown. Ask AI is first in every menu and Extra dimming sits next to Brightness. huddesk.ai shows the Quiet Signal logo.
+
 ## 1.0.483 — 2026-12-23
 
 - New installs start in the Nord colour theme with the office background; your own theme and background choices stay as they are.

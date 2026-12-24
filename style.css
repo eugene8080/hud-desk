@@ -302,6 +302,11 @@ tbody th { font-weight: 600; }
 .foot { border-top: 1px solid var(--rule); margin-top: 32px; padding: 48px 0 32px; font-size: 15px; }
 .foot-grid { display: grid; grid-template-columns: 1.5fr 1fr 1fr 1fr; gap: 32px; }
 .foot-about p { color: var(--muted); margin-top: 12px; }
+.publisher-lockup { display: block; }
+.publisher-lockup--nord { display: none; }
+html[data-site-theme="nord"] .publisher-lockup--tinted { display: none; }
+html[data-site-theme="nord"] .publisher-lockup--nord { display: block; }
+.publisher-line { margin-inline-start: 24px; color: var(--muted); font-size: 14px; }
 .foot-head { font-size: 14px; font-weight: 600; color: var(--muted); margin: 0 0 10px; letter-spacing: 0; }
 .foot ul { list-style: none; margin: 0; padding: 0; }
 .foot li { margin-bottom: 8px; }
