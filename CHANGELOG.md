@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.492 — 2026-12-24
+
+- Say 'Krakora, archive' to archive the open or selected email. Krakora also understands everyday phrases like 'open my emails', 'go to coding' or 'show me messaging' for every module.
+
 ## 1.0.491 — 2026-12-24
 
 - Take a screenshot of your glasses with Ctrl+Shift+S, the Actions menu, or by saying 'take screenshot', then send it to your WhatsApp or as an email draft. A copy is always saved on your PC.
