@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.485 — 2026-12-24
+
+- Settings > Markets explains the two ways to get an FMP key: open it here in the Even app, or copy the link for your browser, both with 20% off paid plans. The page the link opens now matches the huddesk.ai look.
+
 ## 1.0.484 — 2026-12-23
 
 - Stocks opened with Krakora appear at once instead of after the command countdown. Ask AI is first in every menu and Extra dimming sits next to Brightness. huddesk.ai shows the Quiet Signal logo.
