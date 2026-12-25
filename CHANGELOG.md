@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.498 — 2026-12-25
+
+- Long Coding sessions now page back through the whole conversation instead of the last screen or two. Screenshots leave out the Krakora popup and menus. Update the PC bridge.
+
 ## 1.0.497 — 2026-12-25
 
 - Coder, Day Planner and Everything are refreshed: Coder gets a group of six usage gauges, Day Planner returns to its earlier layout, Everything drops the mail gauge. The older Compact HUDs are gone. Krakora can use an optional AI to understand phrases it misses (off by default).
