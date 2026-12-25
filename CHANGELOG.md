@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.496 — 2026-12-25
+
+- Krakora's phone Understanding (TypeSafe Jev on OpenRouter) answers again: it had been running out of room before replying, so unmatched phrases always came back as not a command.
+
 ## 1.0.495 — 2026-12-25
 
 - The Coding session list now matches Orca and shows each session by its own name. On a Mac, select text or copy it and send it to the Reader from the Services menu; the iPhone shortcut takes text too. Update the PC bridge.
