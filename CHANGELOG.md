@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.507 — 2026-12-25
+
+- Behind-the-scenes groundwork for HUD Desk+. No change for HUD Desk users.
+
 ## 1.0.506 — 2026-12-25
 
 - PC bridge maintenance and tidier internals. Update the PC bridge.
