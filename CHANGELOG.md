@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.499 — 2026-12-25
+
+- Long-press while reading to ask AI about the article; asking again returns to that chat, with New chat and Branch chat. A Reader hold never deletes. Send to a chat is now Forward to. Simpler voice settings, reliable Krakora sounds. Update the PC bridge.
+
 ## 1.0.498 — 2026-12-25
 
 - Long Coding sessions now page back through the whole conversation instead of the last screen or two. Screenshots leave out the Krakora popup and menus. Update the PC bridge.
