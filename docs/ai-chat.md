@@ -1,7 +1,7 @@
 # AI Chat
 
 Open **AI Chat** on the phone or glasses and select an engine available in
-**Settings > Chat**. Your available engines depend on which local tools or
+**Settings > AI Chat**. Your available engines depend on which local tools or
 cloud accounts you connect. Open a Reader document, mail or supported chat and
 choose **Ask AI** to bring that material into your request.
 

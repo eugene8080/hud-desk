@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.494 — 2026-12-25
+
+- The Messaging module now shows as MSG on the HUD, and Krakora opens it when you say messages, messaging or MSG. AI chat still opens AI Chat.
+
 ## 1.0.493 — 2026-12-24
 
 - Screenshots now come out black on white by default, ready for email and documents. In Settings you can switch to the glasses look or the HUD over your preview scene.
