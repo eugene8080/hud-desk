@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.504 — 2026-12-25
+
+- Groundwork for HUD bot, a daily brief of what needs you, is now in the PC bridge. It stays switched off until its setup arrives in a later beta. Update the PC bridge.
+
 ## 1.0.503 — 2026-12-25
 
 - Krakora now shows in the bottom row of every page instead of a box, so it never covers the page; the HUD home keeps its panel. On Compare fonts, say next or previous page, and page 2 no longer repeats Native.
