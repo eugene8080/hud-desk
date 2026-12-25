@@ -1,6 +1,6 @@
 # HUD Desk
 ## Privacy Policy
-Updated 23 December 2026 | Developer: Quiet Signal
+Updated 25 December 2026 | Developer: Quiet Signal
 
 HUD Desk was called Orca Glass until 27 November 2026.
 
@@ -49,6 +49,8 @@ Microphone access enables voice input. Network access connects to the PC bridge 
 When Premium checkout opens, Paddle will be the reseller and merchant of record. Paddle processes your payment and handles taxes, receipts, subscriptions and refunds under its privacy policy (https://www.paddle.com/legal/privacy). Quiet Signal does not receive your payment card details.
 
 Quiet Signal's key server, hosted on Cloudflare, stores supporter key records and their status, the access grant and its start and end dates, the Paddle order ID and the email address you give Paddle. For tester keys, records can also include report references and dates used to review renewals. We use these records to send your one-time claim code, issue and check access, restore access on a replacement phone, review tester renewals and handle billing changes or support. The phone contacts the server when you claim the code and refreshes access daily when online. The key server does not receive your app content.
+
+To decide the 14-day Premium trial and early-installer access, HUD Desk records the date it was first opened, and whether the phone already held HUD Desk data, in the phone's app storage and on your paired PC. That record and the phone's Premium status stay on your devices: they are not sent to Quiet Signal.
 
 We keep these records while your grant is active and afterwards only as long as needed for order and refund support, accounting and legal obligations. You can request access, correction or deletion at quietsignal.apps@gmail.com. We may retain records when required by law. For data held by Paddle, use the contact details in its privacy policy.
 
