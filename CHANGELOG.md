@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.500 — 2026-12-25
+
+- Opening a project in Coding now puts the pointer on its main session, and sessions in other worktrees show their own names instead of Terminal 1. Update the PC bridge.
+
 ## 1.0.499 — 2026-12-25
 
 - Long-press while reading to ask AI about the article; asking again returns to that chat, with New chat and Branch chat. A Reader hold never deletes. Send to a chat is now Forward to. Simpler voice settings, reliable Krakora sounds. Update the PC bridge.
