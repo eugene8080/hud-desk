@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.501 — 2026-12-25
+
+- Long-press in an article opens its chat and starts dictation in one go; going back opens the chat at its last page, and each article keeps one chat. New chat and Branch chat are in every AI chat.
+
 ## 1.0.500 — 2026-12-25
 
 - Opening a project in Coding now puts the pointer on its main session, and sessions in other worktrees show their own names instead of Terminal 1. Update the PC bridge.
