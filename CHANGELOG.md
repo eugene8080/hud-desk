@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.514 — 2026-12-26
+
+- Gmail requests are now paced so a busy moment no longer locks your mailbox out for a while, and opening Email goes first. Update the PC bridge.
+
 ## 1.0.513 — 2026-12-26
 
 - The keyboard button now stays fixed in the top right corner. Coding groups every repo's sessions together, with one View menu for grouping, sorting and filters, and no more duplicate sessions. Gmail waits and tells you when it will retry if Google limits requests. Update the PC bridge.
