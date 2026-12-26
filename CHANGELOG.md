@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.513 — 2026-12-26
+
+- The keyboard button now stays fixed in the top right corner. Coding groups every repo's sessions together, with one View menu for grouping, sorting and filters, and no more duplicate sessions. Gmail waits and tells you when it will retry if Google limits requests. Update the PC bridge.
+
 ## 1.0.512 — 2026-12-26
 
 - Settings > AI Chat: search models as you type, clearer engine names in a better order, and a new Grok Build engine for your PC. The floating keyboard button no longer narrows the page and stays red while the keyboard is off. Update the PC bridge.
