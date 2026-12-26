@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.510 — 2026-12-26
+
+- The keyboard button now stays at the top right while you scroll, so you can switch the Bluetooth keyboard on or off from anywhere on the page.
+
 ## 1.0.509 — 2026-12-25
 
 - Free tastes: on the free version you get 10 Ask AI uses a month and 50 Krakora voice commands a day. Settings > Supporter shows what is left. Premium, trial and early installers have no limits.
