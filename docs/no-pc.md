@@ -1,5 +1,7 @@
 # HUD Desk without a PC bridge
 
+A new install starts in Demo (2026-12-26, [first run](onboarding.md)). **Settings > Set up HUD Desk** begins with the parts that need no PC: Reader, HUD weather, AI Chat with your OpenRouter key and Markets with a Twelve Data or FMP key. **Leave the demo** in that list starts HUD Desk without a PC, as below.
+
 In HUD Desk on the phone, open **Settings → Connection** and turn on **Act as if there is no PC bridge**. The phone keeps the choice and the pairing. The header shows **No-PC test**, and glasses module lists show the same note in row 0. Turn the switch on and HUD Desk also picks the no-PC provider for each module where one is set up (Chesly for Messaging and Email, Twelve Data and FMP for Markets, your OpenRouter key for AI Chat) and saves your previous sources. Turn the switch off to reconnect and restore those sources; changes made while it was on are dropped. The phone can still reach internet services while the switch is on.
 
 Checked 2026-12-13 UTC in the official G2 simulator and the phone preview at 390 px. The header fit all nine languages at 360 px. The checks used the real app, a local fixture bridge and synthetic responses on the OpenRouter, Twelve Data, Financial Modeling Prep and Open-Meteo routes. The phone preview also started with an empty, unpaired profile. The fixtures establish which paths the app uses and what it displays. Live provider accounts, physical microphone capture and OS-level share delivery still need a device check.

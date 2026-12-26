@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.511 — 2026-12-26
+
+- New installs now open in Demo with every module filled in, then a guided setup in Settings: one step at a time, easiest first, with a test and fixes when you connect your PC. Each module keeps its sample data until you set it up.
+
 ## 1.0.510 — 2026-12-26
 
 - The keyboard button now stays at the top right while you scroll, so you can switch the Bluetooth keyboard on or off from anywhere on the page.

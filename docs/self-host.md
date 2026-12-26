@@ -29,6 +29,8 @@ place so the **HUD Desk Bridge** scheduled task can start it when you sign in.
 
 ## Connect your phone
 
+The phone's guided setup (**Settings > Set up HUD Desk > Connect your PC**, 2026-12-26) walks through the same steps in four parts and then tests each link: code read, PC address found, bridge answers, bridge version and modules, glasses connected. A failed link lists the fixes from [Pairing troubleshooting](#pairing-troubleshooting). By hand:
+
 1. Install Tailscale on the phone and connect using the same account as the PC.
 2. In the Even Realities app, pair your G2, install HUD Desk from Even Hub and
    open a build that supports address-carrying pairing codes (`eho3`).
