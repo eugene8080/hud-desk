@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.512 — 2026-12-26
+
+- Settings > AI Chat: search models as you type, clearer engine names in a better order, and a new Grok Build engine for your PC. The floating keyboard button no longer narrows the page and stays red while the keyboard is off. Update the PC bridge.
+
 ## 1.0.511 — 2026-12-26
 
 - New installs now open in Demo with every module filled in, then a guided setup in Settings: one step at a time, easiest first, with a test and fixes when you connect your PC. Each module keeps its sample data until you set it up.
