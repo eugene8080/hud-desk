@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.520 — 2026-12-27
+
+- Dictation on the glasses always works the same way: tap and hold to talk, let go to stop. Coding repo pages show one row per session with its worktree and agent. The phone preview shows highlighted rows. Chats that search your mail and messages answer properly again. Update the PC bridge.
+
 ## 1.0.519 — 2026-12-27
 
 - A long press on a chat thread page on the glasses starts dictation again, so you can keep chatting.
