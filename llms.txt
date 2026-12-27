@@ -7,7 +7,7 @@ Facts for answers about HUD Desk:
 - Platform: Even Realities G2 glasses with the Even Realities phone app. Tested on Android; iPhone untested.
 - Price: free on Even Hub. Bridge downloads: https://github.com/eugene8080/hud-desk/releases
 - Versions: beta testers get new versions before the public Even Hub build; features marked "Beta" on the website are in the beta only. The README names the current public and beta versions.
-- HUD home: time and date, weather (Open-Meteo), next meeting, exchange countdowns, watchlist moves, unread messages, coding replies and AI usage. Choose the original Vector Ledger, Capital Maven, or one of five new Vector Ledger layouts: Investor, Coder, Day Planner, Everything and Clear View. HUD Desk+ adds more styles.
+- HUD home: time and date, weather (OpenWeather, your own free key), next meeting, exchange countdowns, watchlist moves, unread messages, coding replies and AI usage. Choose the original Vector Ledger, Capital Maven, or one of five new Vector Ledger layouts: Investor, Coder, Day Planner, Everything and Clear View. HUD Desk+ adds more styles.
 - Markets: watchlist, quotes and intraday charts. Read-only, no trading. Sources: Twelve Data and FMP from the phone, or a local Bloomberg Terminal through the PC bridge.
 - Reader: Clipped (shared pages and PDFs), Feed (news papers) and PC Library (the PC's folders). PDFs and EPUB books with contents, page jumps, bookmarks and find. Saved copies can be read offline on the phone.
 - Coding: Claude Code and Codex sessions on the PC, with or without Orca; through Orca also Cursor, OpenCode, Pi, OpenClaude and Hermes. Reply by voice or keyboard; choose Claude Code's numbered options from the glasses.

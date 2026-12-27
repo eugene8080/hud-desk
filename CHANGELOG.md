@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.517 — 2026-12-27
+
+- Dictation runs up to 10 minutes and ends with Send, Continue dictation, Edit or Cancel. Coding lists Grok Build, Cursor and Antigravity sessions started outside Orca. Weather uses your free OpenWeather key. Settings are tidier. Quick replies are gone. Update the PC bridge.
+
 ## 1.0.516 — 2026-12-26
 
 - Behind-the-scenes groundwork for HUD Desk+. No change for HUD Desk users.

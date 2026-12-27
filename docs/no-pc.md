@@ -13,7 +13,7 @@ The paired phone shows **PC bridge off (test)** in Connection and Diagnostics. T
 | Module or feature | Without the PC | What to supply and what happens |
 | --- | --- | --- |
 | **HUD home** · Glasses, with phone editor | **Partly** | Phone clock, local date, exchange-session countdowns, style, slot editing and the module rail work. Ring swipes wrap between the first and last offered modules, with Coding, Email and Messaging hidden. The simulator drew the HUD from phone settings with the bridge switch on. Live fields follow the rows below. |
-| HUD weather, temperature, conditions, humidity, wind, rain and sunrise/sunset | **Works** | Provide a place by name or allow phone location. Open-Meteo needs no key. |
+| HUD weather, temperature, conditions, humidity, wind, rain and sunrise/sunset | **Works** | Provide a place by name or allow phone location, and your own free OpenWeather key (saved on the phone; since 2026-12-26, was Open-Meteo with no key). |
 | HUD battery indicators | **Partly** | Glasses battery comes from the Even host. Phone battery depends on the host exposing its battery API. No key. The simulator supplied G2 battery status. |
 | HUD quotes, prices, index moves and ticker changes | **Partly** | Select a phone Markets source and supply its key. Coverage follows the plan and market hours. The HUD and Markets share the phone source. The simulator requested the source directly. |
 | HUD Coding and Messaging previews, mail unread, usage, agenda and meeting fields | **Needs the PC** | Connect the relevant Coding, Beeper, mail or Google Calendar account on the PC. HUD calendar fields show dashes when there is no calendar response. A connected calendar with no upcoming meetings shows **No meetings**. |
