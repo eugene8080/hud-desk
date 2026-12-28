@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.528 — 2026-12-28
+
+- When Krakora offers numbered choices, you can now answer from a keyboard: press 1 to 9, or use the arrows and Enter. Esc cancels. Voice and the ring still work, even while Krakora is listening.
+
 ## 1.0.527 — 2026-12-28
 
 - Mail has a Drafts filter right below Inbox. Ctrl+0 to Ctrl+8 now open every module in rail order, with Settings on Ctrl+8, and the Commands menu shows each shortcut. AI drafts also work with non-Gmail mailboxes. New FAQ on adding bots and AI chats.
