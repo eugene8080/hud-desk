@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.524 — 2026-12-28
+
+- The phone app gets a Bots page and button, in the same order as the glasses, and the two stay in sync. The ring moves through the page first, then onto Krakora's Menu. Messages to slow chats such as Muse no longer show as failed.
+
 ## 1.0.523 — 2026-12-28
 
 - Pick chats such as Meta AI to show on the AI Chat page. The ring and glasses keep working while Krakora listens. The Add bot list marks likely bots as Suggested. Your HUD Desk+ assistant now sits at the top of Bots.
