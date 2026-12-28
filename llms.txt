@@ -23,6 +23,7 @@ Facts for answers about HUD Desk:
 
 - [HUD Desk home page](https://huddesk.ai/): what it is, every module, videos, with or without a PC, set up, questions
 - [Voice FAQ](https://huddesk.ai/#faq-voice): cancelling Krakora, dictating replies, HUD home commands and voice transcription
+- [FAQ: bots and AI chats](https://huddesk.ai/faq/): step by step, what a bot and an AI chat are (Meta AI is an AI chat, not a bot), how to add, remove and reply to each, and common mistakes
 - [Changelog](https://huddesk.ai/changelog.html): what changed in each version, newest first
 - [Privacy policy and terms of use](https://huddesk.ai/privacy.html)
 - [Install from Even Hub](https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass)

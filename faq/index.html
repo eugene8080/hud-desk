@@ -1,0 +1,253 @@
+<!doctype html>
+<html lang="en">
+<head>
+<!-- chrome:head -->
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>HUD Desk FAQ: add bots and AI chats</title>
+  <meta name="description" content="Step-by-step answers for HUD Desk on Even Realities G2: what a bot and an AI chat are, how to add, remove and reply to each, and how to fix common mistakes.">
+  <link rel="canonical" href="https://huddesk.ai/faq/">
+  <meta property="og:site_name" content="HUD Desk">
+  <meta property="og:title" content="HUD Desk FAQ: add bots and AI chats">
+  <meta property="og:description" content="Step-by-step answers for HUD Desk on Even Realities G2: what a bot and an AI chat are, how to add, remove and reply to each, and how to fix common mistakes.">
+  <meta property="og:type" content="website">
+  <meta property="og:url" content="https://huddesk.ai/faq/">
+  <meta name="twitter:title" content="HUD Desk FAQ: add bots and AI chats">
+  <meta name="twitter:description" content="Step-by-step answers for HUD Desk on Even Realities G2: what a bot and an AI chat are, how to add, remove and reply to each, and how to fix common mistakes.">
+  <meta property="og:image" content="https://huddesk.ai/img/share-card.png">
+  <meta property="og:image:width" content="1200">
+  <meta property="og:image:height" content="630">
+  <meta property="og:image:alt" content="Quiet Signal logo on a Polar Night background">
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:image" content="https://huddesk.ai/img/share-card.png">
+  <meta name="twitter:image:alt" content="Quiet Signal logo on a Polar Night background">
+  <link rel="icon" href="../brand/quiet-signal-mark-nord-16.png" type="image/png" sizes="16x16">
+  <link rel="icon" href="../brand/quiet-signal-mark-nord-32.png" type="image/png" sizes="32x32">
+  <link rel="icon" href="../brand/quiet-signal-mark-nord.svg" type="image/svg+xml" sizes="any">
+  <link rel="apple-touch-icon" href="../brand/quiet-signal-mark-nord-180.png" sizes="180x180">
+  <meta name="color-scheme" content="dark light">
+  <meta name="theme-color" content="#1a1b26" media="(prefers-color-scheme: dark)">
+  <meta name="theme-color" content="#f4f4f2" media="(prefers-color-scheme: light)">
+  <link rel="stylesheet" href="../style.css">
+  <script>try{var t=localStorage.getItem('huddesk-site-theme');if(t)document.documentElement.setAttribute('data-site-theme',t)}catch(e){}document.documentElement.classList.add('js');</script>
+  <script src="../site.js" defer></script>
+  <script data-goatcounter="https://quietsignalapp.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
+<!-- /chrome:head -->
+</head>
+<body>
+<a class="skip" href="#main">Skip to content</a>
+<!-- chrome:header -->
+<header class="top">
+  <div class="wrap top-row">
+    <a class="brand" href="../" aria-label="HUD Desk home"><svg class="mark" viewBox="0 0 24 24" width="32" height="32" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path d="M0 0h4v2H2v20h2v2H0zM20 0h4v24h-4v-2h2V2h-2zM6 6h4v2h2v2h2v2h-2v2h-2v2H6v-2h2v-2h2v-2H8V8H6zM14 16h6v2h-6z"/></svg><span class="brand-name">HUD Desk<small>by Quiet Signal</small></span></a>
+    <nav class="top-nav" aria-label="Main">
+      <a href="../index.html#features">Features</a>
+      <a href="../index.html#videos">Videos</a>
+      <a href="../index.html#no-pc">Without a PC</a>
+      <a href="../index.html#setup">Set up</a>
+      <a href="../changelog.html">Changelog</a>
+      <a href="../privacy/">Privacy</a>
+    </nav>
+    <a class="btn btn-primary btn-small" href="https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass">Get it on Even Hub</a>
+  </div>
+</header>
+<!-- /chrome:header -->
+<main id="main" class="doc faq-page">
+  <h1>HUD Desk FAQ</h1>
+  <p class="updated">Updated 2026-12-28. Step-by-step answers, with the app's own labels.</p>
+  <!-- One <section> per topic, each with an id and an <h2>. To add a topic: add its section at the end and a line in
+       the contents list below. docs/faq-video-notes.md turns each topic into a shot list for a how-to video. -->
+  <nav class="faq-toc" aria-labelledby="toc-title">
+    <p class="toc-title" id="toc-title">Contents</p>
+    <ol>
+      <li><a href="#bots-and-ai-chats">Bots and AI chats</a>
+        <ol>
+          <li><a href="#bot-or-ai-chat">Is it a bot or an AI chat?</a></li>
+          <li><a href="#before-you-start">Before you start</a></li>
+          <li><a href="#add-a-bot">Add a bot</a></li>
+          <li><a href="#add-an-ai-chat">Add an AI chat</a></li>
+          <li><a href="#remove">Remove a bot or an AI chat</a></li>
+          <li><a href="#reply">Reply to a bot or an AI chat</a></li>
+          <li><a href="#mistakes">Common mistakes and fixes</a></li>
+        </ol>
+      </li>
+    </ol>
+  </nav>
+
+  <section id="bots-and-ai-chats" aria-labelledby="bots-and-ai-chats-title">
+    <h2 id="bots-and-ai-chats-title">Bots and AI chats</h2>
+    <p>HUD Desk shows your assistant chats in two places on the glasses: the <strong>Bots</strong> page and the
+      <strong>AI Chat</strong> page. Each kind of chat has its own page. Read the first part below before you add one.</p>
+    <p><span class="chip">Free</span> <span class="chip beta">Beta</span> Bots and AI chats are free. They are in the
+      beta now. The public Even Hub build does not have them yet.</p>
+
+    <h3 id="bot-or-ai-chat">Is it a bot or an AI chat?</h3>
+    <div class="table-scroll">
+      <table class="where faq-kinds">
+        <thead><tr><th scope="col">Kind</th><th scope="col">What it is</th><th scope="col">Examples</th><th scope="col">Where it goes</th></tr></thead>
+        <tbody>
+          <tr><th scope="row">Bot</th><td>An assistant that you reach as a chat in a messaging app, such as Telegram or WhatsApp. It has its own account in that app.</td><td>Hermes Agent, Muse, Instinct</td><td>The <strong>Bots</strong> page. Add it in <strong>Settings &gt; Bots</strong>.</td></tr>
+          <tr><th scope="row">AI chat</th><td>An AI assistant chat that is not a bot account. The messaging app supplies it.</td><td>Meta AI in WhatsApp</td><td>The <strong>AI Chat</strong> page. Add it in <strong>Settings &gt; AI Chat &gt; AI chats</strong>.</td></tr>
+          <tr><th scope="row">Person or group</th><td>A chat with people.</td><td>A friend, a family group, a work group</td><td>Neither. It stays in <strong>Messaging</strong>.</td></tr>
+        </tbody>
+      </table>
+    </div>
+    <ul>
+      <li>An AI chat is not a bot. Do not add Meta AI to Bots.</li>
+      <li>A chat can be in Bots or in AI chats, not in both. When you add it to one list, HUD Desk removes it from the other.</li>
+      <li>A chat you mark as a bot also stays in Messaging. Nothing is hidden.</li>
+      <li>Both pickers show <strong>Suggested</strong> next to chats that Beeper flags as automated accounts. Suggested is a hint, not the rule above. Meta AI can show as Suggested in the Bots list. It still goes to AI Chat.</li>
+    </ul>
+
+    <h3 id="before-you-start">Before you start</h3>
+    <p>Bots and AI chats are chats from Messaging. Messaging must work first.</p>
+    <ol class="faq-steps">
+      <li>Set up the HUD Desk bridge on your Windows PC or Mac. See <a href="../index.html#setup">Set up</a>.</li>
+      <li>Install Beeper Desktop on the same computer and sign in.</li>
+      <li>In Beeper, connect the messaging app that the assistant uses, for example Telegram or WhatsApp.</li>
+      <li>In that messaging app, open the assistant's own chat and send it one message, for example "hi". HUD Desk can only list a chat that already exists.</li>
+      <li>Some bots must be linked on their own website first. If the bot replies with a message such as "open our website and choose Telegram", do that step, then come back.</li>
+      <li>On the phone, open <strong>Messaging</strong> and make sure the chat shows in the list.</li>
+    </ol>
+
+    <h3 id="add-a-bot">Add a bot</h3>
+    <h4>On the phone</h4>
+    <ol class="faq-steps">
+      <li>Tap <strong>Settings</strong>, the last icon on the bottom bar.</li>
+      <li>Tap the <strong>Bots</strong> card to open it.</li>
+      <li>Make sure <strong>Show Bots module on glasses</strong> is on.</li>
+      <li>Under <strong>Mark a chat as a bot</strong>, type the bot's name in the search box.</li>
+      <li>Find the bot's row. Tap <strong>+ Bot</strong>.</li>
+      <li>The bot now shows under <strong>Your bots</strong>, with its network and the time of its last reply.</li>
+    </ol>
+    <p>Another way: in <strong>Messaging</strong>, long-press the bot's chat and tap <strong>Mark as bot</strong>.</p>
+    <h4>On the glasses</h4>
+    <ol class="faq-steps">
+      <li>Open <strong>Bots</strong>: click the top row to open the module strip, swipe to <strong>Bots</strong> and click.</li>
+      <li>Swipe down to the last row, <code>+ Add bot [From Chats]</code>. Click it.</li>
+      <li>The <strong>Add bot</strong> list shows your recent chats. Chats that Beeper flags come first, with <code>[Suggested]</code>.</li>
+      <li>Swipe to the bot. Click it.</li>
+      <li>The glasses show <strong>Added to Bots</strong> and go back to the Bots list.</li>
+    </ol>
+    <p>Another way: in the Bots list, hold to open the actions menu and pick <strong>+ Add bot</strong>.</p>
+    <h4>What the bot's row shows</h4>
+    <pre class="g2-rows" aria-label="Example Bots list rows on the glasses"><code>/ Muse {2}                     [10:42|WhatsApp]
+- Atlas                         [Yesterday|Telegram]</code></pre>
+    <ul>
+      <li><code>/</code> means unread, <code>-</code> means read. <code>{2}</code> is the number of unread messages.</li>
+      <li>On the right: the time of the last message and the network, <code>[time|network]</code>.</li>
+      <li>A name you typed that is not in Beeper yet shows dimmed, with <code>?</code> and <code>[Not connected]</code>.</li>
+    </ul>
+
+    <h3 id="add-an-ai-chat">Add an AI chat</h3>
+    <ol class="faq-steps">
+      <li>On the phone, tap <strong>Settings</strong>.</li>
+      <li>Tap the <strong>AI Chat</strong> card to open it.</li>
+      <li>Tap <strong>AI chats</strong> to open that part.</li>
+      <li>Under <strong>Add a chat</strong>, type the chat's name in the search box, for example "Meta AI".</li>
+      <li>Find the chat's row. Tap <strong>+ Add</strong>.</li>
+      <li>The chat now shows in the AI chats list above the search box.</li>
+      <li>On the glasses, open <strong>AI Chat</strong>. The chat is a row below <strong>New chat</strong>.</li>
+    </ol>
+    <p>Another way: in <strong>Messaging</strong>, long-press the chat and tap <strong>Show in AI Chat</strong>.</p>
+    <p>The glasses show at most five AI chat rows. An AI chat is not an AI Chat engine: it is not in <strong>New chat</strong>, and HUD Desk sends your message through the normal chat path.</p>
+
+    <h3 id="remove">Remove a bot or an AI chat</h3>
+    <p>Removing a chat from a list does not delete the chat. It stays in Messaging and in the messaging app.</p>
+    <ul>
+      <li><strong>Bot, on the phone:</strong> Settings &gt; Bots &gt; Your bots. Tap <strong>Remove</strong> on its row. Or in Messaging, long-press the chat and tap <strong>Remove from Bots</strong>.</li>
+      <li><strong>Bot, on the glasses:</strong> in the Bots list, swipe to the bot. Hold to open the actions menu. Pick <strong>Remove bot</strong>.</li>
+      <li><strong>AI chat, on the phone:</strong> Settings &gt; AI Chat &gt; AI chats. Tap <strong>Remove</strong> on its row. Or in Messaging, long-press the chat and tap <strong>Remove from AI Chat</strong>.</li>
+    </ul>
+
+    <h3 id="reply">Reply to a bot or an AI chat</h3>
+    <p>Nothing is sent until you select <strong>Send</strong>. You always see your message first.</p>
+    <h4>By voice, on the glasses</h4>
+    <ol class="faq-steps">
+      <li>Click the chat's row to open it. The newest reply shows first.</li>
+      <li>Swipe down to read the next pages.</li>
+      <li>The last page ends with <code>[Reply]  Refresh  Back</code>. Click <code>[Reply]</code>, or hold anywhere in the chat.</li>
+      <li>Speak your message.</li>
+      <li>The review list shows your words: <code>[Send]  Continue dictation  Edit  Cancel</code>.</li>
+      <li>Click <code>[Send]</code> to send it. Pick <strong>Cancel</strong> to send nothing.</li>
+    </ol>
+    <h4>By typing, on the phone</h4>
+    <ol class="faq-steps">
+      <li>Open the chat on the glasses. The phone's Bots page, or the AI Chat page, shows the same chat.</li>
+      <li>Type your message in the <strong>Reply</strong> card.</li>
+      <li>Read the review line, for example "Ready to send to Muse (Bots): …".</li>
+      <li>Tap <strong>Send to Muse (Bots)</strong> to send it. For an AI chat the button says, for example, <strong>Send to Meta AI (AI Chat)</strong>.</li>
+    </ol>
+    <p>Some chats are read-only in the messaging app, for example a notices channel. You can read them, but you cannot reply.</p>
+
+    <h3 id="mistakes">Common mistakes and fixes</h3>
+    <dl class="faq-fixes">
+      <dt>I added a person or a group chat as a bot.</dt>
+      <dd>Remove it: Settings &gt; Bots, tap <strong>Remove</strong>. People and groups belong in Messaging only.</dd>
+      <dt>I added Meta AI (or another AI chat) to Bots.</dt>
+      <dd>Add it in Settings &gt; AI Chat &gt; AI chats instead. HUD Desk then removes it from Bots for you.</dd>
+      <dt>I added a bot to AI chats.</dt>
+      <dd>Add it in Settings &gt; Bots instead. HUD Desk then removes it from AI chats for you.</dd>
+      <dt>The bot's chat is not in the list.</dt>
+      <dd>Check that its messaging app is connected in Beeper Desktop and that the chat shows there. Send the bot one message, then search again. Tap <strong>More chats</strong> to load older chats. If you type a name that is not found, <strong>Add as not connected</strong> adds a dimmed placeholder. It shows "Not connected — connect in Beeper to see messages" until the chat is in Beeper.</dd>
+      <dt>The assistant is only inside its own app, or I reach it in Slack threads.</dt>
+      <dd>HUD Desk cannot add it yet. Bots and AI chats work only with a chat that Beeper Desktop shows as its own chat.</dd>
+      <dt>The row shows the bot's old name after a rename.</dt>
+      <dd>Wait. The name refreshes on its own the next time the list loads. You do not need to remove and add it again.</dd>
+      <dt>There is no Bots page on the glasses.</dt>
+      <dd>Turn on Settings &gt; Bots &gt; <strong>Show Bots module on glasses</strong>. You need a beta build.</dd>
+    </dl>
+  </section>
+</main>
+<!-- chrome:footer -->
+<footer class="foot">
+  <div class="wrap foot-grid">
+    <div class="foot-about">
+      <div class="publisher">
+        <svg class="publisher-lockup publisher-lockup--tinted" width="210" height="56" viewBox="0 0 1800 480" role="img" aria-label="Quiet Signal" focusable="false"><use href="../brand/quiet-signal-lockup-horizontal-themed.svg#lockup"/></svg>
+        <img class="publisher-lockup publisher-lockup--nord" src="../brand/quiet-signal-lockup-horizontal-nord-transparent.svg" width="210" height="56" alt="Quiet Signal">
+        <div class="publisher-line">Publisher of HUD Desk</div>
+      </div>
+      <p>A plugin for Even Realities G2. Independent: not made or endorsed by Even Realities.</p>
+      <p>Contact Quiet Signal at <a href="mailto:quietsignal.apps@gmail.com">quietsignal.apps@gmail.com</a>.</p>
+    </div>
+    <div>
+      <p class="foot-head" role="heading" aria-level="2">Product</p>
+      <ul>
+        <li><a href="../index.html#features">Modules</a></li>
+        <li><a href="../index.html#videos">Videos</a></li>
+        <li><a href="../index.html#no-pc">With or without a PC</a></li>
+        <li><a href="../changelog.html">Changelog: what's new in each version</a></li>
+        <li><a href="https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass">HUD Desk on Even Hub</a></li>
+      </ul>
+    </div>
+    <div>
+      <p class="foot-head" role="heading" aria-level="2">Help</p>
+      <ul>
+        <li><a href="../index.html#setup">Set up</a></li>
+        <li><a href="../index.html#faq">Questions</a></li>
+        <li><a href="../faq/" aria-current="page">FAQ: bots and AI chats</a></li>
+        <li><a href="https://github.com/eugene8080/hud-desk/issues/new/choose">Report a bug</a></li>
+        <li><a href="https://github.com/eugene8080/hud-desk/issues/new/choose">Suggest a feature</a></li>
+      </ul>
+    </div>
+    <div>
+      <p class="foot-head" role="heading" aria-level="2">Downloads and policies</p>
+      <ul>
+        <li><a href="https://github.com/eugene8080/hud-desk/releases">Downloads on GitHub</a></li>
+        <li><a href="https://github.com/eugene8080/hud-desk-archive">Historical MIT releases and source</a></li>
+        <li><a href="../pricing/">Pricing</a></li>
+        <li><a href="../terms/">Terms of sale and use</a></li>
+        <li><a href="../refunds/">Refund policy</a></li>
+        <li><a href="../privacy/">Privacy policy</a></li>
+      </ul>
+    </div>
+  </div>
+  <div class="wrap foot-base">
+    <div class="theme-switch" data-theme-switch hidden><span class="theme-label" id="theme-label-foot">Site colours, from the app's themes</span><div class="seg" role="group" aria-labelledby="theme-label-foot"><button type="button" data-theme-choice="" aria-pressed="false">Auto</button><button type="button" data-theme-choice="tokyo-night" aria-pressed="false">Tokyo Night</button><button type="button" data-theme-choice="night-owl" aria-pressed="false">Night Owl</button><button type="button" data-theme-choice="nord" aria-pressed="false">Nord</button><button type="button" data-theme-choice="noir-gold" aria-pressed="false">Noir Gold</button><button type="button" data-theme-choice="light" aria-pressed="false">Light</button></div></div>
+    <p class="fine">Glasses and phone pictures show invented Demo data.</p>
+  </div>
+</footer>
+<!-- /chrome:footer -->
+</body>
+</html>

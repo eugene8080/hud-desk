@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.527 — 2026-12-28
+
+- Mail has a Drafts filter right below Inbox. Ctrl+0 to Ctrl+8 now open every module in rail order, with Settings on Ctrl+8, and the Commands menu shows each shortcut. AI drafts also work with non-Gmail mailboxes. New FAQ on adding bots and AI chats.
+
 ## 1.0.526 — 2026-12-28
 
 - The phone AI Chat page now shows the same list as your glasses, and Markets follows the ticker you open on the G2. Replies say which chat they go to before you send. On Bots, the Add row is simpler and the top row is tidier.
