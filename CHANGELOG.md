@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.523 — 2026-12-28
+
+- Pick chats such as Meta AI to show on the AI Chat page. The ring and glasses keep working while Krakora listens. The Add bot list marks likely bots as Suggested. Your HUD Desk+ assistant now sits at the top of Bots.
+
 ## 1.0.522 — 2026-12-28
 
 - New Bots page on the glasses: mark any chat as a bot (Muse, Hermes and others) and talk to it with hold-to-dictate. Quick settings moved to the phone. Screen timeout now offers 5 min instead of 30 s.
