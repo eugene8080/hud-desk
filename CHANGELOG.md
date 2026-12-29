@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.532 — 2026-12-29
+
+- Safer assistant actions in your build: email drafts and chat sends now show a full review card (recipients, full text, files) before anything is written or sent. Fixes and reliability improvements.
+
 ## 1.0.531 — 2026-12-29
 
 - New Power saver switch in Settings: turns down the features that use the most battery and puts everything back when you turn it off. AI chat can now read PDFs sent in your chats; Premium workspace chats can save chat files and fill in PDF forms.
