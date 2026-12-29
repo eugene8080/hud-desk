@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.529 — 2026-12-29
+
+- Bots page keys work like Messaging: r replies, / opens commands, arrows, Enter, Esc and 1-9. Mail Drafts: delete a draft with e, # or Del, or from the ring menu; z undoes. Chats can now receive JPG and Office files. The working spinner no longer overlaps its label.
+
 ## 1.0.528 — 2026-12-28
 
 - When Krakora offers numbered choices, you can now answer from a keyboard: press 1 to 9, or use the arrows and Enter. Esc cancels. Voice and the ring still work, even while Krakora is listening.
