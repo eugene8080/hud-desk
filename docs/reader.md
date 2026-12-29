@@ -2,7 +2,7 @@
 
 Send documents, webpages and pasted text to Reader and open them on your G2.
 Use the Reader card on the phone to upload a document or paste a link. For a
-paired bridge, files dropped into **HUD Desk Reader** in Documents appear in
+paired bridge, files dropped into **HUD Desk > Reader** in Documents appear in
 **PC Library**. Select **Keep on phone** on any item you want to reopen offline.
 
 ## Share from other apps and the desktop extension (2026-12-04)
