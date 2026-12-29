@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.533 — 2026-12-29
+
+- AI chat now reads long PDFs to the end. Filling a PDF form needs a clear request from you in your message. Your build: the assistant can save chat files and fill PDF forms in a folder you choose.
+
 ## 1.0.532 — 2026-12-29
 
 - Safer assistant actions in your build: email drafts and chat sends now show a full review card (recipients, full text, files) before anything is written or sent. Fixes and reliability improvements.
