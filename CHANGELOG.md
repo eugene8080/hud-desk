@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.531 — 2026-12-29
+
+- New Power saver switch in Settings: turns down the features that use the most battery and puts everything back when you turn it off. AI chat can now read PDFs sent in your chats; Premium workspace chats can save chat files and fill in PDF forms.
+
 ## 1.0.530 — 2026-12-29
 
 - Mail: choose several filters at once, such as Inbox and Drafts; hold a filter or press Shift+Enter to pick only that one. Faster on the glasses: the working spinner sends far less over Bluetooth, and switching modules answers at once.
