@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.539 — 2026-12-30
+
+- Free and trial users can leave a one-time tip from Settings > Supporter. Fixes and reliability improvements.
+
 ## 1.0.538 — 2026-12-30
 
 - Long email drafts now page on the glasses while you edit and review them. New in Settings > Privacy: optional anonymous usage counts and error reports, off unless you turn them on. Update the PC bridge.
