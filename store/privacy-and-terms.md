@@ -1,11 +1,13 @@
 # HUD Desk
 ## Privacy Policy
-Updated 25 December 2026 | Developer: Quiet Signal
+Updated 30 December 2026 | Developer: Quiet Signal
 
 HUD Desk was called Orca Glass until 27 November 2026.
 
-### No developer collection of app data
-HUD Desk connects your glasses and phone to a companion bridge on a PC you control. Quiet Signal does not receive, collect, store, sell or share your microphone recordings, transcripts, conversations, prompts, emails, chat messages, documents, AI chats, pictures, session details or account-usage data through the app. The app has no Quiet Signal analytics, advertising or tracking service. Processing on your devices, and by services you choose under your own accounts, is not collection by Quiet Signal.
+### What Quiet Signal receives from the app
+HUD Desk connects your glasses and phone to a companion bridge on a PC you control. Quiet Signal does not receive, collect, store, sell or share your microphone recordings, transcripts, conversations, prompts, emails, chat messages, documents, AI chats, pictures, session details or account-usage data through the app. The app has no advertising, no third-party analytics and no tracking across apps or websites. Processing on your devices, and by services you choose under your own accounts, is not collection by Quiet Signal.
+
+Two optional reports, described below, are the only app data Quiet Signal receives: anonymous usage counts and error reports. Both are off until you turn them on or say Send.
 
 ### How your data is processed
 **Coding.** Session titles, conversation text, activity and available usage information travel from your PC to the app for display. The bridge uses your local agent sessions and their permissions.
@@ -45,6 +47,17 @@ OpenRouter Privacy Policy (https://openrouter.ai/privacy) · OpenRouter Terms of
 
 Microphone access enables voice input. Network access connects to the PC bridge over your Tailscale network. Location access is used only for the weather complication described above; HUD Desk does not request push-notification or direct Bluetooth access, and does not track your location. The Even Realities app manages the glasses connection under its own permissions and privacy policy.
 
+### Anonymous usage counts and error reports (optional)
+**Usage counts.** Off by default. If you turn on Settings → Privacy → Share anonymous usage counts, or answer Yes when the app asks once, the phone counts how often you open each module and use certain features (for example "opened Email 6 times", "sent 1 reply") for each day. Once a day it sends the counts for finished days, with the app and bridge versions, the app language, the phone platform (Android or iOS), the glasses model if the Even app reports it, whether you use the free version, the trial or Premium, and a random install id made on your phone. The counts have no times of day. While the switch is off, nothing is counted. Turning it off deletes the counts not yet sent.
+
+**Error reports.** When the app or the bridge on your PC hits an error, HUD Desk keeps a short report on your device and asks whether to send it ("Show what's sent" shows the exact report). It is sent only if you choose Send, or Always send in Settings → Privacy. A report holds the error's type, its message with text that could contain your content removed (file paths, web addresses, email addresses, anything in quotes and numbers longer than four digits are replaced by placeholders), the names and lines of HUD Desk's own code where it happened, the module that was open, the versions, the language, the platform and the time to the minute. The bridge keeps its reports on your PC and sends nothing itself; your phone asks you and sends them.
+
+**Never included.** Message, email, chat, document, prompt or answer text; contacts or senders; file names, web addresses, titles, tickers or search terms; AI providers or models; keys; your bridge address; your location.
+
+**Your install id** is random. It is not linked to your supporter key, your email address, your Paddle order or your PC. Settings → Privacy shows it and can reset it; resetting also deletes the data sent under the old id.
+
+**Where it goes and how long it stays.** Reports go to a Quiet Signal server on Cloudflare, separate from the key server. The server does not store your IP address or browser details. Individual records are kept for 90 days and then reduced to daily totals with no install id. Only Quiet Signal reads them, to decide what to fix and build. They are not sold, shared or used for advertising. To delete your records, reset your id in Settings → Privacy or email quietsignal.apps@gmail.com with the id that Settings shows.
+
 ### Premium orders and supporter keys
 When Premium checkout opens, Paddle will be the reseller and merchant of record. Paddle processes your payment and handles taxes, receipts, subscriptions and refunds under its privacy policy (https://www.paddle.com/legal/privacy). Quiet Signal does not receive your payment card details.
 
@@ -58,9 +71,9 @@ We keep these records while your grant is active and afterwards only as long as 
 Your Tailscale connection, email accounts, Google Calendar (when you connect it), Beeper account, AI providers (for example Anthropic, OpenAI, Cursor, Google, OpenRouter and Ollama), market data providers (Bloomberg, Twelve Data and Financial Modeling Prep) and the Internet Archive are used under your own accounts and choices. A confirmed instruction may be processed by the AI provider used by your selected agent or AI Chat engine; email goes through your mail provider, calendar data through Google, chat messages through the networks Beeper connects to, and market ticker queries through the market data provider you choose. This is your use of those services, not Quiet Signal collecting your content and sharing it. Those services and Even Realities have their own policies, retention settings and terms, and some of them charge for use.
 
 ### Storage and your controls
-Pairing credentials, display preferences and phone-side Markets keys (Twelve Data, FMP), watchlists and call counters are stored through the Even app's local storage. Mail authorisations, calendar tokens, the Beeper token, bridge AI keys, Reader documents and bridge AI chats stay on your PC; copies of Reader documents for reading without the PC stay in the Even app's storage on your phone. Audio is buffered for transcription; the bridge does not intentionally save recordings or log transcripts (apart from the capped list of missed command phrases described under Krakora), email, chat, document, calendar or AI chat content. Your agents, mail provider, Google, Beeper, AI providers, market data providers and your PC may retain content and logs according to their own configuration. Quiet Signal has no central copy of this app data to retrieve or erase.
+Pairing credentials, display preferences and phone-side Markets keys (Twelve Data, FMP), watchlists and call counters are stored through the Even app's local storage. Mail authorisations, calendar tokens, the Beeper token, bridge AI keys, Reader documents and bridge AI chats stay on your PC; copies of Reader documents for reading without the PC stay in the Even app's storage on your phone. Audio is buffered for transcription; the bridge does not intentionally save recordings or log transcripts (apart from the capped list of missed command phrases described under Krakora), email, chat, document, calendar or AI chat content. Your agents, mail provider, Google, Beeper, AI providers, market data providers and your PC may retain content and logs according to their own configuration. Quiet Signal has no central copy of this app data to retrieve or erase; the optional usage counts and error reports are described above.
 
-You can stop processing by closing the app or stopping the bridge, revoke microphone access, revoke mail and calendar permissions with Google (or delete the calendar token file on the PC), revoke the Beeper token in Beeper Desktop, remove AI keys on the phone page or from your PC, remove Twelve Data or FMP keys under Settings → Markets (Remove key), delete Reader documents and AI chats from the app, remove the phone's copies under Settings → Reader → Offline reading (Clear phone copy), and manage local histories and provider records through their own controls. Uninstalling HUD Desk does not necessarily delete PC histories or records held by your providers.
+You can stop processing by closing the app or stopping the bridge, turn off usage counts or error reports, or reset your install id, in Settings → Privacy, revoke microphone access, revoke mail and calendar permissions with Google (or delete the calendar token file on the PC), revoke the Beeper token in Beeper Desktop, remove AI keys on the phone page or from your PC, remove Twelve Data or FMP keys under Settings → Markets (Remove key), delete Reader documents and AI chats from the app, remove the phone's copies under Settings → Reader → Offline reading (Clear phone copy), and manage local histories and provider records through their own controls. Uninstalling HUD Desk does not necessarily delete PC histories or records held by your providers.
 
 ### Browser extension
 

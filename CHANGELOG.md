@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.538 — 2026-12-30
+
+- Long email drafts now page on the glasses while you edit and review them. New in Settings > Privacy: optional anonymous usage counts and error reports, off unless you turn them on. Update the PC bridge.
+
 ## 1.0.537 — 2026-12-30
 
 - New font choice: Native text, scrolling. Reader articles, Email, Messaging and AI Chat scroll smoothly instead of turning pages. Coding keeps page turns.
