@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.536 — 2026-12-30
+
+- Mail drafts: swipe left on the phone to delete a draft, with Undo; tap a draft to edit it on the phone or glasses, and send it after review. News articles that arrive as a preview now say how to get the full article. Update the PC bridge.
+
 ## 1.0.535 — 2026-12-30
 
 - Your build: the assistant's reply screen on the glasses now updates as you type, with no full-screen redraw, and the / command list shows on one screen.
