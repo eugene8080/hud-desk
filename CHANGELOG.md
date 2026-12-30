@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.541 — 2026-12-30
+
+- Battery log counts time while the glasses screen sleeps and can copy its readings. Swiping between modules is faster. Native text scrolling now works in Messaging, Email and AI Chat.
+
 ## 1.0.540 — 2026-12-30
 
 - Battery log now counts time while the glasses screen sleeps and shows how many readings it took. Reader native scrolling reaches the end of long articles. Power saver lists its linked settings in one card.
