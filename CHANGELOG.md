@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.535 — 2026-12-30
+
+- Your build: the assistant's reply screen on the glasses now updates as you type, with no full-screen redraw, and the / command list shows on one screen.
+
 ## 1.0.534 — 2026-12-29
 
 - Your build: the assistant gets keyboard replies on the glasses, a slash menu like a terminal, question cards, and a tidier phone page. Power saver no longer hides page titles. HUD Desk folders can now live in one Documents\HUD Desk folder.
