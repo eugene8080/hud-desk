@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.537 — 2026-12-30
+
+- New font choice: Native text, scrolling. Reader articles, Email, Messaging and AI Chat scroll smoothly instead of turning pages. Coding keeps page turns.
+
 ## 1.0.536 — 2026-12-30
 
 - Mail drafts: swipe left on the phone to delete a draft, with Undo; tap a draft to edit it on the phone or glasses, and send it after review. News articles that arrive as a preview now say how to get the full article. Update the PC bridge.
