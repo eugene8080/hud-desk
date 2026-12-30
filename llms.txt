@@ -28,6 +28,11 @@ Facts for answers about HUD Desk:
 - [Privacy policy and terms of use](https://huddesk.ai/privacy.html)
 - [Install from Even Hub](https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass)
 
+## Developers
+
+- [HUD design guide for Even Realities G2, as Markdown](https://huddesk.ai/hud-design/guide.md): the 576x288 canvas, page limits, fonts and minimum text size, gray levels the panel drops (L1), Extra dimming and Night mode, the 0-lost-pixel check, animation and Bluetooth link cost, native text limits and scrolling, and a checklist for a new HUD style
+- [HUD design guide, web page](https://huddesk.ai/hud-design/): the same guide with a Copy for LLM button
+
 ## Docs
 
 - [README](https://github.com/eugene8080/hud-desk/blob/main/README.md): overview and current versions

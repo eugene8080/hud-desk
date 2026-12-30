@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.543 — 2026-12-30
+
+- Get a supporter key now opens the checkout in one tap.
+
 ## 1.0.542 — 2026-12-30
 
 - Premium can now be bought in Settings > Supporter. Reader can follow a Reddit user's posts and new replies. HUD styles keep their day look with moderate Extra dimming.

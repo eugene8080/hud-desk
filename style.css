@@ -406,6 +406,18 @@ html[data-site-theme="nord"] .publisher-lockup--nord { display: block; }
 .faq-fixes dt { font-weight: 700; margin-top: 16px; }
 .faq-fixes dd { margin: 4px 0 0; color: var(--muted); }
 .doc-after { max-width: 820px; margin: 0 auto; padding: 0 24px; }
+/* HUD design guide (site/hud-design/, generated from docs/hud-design-guide.md). The copy toolbar wraps on a phone;
+   text tables keep their columns (white-space: pre) and scroll sideways inside their box, never the page. */
+.guide-tools { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; margin: 16px 0 8px; }
+.guide-note { color: var(--muted); font-size: 15px; }
+/* The copy button needs class .copy for site.js; give it the primary button's look, not the small code-block chip. */
+.guide-tools .copy { min-height: 40px; padding: 0 16px; font-size: 15px; background: var(--accent); border-color: var(--accent); color: var(--accent-ink); }
+.guide-toc ol { list-style: none; padding-left: 0; }
+.guide-page li { margin-bottom: 6px; }
+/* Long URLs and file paths break inside the line on a phone instead of widening the page. */
+.guide-page p a, .guide-page li a, .guide-page p code, .guide-page li code { overflow-wrap: anywhere; }
+.guide-code pre { -webkit-overflow-scrolling: touch; }
+.guide-code pre code { white-space: pre; word-break: normal; font-size: 13px; }
 /* Small cards: a round play button in the corner, so it does not cover the thumbnail's own title. */
 .video-card .video-play { left: auto; right: 10px; top: 10px; bottom: auto; width: var(--tap); padding: 0; justify-content: center; font-size: 0; }
 .video-card .video-play::before { margin-left: 3px; }

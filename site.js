@@ -137,18 +137,32 @@
       const text = target.textContent || '';
       let ok = false;
       try {
-        // The clipboard API needs a secure context (https or localhost), which GitHub Pages is.
+        // The clipboard API needs a secure context (https or localhost), which GitHub Pages is. It is called
+        // first in the click handler, with no await before it, so phone browsers count it as the user's gesture.
         await navigator.clipboard.writeText(text);
         ok = true;
       } catch {
-        // Fallback: select the text so the visitor can press Ctrl+C or Cmd+C.
-        const range = document.createRange();
-        range.selectNodeContents(target);
-        const selection = window.getSelection();
-        if (selection) { selection.removeAllRanges(); selection.addRange(range); }
+        // Older phone browsers: copy from a temporary off-screen textarea with execCommand (still the same tap).
+        const scratch = document.createElement('textarea');
+        scratch.value = text;
+        scratch.setAttribute('readonly', '');
+        scratch.style.position = 'fixed';
+        scratch.style.top = '-1000px';
+        document.body.appendChild(scratch);
+        scratch.select();
+        scratch.setSelectionRange(0, text.length);
+        try { ok = document.execCommand('copy'); } catch { ok = false; }
+        scratch.remove();
+        if (!ok && !target.hidden) {
+          // Last fallback: select the visible text so the visitor can press Ctrl+C or Cmd+C.
+          const range = document.createRange();
+          range.selectNodeContents(target);
+          const selection = window.getSelection();
+          if (selection) { selection.removeAllRanges(); selection.addRange(range); }
+        }
       }
       const old = btn.textContent;
-      btn.textContent = ok ? 'Copied' : 'Selected';
+      btn.textContent = ok ? 'Copied' : target.hidden ? 'Copy failed' : 'Selected';
       window.setTimeout(() => { btn.textContent = old; }, 1600);
     });
   }
