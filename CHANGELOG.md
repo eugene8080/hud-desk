@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.546 — 2026-12-31
+
+- News feeds settings are compact: one line per feed, tap to open. Calendar events can be changed and deleted after review. Following a Reddit user now loads their posts.
+
 ## 1.0.545 — 2026-12-31
 
 - Voice note transcription frees its memory when idle. Reliability improvements.
