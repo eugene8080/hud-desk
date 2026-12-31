@@ -405,6 +405,18 @@ html[data-site-theme="nord"] .publisher-lockup--nord { display: block; }
 .g2-rows code { padding: 0; background: none; white-space: pre; }
 .faq-fixes dt { font-weight: 700; margin-top: 16px; }
 .faq-fixes dd { margin: 4px 0 0; color: var(--muted); }
+/* ---- Setup guide page (site/setup/) ------------------------------------------------------------------------ */
+.setup-page h4 { margin-top: 20px; }
+.setup-page > section { padding: 8px 0 24px; border-top: 1px solid var(--rule); margin-top: 24px; }
+.setup-page [id] { scroll-margin-top: 88px; }
+.setup-page p a, .setup-page li a, .setup-page p code, .setup-page li code { overflow-wrap: anywhere; }
+.setup-page .table-scroll { margin: 16px 0; }
+.setup-page .code-block { margin: 12px 0 16px; }
+.setup-callout { margin: 18px 0; padding: 14px 20px; border-left: 3px solid var(--accent); background: var(--surface); border-radius: 0 var(--r-ctl) var(--r-ctl) 0; }
+.setup-callout > :first-child { margin-top: 0; }
+.setup-callout > :last-child { margin-bottom: 0; }
+.setup-toc ol { list-style: none; padding-left: 0; columns: 2; column-gap: 24px; }
+@media (max-width: 640px) { .setup-toc ol { columns: 1; } }
 .doc-after { max-width: 820px; margin: 0 auto; padding: 0 24px; }
 /* HUD design guide (site/hud-design/, generated from docs/hud-design-guide.md). The copy toolbar wraps on a phone;
    text tables keep their columns (white-space: pre) and scroll sideways inside their box, never the page. */

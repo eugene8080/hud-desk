@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.547 — 2026-12-31
+
+- Set up HUD Desk starts with your Premium status and a Get a supporter key button. The keyboard button sits in the header corner. Step-by-step setup guides open from each setup item.
+
 ## 1.0.546 — 2026-12-31
 
 - News feeds settings are compact: one line per feed, tap to open. Calendar events can be changed and deleted after review. Following a Reddit user now loads their posts.

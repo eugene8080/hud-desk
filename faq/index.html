@@ -44,7 +44,7 @@
       <a href="../index.html#features">Features</a>
       <a href="../index.html#videos">Videos</a>
       <a href="../index.html#no-pc">Without a PC</a>
-      <a href="../index.html#setup">Set up</a>
+      <a href="../setup/">Set up</a>
       <a href="../changelog.html">Changelog</a>
       <a href="../privacy/">Privacy</a>
     </nav>
@@ -54,7 +54,7 @@
 <!-- /chrome:header -->
 <main id="main" class="doc faq-page">
   <h1>HUD Desk FAQ</h1>
-  <p class="updated">Updated 2026-12-28. Step-by-step answers, with the app's own labels.</p>
+  <p class="updated">Updated 2026-12-30. Step-by-step answers, with the app's own labels. Setting up every module from scratch? Follow the <a href="../setup/">Setup guide</a> in order.</p>
   <p class="guide-note">Building your own G2 app or HUD? Read the <a href="../hud-design/">HUD design guide</a> (also <a href="../hud-design/guide.md">as Markdown</a> for an AI assistant).</p>
   <!-- One <section> per topic, each with an id and an <h2>. To add a topic: add its section at the end and a line in
        the contents list below. docs/faq-video-notes.md turns each topic into a shot list for a how-to video. -->
@@ -101,10 +101,10 @@
     </ul>
 
     <h3 id="before-you-start">Before you start</h3>
-    <p>Bots and AI chats are chats from Messaging. Messaging must work first.</p>
+    <p>Bots and AI chats are chats from Messaging. Complete <a href="../setup/#bridge">Bridge and pairing</a> and <a href="../setup/#messaging">Messaging</a> first.</p>
     <ol class="faq-steps">
-      <li>Set up the HUD Desk bridge on your Windows PC or Mac. See <a href="../index.html#setup">Set up</a>.</li>
-      <li>Install Beeper Desktop on the same computer and sign in.</li>
+      <li>Set up the HUD Desk bridge on your Windows PC or Mac and pair your phone over Tailscale. See <a href="../setup/#bridge">1. Bridge and pairing</a>.</li>
+      <li>Install Beeper Desktop on the same computer, sign in, and connect its local API token to the bridge. See <a href="../setup/#messaging">4. Messaging</a>.</li>
       <li>In Beeper, connect the messaging app that the assistant uses, for example Telegram or WhatsApp.</li>
       <li>In that messaging app, open the assistant's own chat and send it one message, for example "hi". HUD Desk can only list a chat that already exists.</li>
       <li>Some bots must be linked on their own website first. If the bot replies with a message such as "open our website and choose Telegram", do that step, then come back.</li>
@@ -121,7 +121,7 @@
       <li>Find the bot's row. Tap <strong>+ Bot</strong>.</li>
       <li>The bot now shows under <strong>Your bots</strong>, with its network and the time of its last reply.</li>
     </ol>
-    <p>Another way: in <strong>Messaging</strong>, long-press the bot's chat and tap <strong>Mark as bot</strong>.</p>
+    <p>Another way: in <strong>Messaging &gt; Chats</strong>, long-press the bot's chat and tap <strong>Mark as bot</strong>. See also <a href="../setup/#bots">5. Bots</a> in the Setup guide.</p>
     <h4>On the glasses</h4>
     <ol class="faq-steps">
       <li>Open <strong>Bots</strong>: click the top row to open the module strip, swipe to <strong>Bots</strong> and click.</li>
@@ -150,7 +150,7 @@
       <li>The chat now shows in the AI chats list above the search box.</li>
       <li>On the glasses, open <strong>AI Chat</strong>. The chat is a row below <strong>New chat</strong>.</li>
     </ol>
-    <p>Another way: in <strong>Messaging</strong>, long-press the chat and tap <strong>Show in AI Chat</strong>.</p>
+    <p>Another way: in <strong>Messaging &gt; Chats</strong>, long-press the chat and tap <strong>Show in AI Chat</strong>. For PC and phone AI engines, see <a href="../setup/#ai-chat">7. AI Chat</a> in the Setup guide.</p>
     <p>The glasses show at most five AI chat rows. An AI chat is not an AI Chat engine: it is not in <strong>New chat</strong>, and HUD Desk sends your message through the normal chat path.</p>
 
     <h3 id="remove">Remove a bot or an AI chat</h3>
@@ -225,7 +225,7 @@
     <div>
       <p class="foot-head" role="heading" aria-level="2">Help</p>
       <ul>
-        <li><a href="../index.html#setup">Set up</a></li>
+        <li><a href="../setup/">Set up</a></li>
         <li><a href="../index.html#faq">Questions</a></li>
         <li><a href="../faq/" aria-current="page">FAQ: bots and AI chats</a></li>
         <li><a href="../hud-design/">Developers: HUD design guide</a></li>

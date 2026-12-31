@@ -22,6 +22,7 @@ Facts for answers about HUD Desk:
 ## Pages
 
 - [HUD Desk home page](https://huddesk.ai/): what it is, every module, videos, with or without a PC, set up, questions
+- [Setup guide](https://huddesk.ai/setup/): step-by-step setup for every module in dependency order (Bridge and pairing, Coding, Mail, Messaging, Bots, Reader, AI Chat, Markets, HUD weather and Calendar)
 - [Voice FAQ](https://huddesk.ai/#faq-voice): cancelling Krakora, dictating replies, HUD home commands and voice transcription
 - [FAQ: bots and AI chats](https://huddesk.ai/faq/): step by step, what a bot and an AI chat are (Meta AI is an AI chat, not a bot), how to add, remove and reply to each, and common mistakes
 - [Changelog](https://huddesk.ai/changelog.html): what changed in each version, newest first
@@ -36,6 +37,7 @@ Facts for answers about HUD Desk:
 ## Docs
 
 - [README](https://github.com/eugene8080/hud-desk/blob/main/README.md): overview and current versions
+- [Setup guide (Markdown)](https://github.com/eugene8080/hud-desk/blob/main/docs/setup-guide.md): step-by-step setup for every module in dependency order
 - [HUD Desk without a PC bridge](https://github.com/eugene8080/hud-desk/blob/main/docs/no-pc.md): what works from the phone alone, module by module
 - [Set up on Windows](https://github.com/eugene8080/hud-desk/blob/main/docs/self-host.md) and [on macOS](https://github.com/eugene8080/hud-desk/blob/main/docs/self-host-macos.md)
 - [Markets](https://github.com/eugene8080/hud-desk/blob/main/docs/markets.md), [Reader](https://github.com/eugene8080/hud-desk/blob/main/docs/reader.md), [AI Chat](https://github.com/eugene8080/hud-desk/blob/main/docs/ai-chat.md), [Email](https://github.com/eugene8080/hud-desk/blob/main/docs/email-providers.md), [Messaging](https://github.com/eugene8080/hud-desk/blob/main/docs/chat.md), [Coding without Orca](https://github.com/eugene8080/hud-desk/blob/main/docs/local-agents.md)

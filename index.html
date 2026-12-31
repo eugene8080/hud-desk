@@ -104,7 +104,7 @@
     {
       "@type": "FAQPage",
       "mainEntity": [
-        { "@type": "Question", "name": "Do I need a PC?", "acceptedAnswer": { "@type": "Answer", "text": "Not for everything. The HUD home, Markets with your own free Twelve Data or FMP key, and the demo work from the phone alone. AI Chat with your own OpenRouter key works from the phone in the beta. Coding, Email, Messaging, the PC Library and Bloomberg need the bridge on a Windows 11 PC or a Mac, reached over Tailscale." } },
+        { "@type": "Question", "name": "Do I need a PC?", "acceptedAnswer": { "@type": "Answer", "text": "Not for everything. The HUD home, HUD weather, Reader for pasted articles and text-layer PDFs, Markets with your own free Twelve Data or FMP key, and the demo work from the phone alone. AI Chat with your own OpenRouter key works from the phone in the beta. Coding, Email, Messaging, Bots, the PC Library and Bloomberg need the bridge on a Windows 11 PC or a Mac, reached over Tailscale." } },
         { "@type": "Question", "name": "What does it cost?", "acceptedAnswer": { "@type": "Answer", "text": "HUD Desk is free on Even Hub. Some services you connect have their own plans: Twelve Data and FMP have free keys, and cloud AI engines run under your own account or key." } },
         { "@type": "Question", "name": "Which phones does it work on?", "acceptedAnswer": { "@type": "Answer", "text": "HUD Desk runs inside the Even Realities app with G2 glasses. It is tested on Android; iPhone is untested." } },
         { "@type": "Question", "name": "Does Quiet Signal see my data?", "acceptedAnswer": { "@type": "Answer", "text": "No. The bridge runs on your PC; cloud AI is used only when you pick it, under your own login or key. The app has no advertising or tracking. If you turn them on, it sends anonymous usage counts and error reports, with none of your content." } },
@@ -112,7 +112,7 @@
         { "@type": "Question", "name": "Which languages are the menus in?", "acceptedAnswer": { "@type": "Answer", "text": "Nine: English, Simplified Chinese, Traditional Chinese, French, German, Italian, Japanese, Korean and Spanish." } },
         { "@type": "Question", "name": "How do I cancel Krakora?", "acceptedAnswer": { "@type": "Answer", "text": "While speaking, end with “cancel”, “stop” or “never mind” to discard the whole sentence. While Krakora is thinking or waiting for confirmation, double-tap the ring or the G2 temple, or press Esc. Spoken cancellation while it’s thinking needs a bridge that supports follow-up listening, the feature behind Follow-up window in Settings → Voice." } },
         { "@type": "Question", "name": "How do I dictate a reply?", "acceptedAnswer": { "@type": "Answer", "text": "In a conversation, hold to talk and release to review the text. Click once to send or double-click to cancel." } },
-        { "@type": "Question", "name": "What can I say on the HUD home?", "acceptedAnswer": { "@type": "Answer", "text": "Say “Coding”, “Email”, “Messaging”, “Open Reader”, “AI Chat” or “Markets” to open a module. Say “go home”, “back to HUD” or “main menu” to return to the HUD home. Say “voice commands” or “voice controls” for the command list." } },
+        { "@type": "Question", "name": "What can I say on the HUD home?", "acceptedAnswer": { "@type": "Answer", "text": "Say “Coding”, “Email”, “Messaging”, “Open Reader”, “AI Chat”, “Markets” or “Bots” to open a module. Say “go home”, “back to HUD” or “main menu” to return to the HUD home. Say “voice commands” or “voice controls” for the command list." } },
         { "@type": "Question", "name": "Which voice engine is used, and does my voice leave my PC?", "acceptedAnswer": { "@type": "Answer", "text": "When you use the PC bridge, local Whisper transcribes your voice by default. The bridge sends audio to a cloud service only if you choose a cloud engine for voice transcription. If you use voice in OpenRouter phone-only AI Chat, the phone sends audio to OpenRouter." } }
       ]
     }
@@ -131,7 +131,7 @@
       <a href="#features">Features</a>
       <a href="#videos">Videos</a>
       <a href="#no-pc">Without a PC</a>
-      <a href="#setup">Set up</a>
+      <a href="setup/">Set up</a>
       <a href="changelog.html">Changelog</a>
       <a href="privacy/">Privacy</a>
     </nav>
@@ -624,7 +624,7 @@
       </li>
       <li>
         <h3>Add what you use</h3>
-        <p>Each module is optional: <a href="https://github.com/eugene8080/hud-desk/blob/main/docs/local-agents.md">Claude Code and Codex without Orca</a>, <a href="https://github.com/eugene8080/hud-desk/blob/main/docs/email-providers.md">Email</a>, <a href="https://github.com/eugene8080/hud-desk/blob/main/docs/chat.md">Messaging</a>, <a href="https://github.com/eugene8080/hud-desk/blob/main/docs/reader.md">Reader</a>, <a href="https://github.com/eugene8080/hud-desk/blob/main/docs/ai-chat.md">AI Chat</a> and <a href="https://github.com/eugene8080/hud-desk/blob/main/docs/markets.md">Markets</a>.</p>
+        <p>Follow the full <a href="setup/">step-by-step Setup guide</a> in order: <a href="setup/#bridge">Bridge and pairing</a>, <a href="setup/#coding">Coding</a>, <a href="setup/#mail">Mail</a>, <a href="setup/#messaging">Messaging</a>, <a href="setup/#bots">Bots</a>, <a href="setup/#reader">Reader</a>, <a href="setup/#ai-chat">AI Chat</a> and <a href="setup/#markets">Markets</a>.</p>
       </li>
     </ol>
     <p class="help">Stuck, or found a bug? <a href="https://github.com/eugene8080/hud-desk/issues/new/choose">Report a bug</a> or <a href="https://github.com/eugene8080/hud-desk/issues/new/choose">suggest a feature</a> on GitHub.</p>
@@ -823,10 +823,10 @@
 <section class="faq" id="faq" aria-labelledby="faq-title">
   <div class="wrap">
     <h2 id="faq-title">Questions</h2>
-    <p>Step by step: <a href="faq/#bots-and-ai-chats">how to add bots and AI chats</a>, and which chat goes where.</p>
+    <p>Step by step: the full <a href="setup/">Setup guide</a> for every module in order, and <a href="faq/#bots-and-ai-chats">how to add bots and AI chats</a>.</p>
     <details>
       <summary>Do I need a PC?</summary>
-      <div><p>Not for everything. The HUD home, Markets with your own free Twelve Data or FMP key, and the demo work from the phone alone. AI Chat with your own OpenRouter key works from the phone in the beta. Coding, Email, Messaging, the PC Library and Bloomberg need the bridge on a Windows 11 PC or a Mac, reached over Tailscale.</p></div>
+      <div><p>Not for everything. The HUD home, HUD weather, Reader for pasted articles and text-layer PDFs, Markets with your own free Twelve Data or FMP key, and the demo work from the phone alone. AI Chat with your own OpenRouter key works from the phone in the beta. Coding, Email, Messaging, Bots, the PC Library and Bloomberg need the bridge on a Windows 11 PC or a Mac, reached over Tailscale.</p></div>
     </details>
     <details>
       <summary>What does it cost?</summary>
@@ -860,7 +860,7 @@
       </details>
       <details>
         <summary>What can I say on the HUD home?</summary>
-        <div><p>Say “Coding”, “Email”, “Messaging”, “Open Reader”, “AI Chat” or “Markets” to open a module. Say “go home”, “back to HUD” or “main menu” to return to the HUD home. Say “voice commands” or “voice controls” for the command list.</p></div>
+        <div><p>Say “Coding”, “Email”, “Messaging”, “Open Reader”, “AI Chat”, “Markets” or “Bots” to open a module. Say “go home”, “back to HUD” or “main menu” to return to the HUD home. Say “voice commands” or “voice controls” for the command list.</p></div>
       </details>
       <details>
         <summary>Which voice engine is used, and does my voice leave my PC?</summary>
@@ -908,7 +908,7 @@
     <div>
       <p class="foot-head" role="heading" aria-level="2">Help</p>
       <ul>
-        <li><a href="#setup">Set up</a></li>
+        <li><a href="setup/">Set up</a></li>
         <li><a href="#faq">Questions</a></li>
         <li><a href="faq/">FAQ: bots and AI chats</a></li>
         <li><a href="hud-design/">Developers: HUD design guide</a></li>
