@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.548 — 2026-12-31
+
+- Reliability improvements and small fixes.
+
 ## 1.0.547 — 2026-12-31
 
 - Set up HUD Desk starts with your Premium status and a Get a supporter key button. The keyboard button sits in the header corner. Step-by-step setup guides open from each setup item.
