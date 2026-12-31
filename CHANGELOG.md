@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.549 — 2026-12-31
+
+- Optional anonymous usage counts and error reports: off until you turn them on in Settings > Privacy.
+
 ## 1.0.548 — 2026-12-31
 
 - Reliability improvements and small fixes.
