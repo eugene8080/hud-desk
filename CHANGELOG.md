@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.545 — 2026-12-31
+
+- Voice note transcription frees its memory when idle. Reliability improvements.
+
 ## 1.0.544 — 2026-12-31
 
 - HUD styles show the glasses battery in the bottom gauge by default. Reliability improvements.
@@ -165,11 +169,11 @@ Settings > Help > What's new are generated from it (`npm run changelog`). To add
 
 ## 1.0.505 — 2026-12-25
 
-- PC bridge maintenance. Update the PC bridge.
+- Assistant groundwork on the PC bridge is updated: Telegram levels, names-only previews, Pin and Mute per sender, and replies drafted ahead. It stays off until its setup arrives in a later beta. Update the PC bridge.
 
 ## 1.0.504 — 2026-12-25
 
-- PC bridge maintenance. Update the PC bridge.
+- Groundwork for an assistant, a daily brief of what needs you, is now in the PC bridge. It stays switched off until its setup arrives in a later beta. Update the PC bridge.
 
 ## 1.0.503 — 2026-12-25
 

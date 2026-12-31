@@ -1,6 +1,6 @@
 # Messaging module
 
-Updated: 2026-12-11 UTC
+Updated: 2026-12-30 UTC
 
 ## Setup
 
@@ -15,6 +15,7 @@ Add these keys to the bridge checkout's gitignored `bridge/config.local.json`. I
     "refreshSeconds": 120,
     "asrLanguage": "auto",
     "asrScript": "s2hk",
+    "asrIdleMinutes": 10,
     "translationModel": "qwen3.8:27b"
   },
   "privateHosts": ["<Tailscale Serve hostname>"]
@@ -25,7 +26,11 @@ An empty `beeper` object uses the defaults above. Keep the token file under the 
 
 ### Local speech and translation
 
-Received audio uses FunASR SenseVoiceSmall on CUDA with a separate FSMN-VAD pass. VAD limits sections to 15 seconds. An isolated Python process loads both models on the first transcription or during watch warm-up. Messaging alone keeps the process for two minutes of inactivity. Authorized watch activity extends that window to ten minutes. The English Whisper setup in `scripts/setup-voice.ps1` still serves dictated replies.
+Received audio uses FunASR SenseVoiceSmall on CUDA with a separate FSMN-VAD pass. VAD limits sections to 15 seconds. The bridge reuses one recognizer and one VAD model across languages and shares them with Cantonese and automatic watch dictation. The isolated Python helper exits after 10 minutes without transcription work by default, releasing its host and GPU allocations. Set `beeper.asrIdleMinutes` to a positive number up to 1,440 to change the timeout. The first note after idle starts the helper again and can take longer. The English Whisper setup in `scripts/setup-voice.ps1` still serves dictated replies.
+
+The bridge keeps transient audio only for the current job. The in-memory transcript and translation caches each keep at most 2,048 entries and 4 MiB of serialized data. If a completed request leaves the helper at least 512 MiB above its warm-up baseline, the bridge returns the result and exits the helper before processing another note.
+
+From a private connection with the bridge pairing token, `GET /api/chat/speech-diagnostics` reports `currentMB`, `peakMB`, and `modelLoaded`. The values are in MiB of private committed memory on Windows and resident memory on Linux and macOS. The bridge samples the helper after warm-up and each inference. The current value drops to zero on stop, and the sampled peak spans helper restarts until the bridge itself restarts.
 
 - Set `beeper.asrPython` to the interpreter in an existing FunASR venv. For a venv in `.local/voice/venv`, the bridge resolves the interpreter automatically. Otherwise it tries `python` on PATH.
 - Install FFmpeg using `winget install --id Gyan.FFmpeg --exact`. The bridge tries PATH first. Set `beeper.ffmpegPath` to the installed executable when the bridge's service environment cannot find it on PATH.
