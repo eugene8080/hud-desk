@@ -5,23 +5,23 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>HUD Desk: privacy policy and terms of use</title>
-  <meta name="description" content="Privacy policy and terms of use for HUD Desk, a plugin for Even Realities G2 by Quiet Signal.">
+  <title>HUD Desk Privacy Policy &amp; Terms of Use — Quiet Signal</title>
+  <meta name="description" content="How HUD Desk handles your data on Even Realities G2: local PC bridge over Tailscale, your own API keys, Polar billing, optional telemetry, and zero ads.">
   <link rel="canonical" href="https://huddesk.ai/privacy/">
   <meta property="og:site_name" content="HUD Desk">
-  <meta property="og:title" content="HUD Desk: privacy policy and terms of use">
-  <meta property="og:description" content="Privacy policy and terms of use for HUD Desk, a plugin for Even Realities G2 by Quiet Signal.">
+  <meta property="og:title" content="HUD Desk Privacy Policy &amp; Terms of Use — Quiet Signal">
+  <meta property="og:description" content="How HUD Desk handles your data on Even Realities G2: local PC bridge over Tailscale, your own API keys, Polar billing, optional telemetry, and zero ads.">
   <meta property="og:type" content="website">
   <meta property="og:url" content="https://huddesk.ai/privacy/">
-  <meta name="twitter:title" content="HUD Desk: privacy policy and terms of use">
-  <meta name="twitter:description" content="Privacy policy and terms of use for HUD Desk, a plugin for Even Realities G2 by Quiet Signal.">
+  <meta name="twitter:title" content="HUD Desk Privacy Policy &amp; Terms of Use — Quiet Signal">
+  <meta name="twitter:description" content="How HUD Desk handles your data on Even Realities G2: local PC bridge over Tailscale, your own API keys, Polar billing, optional telemetry, and zero ads.">
   <meta property="og:image" content="https://huddesk.ai/img/share-card.png">
   <meta property="og:image:width" content="1200">
   <meta property="og:image:height" content="630">
-  <meta property="og:image:alt" content="Quiet Signal logo on a Polar Night background">
+  <meta property="og:image:alt" content="HUD Desk on Even Realities G2: green 576x288 HUD showing clock, markets, messages and AI usage on a Tokyo Night card">
   <meta name="twitter:card" content="summary_large_image">
   <meta name="twitter:image" content="https://huddesk.ai/img/share-card.png">
-  <meta name="twitter:image:alt" content="Quiet Signal logo on a Polar Night background">
+  <meta name="twitter:image:alt" content="HUD Desk on Even Realities G2: green 576x288 HUD showing clock, markets, messages and AI usage on a Tokyo Night card">
   <link rel="icon" href="../brand/quiet-signal-mark-nord-16.png" type="image/png" sizes="16x16">
   <link rel="icon" href="../brand/quiet-signal-mark-nord-32.png" type="image/png" sizes="32x32">
   <link rel="icon" href="../brand/quiet-signal-mark-nord.svg" type="image/svg+xml" sizes="any">
@@ -40,18 +40,19 @@
   <div class="wrap top-row">
     <a class="brand" href="../" aria-label="HUD Desk home"><svg class="mark" viewBox="0 0 24 24" width="32" height="32" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path d="M0 0h4v2H2v20h2v2H0zM20 0h4v24h-4v-2h2V2h-2zM6 6h4v2h2v2h2v2h-2v2h-2v2H6v-2h2v-2h2v-2H8V8H6zM14 16h6v2h-6z"/></svg><span class="brand-name">HUD Desk<small>by Quiet Signal</small></span></a>
     <nav class="top-nav" aria-label="Main">
-      <a href="../index.html#features">Features</a>
+      <a href="../features/">Features</a>
       <a href="../pricing/">Pricing</a>
       <a href="../setup/">Setup</a>
-      <a href="../hud-design/">HUD design</a>
       <a href="../faq/">FAQ</a>
     </nav>
-    <a class="btn btn-primary btn-small top-cta" href="https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass">Get it on Even Hub</a>
+    <a class="btn btn-primary btn-small top-cta" href="https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass">Install free</a>
   </div>
 </header>
 
 <main id="main" class="doc">
-<h1 id="hud-desk">HUD Desk</h1>
+<p class="guide-note">Jump to: <a href="#where-it-runs">Where each part runs</a> · <a href="#premium-orders-and-supporter-keys">Premium orders &amp; keys</a> · <a href="#terms-of-use">Terms of Use</a></p>
+<article class="policy-body">
+<h1 id="hud-desk-privacy-policy-and-terms-of-use">HUD Desk Privacy Policy and Terms of Use</h1>
 <h2 id="privacy-policy">Privacy Policy</h2>
 <p class="updated">Updated 31 December 2026 | Developer: Quiet Signal</p>
 <p>HUD Desk was called Orca Glass until 27 November 2026.</p>
@@ -61,11 +62,9 @@
 <h3 id="how-your-data-is-processed">How your data is processed</h3>
 <p><strong>Coding.</strong> Session titles, conversation text, activity and available usage information travel from your PC to the app for display. The bridge uses your local agent sessions and their permissions.</p>
 <p><strong>Voice.</strong> When you start voice input for a PC bridge feature, microphone audio travels from the glasses through the Even Realities app to your PC bridge. Whisper transcribes it on your PC by default. If you select OpenRouter or Gemini under Settings → AI settings, the bridge sends the recording to that provider for transcription, under your API key. You review the transcript before it is sent; cancelling sends nothing.</p>
-<p><strong>Krakora.</strong> The PC bridge receives microphone audio while wake detection is on. Understanding is off by default; with it off, unmatched speech goes nowhere. If you select TypeSafe Jev (OpenRouter, phone) for Understanding, the phone sends these to OpenRouter and the model provider selected by Jev Router, under your phone key. If you select Agent (OpenRouter, phone), the phone sends the same unmatched transcript, screen kind and command choices to OpenRouter and the provider of the open-weight model you chose, under your phone key. With no PC, using <strong>Speak a command</strong> also sends that recording to the configured OpenRouter transcription provider. Krakora handles navigation only: it does not send what you say to AI Chat, a Claude or Codex session or a Markets source, and it does not look up stocks. The bridge log records one timing line per command with the word count, not the words. To improve command recognition, the bridge keeps a short list on your PC of command-sized phrases that missed and what you did next (text only, no audio, six words at most, 64 KB at most). It never leaves your PC, and a script on your PC reads it.</p>
-<p><strong>TypeSafe Jev in Krakora (draft, 2026-12-15).</strong> If you choose TypeSafe Jev (through your PC) for Understanding, your PC bridge sends unmatched transcripts, screen context and available command choices to TypeSafe under your API key. The bridge stores the key on your PC. After you save it, the phone receives only whether a key is saved and the number of calls since the bridge started. You can replace or remove the key in Settings → Krakora. TypeSafe's privacy policy, terms and charges apply.</p>
+<p><strong>Krakora.</strong> The PC bridge receives microphone audio while wake detection is on. Understanding is off by default; with it off, unmatched speech goes nowhere. If you select Agent (OpenRouter, phone) for Understanding, the phone sends the unmatched transcript, screen kind and command choices to OpenRouter and the provider of the open-weight model you chose, under your phone key. With no PC, using <strong>Speak a command</strong> also sends that recording to the configured OpenRouter transcription provider. Krakora handles navigation only: it does not send what you say to AI Chat, a Claude or Codex session or a Markets source, and it does not look up stocks. The bridge log records one timing line per command with the word count, not the words. To improve command recognition, the bridge keeps a short list on your PC of command-sized phrases that missed and what you did next (text only, no audio, six words at most, 64 KB at most). It never leaves your PC, and a script on your PC reads it.</p>
 <p><strong>Email.</strong> If you connect a Gmail account, the bridge on your PC reads your mailbox through the Gmail API with the permission you grant (gmail.modify) and stores that authorisation on your PC; an IMAP/SMTP account works the same way with credentials kept on your PC. Opening a thread marks it read. Archive, delete, star, unread and undo change your mailbox only when you choose them. A message is sent only after you review it and confirm. Pictures in an email open only when you open them; a picture hosted on the sender's server is then fetched from that server by your PC, so the sender may see that it was opened.</p>
 <p><strong>Messaging.</strong> If you connect Beeper Desktop, the bridge reads your chats through Beeper Desktop's local API on your PC. Opening an unread chat marks it read. A reply is sent only after you review and confirm it. Voice notes you choose to transcribe, and translations, are processed on your PC.</p>
-<p><strong>Chesly in Messaging and Email (draft, 2026-12-15).</strong> If you choose Chesly (your key) in Settings → Messaging networks or Settings → Email accounts, HUD Desk stores your Chesly API key in the Even app's local storage on your phone and sends requests directly from your phone to Chesly (`api.chesly.app`) under your own Chesly account and plan. The key is never logged and never sent to your PC bridge or to Quiet Signal. Your chat lists, messages, email threads, media and (when you enable Allow replies with a Full access key and confirm a reply) sent replies travel directly between your phone and Chesly. Chesly hosts the connected network bridges and processes your messages under Chesly's privacy policy (<a href="https://chesly.app/privacy">https://chesly.app/privacy</a>) and API terms (<a href="https://chesly.app/api-terms">https://chesly.app/api-terms</a>). If you also turn on Mail and messages in a phone OpenRouter AI chat without a PC bridge, read-only Chesly excerpts matching that chat are sent to OpenRouter under your OpenRouter key. You can remove the Chesly key at any time in Settings (Remove key) and revoke it at web.chesly.app/api/keys.</p>
 <p><strong>Pictures.</strong> AI Readout (a picture in an email or a chat, read out as text) uses the picture-reading engine selected under Settings → AI settings. By default that is Ollama vision on your PC. If you select Claude, Codex, OpenRouter or Gemini, the bridge sends each picture it reads to that provider under your account or API key. AI Labels uses Ollama vision on your PC.</p>
 <p><strong>Reader.</strong> On first install, News includes four free papers from BBC, CBC, The Guardian and CNN. Your PC fetches their public pages. You can remove the papers in Settings &gt; Reader &gt; News feeds. Your PC also fetches links and feeds you add and their articles, so the sites see your PC's internet address. If a site refuses, the bridge may read a public archive copy. &quot;Save to Wayback&quot; asks the Internet Archive to save a link, which makes that capture public; it runs only after you confirm. Files are read from the folders you choose on your PC; a file stored only online is downloaded by its own sync client (for example OneDrive, Dropbox or Google Drive) when you open it. PDFs are converted on your PC (Marker or the PDF text layer) unless you choose Claude or Codex for a document, or for every new PDF in Settings; the document is then processed by that provider under your own account. The &quot;Send to HUD Desk&quot; bookmark, the Android share sheet and the Send to HUD Desk extension for desktop browsers send the page you are viewing, or a link, to your PC with a key that can only add pages. For sites you list under &quot;Fetch through the PC's Chrome&quot;, the extension opens the link using the browser profile where you granted that site, and sends the page to your bridge. The phone keeps copies of the documents you open and of preloaded News articles in the Even app's storage on the phone, so you can read them without your PC; these copies are sent nowhere.</p>
 <p><strong>Reddit in Reader.</strong> Your PC fetches the Reddit pages you add, through your PC’s Chrome where needed. If you add a private Reddit RSS link, the bridge stores the link on your PC, sends it only to Reddit when fetching the feed, and displays a masked address on your phone. HUD Desk does not collect Reddit passwords or session cookies.</p>
@@ -73,8 +72,8 @@
 <p><strong>AI Chat with OpenRouter (phone).</strong> If you choose this engine, HUD Desk stores the OpenRouter API key and chat history on your phone. When you send a message, the phone sends the text, conversation history and any source text you attach through Ask AI directly to OpenRouter under your API key. If you use voice, the phone sends your recording directly to OpenRouter for the audio-capable chat model or the transcription model you configured. With transcription, the reviewed text goes to the chat model when you send it. OpenRouter's terms, privacy policy and your account settings apply. Model providers have their own data practices. Any OpenRouter charges apply to your account. You can remove the key in Settings and delete saved conversations from Recent chats.<br>
 OpenRouter Privacy Policy (<a href="https://openrouter.ai/privacy">https://openrouter.ai/privacy</a>) · OpenRouter Terms of Service (<a href="https://openrouter.ai/terms">https://openrouter.ai/terms</a>)</p>
 <p><strong>Google Calendar.</strong> If you connect Google Calendar for AI Chat, the bridge on your PC asks Google for three scopes: see the list of calendars you are subscribed to (calendar.calendarlist.readonly), view events on your calendars (calendar.events.readonly), and create events on calendars you own (calendar.events.owned). Tokens stay in the PC's .local folder. The bridge reads only the calendars you choose in Settings → Calendars, and only when Calendar is on for that chat. For each question with Calendar on, it sends the event titles, times, places and calendar names of that window (7 days back, 30 days ahead) to the AI engine you picked for the chat; descriptions, attendees and conference details are not sent. An event is added only after you approve it on the review page on the glasses or phone, and only to a calendar you own. Disconnect by removing HUD Desk under Google Account → Third-party connections, or by deleting the account's calendar token file on the PC (`npm run calendar:connect -- --account &lt;id&gt; --disconnect`).</p>
-<p><strong>Mail and messages in AI Chat (draft, 2026-12-15).</strong> Off by default. When you turn on Mail and messages for an AI chat (per chat on the glasses, or for new chats in Settings → Chat), the bridge on your PC searches and reads the Email module's mailboxes and your Beeper chats for that chat's questions. Matching messages, sender details, dates, subjects, attachment names and the text of PDFs it reads go to the engine you picked. A cloud engine receives that data. Ollama processes it on your PC. Claude (workspace) and Codex (workspace) can, on request, save a PDF attachment from an email, or a PDF, image or Office file sent in a chat, into their working folder, and fill a PDF form from that folder as a new copy; the original file is not changed. On request, Claude, Claude (workspace), Codex and bridge-connected OpenRouter can list, create or edit unsent drafts in your selected Gmail mailbox. The bridge uploads the draft text, recipients and chosen attachments to Gmail. New attachments come from the source email or, in Claude (workspace), from that chat's working folder. Draft confirmations are stored with the chat. AI Chat cannot send email.</p>
-<p><strong>Claude (workspace) runs code (draft, 2026-12-15).</strong> With Run code and skills on (the default), Claude (workspace) can run Python, shell commands and your installed Claude skills on your PC, with your Windows or macOS user's rights, to do what you ask in a chat. That code can read and change anything your user account can, not only the working folder. Scripts and temporary files go to a scratch folder in your PC's temporary folder; when the working folder syncs to OneDrive, Google Drive or Dropbox, HUD Desk moves new code files out of it into that scratch folder (it never deletes them). What Claude reads or produces while doing so is sent to Anthropic under your Claude account, as for any Claude chat. Turn it off in Settings → Chat → Claude (workspace).</p>
+<p><strong>Mail and messages in AI Chat.</strong> Off by default. When you turn on Mail and messages for an AI chat (per chat on the glasses, or for new chats in Settings → Chat), the bridge on your PC searches and reads the Email module's mailboxes and your Beeper chats for that chat's questions. Matching messages, sender details, dates, subjects, attachment names and the text of PDFs it reads go to the engine you picked. A cloud engine receives that data. Ollama processes it on your PC. Claude (workspace) and Codex (workspace) can, on request, save a PDF attachment from an email, or a PDF, image or Office file sent in a chat, into their working folder, and fill a PDF form from that folder as a new copy; the original file is not changed. On request, Claude, Claude (workspace), Codex and bridge-connected OpenRouter can list, create or edit unsent drafts in your selected Gmail mailbox. The bridge uploads the draft text, recipients and chosen attachments to Gmail. New attachments come from the source email or, in Claude (workspace), from that chat's working folder. Draft confirmations are stored with the chat. AI Chat cannot send email.</p>
+<p><strong>Claude (workspace) runs code.</strong> With Run code and skills on (the default), Claude (workspace) can run Python, shell commands and your installed Claude skills on your PC, with your Windows or macOS user's rights, to do what you ask in a chat. That code can read and change anything your user account can, not only the working folder. Scripts and temporary files go to a scratch folder in your PC's temporary folder; when the working folder syncs to OneDrive, Google Drive or Dropbox, HUD Desk moves new code files out of it into that scratch folder (it never deletes them). What Claude reads or produces while doing so is sent to Anthropic under your Claude account, as for any Claude chat. Turn it off in Settings → Chat → Claude (workspace).</p>
 <p><strong>Markets.</strong> You choose the market data source in Settings → Markets. With Bloomberg, the bridge on your PC reads prices, intraday bars and company fundamentals from your local Bloomberg Terminal (Desktop API) and stores the Bloomberg watchlist on your PC. With Twelve Data or Financial Modeling Prep (FMP), the phone sends your API key and the ticker symbols you view directly to Twelve Data (`api.twelvedata.com`) or Financial Modeling Prep (`financialmodelingprep.com`) under your own account (Twelve Data key in the Authorization header; FMP key in the `apikey` query parameter). Your Twelve Data and FMP keys, phone watchlists, local rate-limit counters and price baselines stay in the Even app's local storage on your phone and are never sent to Quiet Signal. Demo data uses invented companies and prices on the phone and sends nothing over the network.</p>
 <p><strong>Weather on the HUD home.</strong> Only if you choose a weather complication (temperature, conditions, wind, rain, humidity, sunrise or sunset), the app on your phone asks OpenWeather (openweathermap.org) for the forecast at a place, with the free OpenWeather key you add in Settings → HUD home → Weather: your phone's location, rounded to two decimals (about 1 km) on the phone before it is sent, or a place you type there, whose name goes to OpenWeather's place search. HUD Desk asks for your phone's location only when you pick a weather complication or press 'Use my location'. It keeps the key and the rounded place on your phone and, when your phone is paired with your PC bridge, copies them to the bridge on your PC so features there use the same setting; it never sends them to us. OpenWeather sees the internet address of the device that asks (your phone or your PC) and your key with each request, under its own terms and privacy policy. Without a key, or without a location or a typed place, no weather request is made.</p>
 <p>Microphone access enables voice input. Network access connects to the PC bridge over your Tailscale network. Location access is used only for the weather complication described above; HUD Desk does not request push-notification or direct Bluetooth access, and does not track your location. The Even Realities app manages the glasses connection under its own permissions and privacy policy.</p>
@@ -99,7 +98,7 @@ OpenRouter Privacy Policy (<a href="https://openrouter.ai/privacy">https://openr
 <p>The extension keeps the setup code’s bridge address and key, approved-site bookkeeping, a browser-profile identifier and recent fetch results in local browser extension storage. No extension data syncs through the browser. The bridge stores pages in your Reader library on your computer. You can delete those pages from Reader, use Remove the key to clear the extension setup, revoke site access in your browser and remove the extension to clear its local storage.</p>
 <p>Quiet Signal receives no extension telemetry, links, page contents or credentials. Use of user data complies with the Chrome Web Store Limited Use requirements. Support messages you choose to send are handled as described under Support and privacy enquiries.</p>
 <h3 id="this-website">This website</h3>
-<p>The HUD Desk website counts visits with GoatCounter. For each page view it records the page, the site or link that sent you, your browser and system, screen size, language and country. It sets no cookies and does not keep your IP address. Quiet Signal uses the totals to see which pages and posts bring visitors. The app sends nothing to GoatCounter. GitHub hosts the website under its own privacy policy. The videos on the home page come from YouTube (youtube-nocookie.com) and each loads only after you press play; from then on YouTube's privacy policy applies.</p>
+<p>The HUD Desk website counts visits with GoatCounter. For each page view it records the page, the site or link that sent you, your browser and system, screen size, language and country. It sets no cookies and does not keep your IP address. Quiet Signal uses the totals to see which pages and posts bring visitors. The app sends nothing to GoatCounter. GitHub hosts the website under its own privacy policy. The videos on the home and features pages come from YouTube (youtube-nocookie.com) and each loads only after you press play; from then on YouTube's privacy policy applies.</p>
 <h3 id="support-and-privacy-enquiries">Support and privacy enquiries</h3>
 <p>If you choose to email <a href="mailto:quietsignal.apps@gmail.com">quietsignal.apps@gmail.com</a>, Quiet Signal receives your email address and whatever you include, through Gmail. This voluntary support correspondence is separate from app operation. We use it to answer your request and keep necessary support records, not for marketing. Do not send credentials or private conversations. You can request access, correction or deletion of support correspondence at the same address, subject to applicable retention requirements. We publish an updated policy when these practices change.</p>
 <hr>
@@ -120,6 +119,33 @@ OpenRouter Privacy Policy (<a href="https://openrouter.ai/privacy">https://openr
 <p>Even Realities, Tailscale, your mail provider, Google Calendar, Beeper, the Internet Archive, market data providers (Bloomberg, Twelve Data, Financial Modeling Prep) and any agents or AI providers you use operate under their own terms. This document does not replace those terms. A revised version will carry a new update date. Updates do not revoke the rights already granted under the MIT License.</p>
 <h3 id="contact">Contact</h3>
 <p>Quiet Signal | <a href="mailto:quietsignal.apps@gmail.com">quietsignal.apps@gmail.com</a></p>
+</article>
+<section id="where-it-runs" class="privacy-summary" aria-labelledby="where-it-runs-title">
+  <h2 id="where-it-runs-title">At a glance: where each part runs</h2>
+  <p class="fine">Quiet Signal does not receive your emails, chats, voice audio, documents, or coding sessions. Everything runs on your phone, your own PC over Tailscale, or under third-party keys you choose.</p>
+  <div class="table-scroll">
+    <table class="where">
+      <thead><tr><th scope="col">Part</th><th scope="col">Where it runs</th><th scope="col">Who sees the data</th></tr></thead>
+      <tbody>
+        <tr><th scope="row">HUD home &amp; weather</th><td>Phone (optional OpenWeather key)</td><td>Your phone; OpenWeather if you add a key</td></tr>
+        <tr><th scope="row">Markets</th><td>Phone (Twelve Data / FMP) or PC (Bloomberg)</td><td>Only the market provider you pick</td></tr>
+        <tr><th scope="row">Coding</th><td>Your PC bridge over Tailscale</td><td>Your PC &amp; the coding agent you run</td></tr>
+        <tr><th scope="row">Email &amp; Calendar</th><td>Your PC bridge over Tailscale</td><td>Your PC &amp; your mail/Google account</td></tr>
+        <tr><th scope="row">Messaging &amp; Bots</th><td>Your PC bridge + Beeper Desktop</td><td>Your PC &amp; Beeper / connected networks</td></tr>
+        <tr><th scope="row">Reader &amp; Pictures</th><td>Phone offline copies + PC bridge</td><td>Your devices; cloud AI only if you select it</td></tr>
+        <tr><th scope="row">AI Chat</th><td>PC (Ollama / CLIs) or Phone (OpenRouter)</td><td>Your PC (Ollama) or the cloud provider you pick</td></tr>
+        <tr><th scope="row">Voice &amp; Krakora</th><td>PC (local Whisper by default)</td><td>Your PC; cloud speech only if you select it</td></tr>
+        <tr><th scope="row">Premium orders &amp; keys</th><td>Polar (checkout) + Quiet Signal key server</td><td>Order ID, checkout email &amp; key status only — never app content</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+<nav class="legal-links" aria-label="Related legal pages">
+  <a href="../pricing/">Pricing</a>
+  <a href="../terms/">Terms of sale and use</a>
+  <a href="../refunds/">Refund policy</a>
+  <a href="../faq/#privacy">Privacy FAQ</a>
+</nav>
 </main>
 <div class="doc-after"><p class="fine"><a href="https://github.com/eugene8080/hud-desk/blob/main/store/privacy-and-terms.md">This policy on GitHub</a></p></div>
 
@@ -130,15 +156,15 @@ OpenRouter Privacy Policy (<a href="https://openrouter.ai/privacy">https://openr
         <svg class="publisher-lockup publisher-lockup--tinted" width="210" height="56" viewBox="0 0 1800 480" role="img" aria-label="Quiet Signal" focusable="false"><use href="../brand/quiet-signal-lockup-horizontal-themed.svg#lockup"/></svg>
         <div class="publisher-line">Publisher of HUD Desk</div>
       </div>
-      <p>A plugin for Even Realities G2. Independent: not made or endorsed by Even Realities.</p>
+      <p>An independent app for Even Realities G2 (formerly Orca Glass). Not made or endorsed by Even Realities.</p>
       <p>Contact Quiet Signal at <a href="mailto:quietsignal.apps@gmail.com">quietsignal.apps@gmail.com</a>.</p>
     </div>
     <div>
       <p class="foot-head" role="heading" aria-level="2">Product</p>
       <ul>
-        <li><a href="../index.html#features">Modules</a></li>
-        <li><a href="../index.html#videos">Videos</a></li>
-        <li><a href="../index.html#no-pc">With or without a PC</a></li>
+        <li><a href="../features/">Features &amp; screenshots</a></li>
+        <li><a href="../features/#videos">Videos</a></li>
+        <li><a href="../pricing/">Pricing</a></li>
         <li><a href="../changelog.html">Changelog: what's new in each version</a></li>
         <li><a href="https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass">HUD Desk on Even Hub</a></li>
       </ul>
@@ -146,11 +172,11 @@ OpenRouter Privacy Policy (<a href="https://openrouter.ai/privacy">https://openr
     <div>
       <p class="foot-head" role="heading" aria-level="2">Help</p>
       <ul>
-        <li><a href="../setup/">Set up</a></li>
-        <li><a href="../index.html#faq">Questions</a></li>
-        <li><a href="../faq/">FAQ: bots and AI chats</a></li>
+        <li><a href="../setup/">Setup guide</a></li>
+        <li><a href="../faq/">FAQ</a></li>
         <li><a href="../hud-design/">Developers: HUD design guide</a></li>
         <li><a href="../llms.txt">llms.txt for AI assistants</a></li>
+        <li><a href="../llms-full.txt">llms-full.txt (full docs)</a></li>
         <li><a href="https://github.com/eugene8080/hud-desk/issues/new/choose">Report a bug</a></li>
         <li><a href="https://github.com/eugene8080/hud-desk/issues/new/choose">Suggest a feature</a></li>
       </ul>

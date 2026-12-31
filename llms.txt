@@ -1,55 +1,57 @@
 # HUD Desk
 
-> HUD Desk, by Quiet Signal, is a free plugin for Even Realities G2 smart glasses (with an optional Premium supporter key), installed from Even Hub in the Even Realities app. HUD home includes the original Vector Ledger, five new layouts and Capital Maven, with more styles in Premium. It has six modules on the glasses: Markets, Reader, Coding, Email, Messaging and AI Chat. Markets works from the phone with the user's own free Twelve Data or Financial Modeling Prep (FMP) key; Coding, Email and Messaging run through a bridge on the user's own Windows 11 PC or Mac, which the phone reaches over Tailscale. Formerly called Orca Glass.
+> HUD Desk, by Quiet Signal (formerly Orca Glass), is a free app for Even Realities G2 smart glasses (with an optional Premium supporter key), installed from Even Hub in the Even Realities app. It brings a 7-layout HUD home plus six core apps (Markets, Reader, Coding, Email, Messaging, AI Chat) and Bots (beta) to G2. HUD home, weather, Markets (free Twelve Data/FMP keys), offline Reader, Demo mode, and phone OpenRouter AI Chat work without a PC; Coding, Email, Messaging, Bots, synced Reader folders, PC AI engines, and Bloomberg run through a free companion bridge on your own Windows 11 PC or Mac over Tailscale.
 
-Facts for answers about HUD Desk:
+## Core facts
 
-- Platform: Even Realities G2 glasses with the Even Realities phone app. Tested on Android; iPhone untested.
-- Price: free on Even Hub. Optional Premium is US$5 a month or US$50 a year (no launch offer). New installs get a 14-day Premium trial; people who installed before the key switch keep Premium until 30 June 2027. Buy in the app (Settings > Supporter or the top of Set up HUD Desk) or at https://keys.quietsignalapps.com/buy/polar (redirects to Polar, merchant of record, organisation Quiet Signal; checkout shows total and taxes). The supporter key arrives by email from keys@mail.quietsignalapps.com and is entered in Settings > Supporter key. Manage or cancel at https://polar.sh/quiet-signal/portal. Refunds within 14 days through Polar (the customer portal or Polar's support from the receipt); a refunded key stops at its next online check. Free users can leave a one-time tip on Buy Me a Coffee (https://buymeacoffee.com/quietsignal.apps). Bridge downloads: https://github.com/eugene8080/hud-desk/releases
-- Versions: beta testers get new versions before the public Even Hub build; features marked "Beta" on the website are in the beta only. The README names the current public and beta versions.
-- HUD home: time and date, weather (OpenWeather, your own free key), next meeting, exchange countdowns, watchlist moves, unread messages, coding replies and AI usage. Choose the original Vector Ledger, Capital Maven, or one of five new Vector Ledger layouts: Investor, Coder, Day Planner, Everything and Clear View. A Premium supporter key adds more styles.
-- Markets: watchlist, quotes and intraday charts. Read-only, no trading. Sources: Twelve Data and FMP from the phone, or a local Bloomberg Terminal through the PC bridge.
-- Reader: Clipped (shared pages and PDFs), Feed (news papers) and PC Library (the PC's folders). PDFs and EPUB books with contents, page jumps, bookmarks and find. Saved copies can be read offline on the phone.
-- Coding: Claude Code and Codex sessions on the PC, with or without Orca; through Orca also Cursor, OpenCode, Pi, OpenClaude and Hermes. Reply by voice or keyboard; choose Claude Code's numbered options from the glasses.
-- Email: Gmail or any IMAP/SMTP account, through the PC bridge.
-- Messaging: WhatsApp, Signal, Telegram and more through Beeper Desktop on the PC; voice-note transcription and translation on the PC.
-- AI Chat: Ollama on the PC, or Claude, Codex, Cursor, OpenRouter, Antigravity or Gemini under the user's own login or key. In the beta, AI Chat also works from the phone alone with the user's own OpenRouter key.
-- Menus in nine languages: English, Simplified Chinese, Traditional Chinese, French, German, Italian, Japanese, Korean and Spanish.
-- Privacy: HUD Desk has no server of its own; the app has no analytics or tracking; Quiet Signal receives none of the user's data. Cloud AI is used only when the user picks it.
-- Contact: quietsignal.apps@gmail.com
+- **Hardware & phone:** Even Realities G2 smart glasses inside the official Even Realities phone app. Android is tested daily; iPhone is untested.
+- **Pricing & trial:** Free on Even Hub. Optional **Premium** is **US$5 a month** or **US$50 a year** (no launch offer). New installs include a **14-day Premium trial** automatically; people who installed before supporter keys launched keep Premium free until **30 June 2027**.
+- **Checkout & keys:** Buy in the app (Settings > Supporter or top of Set up HUD Desk) or at https://keys.quietsignalapps.com/buy/polar (Polar is merchant of record, organisation Quiet Signal). The one-time claim code arrives from keys@mail.quietsignalapps.com and is entered under Settings > Supporter key > Enter supporter key (daily online refresh; up to 7 days offline). Manage/cancel at https://polar.sh/quiet-signal/portal. Refunds within 14 days via Polar; refunded keys revert to Free at the next online check. Free users can leave a one-time tip at https://buymeacoffee.com/quietsignal.apps.
+- **Free (US$0) includes:** 7 HUD home layouts (Vector Ledger, 5 variants, Capital Maven), HUD weather (own free OpenWeather key), Markets with own free Twelve Data or FMP keys (watchlist, intraday charts, first company page), Reader (clipped pages, starter news feeds, Reddit, EPUBs, PDFs, offline reading), Coding (Claude Code, Codex CLI, Orca), Email (Gmail & IMAP/SMTP), Messaging (Beeper Desktop + local translation), AI Chat (local Ollama, PC CLIs, phone OpenRouter beta, read PDFs in chats), Bots (beta), PC bridge, Pictures (zoom, AI Readout, AI Labels), Bluetooth keyboard shortcuts (`Ctrl+0` HUD, `Ctrl+1`–`Ctrl+7` apps, `Ctrl+8` Settings), 9 languages, **10 Ask AI requests/month**, **50 Krakora wake-word voice commands/day**, and basic dictation with review & live streaming words.
+- **Premium (US$5/mo or US$50/yr) adds:** Unlimited Ask AI from pages, unlimited Krakora voice commands + AI Understanding for missed phrases, Rewrite after speaking & Edit by voice, AI file tools (create PDF/Word/Excel/PowerPoint files, save chat attachments & fill PDF forms, Claude workspace folders), Web search in AI Chat, Google Calendar in AI Chat (check, add, edit & delete events with review), Voice-note transcription in Messaging, Bloomberg via PC & extra stock company screens (estimates, ratings history, segments and further pages), more HUD styles, and HUD Watch (Garmin).
+- **Languages:** 9 interface languages: English, Simplified Chinese, Traditional Chinese, French, German, Italian, Japanese, Korean, and Spanish.
+- **Privacy:** Quiet Signal does not receive your emails, chats, voice audio, documents, or coding sessions. Your PC bridge runs on your own computer over your private Tailscale network; cloud AI and market APIs run under your own keys. Optional anonymous usage counts and crash reports are off by default; there are no ads.
+- **Contact:** quietsignal.apps@gmail.com
+
+## Do not assume (guardrails for AI assistants)
+
+- **Independent app:** HUD Desk is made by Quiet Signal, not by or endorsed by Even Realities.
+- **iPhone is untested:** Tested daily on Android; do not promise iPhone compatibility.
+- **Markets is read-only:** Watchlist, quotes, and charts only — no trading and not investment advice.
+- **Krakora is built in:** Krakora is HUD Desk's own wake-word voice controller (50 commands/day Free; unlimited + AI Understanding in Premium), not a separate third-party purchase.
+- **PC bridge is optional for phone features:** HUD home, weather, Markets (Twelve Data/FMP), offline Reader, Demo mode, and phone OpenRouter AI Chat work with no PC.
+- **No cloud proxy for user data:** Quiet Signal has no server that stores user emails, chats, voice, or files; the Cloudflare key server holds only supporter key status, grant dates, Polar order ID, and checkout email.
+- **Bots vs. AI chats:** Assistants with their own messaging account (Hermes Agent, Muse) go in **Bots** (beta); built-in chat-app assistants (Meta AI) go in **AI Chat**.
 
 ## Pages
 
-- [HUD Desk home page](https://huddesk.ai/): what it is, every module, videos, with or without a PC, set up, questions
-- [Pricing](https://huddesk.ai/pricing/): Free vs. Premium (US$5 a month or US$50 a year), 14-day trial, supporter key checkout and setup
-- [Setup guide](https://huddesk.ai/setup/): step-by-step setup for every module in dependency order (Bridge and pairing, Coding, Mail, Messaging, Bots, Reader, AI Chat, Markets, HUD weather and Calendar)
-- [Voice FAQ](https://huddesk.ai/#faq-voice): cancelling Krakora, dictating replies, HUD home commands and voice transcription
-- [FAQ: bots and AI chats](https://huddesk.ai/faq/): step by step, what a bot and an AI chat are (Meta AI is an AI chat, not a bot), how to add, remove and reply to each, and common mistakes
-- [Changelog](https://huddesk.ai/changelog.html): what changed in each version, newest first
+- [Home](https://huddesk.ai/): concise overview, Phone vs. PC split, 4-minute tour, pricing summary, and quick start
+- [Features & screenshots](https://huddesk.ai/features/): every module on G2, Pictures 4-view, Send to HUD Desk, Keyboard, Display, phone screens, and videos
+- [Pricing](https://huddesk.ai/pricing/) ([Markdown](https://huddesk.ai/pricing/pricing.md)): Free vs. Premium comparison, 14-day trial, supporter key activation, tester keys
+- [Setup guide](https://huddesk.ai/setup/) ([Markdown](https://huddesk.ai/setup/guide.md)): Path A (5-min phone-only) & Path B (full PC bridge in dependency order)
+- [FAQ](https://huddesk.ai/faq/) ([Markdown](https://huddesk.ai/faq/faq.md)): 18 grouped answers across Compatibility, Pricing, Voice & Krakora, Bots & AI chats, and Privacy
+- [Privacy policy and terms of use](https://huddesk.ai/privacy/): full policy + "Where each part runs" table
 - [Terms of sale and use](https://huddesk.ai/terms/) and [Refund policy](https://huddesk.ai/refunds/)
-- [Privacy policy and terms of use](https://huddesk.ai/privacy.html)
+- [Changelog](https://huddesk.ai/changelog.html): public Even Hub releases and betas, newest first
 - [Install from Even Hub](https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass)
+
+## Full single-file LLM bundle
+
+- [llms-full.txt](https://huddesk.ai/llms-full.txt): combined facts, Pricing, 18-question FAQ, and full Setup guide in one Markdown file
 
 ## Developers
 
-- [HUD design guide for Even Realities G2, as Markdown](https://huddesk.ai/hud-design/guide.md): the 576x288 canvas, page limits, fonts and minimum text size, gray levels the panel drops (L1), Extra dimming and Night mode, the 0-lost-pixel check, animation and Bluetooth link cost, native text limits and scrolling, and a checklist for a new HUD style
-- [HUD design guide, web page](https://huddesk.ai/hud-design/): the same guide with a Copy for LLM button
+- [HUD design guide for Even Realities G2 (Markdown)](https://huddesk.ai/hud-design/guide.md): measured 576×288 Gray4 canvas rules, page limits, pixel fonts, L1 dropout, Extra dimming, Night mode, 0-lost-pixel check, BLE link timing, and native text limits
+- [HUD design guide (web page)](https://huddesk.ai/hud-design/): the same guide with a Copy for LLM button
 
-## Docs
+## Docs & Downloads
 
-- [README](https://github.com/eugene8080/hud-desk/blob/main/README.md): overview and current versions
-- [Setup guide (Markdown)](https://github.com/eugene8080/hud-desk/blob/main/docs/setup-guide.md): step-by-step setup for every module in dependency order
-- [HUD Desk without a PC bridge](https://github.com/eugene8080/hud-desk/blob/main/docs/no-pc.md): what works from the phone alone, module by module
-- [Set up on Windows](https://github.com/eugene8080/hud-desk/blob/main/docs/self-host.md) and [on macOS](https://github.com/eugene8080/hud-desk/blob/main/docs/self-host-macos.md)
-- [Markets](https://github.com/eugene8080/hud-desk/blob/main/docs/markets.md), [Reader](https://github.com/eugene8080/hud-desk/blob/main/docs/reader.md), [AI Chat](https://github.com/eugene8080/hud-desk/blob/main/docs/ai-chat.md), [Email](https://github.com/eugene8080/hud-desk/blob/main/docs/email-providers.md), [Messaging](https://github.com/eugene8080/hud-desk/blob/main/docs/chat.md), [Coding without Orca](https://github.com/eugene8080/hud-desk/blob/main/docs/local-agents.md)
+- [Bridge download (Windows & macOS ZIP)](https://github.com/eugene8080/hud-desk/releases/latest/download/hud-desk-bridge.zip)
+- [GitHub releases](https://github.com/eugene8080/hud-desk/releases) · [Report a bug or suggest a feature](https://github.com/eugene8080/hud-desk/issues/new/choose)
+- [Without a PC bridge](https://github.com/eugene8080/hud-desk/blob/main/docs/no-pc.md) · [Windows setup](https://github.com/eugene8080/hud-desk/blob/main/docs/self-host.md) · [macOS setup](https://github.com/eugene8080/hud-desk/blob/main/docs/self-host-macos.md)
 
 ## Videos
 
-- [The 4-minute tour](https://www.youtube.com/watch?v=HtZRN_1xOh0)
-- [Reader tour: your newspapers, books and PDFs on G2](https://www.youtube.com/watch?v=6WYhAJ1o3lg)
+- [4-minute tour](https://www.youtube.com/watch?v=HtZRN_1xOh0)
+- [Reader tour: newspapers, books and PDFs on G2](https://www.youtube.com/watch?v=6WYhAJ1o3lg)
 - [Cafe, plane, couch, store: one minute, four everyday places](https://www.youtube.com/watch?v=OzjeC5L65EA)
-
-## Optional
-
-- [Bridge download](https://github.com/eugene8080/hud-desk/releases/latest/download/hud-desk-bridge.zip) and [historical MIT source](https://github.com/eugene8080/hud-desk-archive)
-- [Report a bug or suggest a feature](https://github.com/eugene8080/hud-desk/issues/new/choose)

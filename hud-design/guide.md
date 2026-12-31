@@ -1,6 +1,6 @@
 # HUD design guide for Even Realities G2
 
-Updated: 2026-12-30 UTC
+Updated: 2026-12-31 UTC
 
 Rules for drawing HUDs and glasses pages for Even Realities G2 through the Even Hub SDK. Written for developers and
 for LLMs that write G2 code. Each number comes from a HUD Desk measurement or from HUD Desk's code; the source is named
@@ -14,12 +14,36 @@ physical glasses. SDK version: `@evenrealities/even_hub_sdk` 0.0.16.
 - **Black is see-through.** Level 0 emits no light. Every lit pixel covers the wearer's view.
 - Brightness is **Gray4: 16 levels, L0 to L15**. Send Gray8 bytes of `level * 17` (L2 = 34, L15 = 255). That byte
   lands on the same level whether the host keeps the high nibble or scales 0-255 onto 0-15 [`inkByte`,
-  `app/src/fine-text.ts`].
+  `app/src/fine-text.ts`]:
+
+```text
+Level     Byte  On the G2
+--------  ----  ------------------------------------------------------
+L0        0     Off: see-through
+L1        17    Patchy. Do not use. HUD Desk writes every scaled L1 as 0
+L2        34    The lowest level the dimmed panel shows reliably
+L3-L15    51+   Shown
+```
+
 - Pictures go in **image containers**: at most **4** per page, each **20-288 px wide and 20-144 px high**. Four
   288 x 144 tiles cover the canvas exactly. HUD Desk uses four quadrants: top-left (0, 0), top-right (288, 0),
   bottom-left (0, 144), bottom-right (288, 144) [`FINE_TILES`, `app/src/fine-text.ts`].
 - One 288 x 144 tile is **41,472 raw Gray8 bytes**. A full screen is **165,888 bytes** in four serial calls, so the
   four tiles can land at different times [`docs/g2-animation.md`].
+
+Minimal helper for Gray4 bytes and the four full-screen image quadrants:
+
+```ts
+// Convert Gray4 level (0..15) to Gray8 byte; drop L1 (patchy on G2).
+const inkByte = (level: number) => (level <= 1 ? 0 : Math.min(15, Math.round(level)) * 17);
+
+const QUADRANTS = [
+  { name: 'tl', x: 0,   y: 0,   width: 288, height: 144 },
+  { name: 'tr', x: 288, y: 0,   width: 288, height: 144 },
+  { name: 'bl', x: 0,   y: 144, width: 288, height: 144 },
+  { name: 'br', x: 288, y: 144, width: 288, height: 144 },
+];
+```
 
 ### Page limits
 
@@ -63,9 +87,9 @@ DO:
 - Draw pixel fonts **pixel-exact from a glyph table**: no canvas `fillText`, no antialiasing, each font on its own
   pixel grid [`app/src/fine-text.ts`].
 - Scale pixel fonts by **whole numbers only**. A 2.5x size draws at 3x [`docs/hud-home/README.md`].
-- Prefer **thin fonts with 1 px stems and bars** (Eugene, 2026-11-29: "I only want thin, single pixel thick fonts").
-- Turn **glow off** around small text. A 2 px halo smeared the dim list text: about 2,200 halo pixels around 643 text
-  pixels in one list box [`docs/hud-home/README.md`, Glasses build v1].
+- Prefer **thin fonts with 1 px stems and bars**; thicker strokes bloom and obscure the wearer's view.
+- Turn **glow off** around small text. In HUD Desk testing, a 2 px halo added about 2,200 lit pixels around 643 text
+  pixels in a single list box, smearing dim list text.
 - Drop characters that no font has (emoji) instead of drawing a box [`hudTextFilter`].
 
 DON'T:
@@ -74,7 +98,7 @@ DON'T:
   ships on the glasses.
 - Don't scale a pixel font by a fraction. Switch to an outline font instead (HUD Desk's Large and Larger sizes switch
   pixel-font slots to Blex Mono 400).
-- Don't rely on antialiased edges. Partial levels fall below L2 when the user dims the display [Section 5].
+- Don't rely on antialiased edges. Partial levels fall below L2 (Section 1) when the user dims the display [Section 5].
 
 ### Fonts that work
 
@@ -92,7 +116,7 @@ Proportional   Blex 14, Helvetica 14, Galmuri11, Ark Pixel 16,
 ```
 
 - Departure 7x14 (8 px capitals, 11 px ascent) is the font for voice-assistant text on module pages
-  (2026-12-28) [`KRAKORA_FONT`, `app/src/fine-text.ts`].
+  [`KRAKORA_FONT`, `app/src/fine-text.ts`].
 - A 7 px cell fills the 574 px inner width exactly: **82 columns** inside a 1 px frame [`fineLayout`].
 - East Asian text: a shared **12 x 12** CJK bitmap table is the fallback. Wide characters take two cells.
 - Outline fonts on the HUD home (Chakra Petch, Chivo Mono, Roboto Mono, Blex Mono, Doto) are rasterized in the
@@ -103,8 +127,8 @@ Proportional   Blex 14, Helvetica 14, Galmuri11, Ark Pixel 16,
 HUD home has one phone-wide text size: **Normal 1.0x, Large ~1.15x, Larger ~1.30x** [`docs/hud-home/README.md`].
 
 - Only **small text** (capitals under ~7 px) grows. Large display text (clock, date) stays the same size.
-- **Fixed-boxes rule** (Eugene, 2026-12-13): every box, bar, dial, rail and margin keeps its Normal position and
-  size. When text grows, a list shows fewer rows, a line shortens with an ellipsis, and a tight label drops `%`.
+- **Fixed-boxes rule:** every box, bar, dial, rail and margin keeps its Normal position and size. When text grows, a
+  list shows fewer rows, a line shortens with an ellipsis, and a tight label drops `%`.
 
 ## 3. Layout
 
@@ -121,17 +145,9 @@ HUD home has one phone-wide text size: **Normal 1.0x, Large ~1.15x, Larger ~1.30
 
 ## 4. Gray levels the panel shows
 
-```text
-Level     Byte  On the G2
---------  ----  ------------------------------------------------------
-L0        0     Off: see-through
-L1        17    Patchy. Do not use. HUD Desk writes every scaled L1 as 0
-L2        34    The lowest level the dimmed panel shows reliably
-L3-L15    51+   Shown
-```
-
-[`DIMMED_DAY_MIN_LEVEL`, `app/src/hud-home/hud-crisp.ts`; `outputInk`, `app/src/fine-text.ts`;
-`docs/g2-animation.md`]
+As shown in the Gray4 table in Section 1, **L0** is off, **L1** is patchy and dropped to 0, and **L2** (byte 34) is
+the lowest level the dimmed G2 panel shows reliably [`DIMMED_DAY_MIN_LEVEL`, `app/src/hud-home/hud-crisp.ts`;
+`outputInk`, `app/src/fine-text.ts`; `docs/g2-animation.md`].
 
 DO:
 
@@ -147,13 +163,14 @@ DON'T:
 
 ## 5. Extra dimming
 
-HUD Desk's **Extra dimming** setting has **Off and 1-14**. Internally, brightness = 15 - Extra dimming.
+Even Realities G2 hardware brightness still feels bright in a dark room, which is why HUD Desk scales gray levels down
+in software via **Extra dimming** (**Off and 1-14**; internally, brightness = 15 - Extra dimming).
 
-**The problem.** Before 2026-12-30, Extra dimming scaled the antialiased 16-level render down the ramp. Glyph edges
-and thin pixel-font strokes fell to L1 and vanished: text, the pixel font in particular, lost random pixels. At Extra
-dimming 7 the old ramp lost **0-239 glyph pixels per HUD style** [`docs/g2-animation.md`, Reduced-gray Day].
+**The problem.** Scaling an antialiased 16-level render straight down the ramp pushes glyph edges and thin pixel-font
+strokes to L1, where they vanish: text loses random pixels. At Extra dimming 7 a plain ramp lost **0-239 glyph pixels
+per HUD style** [`docs/g2-animation.md`, Reduced-gray Day].
 
-**The fix** (Eugene approved, 2026-12-30) [`app/src/hud-home/hud-crisp.ts`]:
+**Recommended dimming pipeline** [`app/src/hud-home/hud-crisp.ts`]:
 
 - **Off**: the untouched 16-level Day render.
 - **Extra dimming 1-9, Night mode off**: the Day layout (inverted pills, solid bars and pointers, the same text) drawn
@@ -223,16 +240,18 @@ Night mode is **Off, On, or Automatic after dark** (local sunset to sunrise from
 
 ## 7. The 0-lost-pixel check
 
-`tests/hud-dimming-day.test.mjs` checks **every public HUD style at every Extra dimming setting, with Night mode on
-and off**, on the Demo HUD with the voice caption on.
+Any G2 app with software dimming can verify that no glyph pixel drops below L2 in ~25 lines of test code:
 
-- A **glyph pixel** is a pixel of a text run (outline font, pixel font or warped text) that the undimmed Day render
-  lights at >= L2.
-- **Pass**: at Extra dimming 1-14, Day and Night, **0** glyph pixels fall below L2; Extra dimming 1-9 uses only the
-  three tiers; Extra dimming 10-14 and Night equal the binary mask.
-- Result on 2026-12-30: 0 lost glyph pixels in all 12 public styles.
+1. Render your HUD at full Day brightness (`dimming = 0`, `night = false`) and record the **glyph mask** — every pixel
+   inside a text run (outline font, pixel font, or warped text) whose Gray4 level is `>= L2` (byte `>= 34`).
+2. Render every dimmed Day level (`dimming = 1..14`) and Night variant (`night = true`, `dimming = 0..14`).
+3. Assert that for every `(x, y)` in the undimmed glyph mask, the rendered Gray4 level is still `>= L2` (**0 lost
+   glyph pixels**).
+4. Optionally assert that mid-dimming levels (`1..9`) use only your three tiers, deep dimming (`10..14`) and Night mode
+   match your binary mask, and total lit intensity decreases monotonically as dimming rises.
 
-Run it from the repository root:
+HUD Desk internal check (contributor repo — checks every public HUD style at Extra dimming 1-14, Day and Night;
+result: 0 lost glyph pixels in all 12 public styles):
 
 ```sh
 npm install
@@ -240,9 +259,7 @@ npm --prefix app install
 node --test tests/hud-dimming-day.test.mjs
 ```
 
-Related checks: `tests/hud-golden.test.mjs` (Demo golden images at Off, the same crisp mask at dimming 10-14, Night
-visible at 12-14, a monotonic dimming curve) and `tests/hud-night-mode.test.mjs`. A new HUD style that is registered
-in the public build is checked automatically.
+Related contributor checks: `tests/hud-golden.test.mjs` and `tests/hud-night-mode.test.mjs`.
 
 ## 8. Animation and link cost
 
@@ -287,7 +304,7 @@ Single swipe, idle on, after                214   300   450
 
 The fix:
 
-- Idle frames every **300 ms** (`HUD_JARVIS_IDLE_FRAME_MS`). Wake and live animation keep 145 ms.
+- Idle frames every **300 ms** (HUD Desk idle interval constant: 300 ms). Wake and live animation keep 145 ms.
 - A swipe **holds** the idle loop. The page's tiles are urgent and go out back to back. A queued loop frame is refused
   as stale.
 - The loop resumes **1.2 s** after the last page acknowledgement (`HUD_SWIPE_SETTLE_MS`).
@@ -313,11 +330,13 @@ DON'T:
   tick, asked for **1,129.7 ms of link time per second**; one small image per tick cut it to 159.8 ms
   [`docs/link-cost.md`].
 
-Estimated page-turn cost (Glyph's link model, not timed on G2): **~178 ms with native text** and **1.11-1.33 s with a
-drawn pixel font** [`docs/link-cost.md`].
+Estimated page-turn cost (using the open-source Glyph G2 transport model, not timed on G2): **~178 ms with native
+text** and **1.11-1.33 s with a drawn pixel font** [`docs/link-cost.md`].
 
 ## 9. Native text containers and sectioned scrolling
 
+- **Approximate character grid:** `576 px / ~10 px ≈ 57 columns` by `288 px / ~27 px ≈ 10 rows` (**9 usable rows**
+  when you reserve 1 row for a status bar).
 - Even Hub accepts up to **1,000** characters of text on page creation and rebuild, and **2,000** on
   `textContainerUpgrade` [Even Hub display docs, content limits].
 - HUD Desk splits long text into **900 UTF-8 byte sections**, a budget verified on G2 [`docs/reader.md`].
@@ -341,7 +360,7 @@ drawn pixel font** [`docs/link-cost.md`].
 7. Large and Larger text sizes: boxes stay fixed; lists lose rows; lines shorten with an ellipsis.
 8. Night mode: fills, haze and glow go to L0; filled shapes become 1 px outlines.
 9. Extra dimming 1-9 uses the three tiers; 10-14 uses the binary mask.
-10. `node --test tests/hud-dimming-day.test.mjs` reports **0** lost glyph pixels for the style.
+10. The 0-lost-pixel check reports **0** lost glyph pixels for the style across Extra dimming 1-14, Day and Night.
 11. A minute tick or one reading change repaints **one tile** where possible.
 12. Any idle animation runs at **>= 300 ms** per frame in one container, pauses on page change, and holds on input.
 13. Golden images updated on purpose only (`npm run golden:update`), and the diff reviewed.
