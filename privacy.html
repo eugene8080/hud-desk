@@ -26,11 +26,10 @@
   <link rel="icon" href="brand/quiet-signal-mark-nord-32.png" type="image/png" sizes="32x32">
   <link rel="icon" href="brand/quiet-signal-mark-nord.svg" type="image/svg+xml" sizes="any">
   <link rel="apple-touch-icon" href="brand/quiet-signal-mark-nord-180.png" sizes="180x180">
-  <meta name="color-scheme" content="dark light">
-  <meta name="theme-color" content="#1a1b26" media="(prefers-color-scheme: dark)">
-  <meta name="theme-color" content="#f4f4f2" media="(prefers-color-scheme: light)">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#1a1b26">
   <link rel="stylesheet" href="style.css">
-  <script>try{var t=localStorage.getItem('huddesk-site-theme');if(t)document.documentElement.setAttribute('data-site-theme',t)}catch(e){}document.documentElement.classList.add('js');</script>
+  <script>document.documentElement.classList.add('js');</script>
   <script src="site.js" defer></script>
   <script data-goatcounter="https://quietsignalapp.goatcounter.com/count" async src="https://gc.zgo.at/count.js"></script>
 </head>
@@ -42,20 +41,19 @@
     <a class="brand" href="./" aria-label="HUD Desk home"><svg class="mark" viewBox="0 0 24 24" width="32" height="32" shape-rendering="crispEdges" aria-hidden="true" focusable="false"><path d="M0 0h4v2H2v20h2v2H0zM20 0h4v24h-4v-2h2V2h-2zM6 6h4v2h2v2h2v2h-2v2h-2v2H6v-2h2v-2h2v-2H8V8H6zM14 16h6v2h-6z"/></svg><span class="brand-name">HUD Desk<small>by Quiet Signal</small></span></a>
     <nav class="top-nav" aria-label="Main">
       <a href="index.html#features">Features</a>
-      <a href="index.html#videos">Videos</a>
-      <a href="index.html#no-pc">Without a PC</a>
-      <a href="setup/">Set up</a>
-      <a href="changelog.html">Changelog</a>
-      <a href="privacy/" aria-current="page">Privacy</a>
+      <a href="pricing/">Pricing</a>
+      <a href="setup/">Setup</a>
+      <a href="hud-design/">HUD design</a>
+      <a href="faq/">FAQ</a>
     </nav>
-    <a class="btn btn-primary btn-small" href="https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass">Get it on Even Hub</a>
+    <a class="btn btn-primary btn-small top-cta" href="https://hub.evenrealities.com/catalogue/com.eugene8080.orcaglass">Get it on Even Hub</a>
   </div>
 </header>
 
 <main id="main" class="doc">
 <h1 id="hud-desk">HUD Desk</h1>
 <h2 id="privacy-policy">Privacy Policy</h2>
-<p class="updated">Updated 30 December 2026 | Developer: Quiet Signal</p>
+<p class="updated">Updated 31 December 2026 | Developer: Quiet Signal</p>
 <p>HUD Desk was called Orca Glass until 27 November 2026.</p>
 <h3 id="what-quiet-signal-receives-from-the-app">What Quiet Signal receives from the app</h3>
 <p>HUD Desk connects your glasses and phone to a companion bridge on a PC you control. Quiet Signal does not receive, collect, store, sell or share your microphone recordings, transcripts, conversations, prompts, emails, chat messages, documents, AI chats, pictures, session details or account-usage data through the app. The app has no advertising, no third-party analytics and no tracking across apps or websites. Processing on your devices, and by services you choose under your own accounts, is not collection by Quiet Signal.</p>
@@ -84,13 +82,13 @@ OpenRouter Privacy Policy (<a href="https://openrouter.ai/privacy">https://openr
 <p><strong>Usage counts.</strong> Off by default. If you turn on Settings → Privacy → Share anonymous usage counts, or answer Yes when the app asks once, the phone counts how often you open each module and use certain features (for example &quot;opened Email 6 times&quot;, &quot;sent 1 reply&quot;) for each day. Once a day it sends the counts for finished days, with the app and bridge versions, the app language, the phone platform (Android or iOS), the glasses model if the Even app reports it, whether you use the free version, the trial or Premium, and a random install id made on your phone. The counts have no times of day. While the switch is off, nothing is counted. Turning it off deletes the counts not yet sent.</p>
 <p><strong>Error reports.</strong> When the app or the bridge on your PC hits an error, HUD Desk keeps a short report on your device and asks whether to send it (&quot;Show what's sent&quot; shows the exact report). It is sent only if you choose Send, or Always send in Settings → Privacy. A report holds the error's type, its message with text that could contain your content removed (file paths, web addresses, email addresses, anything in quotes and numbers longer than four digits are replaced by placeholders), the names and lines of HUD Desk's own code where it happened, the module that was open, the versions, the language, the platform and the time to the minute. The bridge keeps its reports on your PC and sends nothing itself; your phone asks you and sends them.</p>
 <p><strong>Never included.</strong> Message, email, chat, document, prompt or answer text; contacts or senders; file names, web addresses, titles, tickers or search terms; AI providers or models; keys; your bridge address; your location.</p>
-<p><strong>Your install id</strong> is random. It is not linked to your supporter key, your email address, your Paddle order or your PC. Settings → Privacy shows it and can reset it; resetting also deletes the data sent under the old id.</p>
+<p><strong>Your install id</strong> is random. It is not linked to your supporter key, your email address, your Polar order or your PC. Settings → Privacy shows it and can reset it; resetting also deletes the data sent under the old id.</p>
 <p><strong>Where it goes and how long it stays.</strong> Reports go to a Quiet Signal server on Cloudflare, separate from the key server. The server does not store your IP address or browser details. Individual records are kept for 90 days and then reduced to daily totals with no install id. Only Quiet Signal reads them, to decide what to fix and build. They are not sold, shared or used for advertising. To delete your records, reset your id in Settings → Privacy or email <a href="mailto:quietsignal.apps@gmail.com">quietsignal.apps@gmail.com</a> with the id that Settings shows.</p>
 <h3 id="premium-orders-and-supporter-keys">Premium orders and supporter keys</h3>
-<p>When Premium checkout opens, Paddle will be the reseller and merchant of record. Paddle processes your payment and handles taxes, receipts, subscriptions and refunds under its privacy policy (<a href="https://www.paddle.com/legal/privacy">https://www.paddle.com/legal/privacy</a>). Quiet Signal does not receive your payment card details.</p>
-<p>Quiet Signal's key server, hosted on Cloudflare, stores supporter key records and their status, the access grant and its start and end dates, the Paddle order ID and the email address you give Paddle. For tester keys, records can also include report references and dates used to review renewals. We use these records to send your one-time claim code, issue and check access, restore access on a replacement phone, review tester renewals and handle billing changes or support. The phone contacts the server when you claim the code and refreshes access daily when online. The key server does not receive your app content.</p>
+<p>Polar is the merchant of record for HUD Desk Premium orders (organisation Quiet Signal). Polar processes your payment and handles taxes, receipts, subscriptions and refunds under its privacy policy (<a href="https://polar.sh/legal/privacy-policy">https://polar.sh/legal/privacy-policy</a>). Quiet Signal does not receive your payment card details.</p>
+<p>Quiet Signal's key server, hosted on Cloudflare, stores supporter key records and their status, the access grant and its start and end dates, the Polar order ID and the email address you give Polar. For tester keys, records can also include report references and dates used to review renewals. We use these records to send your one-time claim code (from <a href="mailto:keys@mail.quietsignalapps.com">keys@mail.quietsignalapps.com</a>), issue and check access, restore access on a replacement phone, review tester renewals and handle billing changes or support. The phone contacts the server when you claim the code and refreshes access daily when online. The key server does not receive your app content.</p>
 <p>To decide the 14-day Premium trial and early-installer access, HUD Desk records the date it was first opened, and whether the phone already held HUD Desk data, in the phone's app storage and on your paired PC. That record and the phone's Premium status stay on your devices: they are not sent to Quiet Signal.</p>
-<p>We keep these records while your grant is active and afterwards only as long as needed for order and refund support, accounting and legal obligations. You can request access, correction or deletion at <a href="mailto:quietsignal.apps@gmail.com">quietsignal.apps@gmail.com</a>. We may retain records when required by law. For data held by Paddle, use the contact details in its privacy policy.</p>
+<p>We keep these records while your grant is active and afterwards only as long as needed for order and refund support, accounting and legal obligations. You can request access, correction or deletion at <a href="mailto:quietsignal.apps@gmail.com">quietsignal.apps@gmail.com</a>. We may retain records when required by law. For data held by Polar, use the contact details in its privacy policy.</p>
 <h3 id="your-devices-accounts-and-service-providers">Your devices, accounts and service providers</h3>
 <p>Your Tailscale connection, email accounts, Google Calendar (when you connect it), Beeper account, AI providers (for example Anthropic, OpenAI, Cursor, Google, OpenRouter and Ollama), market data providers (Bloomberg, Twelve Data and Financial Modeling Prep) and the Internet Archive are used under your own accounts and choices. A confirmed instruction may be processed by the AI provider used by your selected agent or AI Chat engine; email goes through your mail provider, calendar data through Google, chat messages through the networks Beeper connects to, and market ticker queries through the market data provider you choose. This is your use of those services, not Quiet Signal collecting your content and sharing it. Those services and Even Realities have their own policies, retention settings and terms, and some of them charge for use.</p>
 <h3 id="storage-and-your-controls">Storage and your controls</h3>
@@ -101,7 +99,7 @@ OpenRouter Privacy Policy (<a href="https://openrouter.ai/privacy">https://openr
 <p>The extension keeps the setup code’s bridge address and key, approved-site bookkeeping, a browser-profile identifier and recent fetch results in local browser extension storage. No extension data syncs through the browser. The bridge stores pages in your Reader library on your computer. You can delete those pages from Reader, use Remove the key to clear the extension setup, revoke site access in your browser and remove the extension to clear its local storage.</p>
 <p>Quiet Signal receives no extension telemetry, links, page contents or credentials. Use of user data complies with the Chrome Web Store Limited Use requirements. Support messages you choose to send are handled as described under Support and privacy enquiries.</p>
 <h3 id="this-website">This website</h3>
-<p>The HUD Desk website counts visits with GoatCounter. For each page view it records the page, the site or link that sent you, your browser and system, screen size, language and country. It sets no cookies and does not keep your IP address. Quiet Signal uses the totals to see which pages and posts bring visitors. The app sends nothing to GoatCounter. GitHub hosts the website under its own privacy policy. The videos on the home page come from YouTube (youtube-nocookie.com) and each loads only after you press play; from then on YouTube's privacy policy applies. If you pick the website's colours, that choice stays in your browser's local storage and is not sent anywhere.</p>
+<p>The HUD Desk website counts visits with GoatCounter. For each page view it records the page, the site or link that sent you, your browser and system, screen size, language and country. It sets no cookies and does not keep your IP address. Quiet Signal uses the totals to see which pages and posts bring visitors. The app sends nothing to GoatCounter. GitHub hosts the website under its own privacy policy. The videos on the home page come from YouTube (youtube-nocookie.com) and each loads only after you press play; from then on YouTube's privacy policy applies.</p>
 <h3 id="support-and-privacy-enquiries">Support and privacy enquiries</h3>
 <p>If you choose to email <a href="mailto:quietsignal.apps@gmail.com">quietsignal.apps@gmail.com</a>, Quiet Signal receives your email address and whatever you include, through Gmail. This voluntary support correspondence is separate from app operation. We use it to answer your request and keep necessary support records, not for marketing. Do not send credentials or private conversations. You can request access, correction or deletion of support correspondence at the same address, subject to applicable retention requirements. We publish an updated policy when these practices change.</p>
 <hr>
@@ -130,7 +128,6 @@ OpenRouter Privacy Policy (<a href="https://openrouter.ai/privacy">https://openr
     <div class="foot-about">
       <div class="publisher">
         <svg class="publisher-lockup publisher-lockup--tinted" width="210" height="56" viewBox="0 0 1800 480" role="img" aria-label="Quiet Signal" focusable="false"><use href="brand/quiet-signal-lockup-horizontal-themed.svg#lockup"/></svg>
-        <img class="publisher-lockup publisher-lockup--nord" src="brand/quiet-signal-lockup-horizontal-nord-transparent.svg" width="210" height="56" alt="Quiet Signal">
         <div class="publisher-line">Publisher of HUD Desk</div>
       </div>
       <p>A plugin for Even Realities G2. Independent: not made or endorsed by Even Realities.</p>
@@ -171,7 +168,6 @@ OpenRouter Privacy Policy (<a href="https://openrouter.ai/privacy">https://openr
     </div>
   </div>
   <div class="wrap foot-base">
-    <div class="theme-switch" data-theme-switch hidden><span class="theme-label" id="theme-label-foot">Site colours, from the app's themes</span><div class="seg" role="group" aria-labelledby="theme-label-foot"><button type="button" data-theme-choice="" aria-pressed="false">Auto</button><button type="button" data-theme-choice="tokyo-night" aria-pressed="false">Tokyo Night</button><button type="button" data-theme-choice="night-owl" aria-pressed="false">Night Owl</button><button type="button" data-theme-choice="nord" aria-pressed="false">Nord</button><button type="button" data-theme-choice="noir-gold" aria-pressed="false">Noir Gold</button><button type="button" data-theme-choice="light" aria-pressed="false">Light</button></div></div>
     <p class="fine">Glasses and phone pictures show invented Demo data.</p>
   </div>
 </footer>

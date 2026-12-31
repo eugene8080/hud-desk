@@ -1,6 +1,6 @@
-// HUD Desk website: rotating glasses screens, module tabs, copy buttons, the colour-theme switcher and
-// click-to-load videos. No libraries. No network calls of its own; a video iframe is created only after the
-// visitor presses play on it (embed URL comes from a data attribute on the page, not from this file).
+// HUD Desk website: rotating glasses screens, module tabs, copy buttons and click-to-load videos.
+// No libraries. No network calls of its own; a video iframe is created only after the visitor presses play
+// on it (embed URL comes from a data attribute on the page, not from this file).
 //
 // A rotator is a [data-rotator] element holding .slide children and an empty .rotator-controls
 // box. Without this script every slide stays visible (stacked); with it one slide shows at a time
@@ -167,43 +167,6 @@
     });
   }
 
-  /**
-   * Site colours: the footer (and the home page hero) offer the app's colour themes as a segmented control.
-   * The choice is html[data-site-theme] and stays in this browser's localStorage (no cookie, nothing sent);
-   * Auto removes it, so the page follows the system (Tokyo Night dark, Light light). The inline script in <head>
-   * applies a saved choice before the first paint. Without JavaScript the control stays hidden.
-   */
-  const THEME_KEY = 'huddesk-site-theme';
-  function setupThemes() {
-    const groups = Array.from(document.querySelectorAll('[data-theme-switch]'));
-    if (groups.length === 0) return;
-    const html = document.documentElement;
-    const sync = () => {
-      const current = html.getAttribute('data-site-theme') || '';
-      document.querySelectorAll('[data-theme-choice]').forEach(btn => {
-        btn.setAttribute('aria-pressed', btn.getAttribute('data-theme-choice') === current ? 'true' : 'false');
-      });
-    };
-    const choose = id => {
-      if (id) html.setAttribute('data-site-theme', id);
-      else html.removeAttribute('data-site-theme');
-      try {
-        if (id) window.localStorage.setItem(THEME_KEY, id);
-        else window.localStorage.removeItem(THEME_KEY);
-      } catch {
-        // Storage can be off (private mode, blocked): the choice then lasts for this page only.
-      }
-      sync();
-    };
-    groups.forEach(group => {
-      group.hidden = false;
-      group.querySelectorAll('[data-theme-choice]').forEach(btn => {
-        btn.addEventListener('click', () => choose(btn.getAttribute('data-theme-choice') || ''));
-      });
-    });
-    sync();
-  }
-
   // Module tabs: Markets, Reader, Coding, Email, Messaging, AI Chat and Set up, one panel at a time. The tab list is built here, so
   // without JavaScript there are no tabs and every panel stays open, in reading order. WAI-ARIA tabs pattern: role=tablist,
   // roving tabindex, Left/Right/Home/End move and select, and the URL hash (#reader, #coding ...) opens a tab.
@@ -299,7 +262,6 @@
   }
 
   function init() {
-    setupThemes();
     setupTabs();
     setupVideoEmbeds();
     document.querySelectorAll('[data-rotator]').forEach(el => setupRotator(/** @type {HTMLElement} */ (el)));

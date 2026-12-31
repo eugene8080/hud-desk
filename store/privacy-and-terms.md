@@ -1,6 +1,6 @@
 # HUD Desk
 ## Privacy Policy
-Updated 30 December 2026 | Developer: Quiet Signal
+Updated 31 December 2026 | Developer: Quiet Signal
 
 HUD Desk was called Orca Glass until 27 November 2026.
 
@@ -54,18 +54,18 @@ Microphone access enables voice input. Network access connects to the PC bridge 
 
 **Never included.** Message, email, chat, document, prompt or answer text; contacts or senders; file names, web addresses, titles, tickers or search terms; AI providers or models; keys; your bridge address; your location.
 
-**Your install id** is random. It is not linked to your supporter key, your email address, your Paddle order or your PC. Settings → Privacy shows it and can reset it; resetting also deletes the data sent under the old id.
+**Your install id** is random. It is not linked to your supporter key, your email address, your Polar order or your PC. Settings → Privacy shows it and can reset it; resetting also deletes the data sent under the old id.
 
 **Where it goes and how long it stays.** Reports go to a Quiet Signal server on Cloudflare, separate from the key server. The server does not store your IP address or browser details. Individual records are kept for 90 days and then reduced to daily totals with no install id. Only Quiet Signal reads them, to decide what to fix and build. They are not sold, shared or used for advertising. To delete your records, reset your id in Settings → Privacy or email quietsignal.apps@gmail.com with the id that Settings shows.
 
 ### Premium orders and supporter keys
-When Premium checkout opens, Paddle will be the reseller and merchant of record. Paddle processes your payment and handles taxes, receipts, subscriptions and refunds under its privacy policy (https://www.paddle.com/legal/privacy). Quiet Signal does not receive your payment card details.
+Polar is the merchant of record for HUD Desk Premium orders (organisation Quiet Signal). Polar processes your payment and handles taxes, receipts, subscriptions and refunds under its privacy policy (https://polar.sh/legal/privacy-policy). Quiet Signal does not receive your payment card details.
 
-Quiet Signal's key server, hosted on Cloudflare, stores supporter key records and their status, the access grant and its start and end dates, the Paddle order ID and the email address you give Paddle. For tester keys, records can also include report references and dates used to review renewals. We use these records to send your one-time claim code, issue and check access, restore access on a replacement phone, review tester renewals and handle billing changes or support. The phone contacts the server when you claim the code and refreshes access daily when online. The key server does not receive your app content.
+Quiet Signal's key server, hosted on Cloudflare, stores supporter key records and their status, the access grant and its start and end dates, the Polar order ID and the email address you give Polar. For tester keys, records can also include report references and dates used to review renewals. We use these records to send your one-time claim code (from keys@mail.quietsignalapps.com), issue and check access, restore access on a replacement phone, review tester renewals and handle billing changes or support. The phone contacts the server when you claim the code and refreshes access daily when online. The key server does not receive your app content.
 
 To decide the 14-day Premium trial and early-installer access, HUD Desk records the date it was first opened, and whether the phone already held HUD Desk data, in the phone's app storage and on your paired PC. That record and the phone's Premium status stay on your devices: they are not sent to Quiet Signal.
 
-We keep these records while your grant is active and afterwards only as long as needed for order and refund support, accounting and legal obligations. You can request access, correction or deletion at quietsignal.apps@gmail.com. We may retain records when required by law. For data held by Paddle, use the contact details in its privacy policy.
+We keep these records while your grant is active and afterwards only as long as needed for order and refund support, accounting and legal obligations. You can request access, correction or deletion at quietsignal.apps@gmail.com. We may retain records when required by law. For data held by Polar, use the contact details in its privacy policy.
 
 ### Your devices, accounts and service providers
 Your Tailscale connection, email accounts, Google Calendar (when you connect it), Beeper account, AI providers (for example Anthropic, OpenAI, Cursor, Google, OpenRouter and Ollama), market data providers (Bloomberg, Twelve Data and Financial Modeling Prep) and the Internet Archive are used under your own accounts and choices. A confirmed instruction may be processed by the AI provider used by your selected agent or AI Chat engine; email goes through your mail provider, calendar data through Google, chat messages through the networks Beeper connects to, and market ticker queries through the market data provider you choose. This is your use of those services, not Quiet Signal collecting your content and sharing it. Those services and Even Realities have their own policies, retention settings and terms, and some of them charge for use.
@@ -84,7 +84,7 @@ The extension keeps the setup code’s bridge address and key, approved-site boo
 Quiet Signal receives no extension telemetry, links, page contents or credentials. Use of user data complies with the Chrome Web Store Limited Use requirements. Support messages you choose to send are handled as described under Support and privacy enquiries.
 
 ### This website
-The HUD Desk website counts visits with GoatCounter. For each page view it records the page, the site or link that sent you, your browser and system, screen size, language and country. It sets no cookies and does not keep your IP address. Quiet Signal uses the totals to see which pages and posts bring visitors. The app sends nothing to GoatCounter. GitHub hosts the website under its own privacy policy. The videos on the home page come from YouTube (youtube-nocookie.com) and each loads only after you press play; from then on YouTube's privacy policy applies. If you pick the website's colours, that choice stays in your browser's local storage and is not sent anywhere.
+The HUD Desk website counts visits with GoatCounter. For each page view it records the page, the site or link that sent you, your browser and system, screen size, language and country. It sets no cookies and does not keep your IP address. Quiet Signal uses the totals to see which pages and posts bring visitors. The app sends nothing to GoatCounter. GitHub hosts the website under its own privacy policy. The videos on the home page come from YouTube (youtube-nocookie.com) and each loads only after you press play; from then on YouTube's privacy policy applies.
 
 ### Support and privacy enquiries
 If you choose to email quietsignal.apps@gmail.com, Quiet Signal receives your email address and whatever you include, through Gmail. This voluntary support correspondence is separate from app operation. We use it to answer your request and keep necessary support records, not for marketing. Do not send credentials or private conversations. You can request access, correction or deletion of support correspondence at the same address, subject to applicable retention requirements. We publish an updated policy when these practices change.

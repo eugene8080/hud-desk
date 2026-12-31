@@ -105,7 +105,7 @@ Settings > Help > What's new are generated from it (`npm run changelog`). To add
 
 ## 1.0.523 — 2026-12-28
 
-- Pick chats such as Meta AI to show on the AI Chat page. The ring and glasses keep working while Krakora listens. The Add bot list marks likely bots as Suggested. Your HUD Desk+ assistant now sits at the top of Bots.
+- Pick chats such as Meta AI to show on the AI Chat page. The ring and glasses keep working while Krakora listens. The Add bot list marks likely bots as Suggested.
 
 ## 1.0.522 — 2026-12-28
 
@@ -133,7 +133,7 @@ Settings > Help > What's new are generated from it (`npm run changelog`). To add
 
 ## 1.0.516 — 2026-12-26
 
-- Behind-the-scenes groundwork for HUD Desk+. No change for HUD Desk users.
+- Behind-the-scenes groundwork. No change for HUD Desk users.
 
 ## 1.0.515 — 2026-12-26
 
@@ -169,7 +169,7 @@ Settings > Help > What's new are generated from it (`npm run changelog`). To add
 
 ## 1.0.507 — 2026-12-25
 
-- Behind-the-scenes groundwork for HUD Desk+. No change for HUD Desk users.
+- Behind-the-scenes groundwork. No change for HUD Desk users.
 
 ## 1.0.506 — 2026-12-25
 
@@ -334,7 +334,7 @@ Settings > Help > What's new are generated from it (`npm run changelog`). To add
 
 ## 1.0.466 — 2026-12-22
 
-- Markets quote pages (valuation, estimates, earnings, segments, analysts) are now part of HUD Desk+ for supporters. HUD Desk keeps the watchlist, intraday charts, spoken lookup and Ask AI.
+- Markets quote pages (valuation, estimates, earnings, segments, analysts) are now Premium. HUD Desk keeps the watchlist, intraday charts, spoken lookup and Ask AI.
 
 ## 1.0.465 — 2026-12-22
 
@@ -526,7 +526,7 @@ Settings > Help > What's new are generated from it (`npm run changelog`). To add
 
 ## 1.0.419 — 2026-12-17
 
-- Settings > Help: Support HUD Desk, with HUD Desk+ for supporters.
+- Settings > Help: Support HUD Desk.
 
 ## 1.0.418 — 2026-12-17
 
