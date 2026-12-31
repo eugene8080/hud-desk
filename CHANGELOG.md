@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.544 — 2026-12-31
+
+- HUD styles show the glasses battery in the bottom gauge by default. Reliability improvements.
+
 ## 1.0.543 — 2026-12-30
 
 - Get a supporter key now opens the checkout in one tap.
