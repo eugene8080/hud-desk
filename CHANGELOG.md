@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.552 — 2027-01-01
+
+- A long new message in an open chat now opens at its first line, so you read it from the top. Short replies stay on the last page.
+
 ## 1.0.551 — 2027-01-01
 
 - Live chat refresh now works with the phone locked or in another app, and starts when a chat has a message from the last 2 minutes, whoever sent it.
