@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.550 — 2027-01-01
+
+- Open chats now check for new messages for 2 minutes after you send one, with Live shown in the bottom row. Photos look smoother on the glasses. The web reader hands a page to another browser when one has no open window.
+
 ## 1.0.549 — 2026-12-31
 
 - Optional anonymous usage counts and error reports: off until you turn them on in Settings > Privacy.
