@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.553 — 2027-01-01
+
+- Native scroll reaches the end of long new chat messages, and keyboard arrows move one row or one page. Lists no longer cut off their last row. Fonts menu rows line up. The listening animation is smoother on more HUD styles.
+
 ## 1.0.552 — 2027-01-01
 
 - A long new message in an open chat now opens at its first line, so you read it from the top. Short replies stay on the last page.
