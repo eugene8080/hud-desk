@@ -131,7 +131,7 @@
 
 <main id="main" class="doc setup-page">
 <h1>HUD Desk setup guide</h1>
-<p class="updated">Updated 2026-12-31.</p>
+<p class="updated">Updated 2027-01-01.</p>
 <div class="guide-tools">
   <button class="btn btn-primary btn-small copy" type="button" data-copy="setup-markdown">Copy for LLM</button>
   <a class="btn btn-small" href="guide.md">View as Markdown</a>
@@ -296,6 +296,37 @@
   <li><strong>Session is read-only when replying:</strong> For plain (non-Orca) CLI or IDE sessions, close the open terminal or editor panel and wait 30 seconds after the last transcript write so the bridge can safely resume the session.</li>
   <li><strong>CLI not found for replies:</strong> Make sure <code>claude</code> or <code>codex</code> is on your PC's <code>PATH</code>, or set <code>localAgents.&lt;provider&gt;.command</code> in <code>bridge/config.local.json</code>. See <a href="https://github.com/eugene8080/hud-desk/blob/main/docs/local-agents.md">Coding with Claude Code and Codex CLI</a>.</li>
 </ul>
+<h3 id="orca-even-terminal">Choose Even Terminal or HUD Desk for Orca on Windows</h3>
+<ul>
+  <li><strong>Even Terminal</strong> opens the wrapped Claude Code or Codex session in Even Realities' own <strong>Terminal</strong> app on the G2. Set up and pair the <a href="https://www.npmjs.com/package/@evenrealities/even-terminal">official Even Terminal host</a> first.</li>
+  <li><strong>HUD Desk</strong> shows your sessions in <strong>Coding</strong> on the G2. A plain Orca launch works with the paired HUD Desk bridge. You can read turns and send replies to a recognized live Orca pane. Even Terminal's remote Codex sessions can depend on Orca recognizing the pane to appear in Coding. Saved sessions found by transcript alone follow the <a href="https://github.com/eugene8080/hud-desk/blob/main/docs/local-agents.md">local reply rules</a>.</li>
+</ul>
+<ol class="faq-steps">
+  <li>Check that <code>where.exe even-terminal.cmd</code> finds the Even Terminal CLI in an Orca terminal. Keep the paired Even Terminal host running.</li>
+  <li>Create a folder named <code>orca-launchers</code> in your Windows home folder. Save the following two files in it, using the <code>.cmd</code> extension.
+<p><code>claude-even-terminal.cmd</code></p>
+<div class="code-block">
+  <div class="code-head"><span>cmd</span><button class="copy" type="button" data-copy="setup-cmd-6">Copy</button></div>
+  <pre><code id="setup-cmd-6">   @echo off
+   call even-terminal.cmd claude %*
+   exit /b %errorlevel%</code></pre>
+</div>
+<p><code>codex-even-terminal.cmd</code></p>
+<div class="code-block">
+  <div class="code-head"><span>cmd</span><button class="copy" type="button" data-copy="setup-cmd-7">Copy</button></div>
+  <pre><code id="setup-cmd-7">   @echo off
+   call even-terminal.cmd codex %*
+   exit /b %errorlevel%</code></pre>
+</div></li>
+</ol>
+<ol class="faq-steps" start="3">
+  <li>In Orca, open <strong>Settings → Agents</strong>. Open <strong>Claude</strong> or <strong>Codex</strong>, copy its current <strong>Command</strong> somewhere safe, then enter the full path to the matching <code>.cmd</code> file. Use the expanded path on your PC and put it in double quotes if it contains spaces. Press Enter to apply it.</li>
+  <li>Start a new agent in Orca using <strong>CLI</strong>. From a terminal, <code>orca agent launch --agent codex --surface terminal</code> selects the CLI for that launch. Use <code>--agent claude</code> for Claude Code. The launcher is for the CLI surface.</li>
+  <li>To return to plain launch, restore your previous plain <strong>Command</strong>, or click <strong>Reset</strong> beside <strong>Command</strong> to use Orca's default. Start a new CLI session and open it in HUD Desk <strong>Coding</strong>.</li>
+</ol>
+<blockquote class="setup-callout">
+<p>Do not resume the same session in Even Terminal and HUD Desk at the same time. End the current run before resuming that session through another route. <a href="https://github.com/eugene8080/hud-desk/blob/main/docs/native-terminal.md#runtime">Even Terminal session notes</a></p>
+</blockquote>
 </section>
 <section id="mail" aria-labelledby="mail-title">
 <h2 id="mail-title">3. Mail</h2>
@@ -311,14 +342,14 @@
 <ol class="faq-steps">
   <li>Open a terminal in the bridge folder and connect your first Gmail mailbox (for example <code>work</code>):
 <div class="code-block">
-  <div class="code-head"><span>Windows PowerShell</span><button class="copy" type="button" data-copy="setup-cmd-6">Copy</button></div>
-  <pre><code id="setup-cmd-6">npm run mail:connect -- --account work</code></pre>
+  <div class="code-head"><span>Windows PowerShell</span><button class="copy" type="button" data-copy="setup-cmd-8">Copy</button></div>
+  <pre><code id="setup-cmd-8">npm run mail:connect -- --account work</code></pre>
 </div>
 <p>Sign in when your browser opens. If Google shows <strong>Google hasn't verified this app</strong>, choose <strong>Advanced</strong>, then <strong>Go to HUD Desk</strong>, and grant Gmail access.</p></li>
   <li>Repeat with a second short name for another mailbox. For Yahoo, AOL, iCloud, Fastmail, or custom IMAP, pass <code>--provider</code> and enter your mailbox address and app password when prompted:
 <div class="code-block">
-  <div class="code-head"><span>Windows PowerShell</span><button class="copy" type="button" data-copy="setup-cmd-7">Copy</button></div>
-  <pre><code id="setup-cmd-7">npm run mail:connect -- --account personal --provider icloud</code></pre>
+  <div class="code-head"><span>Windows PowerShell</span><button class="copy" type="button" data-copy="setup-cmd-9">Copy</button></div>
+  <pre><code id="setup-cmd-9">npm run mail:connect -- --account personal --provider icloud</code></pre>
 </div></li>
 </ol>
 <ol class="faq-steps" start="3">
@@ -363,8 +394,8 @@
   <li>In <strong>Beeper Settings &gt; Developers</strong>, create a dedicated access token for HUD Desk. Leave Beeper Remote Access off — the bridge connects locally on <code>http://localhost:23373</code>.</li>
   <li>Save only the token as plain text in <code>.local/beeper-token.txt</code> inside the bridge folder, and add a <code>beeper</code> block to <code>bridge/config.local.json</code> (keeping your existing <code>privateHosts</code>):
 <div class="code-block">
-  <div class="code-head"><span>bridge/config.local.json</span><button class="copy" type="button" data-copy="setup-cmd-8">Copy</button></div>
-  <pre><code id="setup-cmd-8">{
+  <div class="code-head"><span>bridge/config.local.json</span><button class="copy" type="button" data-copy="setup-cmd-10">Copy</button></div>
+  <pre><code id="setup-cmd-10">{
   &quot;beeper&quot;: {
     &quot;tokenFile&quot;: &quot;.local/beeper-token.txt&quot;,
     &quot;refreshSeconds&quot;: 120
@@ -383,8 +414,8 @@
   <li><strong>Local message translation (Free):</strong> Install <strong>Ollama</strong>, keep it running locally on <code>localhost:11434</code>, and pull a local model that fits your PC (for example <code>ollama pull qwen2.5:7b</code>; larger models such as 27B also work on high-VRAM GPUs).</li>
   <li>Add the optional keys inside <code>&quot;beeper&quot;</code> in <code>bridge/config.local.json</code> and <a href="#bridge-restart">restart the bridge</a>:
 <div class="code-block">
-  <div class="code-head"><span>bridge/config.local.json</span><button class="copy" type="button" data-copy="setup-cmd-9">Copy</button></div>
-  <pre><code id="setup-cmd-9">{
+  <div class="code-head"><span>bridge/config.local.json</span><button class="copy" type="button" data-copy="setup-cmd-11">Copy</button></div>
+  <pre><code id="setup-cmd-11">{
   &quot;beeper&quot;: {
     &quot;tokenFile&quot;: &quot;.local/beeper-token.txt&quot;,
     &quot;refreshSeconds&quot;: 120,
@@ -452,8 +483,8 @@
 <ol class="faq-steps" start="8">
   <li>On the glasses, bot rows show unread markers and network tags:
 <div class="code-block">
-  <div class="code-head"><span>Glasses display</span><button class="copy" type="button" data-copy="setup-cmd-10">Copy</button></div>
-  <pre><code id="setup-cmd-10">/ Muse {2}                     [10:42|WhatsApp]
+  <div class="code-head"><span>Glasses display</span><button class="copy" type="button" data-copy="setup-cmd-12">Copy</button></div>
+  <pre><code id="setup-cmd-12">/ Muse {2}                     [10:42|WhatsApp]
 - Atlas                         [Yesterday|Telegram]</code></pre>
 </div>
 <p>Click a row to read from the newest reply. On the last page, click <code>[Reply]</code> (or hold anywhere) to dictate, review on <code>[Send]  Continue dictation  Edit  Cancel</code>, and click <code>[Send]</code>. Or type in the phone's <strong>Reply</strong> card — nothing is sent until you tap <strong>Send</strong>.</p></li>
@@ -627,8 +658,8 @@
 <ol class="faq-steps">
   <li>On your bridge PC, run:
 <div class="code-block">
-  <div class="code-head"><span>Windows PowerShell</span><button class="copy" type="button" data-copy="setup-cmd-11">Copy</button></div>
-  <pre><code id="setup-cmd-11">npm run calendar:connect -- --account work</code></pre>
+  <div class="code-head"><span>Windows PowerShell</span><button class="copy" type="button" data-copy="setup-cmd-13">Copy</button></div>
+  <pre><code id="setup-cmd-13">npm run calendar:connect -- --account work</code></pre>
 </div>
 <p>Replace <code>work</code> with the Gmail account name you used in Mail. Sign in when your browser opens and tick the calendar permissions.</p></li>
   <li><a href="#bridge-restart">Restart the bridge</a> the first time you enable Calendar.</li>
@@ -660,7 +691,7 @@
 </section>
 <textarea id="setup-markdown" hidden readonly aria-hidden="true"># HUD Desk setup guide
 
-Updated: 2026-12-31
+Updated: 2027-01-01
 
 Choose how you want to start — you can try HUD Desk on your phone in five minutes without a computer, or set up the full desk on your Windows 11 PC or Mac in dependency order.
 
@@ -816,6 +847,36 @@ launchctl kickstart -k &quot;gui/$(id -u)/com.quietsignal.orca-glass.bridge&quot
 - **No sessions listed:** Start at least one Claude Code or Codex session on the bridge PC and refresh. Check that `localAgents` is not set to `enabled: false` in `bridge/config.local.json`.
 - **Session is read-only when replying:** For plain (non-Orca) CLI or IDE sessions, close the open terminal or editor panel and wait 30 seconds after the last transcript write so the bridge can safely resume the session.
 - **CLI not found for replies:** Make sure `claude` or `codex` is on your PC's `PATH`, or set `localAgents.&lt;provider&gt;.command` in `bridge/config.local.json`. See [Coding with Claude Code and Codex CLI](local-agents.md).
+
+### Choose Even Terminal or HUD Desk for Orca on Windows {#orca-even-terminal}
+
+- **Even Terminal** opens the wrapped Claude Code or Codex session in Even Realities' own **Terminal** app on the G2. Set up and pair the [official Even Terminal host](https://www.npmjs.com/package/@evenrealities/even-terminal) first.
+- **HUD Desk** shows your sessions in **Coding** on the G2. A plain Orca launch works with the paired HUD Desk bridge. You can read turns and send replies to a recognized live Orca pane. Even Terminal's remote Codex sessions can depend on Orca recognizing the pane to appear in Coding. Saved sessions found by transcript alone follow the [local reply rules](local-agents.md).
+
+1. Check that `where.exe even-terminal.cmd` finds the Even Terminal CLI in an Orca terminal. Keep the paired Even Terminal host running.
+2. Create a folder named `orca-launchers` in your Windows home folder. Save the following two files in it, using the `.cmd` extension.
+
+   `claude-even-terminal.cmd`
+
+   ```cmd
+   @echo off
+   call even-terminal.cmd claude %*
+   exit /b %errorlevel%
+   ```
+
+   `codex-even-terminal.cmd`
+
+   ```cmd
+   @echo off
+   call even-terminal.cmd codex %*
+   exit /b %errorlevel%
+   ```
+
+3. In Orca, open **Settings → Agents**. Open **Claude** or **Codex**, copy its current **Command** somewhere safe, then enter the full path to the matching `.cmd` file. Use the expanded path on your PC and put it in double quotes if it contains spaces. Press Enter to apply it.
+4. Start a new agent in Orca using **CLI**. From a terminal, `orca agent launch --agent codex --surface terminal` selects the CLI for that launch. Use `--agent claude` for Claude Code. The launcher is for the CLI surface.
+5. To return to plain launch, restore your previous plain **Command**, or click **Reset** beside **Command** to use Orca's default. Start a new CLI session and open it in HUD Desk **Coding**.
+
+&gt; Do not resume the same session in Even Terminal and HUD Desk at the same time. End the current run before resuming that session through another route. [Even Terminal session notes](native-terminal.md#runtime)
 
 ---
 

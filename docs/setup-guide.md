@@ -1,6 +1,6 @@
 # HUD Desk setup guide
 
-Updated: 2026-12-31
+Updated: 2027-01-01
 
 Choose how you want to start — you can try HUD Desk on your phone in five minutes without a computer, or set up the full desk on your Windows 11 PC or Mac in dependency order.
 
@@ -156,6 +156,36 @@ launchctl kickstart -k "gui/$(id -u)/com.quietsignal.orca-glass.bridge"
 - **No sessions listed:** Start at least one Claude Code or Codex session on the bridge PC and refresh. Check that `localAgents` is not set to `enabled: false` in `bridge/config.local.json`.
 - **Session is read-only when replying:** For plain (non-Orca) CLI or IDE sessions, close the open terminal or editor panel and wait 30 seconds after the last transcript write so the bridge can safely resume the session.
 - **CLI not found for replies:** Make sure `claude` or `codex` is on your PC's `PATH`, or set `localAgents.<provider>.command` in `bridge/config.local.json`. See [Coding with Claude Code and Codex CLI](local-agents.md).
+
+### Choose Even Terminal or HUD Desk for Orca on Windows {#orca-even-terminal}
+
+- **Even Terminal** opens the wrapped Claude Code or Codex session in Even Realities' own **Terminal** app on the G2. Set up and pair the [official Even Terminal host](https://www.npmjs.com/package/@evenrealities/even-terminal) first.
+- **HUD Desk** shows your sessions in **Coding** on the G2. A plain Orca launch works with the paired HUD Desk bridge. You can read turns and send replies to a recognized live Orca pane. Even Terminal's remote Codex sessions can depend on Orca recognizing the pane to appear in Coding. Saved sessions found by transcript alone follow the [local reply rules](local-agents.md).
+
+1. Check that `where.exe even-terminal.cmd` finds the Even Terminal CLI in an Orca terminal. Keep the paired Even Terminal host running.
+2. Create a folder named `orca-launchers` in your Windows home folder. Save the following two files in it, using the `.cmd` extension.
+
+   `claude-even-terminal.cmd`
+
+   ```cmd
+   @echo off
+   call even-terminal.cmd claude %*
+   exit /b %errorlevel%
+   ```
+
+   `codex-even-terminal.cmd`
+
+   ```cmd
+   @echo off
+   call even-terminal.cmd codex %*
+   exit /b %errorlevel%
+   ```
+
+3. In Orca, open **Settings → Agents**. Open **Claude** or **Codex**, copy its current **Command** somewhere safe, then enter the full path to the matching `.cmd` file. Use the expanded path on your PC and put it in double quotes if it contains spaces. Press Enter to apply it.
+4. Start a new agent in Orca using **CLI**. From a terminal, `orca agent launch --agent codex --surface terminal` selects the CLI for that launch. Use `--agent claude` for Claude Code. The launcher is for the CLI surface.
+5. To return to plain launch, restore your previous plain **Command**, or click **Reset** beside **Command** to use Orca's default. Start a new CLI session and open it in HUD Desk **Coding**.
+
+> Do not resume the same session in Even Terminal and HUD Desk at the same time. End the current run before resuming that session through another route. [Even Terminal session notes](native-terminal.md#runtime)
 
 ---
 
