@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.551 — 2027-01-01
+
+- Live chat refresh now works with the phone locked or in another app, and starts when a chat has a message from the last 2 minutes, whoever sent it.
+
 ## 1.0.550 — 2027-01-01
 
 - Open chats now check for new messages for 2 minutes after you send one, with Live shown in the bottom row. Photos look smoother on the glasses. The web reader hands a page to another browser when one has no open window.
