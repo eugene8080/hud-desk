@@ -7,6 +7,10 @@ This file is the one source: the README's "What's new", the website's changelog 
 Settings > Help > What's new are generated from it (`npm run changelog`). To add a version, run
 `node scripts/changelog-add.mjs <version> "<text>"`.
 
+## 1.0.556 — 2027-01-02
+
+- The Native and Scroll rows in the Fonts menu sit closer together, so one more font fits on the first page.
+
 ## 1.0.555 — 2027-01-02
 
 - Native scroll now applies to Email and Reader only. Chats, bots and AI Chats turn pages, which is more reliable.
